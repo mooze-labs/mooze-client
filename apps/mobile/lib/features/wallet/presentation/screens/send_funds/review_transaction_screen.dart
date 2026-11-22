@@ -27,9 +27,7 @@ import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../providers/balance_provider.dart';
 import '../../providers/send_funds/bitcoin_price_provider.dart';
-import '../../providers/send_funds/drain_provider.dart';
 import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
