@@ -2,6 +2,18 @@
 //!
 //! Tests use them. Platforms can use them for previews and demos.
 //! They never touch the network or the disk.
+//!
+//! With the `test-harness` feature (always on in this crate's own tests),
+//! the failure-injection harness joins them: [`net`] (local esplora,
+//! Electrum and HTTP servers), [`sideswap`] (a scripted SideSwap and a
+//! session recorder) and [`fixtures`].
+
+#[cfg(any(test, feature = "test-harness"))]
+pub mod fixtures;
+#[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-harness")))]
+pub mod net;
+#[cfg(any(test, feature = "test-harness"))]
+pub mod sideswap;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{ready, Future};
@@ -9,6 +21,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::channel::{mpsc, oneshot};
+use futures::future::Either;
 
 use crate::ports::{
     BlockingSpawner, Clock, HttpClient, HttpMethod, HttpRequest, HttpResponse, KvStore, MaybeSend, SecureStore,
@@ -98,12 +111,20 @@ impl Clock for FixedClock {
     }
 }
 
+/// Answer of a [`MockHttp`] route.
+#[derive(Debug, Clone)]
+enum Reply {
+    Ready(Result<HttpResponse>),
+    /// The request never completes.
+    Stall,
+}
+
 #[derive(Debug, Clone)]
 struct Route {
     method: HttpMethod,
     url: String,
     prefix: bool,
-    response: Result<HttpResponse>,
+    response: Reply,
     once: bool,
 }
 
@@ -123,6 +144,10 @@ impl MockHttp {
     }
 
     fn add(&self, method: HttpMethod, url: &str, prefix: bool, response: Result<HttpResponse>, once: bool) {
+        self.add_reply(method, url, prefix, Reply::Ready(response), once);
+    }
+
+    fn add_reply(&self, method: HttpMethod, url: &str, prefix: bool, response: Reply, once: bool) {
         self.routes.lock().expect("poisoned").push(Route { method, url: url.to_owned(), prefix, response, once });
     }
 
@@ -140,6 +165,18 @@ impl MockHttp {
     pub fn once_raw(&self, method: HttpMethod, url: &str, status: u16, body: &str) {
         let resp = HttpResponse { status, headers: BTreeMap::new(), body: body.as_bytes().to_vec() };
         self.add(method, url, false, Ok(resp), true);
+    }
+
+    /// Answers `method url` with a raw body, for example malformed JSON.
+    pub fn on_raw(&self, method: HttpMethod, url: &str, status: u16, body: &str) {
+        let resp = HttpResponse { status, headers: BTreeMap::new(), body: body.as_bytes().to_vec() };
+        self.add(method, url, false, Ok(resp), false);
+    }
+
+    /// `method url` never completes: no answer and no error. The platform
+    /// would time out; a test races it against its own timer.
+    pub fn on_stall(&self, method: HttpMethod, url: &str) {
+        self.add_reply(method, url, false, Reply::Stall, false);
     }
 
     /// Answers `method url` once with `status` and a JSON body.
@@ -177,16 +214,19 @@ impl HttpClient for MockHttp {
         let hit = routes.iter().rposition(|r| {
             r.method == request.method && if r.prefix { request.url.starts_with(&r.url) } else { request.url == r.url }
         });
-        let result = match hit {
+        let reply = match hit {
             Some(i) if routes[i].once => routes.remove(i).response,
             Some(i) => routes[i].response.clone(),
-            None => Ok(HttpResponse {
+            None => Reply::Ready(Ok(HttpResponse {
                 status: 404,
                 headers: BTreeMap::new(),
                 body: format!("no mock for {} {}", request.method.as_str(), request.url).into_bytes(),
-            }),
+            })),
         };
-        ready(result)
+        match reply {
+            Reply::Ready(result) => Either::Left(ready(result)),
+            Reply::Stall => Either::Right(std::future::pending()),
+        }
     }
 }
 
@@ -423,6 +463,24 @@ mod tests {
             assert_eq!(http.send(HttpRequest::get("https://x/z")).await.unwrap().status, 404);
         });
         assert_eq!(http.requests().len(), 3);
+    }
+
+    #[test]
+    fn mock_http_raw_bodies_and_stalls() {
+        let http = MockHttp::new();
+        http.on_raw(HttpMethod::Get, "https://x/raw", 200, "{\"cut\": ");
+        http.on_stall(HttpMethod::Post, "https://x/stall");
+        let raw = block_on(http.send(HttpRequest::get("https://x/raw"))).unwrap();
+        assert!(serde_json::from_slice::<serde_json::Value>(&raw.body).is_err());
+        assert_eq!(block_on(http.send(HttpRequest::get("https://x/raw"))).unwrap().status, 200, "not once");
+
+        let request = HttpRequest { method: HttpMethod::Post, ..HttpRequest::get("https://x/stall") };
+        let mut stalled = std::pin::pin!(http.send(request));
+        let mut cx = std::task::Context::from_waker(futures::task::noop_waker_ref());
+        for _ in 0..3 {
+            assert!(stalled.as_mut().poll(&mut cx).is_pending());
+        }
+        assert_eq!(http.requests().len(), 3, "the stalled request was recorded");
     }
 }
 

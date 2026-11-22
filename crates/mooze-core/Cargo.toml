@@ -19,6 +19,11 @@ http-reqwest = ["dep:reqwest"]
 # LWK then pulls in aws-lc, whose C code cannot build for wasm32. Cargo
 # offers no way to scope this feature of a shared dependency to one target.
 electrum = ["dep:bdk_electrum", "lwk_wollet/electrum"]
+# Failure-injection fakes in `testing`: local esplora, Electrum and HTTP
+# servers, a scripted SideSwap and the swap recorder. For tests of this
+# crate (always on there) and of the crates that use it. Never enable it in
+# an app build. The socket servers are native only.
+test-harness = []
 
 [dependencies]
 serde = { version = "=1.0.229", features = ["derive"] }
