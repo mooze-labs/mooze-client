@@ -1730,6 +1730,16 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get ops_unknown_title => 'Envio sem confirmação';
+
+  @override
+  String get ops_unknown_body =>
+      'Não conseguimos confirmar se um pagamento foi enviado. Não envie de novo: estamos verificando a rede.';
+
+  @override
+  String get ops_check_status => 'Verificar status';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.';
 

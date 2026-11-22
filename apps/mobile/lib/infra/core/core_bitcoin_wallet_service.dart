@@ -144,6 +144,7 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
         final dto =
             await core.bitcoinSync().timeout(timeout ?? defaultSyncTimeout);
         await _drainEvents(core);
+        await _recordSync(core);
         _emit(ServiceLifecycle.connected,
             lastSyncAt: clock.now(), clearFailure: true);
         return Right(syncOutcomeFromDto(dto));
@@ -307,6 +308,17 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
     } catch (e, st) {
       return Left(
           serviceFailureFrom(e, chain, operation: operation, stackTrace: st));
+    }
+  }
+
+  /// A successful sync counts toward proving that an unknown broadcast
+  /// of this wallet never reached the network. Best effort: a journal
+  /// error must not fail the sync.
+  Future<void> _recordSync(MoozeCore core) async {
+    try {
+      await core.opsRecordSync(wallet: ChainDto.bitcoin);
+    } catch (e) {
+      logger.warn('bdk.ops_record_sync_failed', {'error': '$e'});
     }
   }
 

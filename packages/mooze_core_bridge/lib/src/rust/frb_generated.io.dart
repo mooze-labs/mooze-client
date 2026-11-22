@@ -14,6 +14,7 @@ import 'dart:ffi' as ffi;
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'third_party/mooze_app/dto/config.dart';
+import 'third_party/mooze_app/dto/ops.dart';
 import 'third_party/mooze_app/dto/pix.dart';
 import 'third_party/mooze_app/dto/swap.dart';
 import 'third_party/mooze_app/dto/wallet.dart';
@@ -144,6 +145,11 @@ abstract class MoozeCoreLibApiImplPlatform
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  OutgoingOperationDto dco_decode_box_autoadd_outgoing_operation_dto(
+    dynamic raw,
+  );
+
+  @protected
   PegAmountIssueDto dco_decode_box_autoadd_peg_amount_issue_dto(dynamic raw);
 
   @protected
@@ -271,6 +277,11 @@ abstract class MoozeCoreLibApiImplPlatform
   List<LiquidUtxoDto> dco_decode_list_liquid_utxo_dto(dynamic raw);
 
   @protected
+  List<OutgoingOperationDto> dco_decode_list_outgoing_operation_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<PegRecordDto> dco_decode_list_peg_record_dto(dynamic raw);
 
   @protected
@@ -319,6 +330,12 @@ abstract class MoozeCoreLibApiImplPlatform
   NextUnusedAddressDto dco_decode_next_unused_address_dto(dynamic raw);
 
   @protected
+  OperationKindDto dco_decode_operation_kind_dto(dynamic raw);
+
+  @protected
+  OperationStateDto dco_decode_operation_state_dto(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -355,6 +372,11 @@ abstract class MoozeCoreLibApiImplPlatform
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  OutgoingOperationDto? dco_decode_opt_box_autoadd_outgoing_operation_dto(
+    dynamic raw,
+  );
+
+  @protected
   PegAmountIssueDto? dco_decode_opt_box_autoadd_peg_amount_issue_dto(
     dynamic raw,
   );
@@ -384,6 +406,9 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  OutgoingOperationDto dco_decode_outgoing_operation_dto(dynamic raw);
 
   @protected
   PegAmountIssueDto dco_decode_peg_amount_issue_dto(dynamic raw);
@@ -606,6 +631,11 @@ abstract class MoozeCoreLibApiImplPlatform
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  OutgoingOperationDto sse_decode_box_autoadd_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PegAmountIssueDto sse_decode_box_autoadd_peg_amount_issue_dto(
     SseDeserializer deserializer,
   );
@@ -761,6 +791,11 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  List<OutgoingOperationDto> sse_decode_list_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PegRecordDto> sse_decode_list_peg_record_dto(
     SseDeserializer deserializer,
   );
@@ -835,6 +870,14 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  OperationKindDto sse_decode_operation_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  OperationStateDto sse_decode_operation_state_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -879,6 +922,11 @@ abstract class MoozeCoreLibApiImplPlatform
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  OutgoingOperationDto? sse_decode_opt_box_autoadd_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PegAmountIssueDto? sse_decode_opt_box_autoadd_peg_amount_issue_dto(
     SseDeserializer deserializer,
   );
@@ -914,6 +962,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  OutgoingOperationDto sse_decode_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PegAmountIssueDto sse_decode_peg_amount_issue_dto(
@@ -1207,6 +1260,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_outgoing_operation_dto(
+    OutgoingOperationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_peg_amount_issue_dto(
     PegAmountIssueDto self,
     SseSerializer serializer,
@@ -1405,6 +1464,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_outgoing_operation_dto(
+    List<OutgoingOperationDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_peg_record_dto(
     List<PegRecordDto> self,
     SseSerializer serializer,
@@ -1498,6 +1563,18 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_operation_kind_dto(
+    OperationKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_operation_state_dto(
+    OperationStateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -1549,6 +1626,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_outgoing_operation_dto(
+    OutgoingOperationDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_peg_amount_issue_dto(
     PegAmountIssueDto? self,
     SseSerializer serializer,
@@ -1592,6 +1675,12 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_outgoing_operation_dto(
+    OutgoingOperationDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_peg_amount_issue_dto(

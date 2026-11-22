@@ -735,6 +735,9 @@
       }
     }
   },
+  "ops_unknown_title": "Envio sem confirmação",
+  "ops_unknown_body": "Não conseguimos confirmar se um pagamento foi enviado. Não envie de novo: estamos verificando a rede.",
+  "ops_check_status": "Verificar status",
   "wallet_send_all_info": "Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.",
   "wallet_send_destination_network": "Rede de Destino",
   "wallet_send_destination_address": "Endereço de Destino",

@@ -7,12 +7,14 @@
 pub mod config;
 pub mod desktop_wallet;
 pub use desktop_wallet::*;
+pub mod ops;
 pub mod pix;
 pub mod runtime;
 pub mod swap;
 pub mod wallet;
 
 pub use config::*;
+pub use ops::*;
 pub use pix::*;
 pub use runtime::*;
 pub use swap::*;

@@ -1,0 +1,179 @@
+//! The journal of outgoing operations and its reconciler.
+//!
+//! The wallet, swap and peg paths write the journal as they sign and
+//! broadcast. The hosts read it, gate new spends on it, and ask for a
+//! check, which runs the reconciler against two public Esplora backends
+//! of the chain plus the wallet's own history.
+
+use std::collections::BTreeSet;
+
+use mooze_core::domain::ChainId;
+use mooze_core::store::operations::OperationJournal;
+use mooze_core::sync::reconcile::{EsploraProbe, ReconcilePolicy, Reconciler};
+use mooze_core::wallet::endpoints::default_esplora_urls;
+
+use super::App;
+use crate::dto::*;
+use crate::{AppError, Platform, Result};
+
+impl<P: Platform> App<P> {
+    fn journal(&self) -> OperationJournal<P::Kv, P::Clock> {
+        OperationJournal::new(self.inner.platform.kv(), self.inner.platform.clock())
+    }
+
+    fn reconciler(&self) -> Reconciler<P::Kv, P::Clock> {
+        Reconciler::new(self.inner.platform.kv(), self.inner.platform.clock(), ReconcilePolicy::default())
+    }
+
+    /// Every journal record, oldest first.
+    pub async fn ops_list(&self) -> Result<Vec<OutgoingOperationDto>> {
+        Ok(self.journal().list().await?.iter().map(Into::into).collect())
+    }
+
+    /// The oldest operation that blocks new spends from `wallet`, if any.
+    pub async fn ops_blocking(&self, wallet: ChainDto) -> Result<Option<OutgoingOperationDto>> {
+        Ok(self.journal().blocking(wallet.into()).await?.as_ref().map(Into::into))
+    }
+
+    /// Records a successful sync of `wallet`; it counts toward proving that
+    /// an unknown broadcast never reached the network.
+    pub async fn ops_record_sync(&self, wallet: ChainDto) -> Result<()> {
+        Ok(self.journal().record_sync(wallet.into()).await?)
+    }
+
+    /// At start: records left signed or submitting by a killed app become
+    /// unknown. Returns them.
+    pub async fn ops_recover_interrupted(&self) -> Result<Vec<OutgoingOperationDto>> {
+        Ok(self.journal().recover_interrupted().await?.iter().map(Into::into).collect())
+    }
+
+    /// Settles the open operations of `wallet` that the evidence proves.
+    /// Returns the records that moved.
+    pub async fn ops_check(&self, wallet: ChainDto) -> Result<Vec<OutgoingOperationDto>> {
+        let chain: ChainId = wallet.into();
+        let probes = self.probes(chain)?;
+        let history = self.wallet_txids(chain).await;
+        let moved = self.reconciler().reconcile(chain, &probes, &history).await?;
+        Ok(moved.iter().map(Into::into).collect())
+    }
+
+    /// Sends the identical signed transaction of an unknown operation
+    /// again, through the first Esplora backend of its wallet.
+    pub async fn ops_rebroadcast(&self, local_id: String) -> Result<OutgoingOperationDto> {
+        let op = self
+            .journal()
+            .get(&local_id)
+            .await?
+            .ok_or_else(|| AppError::invalid_state(format!("no operation {local_id}")))?;
+        let probes = self.probes(op.kind.wallet())?;
+        let first = probes.first().ok_or_else(|| AppError::invalid_state("no backend to broadcast through"))?;
+        Ok((&self.reconciler().rebroadcast(&local_id, first).await?).into())
+    }
+
+    fn probes(&self, chain: ChainId) -> Result<Vec<EsploraProbe<P::Http>>> {
+        let urls = default_esplora_urls(chain, self.inner.network);
+        if urls.is_empty() {
+            return Err(AppError::invalid_state(format!("no Esplora backend for {chain:?}")));
+        }
+        Ok(urls.into_iter().map(|url| EsploraProbe::new(self.inner.platform.http(), url)).collect())
+    }
+
+    /// The txids the wallet knows, or none when it is not connected.
+    async fn wallet_txids(&self, chain: ChainId) -> BTreeSet<String> {
+        let listed = match chain {
+            ChainId::Bitcoin => self.bitcoin_transactions().await,
+            ChainId::Liquid => self.liquid_transactions().await,
+            _ => Ok(Vec::new()),
+        };
+        listed.map(|txs| txs.into_iter().map(|t| t.id).collect()).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mooze_core::ports::HttpMethod;
+    use mooze_core::store::operations::{OperationJournal, OperationKind, OperationSummary};
+    use mooze_core::testing::block_on;
+    use serde_json::json;
+
+    use crate::dto::*;
+    use crate::testing::{open_test_app, TestPlatform};
+
+    const BLOCKSTREAM: &str = "https://blockstream.info/api";
+    const MEMPOOL: &str = "https://mempool.space/api";
+
+    /// A BTC send whose broadcast of `txid` timed out.
+    fn unknown_send(plat: &TestPlatform, txid: &str) -> String {
+        let j = OperationJournal::new(plat.kv.clone(), plat.clock.clone());
+        block_on(async {
+            let op = j
+                .begin(
+                    OperationKind::BtcSend,
+                    OperationSummary { destination: "bc1q".into(), asset_id: None, amount_sat: 5_000, fee_sat: 141 },
+                )
+                .await
+                .unwrap();
+            j.record_signed(&op.local_id, txid, vec!["prev:0".into()], "02ff".into()).await.unwrap();
+            j.record_submitting(&op.local_id).await.unwrap();
+            j.record_unknown(&op.local_id, "timeout").await.unwrap();
+            op.local_id
+        })
+    }
+
+    #[test]
+    fn an_unknown_send_blocks_its_wallet_and_a_check_that_finds_it_frees_it() {
+        let (app, plat) = open_test_app();
+        let id = unknown_send(&plat, "t1");
+
+        let blocking = block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().unwrap();
+        assert_eq!(blocking.local_id, id);
+        assert_eq!(blocking.state, OperationStateDto::Unknown);
+        assert!(blocking.blocks_wallet);
+        assert_eq!(blocking.wallet, ChainDto::Bitcoin);
+        assert!(block_on(app.ops_blocking(ChainDto::Liquid)).unwrap().is_none());
+
+        plat.http.on_json(HttpMethod::Get, &format!("{BLOCKSTREAM}/tx/t1/status"), 404, json!({}));
+        plat.http.on_json(HttpMethod::Get, &format!("{MEMPOOL}/tx/t1/status"), 200, json!({"confirmed": false}));
+        let moved = block_on(app.ops_check(ChainDto::Bitcoin)).unwrap();
+
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].state, OperationStateDto::Succeeded);
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_rebroadcast_sends_the_same_transaction_through_the_first_backend() {
+        let (app, plat) = open_test_app();
+        let id = unknown_send(&plat, "t1");
+        plat.http.on_raw(HttpMethod::Post, &format!("{BLOCKSTREAM}/tx"), 400, "Transaction already in block chain");
+
+        let after = block_on(app.ops_rebroadcast(id)).unwrap();
+
+        assert_eq!(after.state, OperationStateDto::Succeeded);
+        assert_eq!(plat.http.last_request().unwrap().body.as_deref(), Some(&b"02ff"[..]));
+    }
+
+    #[test]
+    fn opening_the_app_turns_interrupted_records_unknown() {
+        let (plat, _exec) = TestPlatform::new();
+        let j = OperationJournal::new(plat.kv.clone(), plat.clock.clone());
+        let id = block_on(async {
+            let op = j
+                .begin(
+                    OperationKind::LiquidSend,
+                    OperationSummary { destination: "lq1".into(), asset_id: None, amount_sat: 1, fee_sat: 1 },
+                )
+                .await
+                .unwrap();
+            j.record_signed(&op.local_id, "t", vec!["p:0".into()], "00".into()).await.unwrap();
+            op.local_id
+        });
+
+        let app = block_on(crate::App::open(crate::testing::test_config(), plat.clone())).unwrap();
+
+        let ops = block_on(app.ops_list()).unwrap();
+        let op = ops.iter().find(|o| o.local_id == id).unwrap();
+        assert_eq!(op.state, OperationStateDto::Unknown);
+        assert!(op.blocks_wallet);
+    }
+}

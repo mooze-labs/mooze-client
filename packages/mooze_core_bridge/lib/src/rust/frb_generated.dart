@@ -15,6 +15,7 @@ import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'third_party/mooze_app/dto/config.dart';
+import 'third_party/mooze_app/dto/ops.dart';
 import 'third_party/mooze_app/dto/pix.dart';
 import 'third_party/mooze_app/dto/swap.dart';
 import 'third_party/mooze_app/dto/wallet.dart';
@@ -74,7 +75,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -1602308011;
+  int get rustContentHash => 948075090;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -319,6 +320,30 @@ abstract class MoozeCoreLibApi extends BaseApi {
   });
 
   Future<MoozeCore> crateApiCoreMoozeCoreOpen({required CoreConfig config});
+
+  Future<OutgoingOperationDto?> crateApiCoreMoozeCoreOpsBlocking({
+    required MoozeCore that,
+    required ChainDto wallet,
+  });
+
+  Future<List<OutgoingOperationDto>> crateApiCoreMoozeCoreOpsCheck({
+    required MoozeCore that,
+    required ChainDto wallet,
+  });
+
+  Future<List<OutgoingOperationDto>> crateApiCoreMoozeCoreOpsList({
+    required MoozeCore that,
+  });
+
+  Future<OutgoingOperationDto> crateApiCoreMoozeCoreOpsRebroadcast({
+    required MoozeCore that,
+    required String localId,
+  });
+
+  Future<void> crateApiCoreMoozeCoreOpsRecordSync({
+    required MoozeCore that,
+    required ChainDto wallet,
+  });
 
   Future<PegExecutionDto> crateApiCoreMoozeCorePegExecute({
     required MoozeCore that,
@@ -2484,6 +2509,191 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       const TaskConstMeta(debugName: "MoozeCore_open", argNames: ["config"]);
 
   @override
+  Future<OutgoingOperationDto?> crateApiCoreMoozeCoreOpsBlocking({
+    required MoozeCore that,
+    required ChainDto wallet,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_chain_dto(wallet, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 52,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_outgoing_operation_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreOpsBlockingConstMeta,
+        argValues: [that, wallet],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreOpsBlockingConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_ops_blocking",
+        argNames: ["that", "wallet"],
+      );
+
+  @override
+  Future<List<OutgoingOperationDto>> crateApiCoreMoozeCoreOpsCheck({
+    required MoozeCore that,
+    required ChainDto wallet,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_chain_dto(wallet, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 53,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_outgoing_operation_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreOpsCheckConstMeta,
+        argValues: [that, wallet],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreOpsCheckConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_ops_check",
+        argNames: ["that", "wallet"],
+      );
+
+  @override
+  Future<List<OutgoingOperationDto>> crateApiCoreMoozeCoreOpsList({
+    required MoozeCore that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 54,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_outgoing_operation_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreOpsListConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreOpsListConstMeta =>
+      const TaskConstMeta(debugName: "MoozeCore_ops_list", argNames: ["that"]);
+
+  @override
+  Future<OutgoingOperationDto> crateApiCoreMoozeCoreOpsRebroadcast({
+    required MoozeCore that,
+    required String localId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(localId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 55,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_outgoing_operation_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreOpsRebroadcastConstMeta,
+        argValues: [that, localId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreOpsRebroadcastConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_ops_rebroadcast",
+        argNames: ["that", "localId"],
+      );
+
+  @override
+  Future<void> crateApiCoreMoozeCoreOpsRecordSync({
+    required MoozeCore that,
+    required ChainDto wallet,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_chain_dto(wallet, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 56,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreOpsRecordSyncConstMeta,
+        argValues: [that, wallet],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreOpsRecordSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_ops_record_sync",
+        argNames: ["that", "wallet"],
+      );
+
+  @override
   Future<PegExecutionDto> crateApiCoreMoozeCorePegExecute({
     required MoozeCore that,
     required String walletId,
@@ -2510,7 +2720,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2562,7 +2772,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2600,7 +2810,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 59,
             port: port_,
           );
         },
@@ -2644,7 +2854,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 60,
             port: port_,
           );
         },
@@ -2688,7 +2898,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 61,
             port: port_,
           );
         },
@@ -2726,7 +2936,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 62,
             port: port_,
           );
         },
@@ -2766,7 +2976,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 63,
             port: port_,
           );
         },
@@ -2802,7 +3012,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 64,
             port: port_,
           );
         },
@@ -2840,7 +3050,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 60,
+            funcId: 65,
             port: port_,
           );
         },
@@ -2874,7 +3084,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 66,
             port: port_,
           );
         },
@@ -2908,7 +3118,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 62,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2944,7 +3154,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2988,7 +3198,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 69,
             port: port_,
           );
         },
@@ -3032,7 +3242,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 70,
             port: port_,
           );
         },
@@ -3070,7 +3280,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 71,
             port: port_,
           );
         },
@@ -3108,7 +3318,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 72,
             port: port_,
           );
         },
@@ -3146,7 +3356,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 68,
+            funcId: 73,
             port: port_,
           );
         },
@@ -3186,7 +3396,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 69,
+            funcId: 74,
             port: port_,
           );
         },
@@ -3226,7 +3436,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 75,
             port: port_,
           );
         },
@@ -3262,7 +3472,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 71,
+            funcId: 76,
             port: port_,
           );
         },
@@ -3300,7 +3510,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 72,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3338,7 +3548,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 73,
+            funcId: 78,
             port: port_,
           );
         },
@@ -3376,7 +3586,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 79,
             port: port_,
           );
         },
@@ -3414,7 +3624,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 80,
             port: port_,
           );
         },
@@ -3454,7 +3664,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 76,
+            funcId: 81,
             port: port_,
           );
         },
@@ -3510,7 +3720,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 77,
+            funcId: 82,
             port: port_,
           );
         },
@@ -3546,7 +3756,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 78,
+            funcId: 83,
             port: port_,
           );
         },
@@ -3582,7 +3792,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 79,
+            funcId: 84,
             port: port_,
           );
         },
@@ -3622,7 +3832,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 85,
             port: port_,
           );
         },
@@ -3658,7 +3868,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 81,
+            funcId: 86,
             port: port_,
           );
         },
@@ -3697,7 +3907,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 82,
+              funcId: 87,
               port: port_,
             );
           },
@@ -3735,7 +3945,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 83,
+            funcId: 88,
             port: port_,
           );
         },
@@ -3773,7 +3983,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 84,
+            funcId: 89,
             port: port_,
           );
         },
@@ -3809,7 +4019,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 85,
+            funcId: 90,
             port: port_,
           );
         },
@@ -3845,7 +4055,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 86,
+            funcId: 91,
             port: port_,
           );
         },
@@ -3887,7 +4097,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 87,
+            funcId: 92,
             port: port_,
           );
         },
@@ -3923,7 +4133,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 88,
+            funcId: 93,
             port: port_,
           );
         },
@@ -3963,7 +4173,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           sse_encode_opt_box_autoadd_peg_server_limits_dto(limits, serializer);
           sse_encode_u_64(fallbackMinimumSats, serializer);
           sse_encode_bool(drain, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_peg_amount_validation_dto,
@@ -4006,7 +4216,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 95,
             port: port_,
           );
         },
@@ -4031,7 +4241,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(stored, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4064,7 +4274,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 92,
+            funcId: 97,
             port: port_,
           );
         },
@@ -4095,7 +4305,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           sse_encode_f_64(amountBrl, serializer);
           sse_encode_bool(hasReferral, serializer);
           sse_encode_opt_box_autoadd_f_64(quoteBrl, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pix_fee_dto,
@@ -4120,7 +4330,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(value, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4142,7 +4352,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -4169,7 +4383,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_64(amountBrl, serializer);
           sse_encode_opt_box_autoadd_deposit_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_deposit_validation_dto,
@@ -4194,7 +4412,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4217,7 +4439,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(digits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4240,7 +4466,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(input, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4266,7 +4496,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 105,
           )!;
         },
         codec: SseCodec(
@@ -4293,7 +4523,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 106,
           )!;
         },
         codec: SseCodec(
@@ -4320,7 +4550,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 107,
           )!;
         },
         codec: SseCodec(
@@ -4724,6 +4954,14 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OutgoingOperationDto dco_decode_box_autoadd_outgoing_operation_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_outgoing_operation_dto(raw);
+  }
+
+  @protected
   PegAmountIssueDto dco_decode_box_autoadd_peg_amount_issue_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_peg_amount_issue_dto(raw);
@@ -5065,6 +5303,16 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  List<OutgoingOperationDto> dco_decode_list_outgoing_operation_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_outgoing_operation_dto)
+        .toList();
+  }
+
+  @protected
   List<PegRecordDto> dco_decode_list_peg_record_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_peg_record_dto).toList();
@@ -5177,6 +5425,18 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OperationKindDto dco_decode_operation_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return OperationKindDto.values[raw as int];
+  }
+
+  @protected
+  OperationStateDto dco_decode_operation_state_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return OperationStateDto.values[raw as int];
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -5251,6 +5511,16 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OutgoingOperationDto? dco_decode_opt_box_autoadd_outgoing_operation_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_outgoing_operation_dto(raw);
+  }
+
+  @protected
   PegAmountIssueDto? dco_decode_opt_box_autoadd_peg_amount_issue_dto(
     dynamic raw,
   ) {
@@ -5310,6 +5580,29 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  OutgoingOperationDto dco_decode_outgoing_operation_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return OutgoingOperationDto(
+      localId: dco_decode_String(arr[0]),
+      kind: dco_decode_operation_kind_dto(arr[1]),
+      wallet: dco_decode_chain_dto(arr[2]),
+      state: dco_decode_operation_state_dto(arr[3]),
+      blocksWallet: dco_decode_bool(arr[4]),
+      createdAtMs: dco_decode_u_64(arr[5]),
+      destination: dco_decode_String(arr[6]),
+      assetId: dco_decode_opt_String(arr[7]),
+      amountSat: dco_decode_u_64(arr[8]),
+      feeSat: dco_decode_u_64(arr[9]),
+      txid: dco_decode_opt_String(arr[10]),
+      lastCheckedMs: dco_decode_opt_box_autoadd_u_64(arr[11]),
+      detail: dco_decode_opt_String(arr[12]),
+    );
   }
 
   @protected
@@ -6034,6 +6327,14 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OutgoingOperationDto sse_decode_box_autoadd_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_outgoing_operation_dto(deserializer));
+  }
+
+  @protected
   PegAmountIssueDto sse_decode_box_autoadd_peg_amount_issue_dto(
     SseDeserializer deserializer,
   ) {
@@ -6456,6 +6757,20 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  List<OutgoingOperationDto> sse_decode_list_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <OutgoingOperationDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_outgoing_operation_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<PegRecordDto> sse_decode_list_peg_record_dto(
     SseDeserializer deserializer,
   ) {
@@ -6661,6 +6976,22 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OperationKindDto sse_decode_operation_kind_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return OperationKindDto.values[inner];
+  }
+
+  @protected
+  OperationStateDto sse_decode_operation_state_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return OperationStateDto.values[inner];
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -6789,6 +7120,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  OutgoingOperationDto? sse_decode_opt_box_autoadd_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_outgoing_operation_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PegAmountIssueDto? sse_decode_opt_box_autoadd_peg_amount_issue_dto(
     SseDeserializer deserializer,
   ) {
@@ -6895,6 +7239,41 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     } else {
       return null;
     }
+  }
+
+  @protected
+  OutgoingOperationDto sse_decode_outgoing_operation_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_localId = sse_decode_String(deserializer);
+    var var_kind = sse_decode_operation_kind_dto(deserializer);
+    var var_wallet = sse_decode_chain_dto(deserializer);
+    var var_state = sse_decode_operation_state_dto(deserializer);
+    var var_blocksWallet = sse_decode_bool(deserializer);
+    var var_createdAtMs = sse_decode_u_64(deserializer);
+    var var_destination = sse_decode_String(deserializer);
+    var var_assetId = sse_decode_opt_String(deserializer);
+    var var_amountSat = sse_decode_u_64(deserializer);
+    var var_feeSat = sse_decode_u_64(deserializer);
+    var var_txid = sse_decode_opt_String(deserializer);
+    var var_lastCheckedMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    return OutgoingOperationDto(
+      localId: var_localId,
+      kind: var_kind,
+      wallet: var_wallet,
+      state: var_state,
+      blocksWallet: var_blocksWallet,
+      createdAtMs: var_createdAtMs,
+      destination: var_destination,
+      assetId: var_assetId,
+      amountSat: var_amountSat,
+      feeSat: var_feeSat,
+      txid: var_txid,
+      lastCheckedMs: var_lastCheckedMs,
+      detail: var_detail,
+    );
   }
 
   @protected
@@ -7814,6 +8193,15 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_outgoing_operation_dto(
+    OutgoingOperationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_outgoing_operation_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_peg_amount_issue_dto(
     PegAmountIssueDto self,
     SseSerializer serializer,
@@ -8198,6 +8586,18 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_outgoing_operation_dto(
+    List<OutgoingOperationDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_outgoing_operation_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_peg_record_dto(
     List<PegRecordDto> self,
     SseSerializer serializer,
@@ -8378,6 +8778,24 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_operation_kind_dto(
+    OperationKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_operation_state_dto(
+    OperationStateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -8499,6 +8917,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_outgoing_operation_dto(
+    OutgoingOperationDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_outgoing_operation_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_peg_amount_issue_dto(
     PegAmountIssueDto? self,
     SseSerializer serializer,
@@ -8604,6 +9035,27 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_outgoing_operation_dto(
+    OutgoingOperationDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.localId, serializer);
+    sse_encode_operation_kind_dto(self.kind, serializer);
+    sse_encode_chain_dto(self.wallet, serializer);
+    sse_encode_operation_state_dto(self.state, serializer);
+    sse_encode_bool(self.blocksWallet, serializer);
+    sse_encode_u_64(self.createdAtMs, serializer);
+    sse_encode_String(self.destination, serializer);
+    sse_encode_opt_String(self.assetId, serializer);
+    sse_encode_u_64(self.amountSat, serializer);
+    sse_encode_u_64(self.feeSat, serializer);
+    sse_encode_opt_String(self.txid, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.lastCheckedMs, serializer);
+    sse_encode_opt_String(self.detail, serializer);
   }
 
   @protected
@@ -9434,6 +9886,42 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
   /// Unblinded UTXOs, for SideSwap.
   Future<List<LiquidUtxoDto>> liquidUtxos() =>
       MoozeCoreLib.instance.api.crateApiCoreMoozeCoreLiquidUtxos(that: this);
+
+  /// The oldest operation that blocks new spends from `wallet`. While one
+  /// exists, the host must not start another send, swap or peg from it.
+  Future<OutgoingOperationDto?> opsBlocking({required ChainDto wallet}) =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpsBlocking(
+        that: this,
+        wallet: wallet,
+      );
+
+  /// Settles the open operations of `wallet` that the evidence proves:
+  /// the txid in the wallet or a backend, an input spent elsewhere, or
+  /// absence from two backends for 30 minutes after two syncs. Returns
+  /// the records that moved.
+  Future<List<OutgoingOperationDto>> opsCheck({required ChainDto wallet}) =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpsCheck(
+        that: this,
+        wallet: wallet,
+      );
+
+  /// Every journal record, oldest first.
+  Future<List<OutgoingOperationDto>> opsList() =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpsList(that: this);
+
+  /// Sends the identical signed transaction of an unknown operation
+  /// again. The only retry while the outcome is unknown.
+  Future<OutgoingOperationDto> opsRebroadcast({required String localId}) =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpsRebroadcast(
+        that: this,
+        localId: localId,
+      );
+
+  /// Call after each successful sync of `wallet`.
+  Future<void> opsRecordSync({required ChainDto wallet}) => MoozeCoreLib
+      .instance
+      .api
+      .crateApiCoreMoozeCoreOpsRecordSync(that: this, wallet: wallet);
 
   /// Creates a peg order, stores it under `wallet_id`, funds it from the
   /// wallet and starts tracking it. `external_payout_address` is allowed

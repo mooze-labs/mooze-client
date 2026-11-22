@@ -191,6 +191,7 @@ class CoreLiquidWalletService implements LiquidWalletService {
         final dto =
             await core.liquidSync().timeout(timeout ?? defaultSyncTimeout);
         await _drainEvents(core);
+        await _recordSync(core);
         _emit(
           ServiceLifecycle.connected,
           lastSyncAt: clock.now(),
@@ -441,6 +442,17 @@ class CoreLiquidWalletService implements LiquidWalletService {
     } catch (e, st) {
       return Left(
           serviceFailureFrom(e, chain, operation: operation, stackTrace: st));
+    }
+  }
+
+  /// A successful sync counts toward proving that an unknown broadcast
+  /// of this wallet never reached the network. Best effort: a journal
+  /// error must not fail the sync.
+  Future<void> _recordSync(MoozeCore core) async {
+    try {
+      await core.opsRecordSync(wallet: ChainDto.liquid);
+    } catch (e) {
+      logger.warn('lwk.ops_record_sync_failed', {'error': '$e'});
     }
   }
 

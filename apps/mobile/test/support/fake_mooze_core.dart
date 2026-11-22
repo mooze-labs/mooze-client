@@ -192,6 +192,12 @@ class FakeMoozeCore implements MoozeCore {
     standing(#bitcoinBalance, _emptyBalance);
     standing(#liquidBalance, _emptyBalance);
     standing(#bitcoinBlockHeight, 900000);
+    // The journal of outgoing operations: empty, nothing blocks.
+    standing(#opsList, const <OutgoingOperationDto>[]);
+    standing<OutgoingOperationDto?>(#opsBlocking, null);
+    if (!_standing.containsKey(#opsRecordSync)) {
+      answer<void>(#opsRecordSync, (_) {});
+    }
   }
 
   @override

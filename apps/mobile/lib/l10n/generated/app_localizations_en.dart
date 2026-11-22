@@ -1722,6 +1722,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get ops_unknown_title => 'Unconfirmed payment';
+
+  @override
+  String get ops_unknown_body =>
+      'We couldn\'t confirm whether a payment was sent. Don\'t send it again: we\'re checking the network.';
+
+  @override
+  String get ops_check_status => 'Check status';
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 

@@ -3154,6 +3154,24 @@ abstract class AppLocalizations {
   /// **'1 {ticker} = {price} · atualizado às {time}'**
   String wallet_send_quote_line(String ticker, String price, String time);
 
+  /// No description provided for @ops_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envio sem confirmação'**
+  String get ops_unknown_title;
+
+  /// No description provided for @ops_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se um pagamento foi enviado. Não envie de novo: estamos verificando a rede.'**
+  String get ops_unknown_body;
+
+  /// No description provided for @ops_check_status.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verificar status'**
+  String get ops_check_status;
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:
