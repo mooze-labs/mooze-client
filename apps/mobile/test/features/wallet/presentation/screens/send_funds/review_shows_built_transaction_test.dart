@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
@@ -14,9 +13,8 @@ import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/rev
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_transaction_screen.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
-import 'package:mooze_mobile/themes/app_theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../../support/pump_app.dart';
 
 const _built = 'bc1qbuilt0destination0of0the0prepared0transaction';
 const _typed = 'bc1qtyped0address0still0in0the0live0form0state00';
@@ -28,7 +26,6 @@ bool shows(String fragment) =>
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
-  late ProviderContainer container;
 
   /// Live form state that disagrees with the built transaction: a much
   /// larger amount, another address, another asset, and MAX on.
@@ -39,53 +36,33 @@ void main() {
     c.read(maxSendRequestedProvider.notifier).state = true;
   }
 
+  late TestApp app;
+
   Future<void> pump(
     WidgetTester tester,
     Widget screen, {
     List<Override> overrides = const [],
     void Function(ProviderContainer)? setUp,
   }) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    container = ProviderContainer(
+    app = await pumpApp(
+      tester,
+      home: screen,
       overrides: [
         bitcoinPriceProvider.overrideWith((ref) async => 500000),
         currencySymbolProvider.overrideWithValue(r'R$'),
-        sharedPreferencesProvider.overrideWithValue(prefs),
         ...overrides,
       ],
+      before: (c) {
+        setUp?.call(c);
+        staleForm(c);
+      },
     );
-    setUp?.call(container);
-    staleForm(container);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp.router(
-          locale: const Locale('pt'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) =>
-              Theme(data: AppTheme.darkTheme(context), child: child!),
-          routerConfig: GoRouter(
-            routes: [GoRoute(path: '/', builder: (_, _) => screen)],
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
   }
 
   /// Unmounts the screen and disposes its providers, which own the price
   /// refresh timers.
-  Future<void> finish(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox());
-    container.dispose();
-    await tester.pump(const Duration(minutes: 10));
-  }
+  Future<void> finish(WidgetTester tester) => app.close(tester);
 
   group('on-chain review', () {
     testWidgets('shows the built amount, address and asset, not the form', (
