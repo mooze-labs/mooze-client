@@ -242,6 +242,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Requerir autenticación tras un período de inactividad';
 
   @override
+  String get security_device_passcode_title =>
+      'Abrir con el código del dispositivo';
+
+  @override
+  String get security_device_passcode_subtitle =>
+      'Por si olvidas el PIN. Ver la frase de recuperación, borrar la billetera y cambiar el PIN siguen pidiendo el PIN de Mooze.';
+
+  @override
   String get security_privacy_shield_title => 'Proteger el selector de apps';
 
   @override

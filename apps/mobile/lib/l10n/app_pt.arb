@@ -87,6 +87,8 @@
   "settings_security": "Segurança",
   "security_session_lock_title": "Usar bloqueio por Biometria/PIN",
   "security_session_lock_subtitle": "Exigir autenticação após um período de inatividade",
+  "security_device_passcode_title": "Abrir com a senha do aparelho",
+  "security_device_passcode_subtitle": "Para quem esquecer o PIN. Ver a frase de recuperação, apagar a carteira e trocar o PIN continuam pedindo o PIN da Mooze.",
   "security_privacy_shield_title": "Proteger o alternador de apps",
   "security_privacy_shield_subtitle": "Ocultar o conteúdo da carteira no alternador de apps",
   "security_lock_after": "Bloquear após",

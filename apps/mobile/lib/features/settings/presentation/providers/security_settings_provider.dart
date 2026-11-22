@@ -74,3 +74,28 @@ final sessionLockTimeoutProvider =
     NotifierProvider<SessionLockTimeoutNotifier, SessionLockTimeout>(
       SessionLockTimeoutNotifier.new,
     );
+
+/// "Use the device passcode to unlock Mooze" — whether the PIN screen of a
+/// plain unlock offers the device passcode, for a user who forgot the PIN.
+///
+/// Default OFF: the device passcode is often known to people around the
+/// user. Flows that must prove the user knows the app PIN (seed reveal,
+/// deletion, PIN change, security settings) never offer it, whatever this
+/// says: they use a forced check.
+class DevicePasscodeUnlockNotifier extends Notifier<bool> {
+  static const prefsKey = 'devicePasscodeUnlockAllowed';
+
+  @override
+  bool build() =>
+      ref.read(sharedPreferencesProvider).getBool(prefsKey) ?? false;
+
+  Future<void> setAllowed(bool allowed) async {
+    await ref.read(sharedPreferencesProvider).setBool(prefsKey, allowed);
+    state = allowed;
+  }
+}
+
+final devicePasscodeUnlockProvider =
+    NotifierProvider<DevicePasscodeUnlockNotifier, bool>(
+      DevicePasscodeUnlockNotifier.new,
+    );

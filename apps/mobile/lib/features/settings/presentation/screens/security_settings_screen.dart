@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:mooze_mobile/features/settings/domain/entities/session_lock_timeout.dart';
+import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/toggle.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/label_settings.dart';
@@ -24,6 +26,7 @@ class SecuritySettingsScreen extends ConsumerWidget {
     final sessionLockEnabled = ref.watch(sessionLockEnabledProvider);
     final privacyShieldEnabled = ref.watch(privacyShieldEnabledProvider);
     final timeout = ref.watch(sessionLockTimeoutProvider);
+    final devicePasscodeAllowed = ref.watch(devicePasscodeUnlockProvider);
 
     // The rows have no icons, so the hairlines start at the row text.
     const divider = PanelDivider(indent: LabelSettings.horizontalPadding);
@@ -47,6 +50,16 @@ class SecuritySettingsScreen extends ConsumerWidget {
                       onChange: (v) => ref
                           .read(sessionLockEnabledProvider.notifier)
                           .setEnabled(v),
+                    ),
+                  ),
+                  divider,
+                  SettingsSwitchRow(
+                    title: t.security_device_passcode_title,
+                    subtitle: t.security_device_passcode_subtitle,
+                    toggle: Toggle(
+                      value: devicePasscodeAllowed,
+                      onChange: (allowed) =>
+                          _setDevicePasscode(context, ref, allowed),
                     ),
                   ),
                   if (!sessionLockEnabled) ...[
@@ -89,6 +102,28 @@ class SecuritySettingsScreen extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Turning the device passcode on weakens the unlock, so it takes the app
+  /// PIN first (a forced check, which never accepts the device passcode).
+  /// Turning it off needs nothing.
+  void _setDevicePasscode(BuildContext context, WidgetRef ref, bool allowed) {
+    final notifier = ref.read(devicePasscodeUnlockProvider.notifier);
+    if (!allowed) {
+      notifier.setAllowed(false);
+      return;
+    }
+    context.push(
+      '/setup/pin/verify',
+      extra: VerifyPinArgs(
+        onPinConfirmed: () async {
+          await notifier.setAllowed(true);
+          if (context.mounted) context.pop();
+        },
+        forceAuth: true,
+        canGoBack: true,
       ),
     );
   }

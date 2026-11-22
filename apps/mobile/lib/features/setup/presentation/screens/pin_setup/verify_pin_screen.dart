@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/app_resumed.dart';
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
@@ -59,10 +60,10 @@ class VerifyPinScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<VerifyPinScreen> createState() => _VerifyPinScreenState();
+  ConsumerState<VerifyPinScreen> createState() => VerifyPinScreenState();
 }
 
-class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
+class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     with TickerProviderStateMixin, StageHaptics<VerifyPinScreen> {
   final TextEditingController _pinController = TextEditingController();
   late final BiometricSeal _seal = BiometricSeal(
@@ -222,7 +223,10 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     // would suppress the privacy shield forever.
     authPrompt.begin();
     final result = await biometricService
-        .unlockWithBiometric(reason: t.pin_biometric_access_reason)
+        .unlockWithBiometric(
+          reason: t.pin_biometric_access_reason,
+          cancelLabel: t.pin_use_pin,
+        )
         .run()
         .whenComplete(authPrompt.end);
 
@@ -268,9 +272,23 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     widget.onPinConfirmed();
   }
 
+  /// Whether this check may take the device passcode instead of the PIN.
+  ///
+  /// Never for a forced check: seed reveal, deletion and PIN change must
+  /// prove the user knows the app PIN, and the device passcode is often
+  /// known to others. For a plain unlock, only when the user turned it on.
+  bool get _deviceCredentialAllowed =>
+      !widget.forceAuth && ref.read(devicePasscodeUnlockProvider);
+
+  /// Test hook: runs the device-passcode fallback as its button would.
+  @visibleForTesting
+  Future<void> debugAuthWithDeviceCredential() => _authWithDeviceCredential();
+
   /// Emergency fallback: lets users who forgot their PIN unlock using only
-  /// device credentials. Only shown when biometric auth is not enabled.
+  /// device credentials. Only shown when biometric auth is not enabled, and
+  /// only where [_deviceCredentialAllowed].
   Future<void> _authWithDeviceCredential() async {
+    if (!_deviceCredentialAllowed) return;
     final t = AppLocalizations.of(context);
     final biometricService = ref.read(biometricServiceProvider);
     final authPrompt = ref.read(authPromptActiveProvider.notifier);
@@ -410,7 +428,7 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         isLoading: _isVerifying,
       ),
       // Emergency device-credential fallback for users who forgot their PIN.
-      footer: canUseBiometric
+      footer: canUseBiometric || !_deviceCredentialAllowed
           ? null
           : TextButton(
               onPressed: _authWithDeviceCredential,
