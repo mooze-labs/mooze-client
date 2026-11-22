@@ -3,7 +3,7 @@ import 'package:mooze_mobile/features/swap/data/models.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/swap_controller.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
-import 'fake_swap_repository.dart';
+import '../../../support/fake_swap_repository.dart';
 
 final lbtc = Asset.lbtc.id;
 final usdt = Asset.usdt.id;

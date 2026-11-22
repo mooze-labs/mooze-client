@@ -22,7 +22,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/fake_core_sync_helpers.dart';
-import 'fake_peg_orchestrator.dart';
+import '../../../support/fake_peg_orchestrator.dart';
 import 'fixed_fee_provider.dart';
 import 'peg_rule_core_sync_helpers.dart';
 

@@ -40,7 +40,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../shared/fake_core_sync_helpers.dart';
 import '../../../../shared/widgets/motion/motion_test_helpers.dart';
 import '../check_digit_core_sync_helpers.dart';
-import '../pix_send_fakes.dart';
+import '../../../../support/pix_send_fakes.dart';
 
 const _cpf = '52998224725';
 const _email = 'ana@exemplo.com.br';
