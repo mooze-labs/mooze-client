@@ -6,5 +6,4 @@ abstract class PinSetupRepository {
     String pin, {
     required PinWriteAuthorization authorization,
   });
-  TaskEither<String, bool> validatePin(String pin);
 }

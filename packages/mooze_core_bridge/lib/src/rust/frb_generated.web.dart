@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/core.dart';
+import 'api/pin.dart';
 import 'api/pix.dart';
 import 'api/swap.dart';
 import 'api/types.dart';

@@ -11,7 +11,7 @@ import 'package:mooze_mobile/shared/authentication/providers/biometric_service_p
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/providers/has_pin_provider.dart';
-import 'package:mooze_mobile/shared/key_management/store/pin_store.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_entry_view.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
@@ -83,7 +83,7 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
     if (!mounted) return;
 
     result.match((failure) {
-      if (failure == PinStore.unauthorized) {
+      if (failure == PinService.unauthorized) {
         // The change was not confirmed with the current PIN in time, or
         // the route was opened without it: nothing was written.
         AppSnackBar.error(context, t.pin_change_unauthorized);

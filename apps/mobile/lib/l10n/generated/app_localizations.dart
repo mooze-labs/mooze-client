@@ -1246,6 +1246,60 @@ abstract class AppLocalizations {
   /// **'Use sua biometria ou senha do dispositivo para redefinir o PIN'**
   String get pin_reset_biometric_reason;
 
+  /// No description provided for @pin_locked_wait.
+  ///
+  /// In pt, this message translates to:
+  /// **'Muitas tentativas. Tente de novo em {time}.'**
+  String pin_locked_wait(String time);
+
+  /// No description provided for @pin_attempts_left.
+  ///
+  /// In pt, this message translates to:
+  /// **'PIN incorreto. Restam {count} tentativas antes do bloqueio.'**
+  String pin_attempts_left(int count);
+
+  /// No description provided for @pin_hard_locked.
+  ///
+  /// In pt, this message translates to:
+  /// **'PIN bloqueado depois de 10 tentativas erradas. Confirme sua frase de recuperação para criar um PIN novo.'**
+  String get pin_hard_locked;
+
+  /// No description provided for @pin_recover_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recuperar com a frase de recuperação'**
+  String get pin_recover_action;
+
+  /// No description provided for @pin_recover_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Frase de recuperação'**
+  String get pin_recover_title;
+
+  /// No description provided for @pin_recover_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite as palavras da sua frase de recuperação, na ordem, separadas por espaço. Depois você cria um PIN novo.'**
+  String get pin_recover_body;
+
+  /// No description provided for @pin_recover_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'palavra1 palavra2 palavra3 …'**
+  String get pin_recover_hint;
+
+  /// No description provided for @pin_recover_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirmar frase'**
+  String get pin_recover_confirm;
+
+  /// No description provided for @pin_recover_mismatch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Essa não é a frase de recuperação desta carteira.'**
+  String get pin_recover_mismatch;
+
   /// No description provided for @pin_digits_entered.
   ///
   /// In pt, this message translates to:

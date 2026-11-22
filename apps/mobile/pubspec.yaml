@@ -41,7 +41,6 @@ dependencies:
   url_launcher: ^6.3.1
   local_auth: ^2.3.0
   crypto: ^3.0.6
-  encrypt: ^5.0.3
   pinput: ^5.0.1
   ffigen: ^18.0.0
   mobile_scanner: ^7.0.0

@@ -22,6 +22,8 @@ enum RouteClass {
 const Map<String, RouteClass> _exactRoutes = {
   '/splash': RouteClass.public,
   '/setup/pin/verify': RouteClass.public,
+  // Lifts the PIN hard lock with the recovery phrase.
+  '/setup/pin/recover': RouteClass.public,
   '/setup/first-access': RouteClass.onboarding,
   '/setup/onboarding': RouteClass.onboarding,
   '/setup/import-wallet': RouteClass.onboarding,

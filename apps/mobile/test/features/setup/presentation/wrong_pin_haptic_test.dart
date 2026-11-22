@@ -14,10 +14,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/authentication/fake_biometrics.dart';
 import '../../../shared/widgets/motion/motion_test_helpers.dart';
+import '../../../support/fake_pin_kdf.dart';
 import 'setup_test_app.dart';
-import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/store/key_store_impl.dart';
-import 'package:mooze_mobile/shared/key_management/store/pin_store_impl.dart';
+import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
@@ -135,9 +135,9 @@ void main() {
       recordHaptics(tester);
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      await PinStoreImpl(
-      keyStore: KeyStoreImpl(),
-    ).save('111111', authorization: const InitialPinSetup()).run();
+      for (final e in legacyPinValues('111111').entries) {
+        await KeyStoreImpl().saveKey(e.key, e.value).run();
+      }
       var confirmed = false;
       final router = GoRouter(
         initialLocation: '/before',
@@ -153,6 +153,7 @@ void main() {
             biometricServiceProvider.overrideWithValue(
               FakeBiometrics(passcodeDevice),
             ),
+            pinKdfProvider.overrideWithValue(FakePinKdf()),
           ],
         ),
       );

@@ -1,9 +1,8 @@
-//! Secrets in the [`SecureStore`]: wallet mnemonic and PIN hash.
+//! The wallet mnemonic in the [`SecureStore`]. The PIN hash belongs to the
+//! app's PIN service; [`crate::auth::hash_pin`] is its KDF.
 //!
 //! Values are raw UTF-8 strings, the same bytes `flutter_secure_storage` holds,
 //! so an existing wallet reads back without migration.
-
-use bdk_wallet::bitcoin::hashes::{sha256, Hash};
 
 use crate::domain::{AppNetwork, WalletCredentials};
 use crate::ports::SecureStore;
@@ -13,12 +12,6 @@ use super::json::{get_string, put_string};
 
 /// Secure-store key of the wallet mnemonic. The name is part of the stored data format.
 pub const MNEMONIC_KEY: &str = "mnemonic_mainWallet";
-/// Secure-store key of the PIN salt.
-pub const PIN_SALT_KEY: &str = "pinSalt";
-/// Secure-store key of the salted PIN hash.
-pub const HASHED_PIN_KEY: &str = "hashedPin";
-/// Minimum PIN length.
-pub const MIN_PIN_LENGTH: usize = 6;
 
 /// Loads and saves [`WalletCredentials`].
 #[derive(Debug, Clone)]
@@ -115,65 +108,6 @@ pub async fn get_mnemonic<S: SecureStore>(store: &S) -> Result<Option<String>> {
     get_string(store, MNEMONIC_KEY).await
 }
 
-/// Salted SHA-256 PIN hash.
-#[derive(Debug, Clone)]
-pub struct PinStore<S: SecureStore> {
-    store: S,
-}
-
-impl<S: SecureStore> PinStore<S> {
-    /// PIN store over `store`.
-    pub fn new(store: S) -> Self {
-        Self { store }
-    }
-
-    /// Saves the PIN hash. `salt` must be 16 random bytes from the platform.
-    pub async fn save(&self, pin: &str, salt: &[u8; 16]) -> Result<()> {
-        // NOTE: The length counts UTF-16 units. For digits, this equals the char count.
-        if pin.encode_utf16().count() < MIN_PIN_LENGTH {
-            return Err(Error::invalid("PIN deve ter pelo menos 6 caracteres"));
-        }
-        let salt_b64 = base64_encode(salt);
-        let digest = hash_pin(pin, &salt_b64);
-        put_string(&self.store, PIN_SALT_KEY, &salt_b64).await?;
-        put_string(&self.store, HASHED_PIN_KEY, &digest).await
-    }
-
-    /// Checks `pin` against the stored hash.
-    pub async fn validate(&self, pin: &str) -> Result<bool> {
-        let salt = get_string(&self.store, PIN_SALT_KEY)
-            .await?
-            .ok_or_else(|| Error::InvalidState("Salt não encontrado.".into()))?;
-        let hashed = get_string(&self.store, HASHED_PIN_KEY)
-            .await?
-            .ok_or_else(|| Error::InvalidState("PIN não configurado.".into()))?;
-        Ok(hash_pin(pin, &salt) == hashed)
-    }
-
-    /// True if a salt is stored. Read errors count as no PIN.
-    pub async fn has_pin(&self) -> bool {
-        matches!(get_string(&self.store, PIN_SALT_KEY).await, Ok(Some(_)))
-    }
-
-    /// Deletes salt and hash.
-    pub async fn delete_pin(&self) -> Result<()> {
-        self.store.delete(PIN_SALT_KEY).await?;
-        self.store.delete(HASHED_PIN_KEY).await
-    }
-}
-
-/// Lower-case hex SHA-256 of `pin + salt`, as `sha256.convert(utf8.encode("$pin$salt"))`.
-pub fn hash_pin(pin: &str, salt: &str) -> String {
-    let digest = sha256::Hash::hash(format!("{pin}{salt}").as_bytes());
-    digest.to_byte_array().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Standard base64 with padding.
-pub fn base64_encode(bytes: &[u8]) -> String {
-    use bdk_wallet::bitcoin::base64::Engine;
-    bdk_wallet::bitcoin::base64::engine::general_purpose::STANDARD.encode(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,30 +174,5 @@ mod tests {
         assert!(normalize_mnemonic("one two three").is_err());
         assert_eq!(generate_mnemonic(&[0u8; 16]).unwrap(), WORDS12);
         assert_eq!(generate_mnemonic(&[0u8; 32]).unwrap().split(' ').count(), 24);
-    }
-
-    #[test]
-    fn pin_save_validate_delete() {
-        block_on(async {
-            let p = PinStore::new(MemoryKv::new());
-            assert!(!p.has_pin().await);
-            assert!(matches!(p.validate("123456").await, Err(Error::InvalidState(_))));
-            assert!(p.save("12345", &[1; 16]).await.is_err());
-            p.save("123456", &[7; 16]).await.unwrap();
-            assert!(p.has_pin().await);
-            assert!(p.validate("123456").await.unwrap());
-            assert!(!p.validate("654321").await.unwrap());
-            p.delete_pin().await.unwrap();
-            assert!(!p.has_pin().await);
-        });
-    }
-
-    #[test]
-    fn credential_helpers() {
-        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(&[0u8; 16]), "AAAAAAAAAAAAAAAAAAAAAA==");
-        // sha256("abc")
-        assert_eq!(hash_pin("a", "bc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 }

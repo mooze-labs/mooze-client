@@ -22,8 +22,8 @@ pub use manager::{
     REMOTE_AUTH_NOT_CONFIGURED, UNSAFE_DEVICE,
 };
 pub use pin::{
-    hash_pin, PinService, HASHED_PIN_KEY, LAST_AUTH_TIME_KEY, MAX_PIN_ATTEMPTS, MIN_PIN_LENGTH, PIN_ATTEMPTS_KEY,
-    PIN_SALT_KEY,
+    hash_pin, hash_pin_with, pin_hash_needs_upgrade, verify_pin, MIN_PIN_LENGTH, PIN_HASH_V2_PREFIX, PIN_KDF_LOG_N,
+    PIN_KDF_P, PIN_KDF_R,
 };
 pub use session::{AuthChallenge, Session};
 pub use signature::{

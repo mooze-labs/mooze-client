@@ -636,6 +636,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use your biometrics or device password to reset the PIN';
 
   @override
+  String pin_locked_wait(String time) {
+    return 'Too many attempts. Try again in $time.';
+  }
+
+  @override
+  String pin_attempts_left(int count) {
+    return 'Wrong PIN. $count attempts left before the lock.';
+  }
+
+  @override
+  String get pin_hard_locked =>
+      'PIN locked after 10 wrong attempts. Confirm your recovery phrase to create a new PIN.';
+
+  @override
+  String get pin_recover_action => 'Recover with the recovery phrase';
+
+  @override
+  String get pin_recover_title => 'Recovery phrase';
+
+  @override
+  String get pin_recover_body =>
+      'Type the words of your recovery phrase, in order, separated by spaces. Then you create a new PIN.';
+
+  @override
+  String get pin_recover_hint => 'word1 word2 word3 …';
+
+  @override
+  String get pin_recover_confirm => 'Confirm phrase';
+
+  @override
+  String get pin_recover_mismatch =>
+      'This is not the recovery phrase of this wallet.';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count of $total digits entered';
   }

@@ -642,6 +642,40 @@ class AppLocalizationsEs extends AppLocalizations {
       'Usa tu biometría o la contraseña del dispositivo para restablecer el PIN';
 
   @override
+  String pin_locked_wait(String time) {
+    return 'Demasiados intentos. Inténtalo de nuevo en $time.';
+  }
+
+  @override
+  String pin_attempts_left(int count) {
+    return 'PIN incorrecto. Quedan $count intentos antes del bloqueo.';
+  }
+
+  @override
+  String get pin_hard_locked =>
+      'PIN bloqueado tras 10 intentos fallidos. Confirma tu frase de recuperación para crear un PIN nuevo.';
+
+  @override
+  String get pin_recover_action => 'Recuperar con la frase de recuperación';
+
+  @override
+  String get pin_recover_title => 'Frase de recuperación';
+
+  @override
+  String get pin_recover_body =>
+      'Escribe las palabras de tu frase de recuperación, en orden, separadas por espacios. Después creas un PIN nuevo.';
+
+  @override
+  String get pin_recover_hint => 'palabra1 palabra2 palabra3 …';
+
+  @override
+  String get pin_recover_confirm => 'Confirmar frase';
+
+  @override
+  String get pin_recover_mismatch =>
+      'Esta no es la frase de recuperación de esta billetera.';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count de $total dígitos ingresados';
   }
