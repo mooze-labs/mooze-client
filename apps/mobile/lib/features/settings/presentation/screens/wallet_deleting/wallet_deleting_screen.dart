@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/di/providers/pix_repository_provider.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
@@ -16,6 +18,7 @@ import 'package:mooze_mobile/shared/key_management/providers/mnemonic_provider.d
 import 'package:mooze_mobile/shared/network/providers.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
+import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/route_entrance.dart';
@@ -41,8 +44,14 @@ import 'widgets/closing_scene.dart';
 /// The delete cannot stop halfway, so the screen cannot be left while it
 /// runs. If it fails, the coins come back to the orbit, and a glass panel
 /// offers to try again or to go back.
+///
+/// It deletes only with a valid [authorization], issued after the PIN in
+/// the same flow and redeemed once here. Opened any other way, it deletes
+/// nothing and goes back to the settings.
 class WalletDeletingScreen extends ConsumerStatefulWidget {
-  const WalletDeletingScreen({super.key});
+  const WalletDeletingScreen({super.key, required this.authorization});
+
+  final DeleteAuthorization? authorization;
 
   /// Wait between two coins leaving the orbit.
   static const Duration departureStagger = Duration(milliseconds: 240);
@@ -89,6 +98,12 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
 
   final List<Timer> _timers = [];
   bool _started = false;
+
+  /// Set once the token was redeemed. A retry after a failure keeps it.
+  bool _authorized = false;
+
+  /// The route was opened without a valid token.
+  bool _rejected = false;
   bool _still = false;
   bool _failed = false;
 
@@ -122,8 +137,24 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
     _still = Motion.isReduced(context);
     if (_started) return;
     _started = true;
+    final gate = ref.read(deleteAuthorizationProvider.notifier);
+    if (!gate.accepts(widget.authorization)) {
+      _rejected = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reject());
+      return;
+    }
     if (!_still) _spin.repeat();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _delete());
+    // The token is spent after the frame: providers are not changed while
+    // the tree builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!gate.redeem(widget.authorization)) {
+        _reject();
+        return;
+      }
+      _authorized = true;
+      _delete();
+    });
     // The first coin does not leave under the page transition.
     afterRouteEntrance(context, _depart);
   }
@@ -162,8 +193,19 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
     _timers.clear();
   }
 
-  Future<void> _delete() async {
+  /// Leaves without deleting anything.
+  void _reject() {
     if (!mounted) return;
+    setState(() => _rejected = true);
+    AppSnackBar.error(
+      context,
+      AppLocalizations.of(context).delete_wallet_authorization_required,
+    );
+    context.go('/settings');
+  }
+
+  Future<void> _delete() async {
+    if (!mounted || !_authorized) return;
     try {
       ref.invalidate(pixRepositoryProvider);
       final controller = await ref.read(appLifecycleControllerProvider.future);
@@ -274,6 +316,9 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_rejected) {
+      return const Scaffold(body: SizedBox.expand(child: AppBackdrop()));
+    }
     final t = AppLocalizations.of(context);
     return PopScope(
       // The delete cannot stop halfway: the screen can be left only after

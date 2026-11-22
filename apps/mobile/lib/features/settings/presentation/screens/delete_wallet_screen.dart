@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/delete_wallet/delete_wallet_sign.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/settings_page_scaffold.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/title_and_subtitle_create_wallet.dart';
@@ -88,7 +89,15 @@ class _DeleteWalletScreenState extends ConsumerState<DeleteWalletScreen> {
         // then never returns. The slide comes back now, for when the user
         // comes back here after a failed delete.
         setState(() => _awaitingPin = false);
-        context.pushReplacement('/settings/delete-wallet/deleting');
+        // The deleting screen deletes only with this token, so no other way
+        // into its route can delete the wallet.
+        final authorization = ref
+            .read(deleteAuthorizationProvider.notifier)
+            .issue();
+        context.pushReplacement(
+          '/settings/delete-wallet/deleting',
+          extra: authorization,
+        );
       },
       forceAuth: true,
     );

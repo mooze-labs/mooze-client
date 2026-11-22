@@ -650,6 +650,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get language_system => 'Device language';
 
   @override
+  String get delete_wallet_authorization_required =>
+      'Confirm with your PIN to delete the wallet.';
+
+  @override
   String get delete_wallet_title => 'Delete wallet';
 
   @override

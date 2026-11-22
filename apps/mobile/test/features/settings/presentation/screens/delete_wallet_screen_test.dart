@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
@@ -129,6 +132,18 @@ void main() {
     expect(find.text('PIN'), findsNothing);
     // The deleting screen deletes, not this one.
     verifyNever(() => lifecycle.deleteWalletAndReimport());
+    // It hands over a fresh token that the deleting screen will accept.
+    final token = opened.extras.last;
+    expect(token, isA<DeleteAuthorization>());
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Navigator).first),
+    );
+    expect(
+      container
+          .read(deleteAuthorizationProvider.notifier)
+          .accepts(token as DeleteAuthorization),
+      isTrue,
+    );
 
     // Back from a failed delete, straight to this screen, ready again.
     await tester.binding.handlePopRoute();

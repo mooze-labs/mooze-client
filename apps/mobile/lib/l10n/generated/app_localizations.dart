@@ -1276,6 +1276,12 @@ abstract class AppLocalizations {
   /// **'Idioma do dispositivo'**
   String get language_system;
 
+  /// No description provided for @delete_wallet_authorization_required.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirme com o seu PIN para deletar a carteira.'**
+  String get delete_wallet_authorization_required;
+
   /// No description provided for @delete_wallet_title.
   ///
   /// In pt, this message translates to:

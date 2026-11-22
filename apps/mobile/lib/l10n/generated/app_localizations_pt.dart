@@ -655,6 +655,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get language_system => 'Idioma do dispositivo';
 
   @override
+  String get delete_wallet_authorization_required =>
+      'Confirme com o seu PIN para deletar a carteira.';
+
+  @override
   String get delete_wallet_title => 'Deletar carteira';
 
   @override

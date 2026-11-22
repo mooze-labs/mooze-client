@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,8 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_lifecycle_controller.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/wallet_deleting_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/widgets/closing_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/onboarding/widgets/onboarding_scene.dart';
@@ -18,6 +21,7 @@ import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
+import 'package:mooze_mobile/shared/clock/clock.dart' as app;
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_coins.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_hero.dart';
@@ -57,6 +61,20 @@ class _FakeLifecycle implements AppLifecycleController {
 
 class _MockSession extends Mock implements SessionManagerService {}
 
+class _WallClock implements app.Clock {
+  DateTime current = DateTime.utc(2026, 11, 22, 12);
+
+  @override
+  DateTime now() => current;
+
+  @override
+  Future<void> sleep(Duration duration) async => current = current.add(duration);
+}
+
+/// Issues a valid token, as the delete screen does after the PIN.
+DeleteAuthorization? _issued(ProviderContainer container) =>
+    container.read(deleteAuthorizationProvider.notifier).issue();
+
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
   const step = Duration(milliseconds: 16);
@@ -69,6 +87,8 @@ void main() {
   late OpenedRoutes opened;
   late List<(String, Duration)> haptics;
   late Duration clock;
+  late _WallClock wallClock;
+  late ProviderContainer container;
   Duration? forgotAt;
 
   setUp(() {
@@ -82,6 +102,7 @@ void main() {
     opened = OpenedRoutes();
     haptics = [];
     clock = Duration.zero;
+    wallClock = _WallClock();
   });
 
   Future<void> advance(WidgetTester tester, Duration time) async {
@@ -96,7 +117,14 @@ void main() {
   /// delete screen, and waits for its page transition.
   /// With [realOnboarding], the onboarding is the one of the app, not a
   /// stub.
-  Future<void> open(WidgetTester tester, {bool realOnboarding = false}) async {
+  /// [authorize] gives the token the route is opened with; by default a
+  /// valid one, issued as the delete screen issues it after the PIN.
+  Future<void> open(
+    WidgetTester tester, {
+    bool realOnboarding = false,
+    DeleteAuthorization? Function(ProviderContainer container) authorize =
+        _issued,
+  }) async {
     usePhoneSize(tester);
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -117,8 +145,11 @@ void main() {
         ),
         GoRoute(
           path: deleting,
-          builder: (_, _) => const WalletDeletingScreen(),
+          builder: (_, state) => WalletDeletingScreen(
+            authorization: state.extra as DeleteAuthorization?,
+          ),
         ),
+        opened.stub('/settings'),
         if (realOnboarding)
           setupRoutes.whereType<GoRoute>().singleWhere(
             (route) => route.path == '/setup/onboarding',
@@ -133,10 +164,14 @@ void main() {
         overrides: [
           appLifecycleControllerProvider.overrideWith((_) async => lifecycle),
           sessionManagerServiceProvider.overrideWithValue(session),
+          clockProvider.overrideWithValue(wallClock),
         ],
       ),
     );
-    unawaited(router.push(deleting));
+    container = ProviderScope.containerOf(
+      tester.element(find.text('before')),
+    );
+    unawaited(router.push(deleting, extra: authorize(container)));
     await tester.pump();
     await tester.pump();
   }
@@ -475,5 +510,75 @@ void main() {
 
     await advance(tester, WalletDeletingScreen.doneHold + step * 2);
     expect(opened.last, '/setup/onboarding');
+  });
+
+  group('authorization', () {
+    Future<void> expectNoDelete(WidgetTester tester) async {
+      await advance(tester, const Duration(seconds: 2));
+      expect(lifecycle.deletes, isEmpty);
+      expect(opened.last, '/settings');
+      expect(find.text(t.delete_wallet_authorization_required), findsOneWidget);
+    }
+
+    testWidgets('opened without a token, it deletes nothing and goes back to '
+        'the settings', (tester) async {
+      await open(tester, authorize: (_) => null);
+
+      await expectNoDelete(tester);
+    });
+
+    testWidgets('a token that was not issued deletes nothing', (tester) async {
+      await open(
+        tester,
+        authorize: (c) {
+          _issued(c);
+          return DeleteAuthorization(
+            nonce: 'f' * 32,
+            issuedAt: wallClock.now(),
+          );
+        },
+      );
+
+      await expectNoDelete(tester);
+    });
+
+    testWidgets('a token older than a minute deletes nothing', (tester) async {
+      await open(
+        tester,
+        authorize: (c) {
+          final token = _issued(c);
+          wallClock.current = wallClock.current.add(
+            const Duration(seconds: 61),
+          );
+          return token;
+        },
+      );
+
+      await expectNoDelete(tester);
+    });
+
+    testWidgets('a valid token deletes once and is spent', (tester) async {
+      await open(tester);
+      await advance(tester, const Duration(milliseconds: 200));
+
+      expect(lifecycle.deletes, hasLength(1));
+      expect(container.read(deleteAuthorizationProvider), isNull);
+    });
+
+    testWidgets('the same token cannot open a second delete', (tester) async {
+      late DeleteAuthorization? token;
+      await open(
+        tester,
+        authorize: (c) => token = _issued(c),
+      );
+      await advance(tester, const Duration(milliseconds: 200));
+      expect(lifecycle.deletes, hasLength(1));
+
+      final router = GoRouter.of(tester.element(find.byType(ClosingScene)));
+      unawaited(router.push(deleting, extra: token));
+      await advance(tester, const Duration(seconds: 2));
+
+      expect(lifecycle.deletes, hasLength(1));
+    });
   });
 }
