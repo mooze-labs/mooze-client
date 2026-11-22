@@ -13,8 +13,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     private lateinit var credentialBridge: CredentialAuthBridge
 
+    private val paymentLinks = PaymentLinkBridge()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A recreated activity gets its old intent again: its link was
+        // already handled.
+        if (savedInstanceState == null) {
+            paymentLinks.onIntent(intent)
+        }
         // The recent apps show the app blank, not the wallet. The privacy
         // shield of Flutter needs a new frame, which Android may not wait
         // for before it takes the picture of the recent apps. Screenshots
@@ -38,7 +45,31 @@ class MainActivity : FlutterFragmentActivity() {
 
         credentialBridge = CredentialAuthBridge(this)
         credentialBridge.register(flutterEngine)
+
+        paymentLinks.register(flutterEngine)
     }
+
+    // Payment links come through PaymentLinkBridge only. The activity is
+    // exported, so any app can start it with any intent: none of what the
+    // intent carries may pick a route or an engine.
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        paymentLinks.onIntent(intent)
+    }
+
+    /** Also off in the manifest (`flutter_deeplinking_enabled`). */
+    override fun shouldHandleDeeplinking(): Boolean = false
+
+    /** Ignores the `route` extra: boot always starts at the splash. */
+    override fun getInitialRoute(): String = "/"
+
+    /** Ignores the `cached_engine_id` extra: an unknown id would crash. */
+    override fun getCachedEngineId(): String? = null
+
+    /** Ignores the `cached_engine_group_id` extra, for the same reason. */
+    override fun getCachedEngineGroupId(): String? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)

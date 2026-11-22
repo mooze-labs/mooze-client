@@ -29,11 +29,10 @@ import 'package:mooze_mobile/shared/authentication/providers/ensure_auth_session
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
-import 'package:mooze_mobile/shared/deep_links/pending_payment_link.dart';
+import 'package:mooze_mobile/shared/deep_links/pending_payment_link_consumer.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_history_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_applier.dart';
 import '../../widgets/widgets.dart';
 
 /// Side margin of the home content.
@@ -68,28 +67,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _markNotifierHomeReached();
       _logMountTime();
       _scheduleDeferredLoads();
-      _consumePendingPaymentLink();
     });
-    PendingPaymentLink.value.addListener(_consumePendingPaymentLink);
-  }
-
-  /// Opens the send flow prefilled when a `bitcoin:` / `liquidnetwork:` link
-  /// was captured by the router (cold start or while running). Home is the
-  /// first screen that exists only after boot, so consuming here guarantees
-  /// the wallet providers are ready. Invalid links get a snackbar.
-  void _consumePendingPaymentLink() {
-    if (!mounted) return;
-    final raw = PendingPaymentLink.take();
-    if (raw == null) return;
-    final result = PaymentRequestApplier.apply(ref, raw);
-    if (!result.isValid) {
-      AppSnackBar.error(
-        context,
-        AppLocalizations.of(context).deeplink_invalid_payment,
-      );
-      return;
-    }
-    context.push('/send-asset');
   }
 
   void _openPix() => context.go('/pix');
@@ -139,7 +117,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   void dispose() {
-    PendingPaymentLink.value.removeListener(_consumePendingPaymentLink);
     _pull.dispose();
     super.dispose();
   }
@@ -168,78 +145,83 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isSyncing = syncPhase == SyncPhase.running;
     final isLoadingData = !hasBootedOnce || isSyncing;
 
-    return AuthInitializerWidget(
-      child: BackgroundSyncIndicator(
-        child: Scaffold(
-          // Debug-only entry point: long-press to open the raw-tx dump
-          // (BDK + LWK + Breez + V2 store), tap to open the swap
-          // simulator. Compiled out of release builds via `kDebugMode`.
-          floatingActionButton: kDebugMode
-              ? FloatingActionButton.small(
-                  heroTag: 'dev-tools',
-                  tooltip: 'Tap: swap simulator · Long-press: raw tx dump',
-                  backgroundColor: Colors.deepPurple,
-                  onPressed: () => context.push('/dev/swap-simulator'),
-                  child: GestureDetector(
-                    onLongPress: () => context.push('/dev/raw-tx-dump'),
-                    child: const Icon(Icons.bug_report, color: Colors.white),
-                  ),
-                )
-              : null,
-          floatingActionButtonLocation: FloatingActionButtonLocation.startTop,
-          body: Stack(
-            children: [
-              // The shared backdrop of the main screens. The status bar area
-              // shows its top.
-              const Positioned.fill(child: AppBackdrop()),
-              PlatformSafeArea(
-                iosTop: true,
-                androidTop: true,
-                androidBottom: false,
-                child: RefreshScrollView(
-                  controller: _pull,
-                  onRefresh: _refreshData,
-                  padding: const EdgeInsets.symmetric(horizontal: _homeMargin),
-                  child: StaggeredEntrance(
-                    sessionKey: HomeScreen,
-                    sections: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LogoHeader(
-                            status: _buildStatusIsland(
-                              context,
-                              loading: isLoadingData,
+    // Payment links opened from outside open the send flow from here.
+    return PendingPaymentLinkConsumer(
+      child: AuthInitializerWidget(
+        child: BackgroundSyncIndicator(
+          child: Scaffold(
+            // Debug-only entry point: long-press to open the raw-tx dump
+            // (BDK + LWK + Breez + V2 store), tap to open the swap
+            // simulator. Compiled out of release builds via `kDebugMode`.
+            floatingActionButton: kDebugMode
+                ? FloatingActionButton.small(
+                    heroTag: 'dev-tools',
+                    tooltip: 'Tap: swap simulator · Long-press: raw tx dump',
+                    backgroundColor: Colors.deepPurple,
+                    onPressed: () => context.push('/dev/swap-simulator'),
+                    child: GestureDetector(
+                      onLongPress: () => context.push('/dev/raw-tx-dump'),
+                      child: const Icon(Icons.bug_report, color: Colors.white),
+                    ),
+                  )
+                : null,
+            floatingActionButtonLocation: FloatingActionButtonLocation.startTop,
+            body: Stack(
+              children: [
+                // The shared backdrop of the main screens. The status bar area
+                // shows its top.
+                const Positioned.fill(child: AppBackdrop()),
+                PlatformSafeArea(
+                  iosTop: true,
+                  androidTop: true,
+                  androidBottom: false,
+                  child: RefreshScrollView(
+                    controller: _pull,
+                    onRefresh: _refreshData,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _homeMargin,
+                    ),
+                    child: StaggeredEntrance(
+                      sessionKey: HomeScreen,
+                      sections: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LogoHeader(
+                              status: _buildStatusIsland(
+                                context,
+                                loading: isLoadingData,
+                              ),
                             ),
+                            StatusIndicators(onRetrySync: _retrySync),
+                            UpdateNotificationWidget(),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 24),
+                          child: BalanceHero(
+                            onVariationTap: showPortfolioHistorySheet,
                           ),
-                          StatusIndicators(onRetrySync: _retrySync),
-                          UpdateNotificationWidget(),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 24),
-                        child: BalanceHero(
-                          onVariationTap: showPortfolioHistorySheet,
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 32),
-                        child: _buildActionButtons(
-                          context,
-                          onMore: _openMoreSheet,
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 32),
+                          child: _buildActionButtons(
+                            context,
+                            onMore: _openMoreSheet,
+                          ),
                         ),
-                      ),
-                      const AssetSection(),
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 120),
-                        child: TransactionSection(),
-                      ),
-                    ],
+                        const AssetSection(),
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 120),
+                          child: TransactionSection(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
