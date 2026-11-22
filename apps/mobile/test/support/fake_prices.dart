@@ -21,6 +21,7 @@ Override seededPrices(
   Currency currency = Currency.brl,
   DateTime? fetchedAt,
   PriceOrigin origin = PriceOrigin.live,
+  bool warming = false,
 }) {
   final at = fetchedAt ?? pricesNow;
   return priceQuotesProvider.overrideWith(
@@ -39,7 +40,7 @@ Override seededPrices(
             ),
         },
         lastSuccessAt: at,
-        warming: false,
+        warming: warming,
         refreshing: false,
       ),
     ),

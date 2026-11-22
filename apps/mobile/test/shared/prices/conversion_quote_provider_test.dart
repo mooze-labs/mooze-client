@@ -153,6 +153,23 @@ void main() {
       expect(after.quote?.currency, Currency.usd);
     });
 
+    test('after a currency switch, the quotes derived through the stablecoin '
+        'show but never convert', () async {
+      source.live[Currency.brl] = {Asset.btc: 500000, Asset.usdt: 5};
+      source.live.remove(Currency.usd);
+      final c = await started();
+
+      await c
+          .read(currencyControllerProvider.notifier)
+          .setCurrency(Currency.usd);
+      await c.read(priceQuotesProvider.notifier).refresh();
+
+      final derived = quoteOf(c, Asset.btc);
+      expect(derived.quote?.price, 100000, reason: '500 000 BRL / 5');
+      expect(derived.quote?.currency, Currency.usd);
+      expect(derived.fresh, isFalse);
+    });
+
     test('a price read back from the cache keeps its age and never replaces a '
         'newer one', () async {
       final c = await started();
