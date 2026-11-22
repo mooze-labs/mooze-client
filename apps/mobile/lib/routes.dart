@@ -57,14 +57,20 @@ GoRouter createAppRouter({
   router = GoRouter(
     navigatorKey: navigatorKey,
     initialLocation: '/splash',
-    // Links opened from outside (`bitcoin:`, `liquidnetwork:`, `liquid:`)
-    // reach the router as locations, on cold start as the platform initial
-    // route and while running as pushed route information. The router
-    // matches only the path, so `bitcoin:/settings/delete-wallet/deleting`
-    // would open that screen. External input is data, never a route: any
-    // location with a scheme is captured as a pending payment link (when it
-    // is one) and the user stays where they were. The home screen opens the
-    // send flow from the captured link once the wallet is unlocked.
+    // Boot always starts at the splash. The platform's initial route is
+    // input from outside: another app can launch the Android activity with
+    // any route (`--es route /settings/...`), and a plain path carries no
+    // scheme for the redirect below to catch. Payment links reach Dart
+    // through `PaymentLinkChannel`, not as a route.
+    overridePlatformDefaultLocation: true,
+    // Backstop. With Flutter deep linking off, the engine no longer hands
+    // links opened from outside (`bitcoin:`, `liquidnetwork:`, `liquid:`) to
+    // the router. Should one reach it as pushed route information anyway,
+    // the router would match only the path, so
+    // `bitcoin:/settings/delete-wallet/deleting` would open that screen.
+    // External input is data, never a route: any location with a scheme is
+    // captured as a pending payment link (when it is one) and the user stays
+    // where they were.
     redirect: (context, state) =>
         externalUriRedirect(state.uri, lastGoodLocation),
     // Unknown internal locations fall back instead of a dead error page.

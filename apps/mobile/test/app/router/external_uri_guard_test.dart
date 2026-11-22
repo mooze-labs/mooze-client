@@ -25,7 +25,8 @@ const _crafted = [
   'liquid:/dev/swap-simulator',
 ];
 
-const _bip21 = 'bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001';
+const _bip21 =
+    'bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001';
 
 void main() {
   late List<String> built;
@@ -58,7 +59,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String location() => router.routerDelegate.currentConfiguration.uri.toString();
+  String location() =>
+      router.routerDelegate.currentConfiguration.uri.toString();
 
   /// Delivers [uri] the way the engine does for a link opened while the app
   /// runs.
@@ -95,7 +97,27 @@ void main() {
       tester,
     ) async {
       tester.binding.platformDispatcher.defaultRouteNameTestValue = uri;
-      addTearDown(tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+
+      await pumpApp(tester);
+
+      expect(location(), '/splash');
+      expect(built, ['/splash']);
+    });
+  }
+
+  // Another app can launch the activity with an initial route of its choice
+  // (`am start --es route /settings/...`). A path has no scheme, so the
+  // external-link guard lets it through: the router must not read it at all.
+  for (final path in ['/home', ..._sensitive]) {
+    testWidgets('an initial route from the platform ("$path") opens the '
+        'splash only', (tester) async {
+      tester.binding.platformDispatcher.defaultRouteNameTestValue = path;
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
 
       await pumpApp(tester);
 
@@ -116,15 +138,21 @@ void main() {
     expect(location(), '/home');
   });
 
-  testWidgets('a payment link at cold start is captured, and boot starts at '
-      'the splash', (tester) async {
+  // The payment link channel delivers the launch link. The router does not
+  // read the platform's initial route, so it neither navigates to it nor
+  // captures it twice.
+  testWidgets('a payment link as the initial route is not read by the '
+      'router, and boot starts at the splash', (tester) async {
     tester.binding.platformDispatcher.defaultRouteNameTestValue = _bip21;
-    addTearDown(tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
+    addTearDown(
+      tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+    );
 
     await pumpApp(tester);
 
-    expect(PendingPaymentLink.value.value, _bip21);
+    expect(PendingPaymentLink.value.value, isNull);
     expect(location(), '/splash');
+    expect(built, ['/splash']);
   });
 
   testWidgets('a link with another scheme is dropped, not captured', (
@@ -134,7 +162,10 @@ void main() {
     router.go('/home');
     await tester.pumpAndSettle();
 
-    await platformPush(tester, 'https://evil.example/settings/delete-wallet/deleting');
+    await platformPush(
+      tester,
+      'https://evil.example/settings/delete-wallet/deleting',
+    );
 
     expect(PendingPaymentLink.value.value, isNull);
     expect(location(), '/home');

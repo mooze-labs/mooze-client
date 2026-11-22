@@ -31,6 +31,10 @@ import UIKit
     PrivacyCover.shared.register(
       messenger: engineBridge.applicationRegistrar.messenger()
     )
+
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PaymentLinkBridge") {
+      PaymentLinkBridge.shared.register(with: registrar)
+    }
   }
 
   private func getBootTime() -> Int64 {
@@ -41,6 +45,92 @@ import UIKit
 
     // Returns in milliseconds
     return Int64(bootTime * 1000)
+  }
+}
+
+/// Forwards the payment links the app is opened with to Dart
+/// (`PaymentLinkChannel`).
+///
+/// `FlutterDeepLinkingEnabled` is off, so Flutter no longer turns
+/// `bitcoin:`, `liquidnetwork:` and `liquid:` links into router locations: a
+/// link is data, never a route. With scenes, a link arrives in the
+/// connection options of the scene on a cold start, and through
+/// `scene(_:openURLContexts:)` while the app runs. This object receives both
+/// as a scene delegate of a plugin, so the scene delegate of Flutter stays as
+/// it is.
+///
+/// The launch link waits here until Dart asks for it with `getInitialLink`;
+/// links that arrive after that go out as `onLink`. Only payment schemes
+/// pass, up to `maxLength` characters, the cap Dart applies too.
+final class PaymentLinkBridge: NSObject, FlutterSceneLifeCycleDelegate {
+  static let shared = PaymentLinkBridge()
+
+  private static let maxLength = 4096
+  private static let schemes: Set<String> = ["bitcoin", "liquidnetwork", "liquid"]
+
+  private var channel: FlutterMethodChannel?
+  private var pending: String?
+  private var dartListening = false
+
+  private override init() {}
+
+  func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.mooze/payment_links", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(nil) }
+      switch call.method {
+      case "getInitialLink":
+        // Dart set its handler before asking, so from now on links can go
+        // straight to it.
+        self.dartListening = true
+        result(self.pending)
+        self.pending = nil
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+    registrar.addSceneDelegate(self)
+  }
+
+  /// Cold start. Returns `false` so other plugins still see the connection.
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    if let contexts = connectionOptions?.urlContexts {
+      _ = receive(contexts)
+    }
+    return false
+  }
+
+  /// A link opened while the app runs.
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) -> Bool {
+    receive(URLContexts)
+  }
+
+  private func receive(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    var handled = false
+    for context in contexts where forward(context.url.absoluteString) {
+      handled = true
+    }
+    return handled
+  }
+
+  private func forward(_ raw: String) -> Bool {
+    guard raw.count <= Self.maxLength,
+      let scheme = URL(string: raw)?.scheme?.lowercased(),
+      Self.schemes.contains(scheme)
+    else { return false }
+    if dartListening, let channel {
+      channel.invokeMethod("onLink", arguments: raw)
+    } else {
+      // Before Dart listens, the newest link wins: it is the one the user
+      // just opened.
+      pending = raw
+    }
+    return true
   }
 }
 

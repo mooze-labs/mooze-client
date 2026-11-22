@@ -35,10 +35,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Payment URIs (BIP21 and Liquid) open the send flow prefilled. -->
+            <!-- Payment URIs (BIP21 and Liquid) open the send flow prefilled.
+                 They reach Dart through PaymentLinkBridge as data. Flutter
+                 deep linking stays off: it would hand them to the router as
+                 locations. -->
             <meta-data
                 android:name="flutter_deeplinking_enabled"
-                android:value="true" />
+                android:value="false" />
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
