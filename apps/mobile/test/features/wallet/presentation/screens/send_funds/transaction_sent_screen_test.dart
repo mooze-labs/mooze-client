@@ -14,11 +14,13 @@ import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_copy_field.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_orchestrator.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
+import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/refresh_wallet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_controller_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_controller_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/transaction_sent_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_celebration.dart';
@@ -361,6 +363,14 @@ void main() {
     container.read(amountControllerProvider).text = '25400';
     container.read(formattedAmountProvider.notifier).state = '25.400';
     container.read(selectedAssetProvider.notifier).state = Asset.btc;
+    container.read(maxSendRequestedProvider.notifier).state = true;
+    container.read(preparedPsbtProvider.notifier).state =
+        PreparedOnchainBitcoinTransaction(
+          destination: _address,
+          amount: BigInt.from(25400),
+          networkFees: BigInt.from(150),
+          drain: true,
+        );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -398,6 +408,9 @@ void main() {
     expect(container.read(amountControllerProvider).text, isEmpty);
     expect(container.read(formattedAmountProvider), '0');
     expect(container.read(selectedAssetProvider), Asset.lbtc);
+    // A MAX left set here would turn the next payment request into a drain.
+    expect(container.read(maxSendRequestedProvider), isFalse);
+    expect(container.read(preparedPsbtProvider), isNull);
   });
 
   testWidgets('with onDone, its button and the back gesture run it instead, '

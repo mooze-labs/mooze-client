@@ -8,6 +8,7 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import 'amount_provider.dart';
 import 'clean_address_provider.dart';
+import 'detected_amount_provider.dart';
 import 'selected_asset_provider.dart';
 import 'selected_network_provider.dart';
 
@@ -68,6 +69,10 @@ final isDrainAvailableProvider = Provider<bool>((ref) {
 
 final isDrainTransactionProvider = Provider<bool>((ref) {
   if (!ref.watch(maxSendRequestedProvider)) return false;
+
+  // A payment request that names an amount must send exactly that amount.
+  // A MAX left over from before the request never turns it into a drain.
+  if (ref.watch(detectedAmountProvider).hasAmount) return false;
 
   final destination = ref.watch(cleanAddressProvider);
   if (destination.isEmpty) return false;

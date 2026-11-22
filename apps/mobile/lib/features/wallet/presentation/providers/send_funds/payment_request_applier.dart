@@ -33,6 +33,11 @@ class PaymentRequestApplier {
     final result = QrValidationService.validateQrData(raw.trim());
     if (!result.isValid) return result;
 
+    // MAX belongs to the previous destination. Reset it for every applied
+    // request, whatever the asset: `_switchTo` returns early when the asset
+    // does not change, and a request with an amount must never drain.
+    ref.read(maxSendRequestedProvider.notifier).state = false;
+
     final cleaned = result.cleanedData ?? raw.trim();
     ref.read(addressStateProvider.notifier).state = cleaned;
 
