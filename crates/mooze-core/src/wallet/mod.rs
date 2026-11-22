@@ -11,6 +11,7 @@
 
 pub mod backend;
 pub mod bitcoin;
+pub mod broadcast;
 pub mod descriptors;
 pub mod endpoints;
 pub mod explorer;

@@ -17,7 +17,7 @@ fn reject(reason: SwapRejectReason) -> Error {
     Error::SwapPsetRejected { reason }
 }
 
-impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
+impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// Signs `pset`, the PSET SideSwap sent for `quote`, once it checks out.
     ///
     /// The wallet inputs must be the UTXOs the quote offered, each asking

@@ -34,9 +34,13 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore};
+use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary};
 use crate::wallet::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use crate::wallet::backend::{ElectrumConfig, LiquidElectrum};
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+use crate::wallet::broadcast::electrum_refusal;
+use crate::wallet::broadcast::{classify_broadcast, lwk_esplora_refusal, BroadcastFailure};
 use crate::{Error, Result};
 
 const CHAIN: ChainId = ChainId::Liquid;
@@ -113,7 +117,7 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     state: ServiceState,
 }
 
-impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
+impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// Builds the descriptor and the wollet from the stored updates.
     /// Wipes the store once and retries if LWK reports drifted state, or a
     /// store of another wallet (see [`is_recoverable_persistence_error`]).
@@ -290,19 +294,83 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
 
     /// Broadcasts through the configured backend. Returns the txid.
     async fn broadcast_tx(&mut self, tx: lwk_wollet::elements::Transaction) -> Result<String> {
+        self.broadcast_classified(tx).await.map_err(|f| match f {
+            BroadcastFailure::Rejected(m) | BroadcastFailure::Unknown(m) => {
+                svc(format!("lwk broadcastSignedPset failed: {m}"))
+            }
+        })
+    }
+
+    /// Broadcasts through the configured backend. A node answer that the
+    /// transaction is already there counts as accepted. Returns the txid.
+    async fn broadcast_classified(
+        &mut self,
+        tx: lwk_wollet::elements::Transaction,
+    ) -> std::result::Result<String, BroadcastFailure> {
+        let txid = tx.txid().to_string();
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
-            let client =
-                self.electrum_client(&config).await.map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))?;
-            return client.broadcast(tx).await.map_err(|e| {
-                self.electrum = None;
-                svc(format!("lwk broadcastSignedPset failed: {e}"))
-            });
+            let client = match self.electrum_client(&config).await {
+                Ok(c) => c,
+                // Nothing was sent: the connection never opened.
+                Err(e) => return Err(BroadcastFailure::Unknown(e.to_string())),
+            };
+            return match client.broadcast(tx).await {
+                Ok(t) => Ok(t),
+                Err(e) => {
+                    let text = e.to_string();
+                    let outcome = classify_broadcast(&text, electrum_refusal(&text));
+                    if matches!(outcome, Err(BroadcastFailure::Unknown(_))) {
+                        self.electrum = None;
+                        self.endpoints.report_failure(CHAIN);
+                    }
+                    outcome.map(|()| txid)
+                }
+            };
         }
-        let (url, client) = self.take_client()?;
+        let (url, client) = match self.take_client() {
+            Ok(c) => c,
+            Err(e) => return Err(BroadcastFailure::Unknown(e.to_string())),
+        };
         let r = client.broadcast(&tx).await;
         self.client = Some((url, client));
-        r.map(|t| t.to_string()).map_err(|e| svc(format!("lwk broadcastSignedPset failed: {}", describe(&e))))
+        match r {
+            Ok(t) => Ok(t.to_string()),
+            Err(e) => {
+                let text = describe(&e);
+                classify_broadcast(&text, lwk_esplora_refusal(&text)).map(|()| txid)
+            }
+        }
+    }
+
+    /// The journal, with the time of the wallet's clock now.
+    fn ops(&self) -> OperationJournal<K, At> {
+        OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()))
+    }
+
+    /// Outpoints of Liquid sends, swaps and peg-outs that may already be on
+    /// the network or are about to be: no new transaction may spend them
+    /// until the reconciler proves they were not sent.
+    pub async fn reserved_outpoints(&self) -> Result<Vec<OutPoint>> {
+        let mut out = Vec::new();
+        for op in self.ops().list().await? {
+            if op.kind.wallet() != CHAIN || !op.state.reserves_inputs() {
+                continue;
+            }
+            out.extend(op.inputs.iter().filter_map(|i| parse_outpoint(i)));
+        }
+        Ok(out)
+    }
+
+    /// The wallet outputs a builder may use: all but the reserved ones, or
+    /// `None` (no restriction) when nothing is reserved.
+    async fn spendable_outpoints(&self) -> Result<Option<Vec<OutPoint>>> {
+        let reserved = self.reserved_outpoints().await?;
+        if reserved.is_empty() {
+            return Ok(None);
+        }
+        let utxos = self.wollet.utxos().map_err(|e| svc(format!("lwk utxos failed: {}", describe(&e))))?;
+        Ok(Some(utxos.into_iter().map(|u| u.outpoint).filter(|o| !reserved.contains(o)).collect()))
     }
 
     fn take_client(&mut self) -> Result<(String, EsploraClient)> {
@@ -521,9 +589,13 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
         // Best effort: a failed pre-sync builds on the last known state.
         let _ = self.sync().await;
         let fee_rate = liquid_fee_rate::from_sat_per_vb(fee_rate_sat_per_vb);
+        let spendable = self.spendable_outpoints().await?;
         let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), String> {
             let address = Address::from_str(destination).map_err(|e| e.to_string())?;
-            let builder = self.wollet.tx_builder();
+            let builder = match spendable {
+                Some(utxos) => self.wollet.tx_builder().set_wallet_utxos(utxos),
+                None => self.wollet.tx_builder(),
+            };
             let builder = if drain {
                 builder.drain_lbtc_wallet().drain_lbtc_to(&address).map_err(|e| describe(&e))?
             } else {
@@ -601,12 +673,15 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
         if amount == 0 {
             return Err(svc("amount must be positive"));
         }
+        let spendable = self.spendable_outpoints().await?;
         let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), Error> {
             let address = Address::from_str(&destination).map_err(svc)?;
             let asset = AssetId::from_str(&asset_id).map_err(|_| svc("Invalid asset"))?;
-            let pset = self
-                .wollet
-                .tx_builder()
+            let builder = match spendable {
+                Some(utxos) => self.wollet.tx_builder().set_wallet_utxos(utxos),
+                None => self.wollet.tx_builder(),
+            };
+            let pset = builder
                 .add_recipient(&address, amount, asset)
                 .map_err(|e| send_build_error(e, policy))?
                 .enable_ct_discount()
@@ -738,14 +813,52 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
             return Err(svc("mnemonic not available"));
         }
         authorize()?;
-        let signed = self.sign_pset(&send.pset, mnemonic)?;
-        let txid = self.broadcast_pset(&signed).await.map_err(|e| {
-            if max_fee_sat.is_some() {
-                Error::SubmissionUnknown { chain: CHAIN, message: e.to_string() }
-            } else {
-                e
+        let summary = OperationSummary {
+            destination: request.destination.clone(),
+            asset_id: Some(send.asset_id.clone()),
+            amount_sat: send.amount_sat,
+            fee_sat: send.fee_sat,
+        };
+        let op = self.ops().begin(OperationKind::LiquidSend, summary).await?;
+        let signed = self.sign_pset(&send.pset, mnemonic).and_then(|signed| {
+            PartiallySignedTransaction::from_str(signed.trim())
+                .map_err(|e| e.to_string())
+                .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
+                .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))
+        });
+        let tx = match signed {
+            Ok(tx) => tx,
+            Err(e) => {
+                let _ = self.ops().record_failed_before_submit(&op.local_id, &e.to_string()).await;
+                return Err(e);
             }
-        })?;
+        };
+        let txid = tx.txid().to_string();
+        let inputs = tx.input.iter().map(|i| outpoint_text(&i.previous_output)).collect();
+        let raw = lwk_wollet::elements::encode::serialize_hex(&tx);
+        // Written before any network call: a kill from here on leaves a
+        // record the next start reads as unknown.
+        self.ops().record_signed(&op.local_id, &txid, inputs, raw).await?;
+        self.ops().record_submitting(&op.local_id).await?;
+        match self.broadcast_classified(tx.clone()).await {
+            Ok(_) => {}
+            Err(BroadcastFailure::Rejected(message)) => {
+                let _ = self.ops().record_rejected(&op.local_id, &message).await;
+                return Err(svc(format!("lwk broadcastSignedPset failed: broadcast rejected: {message}")));
+            }
+            Err(BroadcastFailure::Unknown(message)) => {
+                let _ = self.ops().record_unknown(&op.local_id, &message).await;
+                return Err(Error::SubmissionUnknown { chain: CHAIN, message });
+            }
+        }
+        self.endpoints.report_success(CHAIN);
+        // The wallet sees its coins spent before any sync, so the next build
+        // cannot pick them again. Best effort: the money already left, and
+        // the journal keeps the inputs reserved meanwhile.
+        let _ = self.wollet.apply_transaction(tx);
+        let _ = self.flush().await;
+        let _ = self.ops().record_submitted(&op.local_id).await;
+        let _ = self.sync().await;
         let now = self.clock.now_ms();
         let mut tx = Transaction::new(
             txid.clone(),
@@ -777,6 +890,18 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
     }
 }
 
+/// `txid:vout`, as the journal and the Esplora API write an outpoint. The
+/// elements `Display` adds an `[elements]` prefix.
+fn outpoint_text(o: &OutPoint) -> String {
+    format!("{}:{}", o.txid, o.vout)
+}
+
+/// The outpoint of `txid:vout`.
+fn parse_outpoint(text: &str) -> Option<OutPoint> {
+    let (txid, vout) = text.rsplit_once(':')?;
+    Some(OutPoint::new(Txid::from_str(txid).ok()?, vout.parse().ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -804,8 +929,19 @@ mod tests {
         assert!(matches!(send_build_error(error, policy), Error::InsufficientFeeAsset { missing_sat: 123 }));
     }
 
-    #[test]
-    fn funded_testnet_build_preserves_policy_and_enforces_actual_fee() {
+    /// A testnet wallet over `kv` holding one confidential L-BTC output of
+    /// 100 000 sats, applied offline. `endpoints` empty: every sync and
+    /// broadcast fails locally, without network IO.
+    fn funded_testnet(kv: MemoryKv, endpoints: EndpointResolver) -> LiquidWallet<MemoryKv, FixedClock> {
+        funded_testnet_coins(kv, endpoints, 1)
+    }
+
+    /// [`funded_testnet`] with `coins` outputs of 100 000 sats each.
+    fn funded_testnet_coins(
+        kv: MemoryKv,
+        endpoints: EndpointResolver,
+        coins: u32,
+    ) -> LiquidWallet<MemoryKv, FixedClock> {
         use lwk_wollet::{
             elements::{
                 self,
@@ -815,32 +951,31 @@ mod tests {
             Chain, DownloadTxResult, Update,
         };
         let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
-        // No endpoints: all sync/broadcast attempts fail locally, without network IO.
-        let mut w = block_on(LiquidWallet::connect(
-            &creds,
-            MemoryKv::new(),
-            FixedClock::new(1000),
-            EndpointResolver::new(Default::default(), 1),
-        ))
-        .unwrap();
+        let mut w = block_on(LiquidWallet::connect(&creds, kv, FixedClock::new(1000), endpoints)).unwrap();
         let address = w.wollet.address(Some(0)).unwrap().address().clone();
         let asset = AssetId::from_str(w.policy_asset()).unwrap();
         let input_secrets =
             elements::TxOutSecrets::new(asset, AssetBlindingFactor::zero(), 100_000, ValueBlindingFactor::zero());
-        let (output, abf, vbf, _) = elements::TxOut::new_not_last_confidential(
-            &mut elements::secp256k1_zkp::rand::thread_rng(),
-            &elements::secp256k1_zkp::Secp256k1::new(),
-            100_000,
-            address.clone(),
-            asset,
-            &[input_secrets],
-        )
-        .unwrap();
+        let mut outputs = Vec::new();
+        let mut secrets = Vec::new();
+        for _ in 0..coins {
+            let (output, abf, vbf, _) = elements::TxOut::new_not_last_confidential(
+                &mut elements::secp256k1_zkp::rand::thread_rng(),
+                &elements::secp256k1_zkp::Secp256k1::new(),
+                100_000,
+                address.clone(),
+                asset,
+                &[input_secrets],
+            )
+            .unwrap();
+            outputs.push(output);
+            secrets.push(elements::TxOutSecrets::new(asset, abf, 100_000, vbf));
+        }
         let tx = elements::Transaction {
             version: 2,
             lock_time: elements::LockTime::ZERO,
             input: vec![elements::TxIn::default()],
-            output: vec![output],
+            output: outputs,
         };
         let txid = tx.txid();
         w.wollet
@@ -849,7 +984,11 @@ mod tests {
                 wollet_status: w.wollet.status(),
                 new_txs: DownloadTxResult {
                     txs: vec![(txid, tx)],
-                    unblinds: vec![(OutPoint { txid, vout: 0 }, elements::TxOutSecrets::new(asset, abf, 100_000, vbf))],
+                    unblinds: secrets
+                        .into_iter()
+                        .enumerate()
+                        .map(|(vout, s)| (OutPoint { txid, vout: vout as u32 }, s))
+                        .collect(),
                 },
                 txid_height_new: vec![(txid, Some(1))],
                 txid_height_delete: vec![],
@@ -872,6 +1011,143 @@ mod tests {
                 last_unused: Default::default(),
             })
             .unwrap();
+        w
+    }
+
+    /// Sends from a funded wallet through the real Electrum client against a
+    /// fake server.
+    #[cfg(feature = "electrum")]
+    mod journaled_sends {
+        use super::*;
+        use crate::store::operations::{At, OperationJournal, OperationState};
+        use crate::testing::net::{Broadcast, FakeElectrum};
+
+        struct Setup {
+            w: LiquidWallet<MemoryKv, FixedClock>,
+            kv: MemoryKv,
+            electrum: FakeElectrum,
+        }
+
+        fn setup() -> Setup {
+            setup_coins(1)
+        }
+
+        fn setup_coins(coins: u32) -> Setup {
+            let kv = MemoryKv::new();
+            let electrum = FakeElectrum::liquid();
+            let mut w = funded_testnet_coins(kv.clone(), EndpointResolver::new(Default::default(), 1), coins);
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+            Setup { w, kv, electrum }
+        }
+
+        fn request(w: &LiquidWallet<MemoryKv, FixedClock>) -> SendRequest {
+            let mut r = SendRequest::new(CHAIN, w.wollet.address(Some(1)).unwrap().address().to_string(), 10_000);
+            r.fee_rate_override_sat_per_vbyte = Some(0.1);
+            r
+        }
+
+        fn journal(kv: &MemoryKv) -> OperationJournal<MemoryKv, At> {
+            OperationJournal::new(kv.clone(), At(1_000))
+        }
+
+        fn sent_inputs(electrum: &FakeElectrum, i: usize) -> Vec<String> {
+            let tx: lwk_wollet::elements::Transaction =
+                lwk_wollet::elements::encode::deserialize(&electrum.broadcasts()[i]).unwrap();
+            tx.input.iter().map(|i| outpoint_text(&i.previous_output)).collect()
+        }
+
+        #[test]
+        fn a_send_s_coins_are_gone_for_the_next_build_without_a_sync() {
+            // LWK spends both coins in one send; the next build, before any
+            // sync, must not find them again.
+            let mut s = setup_coins(2);
+            let req = request(&s.w);
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+            assert_eq!(sent_inputs(&s.electrum, 0).len(), 2);
+
+            let err = block_on(s.w.build_send(&req)).unwrap_err();
+
+            assert!(err.to_string().contains("Insufficient funds"), "{err}");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Submitted);
+            assert!(op.inputs.iter().all(|i| !i.starts_with('[')), "plain txid:vout: {:?}", op.inputs);
+        }
+
+        #[test]
+        fn the_wallet_itself_knows_a_sent_coin_is_spent_before_any_sync() {
+            let mut s = setup();
+            let req = request(&s.w);
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+            // The reconciler settled it: the journal no longer reserves the
+            // coin. The wallet alone must know it is gone.
+            let id = block_on(journal(&s.kv).list()).unwrap()[0].local_id.clone();
+            block_on(journal(&s.kv).record_outcome(&id, OperationState::Succeeded)).unwrap();
+
+            let err = block_on(s.w.build_send(&req)).unwrap_err();
+
+            assert!(err.to_string().contains("Insufficient funds"), "{err}");
+        }
+
+        #[test]
+        fn a_broadcast_dropped_after_relay_is_unknown_and_keeps_its_inputs() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let req = request(&s.w);
+
+            let err = block_on(s.w.send_onchain(&req, ABANDON)).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Liquid, .. }), "{err:?}");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Unknown);
+            assert!(s.electrum.knows(op.txid.as_deref().unwrap()), "it did reach the network");
+            assert!(op.raw_signed_tx.is_some());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_some());
+
+            // The only coin is reserved: nothing can be built from it.
+            assert!(block_on(s.w.build_send(&req)).is_err());
+            block_on(journal(&s.kv).record_outcome(&op.local_id, OperationState::NotSent)).unwrap();
+            assert!(block_on(s.w.build_send(&req)).is_ok());
+        }
+
+        #[test]
+        fn already_in_the_mempool_counts_as_sent() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AlreadyInMempool);
+            let req = request(&s.w);
+
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Submitted);
+        }
+
+        #[test]
+        fn an_explicit_refusal_is_rejected_not_unknown_and_does_not_block() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::Reject("bad-txns-in-belowout".into()));
+            let req = request(&s.w);
+
+            let err = block_on(s.w.send_onchain(&req, ABANDON)).unwrap_err();
+
+            assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Rejected);
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn outpoints_round_trip_as_plain_text() {
+        let o = OutPoint::new(
+            Txid::from_str("02376f57790246d3ecb9fae212a00014d8a48718b75f4915522e400f5ae6deb2").unwrap(),
+            7,
+        );
+        assert_eq!(outpoint_text(&o), "02376f57790246d3ecb9fae212a00014d8a48718b75f4915522e400f5ae6deb2:7");
+        assert_eq!(parse_outpoint(&outpoint_text(&o)), Some(o));
+        assert_eq!(parse_outpoint("junk"), None);
+    }
+
+    #[test]
+    fn funded_testnet_build_preserves_policy_and_enforces_actual_fee() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
         let mut request = SendRequest::new(CHAIN, w.wollet.address(Some(1)).unwrap().address().to_string(), 10_000);
         request.fee_rate_override_sat_per_vbyte = Some(0.1);
         let built = block_on(w.build_send(&request)).unwrap();
@@ -907,9 +1183,11 @@ mod tests {
         assert!(matches!(changed, Err(Error::AmountChanged { .. })), "{changed:?}");
         let bounded = block_on(w.send_onchain_bounded(&request, ABANDON, built.fee_sat + 100));
         assert!(matches!(bounded, Err(Error::SubmissionUnknown { .. })));
-        let legacy = block_on(w.send_onchain(&request, ABANDON));
-        assert!(legacy.is_err());
-        assert!(!matches!(legacy, Err(Error::SubmissionUnknown { .. })));
+        // That broadcast may have reached the network: its only coin stays
+        // reserved, so a second send has nothing to spend.
+        let again = block_on(w.send_onchain(&request, ABANDON));
+        assert!(again.is_err());
+        assert!(!matches!(again, Err(Error::SubmissionUnknown { .. })), "nothing was broadcast: {again:?}");
     }
 
     #[test]
