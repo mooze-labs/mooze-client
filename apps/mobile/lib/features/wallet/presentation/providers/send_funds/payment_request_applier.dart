@@ -10,6 +10,7 @@ import 'detected_amount_provider.dart';
 import 'network_detection_provider.dart';
 import 'qr_validation_service.dart';
 import 'selected_asset_provider.dart';
+import 'send_form_session.dart';
 import 'send_validation_controller.dart';
 
 /// Applies a scanned, pasted or deep-linked payment request (plain address,
@@ -97,8 +98,7 @@ class PaymentRequestApplier {
   /// Selects [asset], with an empty amount, when it is not selected yet.
   static void _switchTo(WidgetRef ref, Asset asset) {
     if (ref.read(selectedAssetProvider) == asset) return;
-    ref.read(amountStateProvider.notifier).state = 0;
-    ref.read(maxSendRequestedProvider.notifier).state = false;
+    resetSendForm(ref, scope: SendFormResetScope.amount);
     ref.read(selectedAssetProvider.notifier).state = asset;
   }
 }

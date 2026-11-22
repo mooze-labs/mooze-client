@@ -15,17 +15,9 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 
-import '../../providers/send_funds/address_provider.dart';
-import '../../providers/send_funds/address_controller_provider.dart';
-import '../../providers/send_funds/amount_provider.dart';
-import '../../providers/send_funds/amount_controller_provider.dart';
-import '../../providers/send_funds/detected_amount_provider.dart';
-import '../../providers/send_funds/partially_signed_transaction_provider.dart';
-import '../../providers/send_funds/prepared_psbt_provider.dart';
-import '../../providers/send_funds/send_validation_controller.dart';
-import '../../providers/send_funds/selected_asset_provider.dart';
 import '../../widgets/send_celebration.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_form_session.dart';
 
 /// Success step of a send, on the stage of the celebrations: black in the
 /// dark theme, pearl in the light one.
@@ -209,26 +201,10 @@ class _TransactionSentScreenState extends ConsumerState<TransactionSentScreen>
       return;
     }
 
-    // Clear the TextEditingControllers
-    ref.read(addressControllerProvider).clear();
-    ref.read(amountControllerProvider).clear();
-
-    // Clear the StateProviders
-    ref.read(addressStateProvider.notifier).state = '';
-    ref.read(amountStateProvider.notifier).state = 0;
-    ref.read(formattedAmountProvider.notifier).state = '0';
-    ref.read(selectedAssetProvider.notifier).state = Asset.lbtc;
-
-    // `go` below skips the send screen's PopScope reset, so MAX and the
-    // built transaction are cleared here. A MAX left set would turn the next
-    // payment request into a full-balance send.
-    ref.read(maxSendRequestedProvider.notifier).state = false;
-    ref.invalidate(preparedPsbtProvider);
-    ref.invalidate(psbtProvider);
-    ref.invalidate(detectedAmountProvider);
-
-    // Clear validation
-    ref.read(sendValidationControllerProvider.notifier).clearValidation();
+    // `go` below skips the send screen's PopScope reset, so the whole form,
+    // MAX and the built transaction included, is reset here. A MAX left set
+    // would turn the next payment request into a full-balance send.
+    resetSendForm(ref);
 
     // Navigate to home
     context.go('/home');
