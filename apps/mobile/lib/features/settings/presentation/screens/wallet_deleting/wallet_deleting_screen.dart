@@ -15,7 +15,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-import 'package:mooze_mobile/shared/key_management/providers/mnemonic_provider.dart';
+import 'package:mooze_mobile/shared/key_management/providers/wallet_epoch_provider.dart';
 import 'package:mooze_mobile/shared/network/providers.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -302,7 +302,8 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
   /// opens: the screens under this one are still mounted, and would
   /// rebuild these providers for a wallet that is gone.
   Future<void> _forget() async {
-    ref.invalidate(mnemonicProvider);
+    // Every cache of the deleted mnemonic reads secure storage again.
+    ref.read(walletEpochProvider.notifier).bump();
     // The core forgets the identity of the deleted mnemonic.
     await ref.read(sessionManagerServiceProvider).resetIdentity().run();
     ref.invalidate(sessionManagerServiceProvider);

@@ -5,8 +5,12 @@ import 'package:fpdart/fpdart.dart';
 import '../store/mnemonic_store_impl.dart';
 
 import 'key_store_provider.dart';
+import 'wallet_epoch_provider.dart';
 
 final mnemonicProvider = FutureProvider<Option<String>>((ref) async {
+  // Read again for every wallet: a create, an import or a delete moves
+  // the epoch on.
+  ref.watch(walletEpochProvider);
   if (kDebugMode) debugPrint("[MnemonicProvider] Provider called, starting mnemonic read operation");
   
   final keyStore = ref.read(keyStoreProvider);
