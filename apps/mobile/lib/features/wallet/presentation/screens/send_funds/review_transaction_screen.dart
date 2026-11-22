@@ -62,7 +62,6 @@ class _ReviewTransactionScreenState
     final bitcoinPrice = ref.watch(bitcoinPriceProvider);
     final currencySymbol = ref.watch(currencySymbolProvider);
     final validationState = ref.watch(sendValidationControllerProvider);
-    final isDrainTransaction = ref.watch(isDrainTransactionProvider);
 
     return psbtAsyncValue.when(
       data: (psbtEither) => psbtEither.fold(
@@ -83,14 +82,14 @@ class _ReviewTransactionScreenState
             bitcoinPrice,
             currencySymbol,
             validationState,
-            isDrainTransaction,
+            psbt.drain,
           );
         },
       ),
       loading: () {
         _log.debug(_tag, 'Waiting for PSBT to be prepared...');
         _scheduleAutoPop();
-        return _buildLoadingScreen(context, isDrainTransaction);
+        return _buildLoadingScreen(context);
       },
       error: (error, stackTrace) {
         _log.critical(
@@ -112,17 +111,12 @@ class _ReviewTransactionScreenState
     });
   }
 
-  Widget _buildLoadingScreen(
-    BuildContext context, [
-    bool isDrainTransaction = false,
-  ]) {
+  Widget _buildLoadingScreen(BuildContext context) {
     final t = AppLocalizations.of(context);
     return SendStatusScaffold(
       status: PixStatusView(
         kind: PixStatusKind.processing,
-        title: isDrainTransaction
-            ? t.wallet_send_calculating_total
-            : t.wallet_send_preparing,
+        title: t.wallet_send_preparing,
       ),
     );
   }
@@ -458,9 +452,6 @@ class _HeroAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isBtcLike = psbt.asset == Asset.btc || psbt.asset == Asset.lbtc;
-    final isDrainBtcLike = isDrain && isBtcLike;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -480,55 +471,15 @@ class _HeroAmount extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        if (isDrainBtcLike)
-          _DrainHeroAmount(
-            asset: psbt.asset,
-            networkFees: psbt.networkFees,
-            currencySymbol: currencySymbol,
-          )
-        else
-          _HeroAmountStack(
-            asset: psbt.asset,
-            amountInSats: psbt.satoshi,
-            currencySymbol: currencySymbol,
-          ),
+        // A drain shows what it sends, from the built transaction, never a
+        // balance read live.
+        _HeroAmountStack(
+          asset: psbt.asset,
+          amountInSats: psbt.satoshi,
+          currencySymbol: currencySymbol,
+        ),
       ],
     );
-  }
-}
-
-class _DrainHeroAmount extends ConsumerWidget {
-  final Asset asset;
-  final BigInt networkFees;
-  final String currencySymbol;
-
-  const _DrainHeroAmount({
-    required this.asset,
-    required this.networkFees,
-    required this.currencySymbol,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = AppLocalizations.of(context);
-    final muted = context.textTheme.bodyMedium?.copyWith(
-      color: context.colors.textSecondary,
-    );
-
-    return ref
-        .watch(balanceProvider(asset))
-        .when(
-          data: (either) => either.fold(
-            (_) => Text(t.wallet_send_calc_value_error, style: muted),
-            (balance) => _HeroAmountStack(
-              asset: asset,
-              amountInSats: balance - networkFees,
-              currencySymbol: currencySymbol,
-            ),
-          ),
-          loading: () => Text(t.wallet_send_calculating_value, style: muted),
-          error: (_, _) => Text(t.wallet_send_calc_value_error, style: muted),
-        );
   }
 }
 

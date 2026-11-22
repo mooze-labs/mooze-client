@@ -5,14 +5,10 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/drain_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/custom_fee_rate_option.dart';
@@ -120,10 +116,8 @@ class _ReviewOnchainTransactionScreenState
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
 
-    final asset = ref.watch(selectedAssetProvider);
-    final finalAmount = ref.watch(finalAmountProvider);
-    final isDrainTransaction = ref.watch(isDrainTransactionProvider);
-    final destination = ref.watch(addressStateProvider);
+    // Only the built transaction: the live form may hold another amount,
+    // address, asset or a stale MAX.
     final psbt = ref.watch(preparedPsbtProvider);
     final bitcoinPrice = ref.watch(bitcoinPriceProvider);
     final currencySymbol = ref.watch(currencySymbolProvider);
@@ -139,10 +133,10 @@ class _ReviewOnchainTransactionScreenState
     }
 
     return _ReviewBody(
-      asset: asset,
-      amountInSats: finalAmount,
-      isDrain: isDrainTransaction,
-      destination: destination,
+      asset: psbt.asset,
+      amountInSats: psbt.satoshi.toInt(),
+      isDrain: psbt.drain,
+      destination: psbt.destination,
       networkFeeSats: psbt.networkFees,
       bitcoinPrice: bitcoinPrice,
       currencySymbol: currencySymbol,

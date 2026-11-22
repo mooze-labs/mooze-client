@@ -515,7 +515,8 @@ void main() {
       expect(req.drain, isFalse);
     });
 
-    test('drain uses the wallet balance as amount', () async {
+    test('drain amount is what the recipient gets: the balance minus the '
+        'fee', () async {
       when(() => bitcoin.estimateFee(any()))
           .thenAnswer((_) async => Right(_fee(ChainId.bitcoin, 400)));
       when(() => bitcoin.getBalance()).thenAnswer(
@@ -535,12 +536,36 @@ void main() {
           .toNullable()!;
 
       expect(p.drain, isTrue);
-      expect(p.amount, BigInt.from(80000));
+      expect(p.amount, BigInt.from(79600));
       expect(p.networkFees, BigInt.from(400));
       final req =
           verify(() => bitcoin.estimateFee(captureAny())).captured.single
               as SendRequest;
       expect(req.drain, isTrue);
+    });
+
+    test('a drain whose fee eats the whole balance is insufficientFunds',
+        () async {
+      when(() => bitcoin.estimateFee(any()))
+          .thenAnswer((_) async => Right(_fee(ChainId.bitcoin, 400)));
+      when(() => bitcoin.getBalance()).thenAnswer(
+        (_) async => Right(
+          v2.Balance(
+            assets: const [
+              v2.AssetBalance(chain: ChainId.bitcoin, amountSat: 400),
+            ],
+            snapshotAt: DateTime.utc(2026),
+          ),
+        ),
+      );
+
+      final err = (await repo
+              .buildDrainOnchainBitcoinTransaction(_btcAddr)
+              .run())
+          .getLeft()
+          .toNullable()!;
+
+      expect(err.type, WalletErrorType.insufficientFunds);
     });
 
     test('build maps an address failure to invalidAddress', () async {
@@ -603,7 +628,9 @@ void main() {
 
       final row = await db.getTransactionById('txid-1');
       expect(row, isNotNull);
-      expect(row!.blockchain, 'bitcoin');
+      // The stored record carries what the recipient got, as reviewed.
+      expect(row!.amount, BigInt.from(60000));
+      expect(row.blockchain, 'bitcoin');
       expect(row.type, 'send');
       expect(row.address, _btcAddr);
     });
