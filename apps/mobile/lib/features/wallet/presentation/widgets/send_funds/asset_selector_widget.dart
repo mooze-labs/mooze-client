@@ -9,22 +9,10 @@ import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/press_scale.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../providers/send_funds/address_controller_provider.dart';
-import '../../providers/send_funds/address_provider.dart';
-import '../../providers/send_funds/amount_provider.dart';
-import '../../providers/send_funds/detected_amount_provider.dart';
 import '../../providers/send_funds/selected_asset_provider.dart';
+import '../../providers/send_funds/send_form_session.dart';
 import 'balance_card.dart';
 import 'send_flow_parts.dart';
-
-void clearAllFields(WidgetRef ref) {
-  ref.read(addressControllerProvider).clear();
-  ref.read(syncedAddressControllerProvider.notifier).clear();
-  ref.read(addressStateProvider.notifier).state = '';
-
-  ref.read(amountStateProvider.notifier).state = 0;
-  ref.read(maxSendRequestedProvider.notifier).state = false;
-}
 
 /// Assets the user can send, in the order of the picker.
 const _sendableAssets = [Asset.lbtc, Asset.btc, Asset.depix, Asset.usdt];
@@ -38,8 +26,7 @@ class AssetSelectorWidget extends ConsumerWidget {
 
   void _select(WidgetRef ref, Asset current, Asset? chosen) {
     if (chosen != null && chosen != current) {
-      clearAllFields(ref);
-      ref.invalidate(detectedAmountProvider);
+      resetSendForm(ref, scope: SendFormResetScope.destination);
       ref.read(selectedAssetProvider.notifier).state = chosen;
     }
   }

@@ -6,16 +6,10 @@ import 'package:mooze_mobile/shared/connectivity/widgets/offline_indicator.dart'
 import 'package:mooze_mobile/shared/connectivity/widgets/offline_price_info_overlay.dart';
 
 import '../../providers/balance_provider.dart';
-import '../../providers/send_funds/address_controller_provider.dart';
-import '../../providers/send_funds/address_provider.dart';
-import '../../providers/send_funds/amount_provider.dart';
-import '../../providers/send_funds/detected_amount_provider.dart';
-import '../../providers/send_funds/fee_speed_provider.dart';
 import '../../providers/send_funds/selected_asset_balance_provider.dart';
-import '../../providers/send_funds/selected_asset_provider.dart';
-import '../../providers/send_funds/selected_network_provider.dart';
 import '../../providers/send_funds/send_funds_onboarding_service_provider.dart';
 import '../../widgets/send_funds/widgets.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_form_session.dart';
 
 /// The send form: asset, destination, amount, and fee speed.
 ///
@@ -64,23 +58,9 @@ class _NewTransactionScreenState extends ConsumerState<NewTransactionScreen> {
   void _clearProviders(WidgetRef ref) {
     Future.microtask(() {
       if (!mounted) return;
-      final addressController = ref.read(addressControllerProvider);
-      addressController.clear();
-      ref.invalidate(addressStateProvider);
-      ref.invalidate(syncedAddressControllerProvider);
+      resetSendForm(ref);
 
-      ref.invalidate(amountStateProvider);
-      ref.invalidate(maxSendRequestedProvider);
-      ref.invalidate(sendConversionTypeProvider);
-
-      ref.invalidate(selectedAssetProvider);
-      ref.invalidate(selectedNetworkProvider);
-
-      ref.invalidate(detectedAmountProvider);
-
-      ref.invalidate(feeSpeedProvider);
-      ref.invalidate(customFeeRateProvider);
-
+      // Balances are not form state; they refresh for the next visit.
       ref.invalidate(balanceProvider);
       ref.invalidate(selectedAssetBalanceProvider);
       ref.invalidate(selectedAssetBalanceRawProvider);
