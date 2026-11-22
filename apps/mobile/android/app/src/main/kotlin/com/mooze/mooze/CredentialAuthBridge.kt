@@ -28,7 +28,11 @@ import java.util.concurrent.atomic.AtomicReference
  * lowest-level credential confirmation API and the one AndroidX itself uses
  * internally as the fallback path.
  *
- * The biometric-only flow stays on `local_auth` (which works correctly there).
+ * The biometric unlock lives here too (`authenticateBiometricStrong`):
+ * `local_auth` always allows BIOMETRIC_WEAK next to BIOMETRIC_STRONG, and a
+ * weak biometric (a face unlock by the plain camera) must not open a wallet.
+ * That flow accepts BIOMETRIC_STRONG only and never falls back to the device
+ * credential: any failure is reported, and the PIN remains.
  */
 class CredentialAuthBridge(private val activity: FragmentActivity) :
     MethodChannel.MethodCallHandler {
@@ -58,6 +62,8 @@ class CredentialAuthBridge(private val activity: FragmentActivity) :
         when (call.method) {
             "authenticateWithCredential" -> authenticateWithCredential(call, result)
             "canAuthenticateWithCredential" -> result.success(canAuthenticate())
+            "canAuthenticateStrong" -> result.success(canAuthenticateStrong())
+            "authenticateBiometricStrong" -> authenticateBiometricStrong(call, result)
             else -> result.notImplemented()
         }
     }
@@ -73,6 +79,67 @@ class CredentialAuthBridge(private val activity: FragmentActivity) :
             return keyguard.isDeviceSecure
         }
         return true
+    }
+
+    private fun canAuthenticateStrong(): Boolean =
+        BiometricManager.from(activity)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+
+    /**
+     * Strong biometric only. Cancel and the negative button answer false; a
+     * lockout or any other error is an error. Never the device credential.
+     */
+    private fun authenticateBiometricStrong(call: MethodCall, result: MethodChannel.Result) {
+        if (!pendingResult.compareAndSet(null, result)) {
+            result.error("BUSY", "Authentication already in progress", null)
+            return
+        }
+        val reason = call.argument<String>("reason").orEmpty()
+        val title = call.argument<String>("title") ?: reason
+        val cancel = call.argument<String>("cancel") ?: activity.getString(android.R.string.cancel)
+        if (!canAuthenticateStrong()) {
+            completeError("NOT_AVAILABLE", "No strong biometric is enrolled")
+            return
+        }
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                completeWith(true)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                when (errorCode) {
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                    BiometricPrompt.ERROR_CANCELED -> completeWith(false)
+
+                    BiometricPrompt.ERROR_LOCKOUT,
+                    BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
+                        completeError("LOCKED_OUT", errString.toString())
+
+                    else -> completeError("BIOMETRIC_ERROR_$errorCode", errString.toString())
+                }
+            }
+
+            override fun onAuthenticationFailed() {
+                // One attempt failed; the user can retry inside the prompt.
+            }
+        }
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setDescription(reason)
+            .setNegativeButtonText(cancel)
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setConfirmationRequired(false)
+            .build()
+        try {
+            val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
+            biometricPrompt = prompt
+            prompt.authenticate(promptInfo)
+        } catch (e: Throwable) {
+            Log.w(TAG, "Strong BiometricPrompt failed to start", e)
+            completeError("PROMPT_FAILED", e.message ?: "prompt failed")
+        }
     }
 
     private fun authenticateWithCredential(call: MethodCall, result: MethodChannel.Result) {

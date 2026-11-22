@@ -42,7 +42,10 @@ class FakeBiometrics implements BiometricService {
   bool saveFails = false;
 
   @override
-  TaskEither<AuthError, bool> unlockWithBiometric({required String reason}) {
+  TaskEither<AuthError, bool> unlockWithBiometric({
+    required String reason,
+    String? cancelLabel,
+  }) {
     final prompt = Completer<Either<AuthError, bool>>();
     prompts.add(prompt);
     return TaskEither(() => prompt.future);

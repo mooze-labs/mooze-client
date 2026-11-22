@@ -86,7 +86,13 @@ abstract class BiometricService {
   /// Returns `Right(true)` on success, `Right(false)` if the user dismissed
   /// the prompt, and `Left(AuthError)` if a platform error prevented the
   /// prompt from appearing.
-  TaskEither<AuthError, bool> unlockWithBiometric({required String reason});
+  ///
+  /// On Android only a strong biometric (Class 3) counts. [cancelLabel] names
+  /// the button that leaves the prompt for the PIN.
+  TaskEither<AuthError, bool> unlockWithBiometric({
+    required String reason,
+    String? cancelLabel,
+  });
 
   /// Device-credential authentication (with optional biometric).
   ///

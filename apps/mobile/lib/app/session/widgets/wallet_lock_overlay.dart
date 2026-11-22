@@ -234,7 +234,10 @@ class _LockedViewState extends ConsumerState<_LockedView>
     // treat that as a real backgrounding. `whenComplete` guarantees it clears.
     authPrompt.begin();
     final result = await biometricService
-        .unlockWithBiometric(reason: t.pin_biometric_access_reason)
+        .unlockWithBiometric(
+          reason: t.pin_biometric_access_reason,
+          cancelLabel: t.pin_use_pin,
+        )
         .run()
         .whenComplete(authPrompt.end);
 

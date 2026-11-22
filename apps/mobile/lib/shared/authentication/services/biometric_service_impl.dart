@@ -17,12 +17,15 @@ const _credentialChannel = MethodChannel('com.mooze.auth/credential');
 class BiometricServiceImpl implements BiometricService {
   final LocalAuthentication _localAuth;
   final MethodChannel _credentialBridge;
+  final bool _isAndroid;
 
   BiometricServiceImpl({
     LocalAuthentication? localAuth,
     MethodChannel? credentialBridge,
+    bool? isAndroid,
   })  : _localAuth = localAuth ?? LocalAuthentication(),
-        _credentialBridge = credentialBridge ?? _credentialChannel;
+        _credentialBridge = credentialBridge ?? _credentialChannel,
+        _isAndroid = isAndroid ?? Platform.isAndroid;
 
   @override
   Task<bool> isAvailable() {
@@ -61,8 +64,17 @@ class BiometricServiceImpl implements BiometricService {
         enrolled.contains(BiometricType.strong) ||
         enrolled.contains(BiometricType.weak);
 
+    // Android: a weak biometric (a face unlock by the plain camera) never
+    // opens the wallet, so only a strong one counts as biometrics.
+    final usable = enrolled.isNotEmpty &&
+        (!_isAndroid ||
+            (await _credentialBridge.invokeMethod<bool>(
+                  'canAuthenticateStrong',
+                ) ??
+                false));
+
     return BiometricCapabilities(
-      hasBiometrics: enrolled.isNotEmpty,
+      hasBiometrics: usable,
       // isDeviceSupported() returns true for any device-credential capable
       // platform, so we use it as the "any auth at all" signal.
       hasAnyAuth: true,
@@ -72,7 +84,26 @@ class BiometricServiceImpl implements BiometricService {
   }
 
   @override
-  TaskEither<AuthError, bool> unlockWithBiometric({required String reason}) {
+  TaskEither<AuthError, bool> unlockWithBiometric({
+    required String reason,
+    String? cancelLabel,
+  }) {
+    if (_isAndroid) {
+      // `local_auth` would accept a weak biometric too.
+      return TaskEither.tryCatch(
+        () async =>
+            await _credentialBridge.invokeMethod<bool>(
+              'authenticateBiometricStrong',
+              {
+                'reason': reason,
+                'title': reason,
+                if (cancelLabel != null) 'cancel': cancelLabel,
+              },
+            ) ??
+            false,
+        _mapPlatformError,
+      );
+    }
     return TaskEither.tryCatch(
       () => _localAuth.authenticate(
         localizedReason: reason,
@@ -94,7 +125,7 @@ class BiometricServiceImpl implements BiometricService {
     String? title,
     String? subtitle,
   }) {
-    if (Platform.isAndroid) {
+    if (_isAndroid) {
       return _androidUnlockWithDeviceCredential(
         reason: reason,
         title: title,

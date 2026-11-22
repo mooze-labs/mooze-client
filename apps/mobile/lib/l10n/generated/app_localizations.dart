@@ -538,6 +538,18 @@ abstract class AppLocalizations {
   /// **'Exigir autenticação após um período de inatividade'**
   String get security_session_lock_subtitle;
 
+  /// No description provided for @security_device_passcode_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir com a senha do aparelho'**
+  String get security_device_passcode_title;
+
+  /// No description provided for @security_device_passcode_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para quem esquecer o PIN. Ver a frase de recuperação, apagar a carteira e trocar o PIN continuam pedindo o PIN da Mooze.'**
+  String get security_device_passcode_subtitle;
+
   /// No description provided for @security_privacy_shield_title.
   ///
   /// In pt, this message translates to:
