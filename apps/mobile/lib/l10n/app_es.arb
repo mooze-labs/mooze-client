@@ -157,8 +157,6 @@
   "screenshot_blocked_message": "Esta pantalla contiene información sensible de tu billetera y no puede ser capturada.",
   "screenshot_blocked_warning": "Por tu seguridad, nunca tomes capturas de pantalla de tu frase de recuperación (seed phrase). Cualquier persona con acceso a tu frase de recuperación puede obtener el control total de tu billetera.",
   "screenshot_blocked_acknowledge": "Entendido",
-  "seed_copy": "Copiar frase",
-  "seed_copied": "Copiado",
   "seed_reveal": "Toca para revelar",
   "seed_hide": "Ocultar frase",
   "seed_view_words": "Palabras",

@@ -77,6 +77,7 @@ class ImportButton extends ConsumerWidget {
             notifier.setLoading(false);
           },
           (_) async {
+            await notifier.clearClipboardIfPasted();
             ref.read(analyticsSetupMethodProvider.notifier).state = 'import';
             loadingNotifier.state = false;
             notifier.setLoading(false);

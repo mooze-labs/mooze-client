@@ -181,13 +181,15 @@ void main() {
     expect(find.byType(PixQrPanel), findsNothing);
   });
 
-  testWidgets('the settings copy the phrase, blurred or not', (tester) async {
-    String? copied;
+  testWidgets('the settings offer no way to copy the phrase', (tester) async {
+    // The system clipboard is readable by other apps and, on iOS, synced to
+    // other devices: the phrase must never reach it from the app.
+    final clipboardWrites = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async {
         if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
+          clipboardWrites.add(call.arguments);
         }
         return null;
       },
@@ -199,15 +201,13 @@ void main() {
       ),
     );
     await open(tester, '/settings/seed');
+    await reveal(tester);
 
-    await tester.tap(find.text('Copiar seed'));
-    await settle(tester);
-    expect(copied, _mnemonic);
-    expect(find.text('Copiado'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 3));
-    await settle(tester);
-    expect(find.text('Copiar seed'), findsOneWidget);
+    expect(find.text('Copiar seed'), findsNothing);
+    expect(find.text('Copiado'), findsNothing);
+    expect(find.byTooltip('Copiar seed'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('cop', caseSensitive: false)), findsNothing);
+    expect(clipboardWrites, isEmpty);
   });
 
   testWidgets('the settings show the phrase as a QR code that the import '

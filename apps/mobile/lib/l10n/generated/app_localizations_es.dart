@@ -529,12 +529,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screenshot_blocked_acknowledge => 'Entendido';
 
   @override
-  String get seed_copy => 'Copiar frase';
-
-  @override
-  String get seed_copied => 'Copiado';
-
-  @override
   String get seed_reveal => 'Toca para revelar';
 
   @override

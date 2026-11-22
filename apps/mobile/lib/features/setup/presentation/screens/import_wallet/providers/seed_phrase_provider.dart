@@ -1,4 +1,5 @@
 import 'package:bip39_mnemonic/bip39_mnemonic.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -50,6 +51,10 @@ class SeedPhraseState {
   final SeedPhraseError? error;
   final int? editingIndex;
 
+  /// Whether the phrase came from the clipboard in this session. The import
+  /// then clears the clipboard, without reading it again.
+  final bool pastedFromClipboard;
+
   const SeedPhraseState({
     this.confirmedWords = const [],
     this.currentInput = '',
@@ -59,6 +64,7 @@ class SeedPhraseState {
     this.isLoading = false,
     this.error,
     this.editingIndex,
+    this.pastedFromClipboard = false,
   });
 
   SeedPhraseState copyWith({
@@ -70,6 +76,7 @@ class SeedPhraseState {
     bool? isLoading,
     SeedPhraseError? error,
     int? editingIndex,
+    bool? pastedFromClipboard,
     bool clearEditingIndex = false,
     bool clearError = false,
   }) {
@@ -83,6 +90,7 @@ class SeedPhraseState {
       error: clearError ? null : (error ?? this.error),
       editingIndex:
           clearEditingIndex ? null : (editingIndex ?? this.editingIndex),
+      pastedFromClipboard: pastedFromClipboard ?? this.pastedFromClipboard,
     );
   }
 
@@ -2339,7 +2347,21 @@ class SeedPhraseNotifier extends StateNotifier<SeedPhraseState> {
     state = state.copyWith(isLoading: loading);
   }
 
-  bool importFullPhrase(String phrase) {
+  /// Clears the clipboard when the phrase was pasted, so the secret does not
+  /// stay readable by other apps after the import. The clipboard is not read
+  /// first: on iOS a read shows the "Allow Paste" banner.
+  Future<void> clearClipboardIfPasted() async {
+    if (!state.pastedFromClipboard) return;
+    state = state.copyWith(pastedFromClipboard: false);
+    try {
+      await Clipboard.setData(const ClipboardData(text: ''));
+    } on PlatformException {
+      // Never fail an import over the clipboard.
+    }
+  }
+
+  /// [pasted] marks a phrase that came from the clipboard.
+  bool importFullPhrase(String phrase, {bool pasted = false}) {
     final trimmedPhrase = phrase.trim();
     if (trimmedPhrase.isEmpty) return false;
 
@@ -2398,6 +2420,7 @@ class SeedPhraseNotifier extends StateNotifier<SeedPhraseState> {
       isValid: isValid,
       clearError: true,
       clearEditingIndex: true,
+      pastedFromClipboard: pasted || state.pastedFromClipboard,
     );
 
     return true;
