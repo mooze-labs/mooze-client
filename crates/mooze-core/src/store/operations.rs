@@ -158,6 +158,25 @@ pub struct OutgoingOperation {
     pub updated_at_ms: u64,
 }
 
+/// A [`Clock`] frozen at one instant: a wallet journals one step with the
+/// time it read from its own clock, without lending the clock out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct At(pub u64);
+
+impl Clock for At {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+impl OperationState {
+    /// The inputs of an operation in this state may already be on the
+    /// network, or are about to be: no new transaction may spend them.
+    pub fn reserves_inputs(self) -> bool {
+        matches!(self, Self::Signed | Self::Submitting | Self::Submitted | Self::Unknown | Self::Rejected)
+    }
+}
+
 /// The journal over a [`KvStore`].
 #[derive(Debug, Clone)]
 pub struct OperationJournal<K: KvStore, C: Clock> {
