@@ -10,6 +10,8 @@ import 'package:mooze_mobile/shared/prices/providers/currency_controller_provide
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/custom_fee_rate_option.dart';
@@ -143,6 +145,9 @@ class _ReviewOnchainTransactionScreenState
       bitcoinPrice: bitcoinPrice,
       currencySymbol: currencySymbol,
       isConfirming: _isConfirming,
+      // A send of this wallet with an unknown outcome could be spent a
+      // second time: the slide stays off until the core settles it.
+      blocked: ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null,
       onConfirm: _handleConfirm,
     );
   }
@@ -157,6 +162,7 @@ class _ReviewBody extends StatelessWidget {
   final AsyncValue<double> bitcoinPrice;
   final String currencySymbol;
   final bool isConfirming;
+  final bool blocked;
   final Future<void> Function() onConfirm;
 
   const _ReviewBody({
@@ -168,6 +174,7 @@ class _ReviewBody extends StatelessWidget {
     required this.bitcoinPrice,
     required this.currencySymbol,
     required this.isConfirming,
+    required this.blocked,
     required this.onConfirm,
   });
 
@@ -182,7 +189,8 @@ class _ReviewBody extends StatelessWidget {
       bottomAction: SlideToConfirmButton(
         text: isConfirming ? t.common_sending : t.wallet_slide_to_confirm,
         isLoading: isConfirming,
-        onSlideComplete: isConfirming ? () {} : () => onConfirm(),
+        isEnabled: !blocked,
+        onSlideComplete: isConfirming || blocked ? () {} : () => onConfirm(),
       ),
       children: [
         if (isDrain) ...[

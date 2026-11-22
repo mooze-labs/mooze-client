@@ -15,6 +15,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -32,6 +33,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
+import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
 import '../../widgets/send_funds/send_quote_line.dart';
@@ -150,6 +152,16 @@ class _ReviewTransactionScreenState
   ) {
     final t = AppLocalizations.of(context);
 
+    final blocked =
+        ref.watch(
+          blockingOperationProvider(
+            psbt.blockchain == Blockchain.bitcoin
+                ? ChainId.bitcoin
+                : ChainId.liquid,
+          ),
+        ) !=
+        null;
+
     final NetworkType networkType = switch (psbt.blockchain) {
       Blockchain.bitcoin => NetworkType.bitcoin,
       Blockchain.lightning => NetworkType.unknown,
@@ -161,7 +173,12 @@ class _ReviewTransactionScreenState
       bottomAction: SlideToConfirmButton(
         text: t.common_confirm,
         isLoading: _isConfirming,
-        onSlideComplete: () => _confirmTransaction(context, ref, psbt),
+        // A send of this wallet with an unknown outcome could be spent a
+        // second time: the slide stays off until the core settles it.
+        isEnabled: !blocked,
+        onSlideComplete: () {
+          if (!blocked) _confirmTransaction(context, ref, psbt);
+        },
       ),
       children: [
         if (isDrainTransaction) ...[

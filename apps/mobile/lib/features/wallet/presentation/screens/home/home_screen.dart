@@ -34,6 +34,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/asset_provid
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_history_provider.dart';
 import '../../widgets/widgets.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 
 /// Side margin of the home content.
 const double _homeMargin = 20;
@@ -194,6 +195,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                             ),
                             StatusIndicators(onRetrySync: _retrySync),
+                            const PendingOperationBanner(),
                             UpdateNotificationWidget(),
                             const SizedBox(height: 8),
                           ],

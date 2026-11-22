@@ -1,0 +1,73 @@
+import 'package:mooze_core_bridge/mooze_core_bridge.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
+
+import 'core_dto_mapper.dart';
+
+/// The core's journal of outgoing operations.
+abstract interface class OperationsRepository {
+  /// Every record, oldest first.
+  Future<List<OutgoingOperation>> list();
+
+  /// Settles the open operations of [wallet] that the evidence proves.
+  Future<List<OutgoingOperation>> check(ChainId wallet);
+
+  /// Sends the identical signed transaction of an unknown operation again.
+  Future<OutgoingOperation> rebroadcast(String localId);
+}
+
+/// [OperationsRepository] over the opened core.
+class CoreOperationsRepository implements OperationsRepository {
+  CoreOperationsRepository(this._core);
+
+  final Future<MoozeCore> Function() _core;
+
+  @override
+  Future<List<OutgoingOperation>> list() async =>
+      (await (await _core()).opsList()).map(operationFromDto).toList();
+
+  @override
+  Future<List<OutgoingOperation>> check(ChainId wallet) async =>
+      (await (await _core()).opsCheck(
+        wallet: chainToDto(wallet),
+      )).map(operationFromDto).toList();
+
+  @override
+  Future<OutgoingOperation> rebroadcast(String localId) async =>
+      operationFromDto(await (await _core()).opsRebroadcast(localId: localId));
+}
+
+OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
+  localId: d.localId,
+  kind: switch (d.kind) {
+    OperationKindDto.btcSend => OperationKind.btcSend,
+    OperationKindDto.liquidSend => OperationKind.liquidSend,
+    OperationKindDto.assetSwap => OperationKind.assetSwap,
+    OperationKindDto.pegIn => OperationKind.pegIn,
+    OperationKindDto.pegOut => OperationKind.pegOut,
+  },
+  wallet: chainFromDto(d.wallet),
+  state: switch (d.state) {
+    OperationStateDto.preparing => OperationState.preparing,
+    OperationStateDto.signed => OperationState.signed,
+    OperationStateDto.submitting => OperationState.submitting,
+    OperationStateDto.submitted => OperationState.submitted,
+    OperationStateDto.succeeded => OperationState.succeeded,
+    OperationStateDto.unknown => OperationState.unknown,
+    OperationStateDto.notSent => OperationState.notSent,
+    OperationStateDto.replaced => OperationState.replaced,
+    OperationStateDto.failedBeforeSubmit => OperationState.failedBeforeSubmit,
+    OperationStateDto.rejected => OperationState.rejected,
+  },
+  blocksWallet: d.blocksWallet,
+  createdAt: DateTime.fromMillisecondsSinceEpoch(d.createdAtMs.toInt()),
+  destination: d.destination,
+  assetId: d.assetId,
+  amountSat: d.amountSat.toInt(),
+  feeSat: d.feeSat.toInt(),
+  txid: d.txid,
+  lastCheckedAt: d.lastCheckedMs == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(d.lastCheckedMs!.toInt()),
+  detail: d.detail,
+);

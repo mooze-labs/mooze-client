@@ -9,7 +9,10 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 
+import 'package:mooze_mobile/domain/entities/chain.dart';
+
 import '../../providers/balance_provider.dart';
+import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/send_funds/drain_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/prepared_psbt_provider.dart';
@@ -35,6 +38,14 @@ class ReviewButton extends ConsumerWidget {
     final preparationState = ref.watch(
       transactionPreparationControllerProvider,
     );
+    // A send of the same wallet with an unknown outcome could be spent a
+    // second time: Review stays off until the core settles it.
+    final wallet = ref.watch(selectedNetworkProvider) == Blockchain.bitcoin
+        ? ChainId.bitcoin
+        : ChainId.liquid;
+    final blocked = ref.watch(blockingOperationProvider(wallet)) != null;
+    final canReview =
+        validation.canProceed && !preparationState.isLoading && !blocked;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,10 +71,8 @@ class ReviewButton extends ConsumerWidget {
               : (isDrainTransaction
                     ? t.wallet_send_review_drain
                     : t.wallet_send_review_transaction),
-          onPressed: (validation.canProceed && !preparationState.isLoading)
-              ? () => _prepareTransaction(context, ref)
-              : null,
-          isEnabled: validation.canProceed && !preparationState.isLoading,
+          onPressed: canReview ? () => _prepareTransaction(context, ref) : null,
+          isEnabled: canReview,
           isLoading: preparationState.isLoading,
         ),
       ],
