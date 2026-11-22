@@ -13,6 +13,8 @@ import 'package:mooze_mobile/shared/clipboard/clipboard_reader.dart';
 
 import '../../providers/send_funds/address_controller_provider.dart';
 import '../../providers/send_funds/address_provider.dart';
+import '../../providers/send_funds/amount_detection_provider.dart';
+import '../../providers/send_funds/amount_provider.dart';
 import '../../providers/send_funds/detected_amount_provider.dart';
 import '../../providers/send_funds/payment_request_applier.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
@@ -64,6 +66,9 @@ class _AddressFieldState extends ConsumerState<AddressField> {
 
   void _applyAddress(String address) {
     final trimmed = address.trim();
+    if (AmountDetectionService.detectAmount(trimmed).hasAmount) {
+      ref.read(maxSendRequestedProvider.notifier).state = false;
+    }
     ref.read(addressStateProvider.notifier).state = trimmed;
     PaymentRequestApplier.autoSwitchAsset(ref, trimmed);
     ref.invalidate(detectedAmountProvider);

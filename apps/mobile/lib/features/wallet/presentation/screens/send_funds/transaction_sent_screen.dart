@@ -19,6 +19,9 @@ import '../../providers/send_funds/address_provider.dart';
 import '../../providers/send_funds/address_controller_provider.dart';
 import '../../providers/send_funds/amount_provider.dart';
 import '../../providers/send_funds/amount_controller_provider.dart';
+import '../../providers/send_funds/detected_amount_provider.dart';
+import '../../providers/send_funds/partially_signed_transaction_provider.dart';
+import '../../providers/send_funds/prepared_psbt_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
 import '../../providers/send_funds/selected_asset_provider.dart';
 import '../../widgets/send_celebration.dart';
@@ -215,6 +218,14 @@ class _TransactionSentScreenState extends ConsumerState<TransactionSentScreen>
     ref.read(amountStateProvider.notifier).state = 0;
     ref.read(formattedAmountProvider.notifier).state = '0';
     ref.read(selectedAssetProvider.notifier).state = Asset.lbtc;
+
+    // `go` below skips the send screen's PopScope reset, so MAX and the
+    // built transaction are cleared here. A MAX left set would turn the next
+    // payment request into a full-balance send.
+    ref.read(maxSendRequestedProvider.notifier).state = false;
+    ref.invalidate(preparedPsbtProvider);
+    ref.invalidate(psbtProvider);
+    ref.invalidate(detectedAmountProvider);
 
     // Clear validation
     ref.read(sendValidationControllerProvider.notifier).clearValidation();
