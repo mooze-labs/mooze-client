@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/shared/clock/clock.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/store/key_store.dart';
-import 'package:mooze_mobile/shared/key_management/store/pin_store.dart';
-import 'package:mooze_mobile/shared/key_management/store/pin_store_impl.dart';
+
+import '../../support/fake_pin_kdf.dart';
 
 class _MemoryKeyStore implements KeyStore {
   final keys = <String, String>{};
@@ -37,14 +38,15 @@ class _Clock implements Clock {
   DateTime now() => current;
 
   @override
-  Future<void> sleep(Duration duration) async => current = current.add(duration);
+  Future<void> sleep(Duration duration) async =>
+      current = current.add(duration);
 }
 
 void main() {
   late _MemoryKeyStore keys;
   late _Clock clock;
   late ProviderContainer container;
-  late PinStoreImpl store;
+  late PinService store;
 
   PinChangeAuthorizationNotifier gate() =>
       container.read(pinChangeAuthorizationProvider.notifier);
@@ -55,34 +57,44 @@ void main() {
     container = ProviderContainer(
       overrides: [clockProvider.overrideWithValue(clock)],
     );
-    store = PinStoreImpl(keyStore: keys, redeemChange: gate().redeem);
+    store = PinService(
+      keyStore: keys,
+      kdf: FakePinKdf(),
+      clock: clock,
+      redeemChange: gate().redeem,
+    );
   });
 
   tearDown(() => container.dispose());
 
   Future<void> givenPin(String pin) async {
-    final r = await store.save(pin, authorization: const InitialPinSetup()).run();
+    final r = await store
+        .create(pin, authorization: const InitialPinSetup())
+        .run();
     expect(r.isRight(), isTrue);
   }
 
   Future<bool> validates(String pin) async =>
-      (await store.validate(pin).run()).getOrElse((_) => false);
+      await store.verify(pin) is PinAccepted;
 
-  test('the first PIN is written with an initial-setup authorization', () async {
-    await givenPin('111111');
+  test(
+    'the first PIN is written with an initial-setup authorization',
+    () async {
+      await givenPin('111111');
 
-    expect(await validates('111111'), isTrue);
-  });
+      expect(await validates('111111'), isTrue);
+    },
+  );
 
   test('an existing PIN is never overwritten as an initial setup', () async {
     await givenPin('111111');
     final before = Map.of(keys.keys);
 
     final r = await store
-        .save('222222', authorization: const InitialPinSetup())
+        .create('222222', authorization: const InitialPinSetup())
         .run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
     expect(keys.keys, before);
     expect(await validates('111111'), isTrue);
   });
@@ -91,7 +103,7 @@ void main() {
     await givenPin('111111');
     final token = gate().issue();
 
-    final r = await store.save('222222', authorization: token).run();
+    final r = await store.create('222222', authorization: token).run();
 
     expect(r.isRight(), isTrue);
     expect(await validates('222222'), isTrue);
@@ -101,11 +113,11 @@ void main() {
   test('a change token cannot be used twice', () async {
     await givenPin('111111');
     final token = gate().issue();
-    await store.save('222222', authorization: token).run();
+    await store.create('222222', authorization: token).run();
 
-    final r = await store.save('333333', authorization: token).run();
+    final r = await store.create('333333', authorization: token).run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
     expect(await validates('222222'), isTrue);
   });
 
@@ -114,9 +126,9 @@ void main() {
     final token = gate().issue();
     clock.current = clock.current.add(const Duration(seconds: 61));
 
-    final r = await store.save('222222', authorization: token).run();
+    final r = await store.create('222222', authorization: token).run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
     expect(await validates('111111'), isTrue);
   });
 
@@ -128,38 +140,40 @@ void main() {
       issuedAt: clock.now(),
     );
 
-    final r = await store.save('222222', authorization: forged).run();
+    final r = await store.create('222222', authorization: forged).run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
   });
 
   test('a change token does not create a first PIN', () async {
-    final r = await store.save('222222', authorization: gate().issue()).run();
+    final r = await store.create('222222', authorization: gate().issue()).run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
     expect(keys.keys, isEmpty);
   });
 
-  test('when the store cannot tell whether a PIN exists, nothing is written',
-      () async {
-    await givenPin('111111');
-    final before = Map.of(keys.keys);
-    keys.failReads = true;
+  test(
+    'when the store cannot tell whether a PIN exists, nothing is written',
+    () async {
+      await givenPin('111111');
+      final before = Map.of(keys.keys);
+      keys.failReads = true;
 
-    final r = await store
-        .save('222222', authorization: const InitialPinSetup())
-        .run();
+      final r = await store
+          .create('222222', authorization: const InitialPinSetup())
+          .run();
 
-    expect(r.isLeft(), isTrue);
-    expect(keys.keys, before);
-  });
+      expect(r.isLeft(), isTrue);
+      expect(keys.keys, before);
+    },
+  );
 
   test('without a change verifier, every change is refused', () async {
-    final plain = PinStoreImpl(keyStore: keys);
-    await plain.save('111111', authorization: const InitialPinSetup()).run();
+    final plain = PinService(keyStore: keys, kdf: FakePinKdf(), clock: clock);
+    await plain.create('111111', authorization: const InitialPinSetup()).run();
 
-    final r = await plain.save('222222', authorization: gate().issue()).run();
+    final r = await plain.create('222222', authorization: gate().issue()).run();
 
-    expect(r.getLeft().toNullable(), PinStore.unauthorized);
+    expect(r.getLeft().toNullable(), PinService.unauthorized);
   });
 }

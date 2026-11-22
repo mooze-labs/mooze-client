@@ -188,7 +188,7 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
       // one: the PIN store writes an initial PIN only while none is stored.
       // The import flow drops it in its pre-import hooks; creating a wallet
       // replaces the phrase the same way.
-      await ref.read(pinStoreProvider).deletePin().run();
+      await ref.read(pinServiceProvider).deletePin().run();
       await ref.read(mnemonicStoreProvider).saveMnemonic(words.join(" ")).run();
       // The core reads the new mnemonic on the next auth call.
       await ref.read(sessionManagerServiceProvider).resetIdentity().run();

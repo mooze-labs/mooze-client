@@ -25,9 +25,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/authentication/fake_biometrics.dart';
 import '../../shared/widgets/motion/motion_test_helpers.dart';
-import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/store/key_store_impl.dart';
-import 'package:mooze_mobile/shared/key_management/store/pin_store_impl.dart';
+import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
+import '../../support/fake_pin_kdf.dart';
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
@@ -92,6 +92,7 @@ void main() {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
         biometricServiceProvider.overrideWithValue(biometrics),
+        pinKdfProvider.overrideWithValue(FakePinKdf()),
       ],
     );
     addTearDown(providers.dispose);
@@ -313,9 +314,10 @@ void main() {
       'too', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await resumeLocked(tester);
-    await PinStoreImpl(
-      keyStore: KeyStoreImpl(),
-    ).save('111111', authorization: const InitialPinSetup()).run();
+    // A PIN of a build before the KDF: it still opens, and moves to v2.
+    for (final e in legacyPinValues('111111').entries) {
+      await KeyStoreImpl().saveKey(e.key, e.value).run();
+    }
     biometrics.prompts.single.complete(const Right(false));
     await advance(tester, const Duration(milliseconds: 400));
     await tester.tap(find.text(t.pin_use_pin));

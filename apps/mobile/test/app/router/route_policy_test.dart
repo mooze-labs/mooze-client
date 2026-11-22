@@ -53,6 +53,7 @@ void main() {
     const expected = {
       '/splash': RouteClass.public,
       '/setup/pin/verify': RouteClass.public,
+      '/setup/pin/recover': RouteClass.public,
       '/setup/first-access': RouteClass.onboarding,
       '/setup/onboarding': RouteClass.onboarding,
       '/setup/create-wallet/configure-seeds': RouteClass.onboarding,
@@ -116,7 +117,11 @@ void main() {
     }
 
     test('public routes are always open', () {
-      for (final path in ['/splash', '/setup/pin/verify']) {
+      for (final path in [
+        '/splash',
+        '/setup/pin/verify',
+        '/setup/pin/recover',
+      ]) {
         for (final state in _State.values) {
           expect(guardRedirect(path, _access(state)), isNull);
           expect(

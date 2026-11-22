@@ -72,8 +72,6 @@ class _FakePins implements PinSetupRepository {
     required PinWriteAuthorization authorization,
   }) => TaskEither.right(unit);
 
-  @override
-  TaskEither<String, bool> validatePin(String pin) => TaskEither.right(true);
 }
 
 GoRoute _route(String path) =>

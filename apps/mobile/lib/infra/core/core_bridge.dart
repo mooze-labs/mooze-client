@@ -53,6 +53,10 @@ class MoozeCoreBridge {
 
   static Future<void>? _libInit;
 
+  /// Loads the native library without opening the core, for the pure
+  /// functions of the bridge (the PIN hash). Safe to call many times.
+  static Future<void> ensureLibrary() => _initOnce();
+
   /// Initializes `MoozeCoreLib` once. A failed init clears the cache, so
   /// the next call tries again.
   static Future<void> _initOnce() {

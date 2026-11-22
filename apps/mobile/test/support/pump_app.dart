@@ -74,7 +74,8 @@ class TestApp {
 ///
 /// [home] is the screen at `/`; [routes] are the app's other routes;
 /// [stubs] are paths that only record that they opened. A [wallet] brings
-/// its providers and clock; without one, the providers get a [FakeClock].
+/// its providers and clock; without one, the providers get [clock], or a new
+/// [FakeClock]. Pass the same clock to a second app to restart on it.
 /// [before] runs on the container before the first frame, to set the state
 /// a screen reads as it builds.
 Future<TestApp> pumpApp(
@@ -84,6 +85,7 @@ Future<TestApp> pumpApp(
   String initialLocation = '/',
   List<String> stubs = const [],
   FakeWallet? wallet,
+  FakeClock? clock,
   List<Override> overrides = const [],
   Map<String, Object> preferences = const {},
   Size size = const Size(390, 844),
@@ -96,14 +98,14 @@ Future<TestApp> pumpApp(
 
   SharedPreferences.setMockInitialValues(preferences);
   final prefs = await SharedPreferences.getInstance();
-  final clock = wallet?.clock ?? FakeClock();
+  final time = wallet?.clock ?? clock ?? FakeClock();
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
       if (wallet != null)
         ...wallet.overrides
       else
-        v2.clockProvider.overrideWithValue(clock),
+        v2.clockProvider.overrideWithValue(time),
       ...overrides,
     ],
   );
@@ -134,7 +136,7 @@ Future<TestApp> pumpApp(
     ),
   );
   await tester.pump();
-  return TestApp._(container, router, stubRoutes, clock, wallet);
+  return TestApp._(container, router, stubRoutes, time, wallet);
 }
 
 /// The thumb of the [SlideToConfirmButton] on screen.

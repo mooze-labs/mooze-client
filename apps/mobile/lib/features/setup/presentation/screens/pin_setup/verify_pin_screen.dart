@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +17,9 @@ import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_lockout.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
+import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
 import 'package:mooze_mobile/utils/store_mode.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/route_entrance.dart';
@@ -76,6 +81,13 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   bool _isVerifying = false;
   bool _isPinValid = false;
 
+  /// The PIN lockout as of the last check. While it blocks, the keypad is
+  /// off; under a hard lock only the recovery phrase opens.
+  PinLockoutStatus _lockout = PinLockoutStatus.open;
+
+  /// Counts the wait down while a delay holds.
+  Timer? _lockoutTicker;
+
   /// Number of wrong PINs. Each rise shakes the PIN dots.
   int _errorCount = 0;
 
@@ -113,6 +125,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   @override
   void dispose() {
+    _lockoutTicker?.cancel();
     _seal.dispose();
     _pinController.dispose();
     super.dispose();
@@ -120,8 +133,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   Future<void> _checkSession() async {
     BootTracer.mark('pin.check_session.begin');
+    final pins = ref.read(pinServiceProvider);
     final hasValidSession = await _authService.hasValidSession();
-    final isPinSetup = await _authService.isPinSetup();
+    final isPinSetup = await pins.hasPin();
     final isStoreMode = await StoreModeHandler().isStoreMode();
     BootTracer.mark('pin.check_session.done', {
       'has_session': hasValidSession,
@@ -142,6 +156,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     final biometricService = ref.read(biometricServiceProvider);
     final capabilities = await biometricService.capabilities().run();
     final isEnabled = await biometricService.isEnabled().run();
+    final lockout = await pins.status();
 
     if (!mounted) return;
 
@@ -149,8 +164,12 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     // enrolled. If the preference is on but biometrics were removed, fall back
     // to PIN — never to the device passcode.
     final shouldUseBiometric =
-        isEnabled && capabilities.hasBiometrics && !widget.startInPinMode;
+        isEnabled &&
+        capabilities.hasBiometrics &&
+        !widget.startInPinMode &&
+        !lockout.hardLocked;
 
+    _showLockout(lockout);
     setState(() {
       _capabilities = capabilities;
       _biometricEnabled = isEnabled;
@@ -166,7 +185,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   }
 
   void _onContinuePressed() async {
-    if (_isVerifying || _pinController.text.length != 6) return;
+    if (_isVerifying || _pinController.text.length != 6 || _lockout.blocked) {
+      return;
+    }
 
     setState(() {
       _isVerifying = true;
@@ -175,21 +196,30 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     final t = AppLocalizations.of(context);
 
     try {
-      final isValid = await _authService.authenticate(_pinController.text);
+      final check = await ref
+          .read(pinServiceProvider)
+          .verify(_pinController.text);
 
-      if (isValid) {
-        BootTracer.mark('pin.authenticated.manual');
-        await Future.delayed(const Duration(seconds: 1));
-        BootTracer.mark('pin.confirmed.manual');
-        _confirmIdentity();
-      } else if (mounted) {
-        setState(() => _errorCount++);
-        _pinController.clear();
-      }
-    } catch (e) {
-      if (mounted) {
-        AppSnackBar.error(context, t.error_generic(e.toString()));
-        _pinController.clear();
+      switch (check) {
+        case PinAccepted():
+          BootTracer.mark('pin.authenticated.manual');
+          await _authService.markAuthenticated();
+          await Future.delayed(const Duration(seconds: 1));
+          BootTracer.mark('pin.confirmed.manual');
+          _confirmIdentity();
+        case PinRejected(:final status):
+          if (!mounted) return;
+          setState(() => _errorCount++);
+          _showLockout(status);
+          _pinController.clear();
+        case PinLockedOut(:final status):
+          if (!mounted) return;
+          _showLockout(status);
+          _pinController.clear();
+        case PinUnavailable(:final reason):
+          if (!mounted) return;
+          AppSnackBar.error(context, t.error_generic(reason));
+          _pinController.clear();
       }
     } finally {
       // Always reset the spinner. Keeping it up across the route transition to
@@ -204,11 +234,50 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     }
   }
 
+  /// Shows [status] and, while a delay holds, counts it down; at its end
+  /// the keypad opens again.
+  void _showLockout(PinLockoutStatus status) {
+    _lockoutTicker?.cancel();
+    _lockoutTicker = null;
+    if (!mounted) return;
+    setState(() => _lockout = status);
+    if (status.hardLocked || status.wait <= Duration.zero) return;
+    _lockoutTicker = Timer.periodic(const Duration(seconds: 1), (_) async {
+      final left = _lockout.wait - const Duration(seconds: 1);
+      if (left > Duration.zero) {
+        if (mounted) {
+          setState(
+            () => _lockout = PinLockoutStatus(
+              failures: _lockout.failures,
+              wait: left,
+              hardLocked: false,
+            ),
+          );
+        }
+        return;
+      }
+      _lockoutTicker?.cancel();
+      _lockoutTicker = null;
+      final now = await ref.read(pinServiceProvider).status();
+      if (mounted) _showLockout(now);
+    });
+  }
+
+  /// The recovery phrase lifts the hard lock. The recovery screen moves
+  /// [pinLockoutRevisionProvider] on, and this screen reads the lockout
+  /// again.
+  void _recoverWithPhrase() => context.push('/setup/pin/recover');
+
+  Future<void> _reloadLockout() async {
+    final status = await ref.read(pinServiceProvider).status();
+    if (mounted) _showLockout(status);
+  }
+
   /// Triggers the native biometric prompt. On failure or cancel we stay on the
   /// biometric view — its inline PIN input lets the user finish without a mode
   /// switch.
   Future<void> _authWithBiometrics() async {
-    if (_isBiometricLoading) return;
+    if (_isBiometricLoading || _lockout.hardLocked) return;
 
     setState(() => _isBiometricLoading = true);
     _seal.scan();
@@ -241,6 +310,8 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       (authenticated) {
         if (authenticated) {
           BootTracer.mark('pin.confirmed.biometric');
+          // The owner is back: wrong PINs typed before no longer count.
+          unawaited(ref.read(pinServiceProvider).forgiveFailures());
           _succeed();
           return;
         }
@@ -278,7 +349,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   /// prove the user knows the app PIN, and the device passcode is often
   /// known to others. For a plain unlock, only when the user turned it on.
   bool get _deviceCredentialAllowed =>
-      !widget.forceAuth && ref.read(devicePasscodeUnlockProvider);
+      !widget.forceAuth &&
+      !_lockout.hardLocked &&
+      ref.read(devicePasscodeUnlockProvider);
 
   /// Test hook: runs the device-passcode fallback as its button would.
   @visibleForTesting
@@ -320,6 +393,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       (authenticated) async {
         if (!authenticated) return;
         BootTracer.mark('pin.confirmed.device_credential');
+        unawaited(ref.read(pinServiceProvider).forgiveFailures());
         // As after Face ID: the wallet shows once the app is active again.
         await untilAppResumed();
         if (mounted) _confirmIdentity();
@@ -331,6 +405,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final canGoBack = widget.canGoBack;
+    ref.listen(pinLockoutRevisionProvider, (_, _) => _reloadLockout());
 
     return PopScope(
       canPop: canGoBack,
@@ -394,17 +469,32 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     );
   }
 
+  /// What the header says about the lockout, or the usual prompt.
+  String _lockoutText(AppLocalizations t) {
+    if (_lockout.hardLocked) return t.pin_hard_locked;
+    if (_lockout.wait > Duration.zero) {
+      return t.pin_locked_wait(formatPinWait(_lockout.wait));
+    }
+    if (_lockout.failures >= 5) {
+      return t.pin_attempts_left(_lockout.attemptsLeft);
+    }
+    return t.pin_validate_body;
+  }
+
   Widget _buildPinView(BuildContext context, AppLocalizations t) {
-    final canUseBiometric = _biometricEnabled && _capabilities.hasBiometrics;
+    final canUseBiometric =
+        _biometricEnabled &&
+        _capabilities.hasBiometrics &&
+        !_lockout.hardLocked;
 
     return PinEntryView(
       controller: _pinController,
       errorCount: _errorCount,
-      enabled: !_isVerifying,
+      enabled: !_isVerifying && !_lockout.blocked,
       header: PinHeader(
         title: t.pin_validate_action,
         highlight: t.pin_word,
-        subtitle: t.pin_validate_body,
+        subtitle: _lockoutText(t),
       ),
       // Re-trigger the prompt, switching back to the biometric splash so
       // the PIN form doesn't sit visible behind the native dialog.
@@ -424,11 +514,28 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       action: PrimaryButton(
         text: t.common_continue,
         onPressed: _onContinuePressed,
-        isEnabled: _isPinValid && !_isVerifying,
+        isEnabled: _isPinValid && !_isVerifying && !_lockout.blocked,
         isLoading: _isVerifying,
       ),
-      // Emergency device-credential fallback for users who forgot their PIN.
-      footer: canUseBiometric || !_deviceCredentialAllowed
+      // Under a hard lock, the recovery phrase is the way back. Otherwise
+      // the emergency device-credential fallback for users who forgot their
+      // PIN, where allowed.
+      footer: _lockout.hardLocked
+          ? TextButton(
+              onPressed: _recoverWithPhrase,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+              ),
+              child: Text(
+                t.pin_recover_action,
+                textAlign: TextAlign.center,
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: context.colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          : canUseBiometric || !_deviceCredentialAllowed
           ? null
           : TextButton(
               onPressed: _authWithDeviceCredential,
@@ -493,4 +600,13 @@ class _DelayedProgressState extends State<_DelayedProgress> {
       ),
     );
   }
+}
+
+/// [wait] as `m:ss`, or `h:mm:ss` from one hour.
+String formatPinWait(Duration wait) {
+  final seconds = wait.inSeconds + (wait.inMilliseconds % 1000 > 0 ? 1 : 0);
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = (seconds % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
 }

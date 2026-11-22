@@ -15,7 +15,9 @@ import '../../features/wallet/data/storage/pending_transaction_storage.dart';
 import '../../shared/authentication/providers.dart';
 import '../../shared/infra/db/providers.dart';
 import '../../shared/key_management/store/key_store_impl.dart';
-import '../../shared/key_management/store/pin_store_impl.dart';
+import '../../shared/clock/clock.dart';
+import '../../shared/key_management/pin/pin_kdf.dart';
+import '../../shared/key_management/pin/pin_service.dart';
 import '../../shared/user/providers/user_service_provider.dart';
 import '../../shared/user/services/user_data_cache_service.dart';
 import '../../shared/user/services/user_id_storage_service.dart';
@@ -94,8 +96,12 @@ const _legacyPixPreferenceKeys = [
 List<Future<void> Function()> buildLegacyCleanupHooks() {
   return [
     () async {
-      // PIN salt + hashed PIN. Both keys are deleted atomically.
-      final pin = PinStoreImpl(keyStore: KeyStoreImpl());
+      // The PIN hash, the legacy salt and the PIN lockout.
+      final pin = PinService(
+        keyStore: KeyStoreImpl(),
+        kdf: const CorePinKdf(),
+        clock: const SystemClock(),
+      );
       await pin.deletePin().run();
     },
     () async {
