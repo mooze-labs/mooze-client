@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_qr_panel.dart';
@@ -8,7 +7,6 @@ import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/w
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_reveal.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/title_and_subtitle_create_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/glass_segmented_control.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -34,23 +32,11 @@ class _ViewMnemonicScreenState extends ConsumerState<ViewMnemonicScreen> {
 
   final _reveal = SeedRevealController();
   _SeedView _view = _SeedView.words;
-  bool _copied = false;
 
   @override
   void dispose() {
     _reveal.dispose();
     super.dispose();
-  }
-
-  void _copySeed() async {
-    await Clipboard.setData(ClipboardData(text: widget.mnemonic));
-    setState(() => _copied = true);
-
-    // desativa por 3 segundos
-    await Future.delayed(const Duration(seconds: 3));
-    if (mounted) {
-      setState(() => _copied = false);
-    }
   }
 
   @override
@@ -67,30 +53,22 @@ class _ViewMnemonicScreenState extends ConsumerState<ViewMnemonicScreen> {
     // Screenshot protection for this screen is handled by the `SecureScreen`
     // wrapper applied at the route level (see settings/routes.dart) — bound to
     // the widget lifecycle, not to a back-only `PopScope`.
+    //
+    // There is deliberately no copy action: the system clipboard is readable
+    // by other apps and synced to the user's other devices.
     return SettingsPageScaffold(
       title: t.seed_screen_title,
-      bottomAction: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _viewSwitchWidth),
-            child: GlassSegmentedControl<_SeedView>(
-              expand: true,
-              selected: _view,
-              onChanged: (view) => setState(() => _view = view),
-              segments: [
-                GlassSegment(value: _SeedView.words, label: t.seed_view_words),
-                GlassSegment(value: _SeedView.qr, label: t.seed_view_qr),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          PrimaryButton(
-            text: _copied ? t.seed_copied : t.seed_copy,
-            isEnabled: !_copied,
-            onPressed: _copied ? null : _copySeed,
-          ),
-        ],
+      bottomAction: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _viewSwitchWidth),
+        child: GlassSegmentedControl<_SeedView>(
+          expand: true,
+          selected: _view,
+          onChanged: (view) => setState(() => _view = view),
+          segments: [
+            GlassSegment(value: _SeedView.words, label: t.seed_view_words),
+            GlassSegment(value: _SeedView.qr, label: t.seed_view_qr),
+          ],
+        ),
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(

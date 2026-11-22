@@ -1042,18 +1042,6 @@ abstract class AppLocalizations {
   /// **'Entendi'**
   String get screenshot_blocked_acknowledge;
 
-  /// No description provided for @seed_copy.
-  ///
-  /// In pt, this message translates to:
-  /// **'Copiar seed'**
-  String get seed_copy;
-
-  /// No description provided for @seed_copied.
-  ///
-  /// In pt, this message translates to:
-  /// **'Copiado'**
-  String get seed_copied;
-
   /// No description provided for @seed_reveal.
   ///
   /// In pt, this message translates to:
