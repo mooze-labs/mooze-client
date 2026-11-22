@@ -123,15 +123,15 @@ class _ConfirmSwapBottomSheetState
                 child: Column(
                   children: [
                     SwapDealCard(
-                      sendAsset:
-                          state.lastSendAssetId != null
-                              ? core.Asset.fromId(state.lastSendAssetId!)
-                              : core.Asset.btc,
+                      sendAsset: _pickedAsset(
+                        state.lastSendAssetId,
+                        core.Asset.btc,
+                      ),
                       sendAmountSats: state.lastAmount?.toInt(),
-                      receiveAsset:
-                          state.lastReceiveAssetId != null
-                              ? core.Asset.fromId(state.lastReceiveAssetId!)
-                              : core.Asset.usdt,
+                      receiveAsset: _pickedAsset(
+                        state.lastReceiveAssetId,
+                        core.Asset.usdt,
+                      ),
                       receiveAmountSats: state.receiveAmount,
                       isLoadingReceive: isFetching,
                       sendLabel: t.swap_you_send,
@@ -267,12 +267,8 @@ class _ConfirmSwapBottomSheetState
 
           widget.onSuccess?.call();
 
-          final sendAsset =
-              sendId != null ? core.Asset.fromId(sendId) : core.Asset.btc;
-          final receiveAsset =
-              receiveId != null
-                  ? core.Asset.fromId(receiveId)
-                  : core.Asset.usdt;
+          final sendAsset = _pickedAsset(sendId, core.Asset.btc);
+          final receiveAsset = _pickedAsset(receiveId, core.Asset.usdt);
 
           if (sendAmount != null && receiveAmount != null) {
             final amountSent = sendAmount.toDouble() / 100000000;
@@ -450,8 +446,11 @@ class _ExchangeRateRow extends StatelessWidget {
     if (sendId == null || receiveId == null || rate == null) {
       return const SizedBox.shrink();
     }
-    final sendAsset = core.Asset.fromId(sendId);
-    final receiveAsset = core.Asset.fromId(receiveId);
+    final sendAsset = core.Asset.tryFromId(sendId);
+    final receiveAsset = core.Asset.tryFromId(receiveId);
+    if (sendAsset == null || receiveAsset == null) {
+      return const SizedBox.shrink();
+    }
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -790,10 +789,19 @@ String _localeStringFor(BuildContext context) =>
 /// to the asset's native formatting + ticker.
 String _formatFee(BuildContext context, sc.SwapState state, int feeSats) {
   final feeId = state.feeAssetId;
-  final asset = feeId != null ? core.Asset.fromId(feeId) : core.Asset.btc;
+  final asset = feeId != null ? core.Asset.tryFromId(feeId) : core.Asset.btc;
   final locale = _localeStringFor(context);
+  // A fee in an asset Mooze does not know shows as raw units: never as sats.
+  if (asset == null) return NumberFormat('#,##0', locale).format(feeSats);
   if (asset == core.Asset.btc || asset == core.Asset.lbtc) {
     return '${NumberFormat('#,##0', locale).format(feeSats)} sats';
   }
   return '${asset.formatAmount(feeSats, locale: locale)} ${asset.ticker}';
 }
+
+/// The asset the user picked for a side of the swap, or [placeholder]
+/// before a pick. The ids come from the picker of the app, so they are
+/// known; an unknown one still never reads as BTC, only as the placeholder
+/// of that side.
+core.Asset _pickedAsset(String? id, core.Asset placeholder) =>
+    (id == null ? null : core.Asset.tryFromId(id)) ?? placeholder;

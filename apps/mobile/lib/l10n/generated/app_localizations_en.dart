@@ -3314,6 +3314,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'The swap offer didn\'t match the quote. Nothing was signed.';
 
   @override
+  String tx_unknown_asset_title(String prefix) {
+    return 'Unknown asset · $prefix';
+  }
+
+  @override
+  String tx_unknown_asset_amount(String amount) {
+    return '$amount units';
+  }
+
+  @override
+  String get tx_unknown_assets_section => 'Unrecognized assets';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Unexpected error: $error';
   }

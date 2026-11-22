@@ -6010,6 +6010,24 @@ abstract class AppLocalizations {
   /// **'A oferta da troca não correspondia à cotação. Nada foi assinado.'**
   String get swap_error_pset_rejected;
 
+  /// No description provided for @tx_unknown_asset_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ativo desconhecido · {prefix}'**
+  String tx_unknown_asset_title(String prefix);
+
+  /// No description provided for @tx_unknown_asset_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{amount} unidades'**
+  String tx_unknown_asset_amount(String amount);
+
+  /// No description provided for @tx_unknown_assets_section.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ativos não reconhecidos'**
+  String get tx_unknown_assets_section;
+
   /// No description provided for @swap_error_unexpected.
   ///
   /// In pt, this message translates to:

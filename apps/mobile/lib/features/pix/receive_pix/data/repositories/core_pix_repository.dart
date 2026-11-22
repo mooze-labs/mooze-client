@@ -58,6 +58,9 @@ class CorePixRepository implements PixRepository {
         address: address,
       );
       final deposit = pixDepositFromDto(dto);
+      if (deposit == null) {
+        throw StateError('unsupported deposit asset ${dto.assetId}');
+      }
       _emit(
         PixStatusEvent(
           depositId: deposit.depositId,
@@ -73,14 +76,16 @@ class CorePixRepository implements PixRepository {
   TaskEither<String, Option<PixDeposit>> getDeposit(String depositId) =>
       _guard((core) async {
         final dto = await core.pixGetDeposit(depositId: depositId);
-        return Option.fromNullable(dto).map(pixDepositFromDto);
+        return Option.fromNullable(dto).flatMap(
+          (d) => Option.fromNullable(pixDepositFromDto(d)),
+        );
       });
 
   @override
   TaskEither<String, List<PixDeposit>> getDeposits({int? limit, int? offset}) =>
       _guard((core) async {
         final list = await core.pixListDeposits(limit: limit, offset: offset);
-        return list.map(pixDepositFromDto).toList(growable: false);
+        return list.map(pixDepositFromDto).whereType<PixDeposit>().toList(growable: false);
       });
 
   @override
@@ -89,14 +94,14 @@ class CorePixRepository implements PixRepository {
   ) =>
       _guard((core) async {
         final list = await core.pixUpdateDepositDetails(depositIds: depositIds);
-        return list.map(pixDepositFromDto).toList(growable: false);
+        return list.map(pixDepositFromDto).whereType<PixDeposit>().toList(growable: false);
       });
 
   @override
   TaskEither<String, List<PixDeposit>> getHistory({int? limit, int? offset}) =>
       _guard((core) async {
         final list = await core.pixHistory(limit: limit, offset: offset);
-        return list.map(pixDepositFromDto).toList(growable: false);
+        return list.map(pixDepositFromDto).whereType<PixDeposit>().toList(growable: false);
       });
 
   @override

@@ -15,13 +15,18 @@ enum Asset {
   depix,
   usdt;
 
-  static Asset fromId(String id) {
+  /// The asset with exactly this id, or `null`.
+  ///
+  /// The wallet reports transfers of any Liquid asset, including ones Mooze
+  /// does not support. An unknown id must never read as BTC or any other
+  /// asset: it would show, value and notify money that is not there.
+  static Asset? tryFromId(String id) {
     return switch (id) {
       btcAssetId => Asset.btc,
       lbtcAssetId => Asset.lbtc,
       usdtAssetId => Asset.usdt,
       depixAssetId => Asset.depix,
-      _ => Asset.btc,
+      _ => null,
     };
   }
 

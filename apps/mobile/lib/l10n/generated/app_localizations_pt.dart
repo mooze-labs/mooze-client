@@ -3334,6 +3334,19 @@ class AppLocalizationsPt extends AppLocalizations {
       'A oferta da troca não correspondia à cotação. Nada foi assinado.';
 
   @override
+  String tx_unknown_asset_title(String prefix) {
+    return 'Ativo desconhecido · $prefix';
+  }
+
+  @override
+  String tx_unknown_asset_amount(String amount) {
+    return '$amount unidades';
+  }
+
+  @override
+  String get tx_unknown_assets_section => 'Ativos não reconhecidos';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Erro inesperado: $error';
   }

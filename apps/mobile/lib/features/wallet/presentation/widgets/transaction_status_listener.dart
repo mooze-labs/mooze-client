@@ -98,8 +98,10 @@ class _TransactionStatusListenerState
       if (!mounted) return;
       final navigatorContext = rootNavigatorKey.currentContext;
       if (navigatorContext == null) return;
+      // A receive of an asset Mooze does not know is no money to celebrate.
+      final asset = confirmedAssetOf(event);
+      if (asset == null) return;
       try {
-        final asset = Asset.fromId(event.assetId);
         TransactionConfirmedScreen.show(
           // ignore: use_build_context_synchronously
           navigatorContext,
@@ -154,3 +156,8 @@ class _TransactionStatusListenerState
     return widget.child;
   }
 }
+
+/// The asset the confirmation popup shows for [event], or `null` when Mooze
+/// does not know it: no popup then.
+Asset? confirmedAssetOf(TransactionStatusEvent event) =>
+    Asset.tryFromId(event.assetId);

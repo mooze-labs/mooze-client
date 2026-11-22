@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'dart:async';
 
 import '../../domain/entities/chain.dart';
@@ -339,10 +340,18 @@ class V2TransactionNotifier implements TransactionNotifier {
       amount = BigInt.from(tx.amountSat);
     }
 
+    // An asset Mooze does not know is announced as nothing: no popup, no
+    // notification, no ticker or amount of another asset.
+    final ticker = announcedTicker(assetId);
+    if (ticker == null) {
+      _logger.debug('tx_notifier.unknown_asset_drop', {'tx_id': tx.id});
+      return;
+    }
+
     final statusEvent = TransactionStatusEvent(
       transactionId: tx.id,
       assetId: assetId,
-      assetTicker: _tickerFor(assetId),
+      assetTicker: ticker,
       amount: amount,
       confirmedAt: event.observedAt,
     );
@@ -407,18 +416,13 @@ class V2TransactionNotifier implements TransactionNotifier {
     };
     return asset?.id;
   }
-
-  /// Best-effort ticker lookup using the legacy `Asset` enum. Unknown
-  /// asset ids fall back to a short prefix of the id so the UI has
-  /// something to display.
-  String _tickerFor(String assetId) {
-    try {
-      return legacy_asset.Asset.fromId(assetId).ticker;
-    } catch (_) {
-      return assetId.length > 6 ? assetId.substring(0, 6) : assetId;
-    }
-  }
 }
+
+/// The ticker a confirmation announces for [assetId], or `null` for an asset
+/// Mooze does not know, which is never announced.
+@visibleForTesting
+String? announcedTicker(String assetId) =>
+    legacy_asset.Asset.tryFromId(assetId)?.ticker;
 
 enum _BaselinePhase {
   initializing,

@@ -5,7 +5,8 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 Asset? assetForUtxo(AddressChain chain, String? assetId) {
   if (chain == AddressChain.bitcoin) return Asset.btc;
   if (assetId == null) return null;
-  final asset = Asset.fromId(assetId);
+  final asset = Asset.tryFromId(assetId);
+  // A Liquid UTXO is never BTC; an unknown asset shows as raw units.
   if (asset == Asset.btc) return null;
   return asset;
 }

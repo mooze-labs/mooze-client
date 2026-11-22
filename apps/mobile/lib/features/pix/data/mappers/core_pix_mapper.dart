@@ -11,10 +11,15 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 DepositStatus depositStatusFromDto(DepositStatusDto status) =>
     DepositStatus.values.byName(status.name);
 
-PixDeposit pixDepositFromDto(PixDepositDto dto) => PixDeposit(
+/// The deposit, or `null` when its asset is not one Mooze knows: it is
+/// never shown as another asset.
+PixDeposit? pixDepositFromDto(PixDepositDto dto) {
+  final asset = Asset.tryFromId(dto.assetId);
+  if (asset == null) return null;
+  return PixDeposit(
       depositId: dto.depositId,
       pixKey: dto.pixKey,
-      asset: Asset.fromId(dto.assetId),
+      asset: asset,
       amountInCents: dto.amountInCents.toInt(),
       network: dto.network,
       status: depositStatusFromDto(dto.status),
@@ -22,6 +27,7 @@ PixDeposit pixDepositFromDto(PixDepositDto dto) => PixDeposit(
       blockchainTxid: dto.blockchainTxid,
       assetAmount: dto.assetAmount,
     );
+}
 
 PixStatusEvent pixStatusEventFromDto(PixStatusEventDto dto) => PixStatusEvent(
       depositId: dto.depositId,

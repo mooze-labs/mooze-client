@@ -205,13 +205,8 @@ class _PixHistoryScreenState extends ConsumerState<PixHistoryScreen> {
     final assetIds = _filters.filter?['assets'] as List<String>?;
     if (assetIds != null && assetIds.isNotEmpty) {
       final assetNames = assetIds
-          .map((id) {
-            final asset = Asset.values.firstWhere(
-              (a) => a.id == id,
-              orElse: () => Asset.btc,
-            );
-            return asset.ticker;
-          })
+          .map((id) => Asset.tryFromId(id)?.ticker)
+          .nonNulls
           .join(', ');
       descriptions.add(assetNames);
     }

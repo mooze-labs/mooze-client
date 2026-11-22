@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/widgets/unknown_asset_activity_tile.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
@@ -199,6 +200,9 @@ class _TransactionHistoryScreenState
                                       onClear: _clearFilters,
                                     ),
                                   const EmptyTransactionList(glass: true),
+                                  // Transfers of assets Mooze does not know:
+                                  // never money rows, shown apart.
+                                  const UnknownAssetActivitySection(),
                                   SizedBox(height: _listBottomSpace(context)),
                                 ],
                               );
@@ -223,6 +227,7 @@ class _TransactionHistoryScreenState
                                   isVisible: isVisible,
                                   glass: true,
                                 ),
+                                const UnknownAssetActivitySection(),
                                 SizedBox(height: _listBottomSpace(context)),
                               ],
                             );
@@ -264,13 +269,8 @@ class _TransactionHistoryScreenState
     final assetIds = _filters.filter?['assets'] as List<String>?;
     if (assetIds != null && assetIds.isNotEmpty) {
       final assetNames = assetIds
-          .map((id) {
-            final asset = Asset.values.firstWhere(
-              (a) => a.id == id,
-              orElse: () => Asset.btc,
-            );
-            return asset.ticker;
-          })
+          .map((id) => Asset.tryFromId(id)?.ticker)
+          .nonNulls
           .join(', ');
       descriptions.add(assetNames);
     }

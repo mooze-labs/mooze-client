@@ -454,7 +454,7 @@ class ServiceBackedWalletRepository extends WalletRepository {
                 if (a.chain != ChainId.liquid) continue;
                 final asset = _knownLiquidAsset(a.assetId);
                 // NOTE(core): the old impl mapped an unknown asset id to
-                // `Asset.btc` (via `Asset.fromId`). It is skipped here so
+                // `Asset.btc` (through the lookup of the time). It is skipped here so
                 // it cannot show up as on-chain BTC.
                 if (asset == null) continue;
                 balance[asset] = (balance[asset] ?? BigInt.zero) +
@@ -555,7 +555,7 @@ class ServiceBackedWalletRepository extends WalletRepository {
       },
       (txs) => [
         for (final t in txs)
-          if (t.chain == ChainId.liquid) _liquidRow(t),
+          if (t.chain == ChainId.liquid) ?_liquidRow(t),
       ],
     );
   }
@@ -581,11 +581,13 @@ class ServiceBackedWalletRepository extends WalletRepository {
     final tip = txs.any((t) => t.confirmations > 0)
         ? (await _safe(bitcoin.getBlockHeight)).toNullable()
         : null;
-    return [for (final t in txs) _bitcoinRow(t, tip)];
+    return [for (final t in txs) ?_bitcoinRow(t, tip)];
   }
 
-  static Transaction _liquidRow(v2.Transaction t) {
+  /// `null` for a transfer of an asset Mooze does not know.
+  static Transaction? _liquidRow(v2.Transaction t) {
     final row = legacyTransactionFromV2(t);
+    if (row == null) return null;
     // NOTE(core): the old impl used the LWK `unblindedUrl` when present.
     // The V2 transaction has no unblinding data, so the link always uses
     // the plain txid form (the old fallback).
@@ -595,8 +597,9 @@ class ServiceBackedWalletRepository extends WalletRepository {
     );
   }
 
-  static Transaction _bitcoinRow(v2.Transaction t, int? tip) {
+  static Transaction? _bitcoinRow(v2.Transaction t, int? tip) {
     final row = legacyTransactionFromV2(t);
+    if (row == null) return null;
     final height = (tip != null &&
             t.status == v2.TransactionStatus.confirmed &&
             t.confirmations > 0)
