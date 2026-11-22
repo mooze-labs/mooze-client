@@ -4,6 +4,7 @@
 //! `async fn`; the host decides which executor polls it. Each wallet sits
 //! behind its own async mutex, so calls on one wallet run one at a time.
 
+mod ops;
 mod pix;
 mod swap;
 pub(crate) mod wallets;
@@ -199,7 +200,7 @@ impl<P: Platform> App<P> {
             Some(url) if !url.is_empty() => url,
             _ => DEFAULT_BASE_URL.to_owned(),
         };
-        Ok(App {
+        let app = App {
             inner: Arc::new(Inner {
                 platform,
                 network,
@@ -216,7 +217,12 @@ impl<P: Platform> App<P> {
                 subscribers: Subscribers::default(),
                 runtime: RuntimeState::default(),
             }),
-        })
+        };
+        // A send, swap or peg cut off by a killed app may have reached the
+        // network: its record becomes unknown, never failed. Best effort:
+        // the hosts read the journal again later.
+        let _ = app.ops_recover_interrupted().await;
+        Ok(app)
     }
 
     // ───────────────────────────── events

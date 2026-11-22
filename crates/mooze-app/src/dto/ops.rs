@@ -1,0 +1,104 @@
+//! The journal of outgoing operations, for the hosts.
+
+use mooze_core::store::operations as o;
+use serde::{Deserialize, Serialize};
+
+use super::ChainDto;
+
+/// What an operation does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub enum OperationKindDto {
+    BtcSend,
+    LiquidSend,
+    AssetSwap,
+    PegIn,
+    PegOut,
+}
+
+impl From<o::OperationKind> for OperationKindDto {
+    fn from(k: o::OperationKind) -> Self {
+        match k {
+            o::OperationKind::BtcSend => Self::BtcSend,
+            o::OperationKind::LiquidSend => Self::LiquidSend,
+            o::OperationKind::AssetSwap => Self::AssetSwap,
+            o::OperationKind::PegIn => Self::PegIn,
+            o::OperationKind::PegOut => Self::PegOut,
+        }
+    }
+}
+
+/// Where an operation stands. See `mooze_core::store::operations`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub enum OperationStateDto {
+    Preparing,
+    Signed,
+    Submitting,
+    Submitted,
+    Succeeded,
+    Unknown,
+    NotSent,
+    Replaced,
+    FailedBeforeSubmit,
+    Rejected,
+}
+
+impl From<o::OperationState> for OperationStateDto {
+    fn from(s: o::OperationState) -> Self {
+        use o::OperationState as S;
+        match s {
+            S::Preparing => Self::Preparing,
+            S::Signed => Self::Signed,
+            S::Submitting => Self::Submitting,
+            S::Submitted => Self::Submitted,
+            S::Succeeded => Self::Succeeded,
+            S::Unknown => Self::Unknown,
+            S::NotSent => Self::NotSent,
+            S::Replaced => Self::Replaced,
+            S::FailedBeforeSubmit => Self::FailedBeforeSubmit,
+            S::Rejected => Self::Rejected,
+        }
+    }
+}
+
+/// One journal record. The signed transaction stays in the core.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct OutgoingOperationDto {
+    pub local_id: String,
+    pub kind: OperationKindDto,
+    /// The wallet whose coins it spends.
+    pub wallet: ChainDto,
+    pub state: OperationStateDto,
+    /// While true, no new operation may spend from [`Self::wallet`].
+    pub blocks_wallet: bool,
+    pub created_at_ms: u64,
+    pub destination: String,
+    pub asset_id: Option<String>,
+    pub amount_sat: u64,
+    pub fee_sat: u64,
+    pub txid: Option<String>,
+    pub last_checked_ms: Option<u64>,
+    pub detail: Option<String>,
+}
+
+impl From<&o::OutgoingOperation> for OutgoingOperationDto {
+    fn from(op: &o::OutgoingOperation) -> Self {
+        Self {
+            local_id: op.local_id.clone(),
+            kind: op.kind.into(),
+            wallet: op.kind.wallet().into(),
+            state: op.state.into(),
+            blocks_wallet: op.state.blocks_wallet(),
+            created_at_ms: op.created_at_ms,
+            destination: op.summary.destination.clone(),
+            asset_id: op.summary.asset_id.clone(),
+            amount_sat: op.summary.amount_sat,
+            fee_sat: op.summary.fee_sat,
+            txid: op.txid.clone(),
+            last_checked_ms: op.last_checked_ms,
+            detail: op.detail.clone(),
+        }
+    }
+}

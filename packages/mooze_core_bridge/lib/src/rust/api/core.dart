@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../third_party/mooze_app/dto/config.dart';
+import '../third_party/mooze_app/dto/ops.dart';
 import '../third_party/mooze_app/dto/pix.dart';
 import '../third_party/mooze_app/dto/swap.dart';
 import '../third_party/mooze_app/dto/wallet.dart';
@@ -233,6 +234,26 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// before any TLS use. Opening more than once is safe.
   static Future<MoozeCore> open({required CoreConfig config}) =>
       MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpen(config: config);
+
+  /// The oldest operation that blocks new spends from `wallet`. While one
+  /// exists, the host must not start another send, swap or peg from it.
+  Future<OutgoingOperationDto?> opsBlocking({required ChainDto wallet});
+
+  /// Settles the open operations of `wallet` that the evidence proves:
+  /// the txid in the wallet or a backend, an input spent elsewhere, or
+  /// absence from two backends for 30 minutes after two syncs. Returns
+  /// the records that moved.
+  Future<List<OutgoingOperationDto>> opsCheck({required ChainDto wallet});
+
+  /// Every journal record, oldest first.
+  Future<List<OutgoingOperationDto>> opsList();
+
+  /// Sends the identical signed transaction of an unknown operation
+  /// again. The only retry while the outcome is unknown.
+  Future<OutgoingOperationDto> opsRebroadcast({required String localId});
+
+  /// Call after each successful sync of `wallet`.
+  Future<void> opsRecordSync({required ChainDto wallet});
 
   /// Creates a peg order, stores it under `wallet_id`, funds it from the
   /// wallet and starts tracking it. `external_payout_address` is allowed
