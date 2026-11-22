@@ -713,6 +713,28 @@
   "wallet_send_preparing": "Preparando transação...",
   "wallet_send_prepare_error": "Erro ao preparar transação",
   "wallet_send_dust_warning": "Há problemas com esta transação. Verifique os dados.",
+  "wallet_send_price_stale": "Cotação indisponível ou desatualizada. Digite o valor em {unit}.",
+  "@wallet_send_price_stale": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "wallet_send_quote_line": "1 {ticker} = {price} · atualizado às {time}",
+  "@wallet_send_quote_line": {
+    "placeholders": {
+      "ticker": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "wallet_send_all_info": "Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.",
   "wallet_send_destination_network": "Rede de Destino",
   "wallet_send_destination_address": "Endereço de Destino",

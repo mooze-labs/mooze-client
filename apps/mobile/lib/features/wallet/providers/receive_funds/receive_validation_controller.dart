@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/selected_receive_network_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/asset_selector_receive.dart';
-import 'package:mooze_mobile/shared/prices/providers/price_service_provider.dart';
+import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
+import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 
 enum AmountDisplayMode { fiat, bitcoin, selectedAsset }
 
@@ -139,91 +139,32 @@ class ReceiveValidationController
     }
   }
 
+  static const _pricesUnavailable =
+      'Serviços de preço indisponíveis. Tente novamente mais tarde.';
+
+  /// [amount] in BTC. A fiat amount, or an amount of another asset,
+  /// converts only with quotes at most five minutes old in the current
+  /// currency; otherwise the prices are unavailable.
   Future<double> _convertToBitcoin(
     double amount,
     AmountDisplayMode displayMode,
   ) async {
     final selectedAsset = ref.read(selectedReceiveAssetProvider);
-
-    switch (displayMode) {
-      case AmountDisplayMode.fiat:
-        try {
-          final btcPrice = await ref.read(bitcoinPriceProvider.future);
-          return amount / btcPrice;
-        } catch (e) {
-          try {
-            final priceServiceResult =
-                await ref.read(priceServiceProvider).run();
-            final service = priceServiceResult.fold(
-              (error) =>
-                  throw Exception('Serviço de preços indisponível: $error'),
-              (service) => service,
-            );
-
-            final btcPriceResult = await service.getCoinPrice(Asset.btc).run();
-            final btcPrice = btcPriceResult.fold(
-              (error) =>
-                  throw Exception('Erro ao obter preço do Bitcoin: $error'),
-              (priceOption) => priceOption.fold(
-                () => throw Exception('Preço do Bitcoin não disponível'),
-                (price) => price,
-              ),
-            );
-
-            return amount / btcPrice;
-          } catch (fallbackError) {
-            throw Exception(
-              'Serviços de preço indisponíveis. Tente novamente mais tarde.',
-            );
-          }
-        }
-
-      case AmountDisplayMode.bitcoin:
-        return amount;
-
-      case AmountDisplayMode.selectedAsset:
-        if (selectedAsset == Asset.btc) {
-          return amount;
-        } else {
-          try {
-            final priceServiceResult =
-                await ref.read(priceServiceProvider).run();
-            final service = priceServiceResult.fold(
-              (error) =>
-                  throw Exception('Serviço de preços indisponível: $error'),
-              (service) => service,
-            );
-
-            final assetPriceResult =
-                await service.getCoinPrice(selectedAsset!).run();
-            final assetPrice = assetPriceResult.fold(
-              (error) =>
-                  throw Exception('Erro ao obter preço do ativo: $error'),
-              (priceOption) => priceOption.fold(
-                () => throw Exception('Preço do ativo não disponível'),
-                (price) => price,
-              ),
-            );
-
-            final btcPrice = await ref.read(bitcoinPriceProvider.future);
-
-            final fiatValue = amount * assetPrice;
-            return fiatValue / btcPrice;
-          } catch (e) {
-            try {
-              final btcPrice = await ref.read(bitcoinPriceProvider.future);
-
-              const usdtToBrlRate = 5.0;
-              final fiatValue = amount * usdtToBrlRate;
-              return fiatValue / btcPrice;
-            } catch (fallbackError) {
-              throw Exception(
-                'Serviços de preço indisponíveis. Tente novamente mais tarde.',
-              );
-            }
-          }
-        }
+    if (displayMode == AmountDisplayMode.bitcoin) return amount;
+    if (displayMode == AmountDisplayMode.selectedAsset &&
+        selectedAsset == Asset.btc) {
+      return amount;
     }
+
+    await ref.read(priceQuotesProvider.notifier).waitFirstReady();
+    final btcPrice = ref.read(conversionQuoteProvider(Asset.btc)).price;
+    if (btcPrice == null) throw Exception(_pricesUnavailable);
+    if (displayMode == AmountDisplayMode.fiat) return amount / btcPrice;
+
+    if (selectedAsset == null) throw Exception(_pricesUnavailable);
+    final assetPrice = ref.read(conversionQuoteProvider(selectedAsset)).price;
+    if (assetPrice == null) throw Exception(_pricesUnavailable);
+    return amount * assetPrice / btcPrice;
   }
 
   void validateAsset(Asset? asset) async {

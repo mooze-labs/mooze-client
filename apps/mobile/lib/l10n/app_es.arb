@@ -591,6 +591,8 @@
   "wallet_send_preparing": "Preparando transacción...",
   "wallet_send_prepare_error": "Error al preparar la transacción",
   "wallet_send_dust_warning": "Hay problemas con esta transacción. Verifica los datos.",
+  "wallet_send_price_stale": "Cotización no disponible o desactualizada. Ingresa el monto en {unit}.",
+  "wallet_send_quote_line": "1 {ticker} = {price} · actualizado a las {time}",
   "wallet_send_all_info": "Enviando todos los fondos disponibles. Las tarifas se descontarán automáticamente del total.",
   "wallet_send_destination_network": "Red de Destino",
   "wallet_send_destination_address": "Dirección de Destino",

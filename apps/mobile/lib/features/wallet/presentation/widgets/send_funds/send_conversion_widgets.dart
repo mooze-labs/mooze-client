@@ -5,6 +5,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/amo
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/widgets/glass/glass_segmented_control.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -25,7 +26,11 @@ class SendConversionOptionsRow extends ConsumerWidget {
     if (selectedAsset == null) return const SizedBox.shrink();
 
     final conversionType = ref.watch(sendConversionTypeProvider);
-    final fiatCurrency = ref.read(currencyControllerProvider.notifier).icon;
+    final fiatCurrency = ref.watch(currencySymbolProvider);
+    // Fiat input needs a fresh quote in the current currency.
+    final canTypeFiat = ref.watch(
+      conversionQuoteProvider(selectedAsset!).select((q) => q.fresh),
+    );
 
     final hasSats = selectedAsset == Asset.btc || selectedAsset == Asset.lbtc;
 
@@ -37,7 +42,11 @@ class SendConversionOptionsRow extends ConsumerWidget {
         ),
         if (hasSats)
           const GlassSegment(value: SendConversionType.sats, label: 'sats'),
-        GlassSegment(value: SendConversionType.fiat, label: fiatCurrency),
+        GlassSegment(
+          value: SendConversionType.fiat,
+          label: fiatCurrency,
+          enabled: canTypeFiat,
+        ),
       ],
       selected: conversionType,
       onChanged: (type) =>

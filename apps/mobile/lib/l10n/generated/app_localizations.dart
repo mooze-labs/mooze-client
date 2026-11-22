@@ -3142,6 +3142,18 @@ abstract class AppLocalizations {
   /// **'Há problemas com esta transação. Verifique os dados.'**
   String get wallet_send_dust_warning;
 
+  /// No description provided for @wallet_send_price_stale.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cotação indisponível ou desatualizada. Digite o valor em {unit}.'**
+  String wallet_send_price_stale(String unit);
+
+  /// No description provided for @wallet_send_quote_line.
+  ///
+  /// In pt, this message translates to:
+  /// **'1 {ticker} = {price} · atualizado às {time}'**
+  String wallet_send_quote_line(String ticker, String price, String time);
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:

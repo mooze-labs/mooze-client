@@ -591,6 +591,8 @@
   "wallet_send_preparing": "Preparing transaction...",
   "wallet_send_prepare_error": "Failed to prepare the transaction",
   "wallet_send_dust_warning": "There are issues with this transaction. Please review the details.",
+  "wallet_send_price_stale": "Price unavailable or out of date. Enter the amount in {unit}.",
+  "wallet_send_quote_line": "1 {ticker} = {price} · updated {time}",
   "wallet_send_all_info": "Sending all available funds. Fees will be deducted automatically from the total.",
   "wallet_send_destination_network": "Destination Network",
   "wallet_send_destination_address": "Destination Address",
