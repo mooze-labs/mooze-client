@@ -271,10 +271,7 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
   @override
   void registerExternalBroadcast(domain.Transaction tx) {
     if (tx.chain != ChainId.bitcoin) return;
-    BootTracer.mark('bitcoin.register_external_broadcast', {
-      'txid_prefix': tx.id.length > 8 ? tx.id.substring(0, 8) : tx.id,
-      'amount_sat': tx.amountSat,
-    });
+    BootTracer.mark('bitcoin.register_external_broadcast');
     unawaited(_registerExternal(tx));
   }
 
