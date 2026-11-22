@@ -73,7 +73,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -618218610;
+  int get rustContentHash => 267719717;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -294,18 +294,6 @@ abstract class MoozeCoreLibApi extends BaseApi {
   Future<BroadcastResultDto> crateApiCoreMoozeCoreLiquidSend({
     required MoozeCore that,
     required SendRequestDto request,
-    required String mnemonic,
-  });
-
-  Future<String> crateApiCoreMoozeCoreLiquidSignAndBroadcast({
-    required MoozeCore that,
-    required String pset,
-    required String mnemonic,
-  });
-
-  Future<String> crateApiCoreMoozeCoreLiquidSignSwapPset({
-    required MoozeCore that,
-    required String pset,
     required String mnemonic,
   });
 
@@ -2277,86 +2265,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
-  Future<String> crateApiCoreMoozeCoreLiquidSignAndBroadcast({
-    required MoozeCore that,
-    required String pset,
-    required String mnemonic,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
-            that,
-            serializer,
-          );
-          sse_encode_String(pset, serializer);
-          sse_encode_String(mnemonic, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 46,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_core_error,
-        ),
-        constMeta: kCrateApiCoreMoozeCoreLiquidSignAndBroadcastConstMeta,
-        argValues: [that, pset, mnemonic],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCoreMoozeCoreLiquidSignAndBroadcastConstMeta =>
-      const TaskConstMeta(
-        debugName: "MoozeCore_liquid_sign_and_broadcast",
-        argNames: ["that", "pset", "mnemonic"],
-      );
-
-  @override
-  Future<String> crateApiCoreMoozeCoreLiquidSignSwapPset({
-    required MoozeCore that,
-    required String pset,
-    required String mnemonic,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
-            that,
-            serializer,
-          );
-          sse_encode_String(pset, serializer);
-          sse_encode_String(mnemonic, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 47,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_core_error,
-        ),
-        constMeta: kCrateApiCoreMoozeCoreLiquidSignSwapPsetConstMeta,
-        argValues: [that, pset, mnemonic],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCoreMoozeCoreLiquidSignSwapPsetConstMeta =>
-      const TaskConstMeta(
-        debugName: "MoozeCore_liquid_sign_swap_pset",
-        argNames: ["that", "pset", "mnemonic"],
-      );
-
-  @override
   Future<SyncOutcomeDto> crateApiCoreMoozeCoreLiquidSync({
     required MoozeCore that,
   }) {
@@ -2371,7 +2279,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 46,
             port: port_,
           );
         },
@@ -2407,7 +2315,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 47,
             port: port_,
           );
         },
@@ -2443,7 +2351,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 48,
             port: port_,
           );
         },
@@ -2479,7 +2387,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 49,
             port: port_,
           );
         },
@@ -2515,7 +2423,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 50,
             port: port_,
           );
         },
@@ -2546,7 +2454,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 51,
             port: port_,
           );
         },
@@ -2592,7 +2500,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 52,
             port: port_,
           );
         },
@@ -2644,7 +2552,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 53,
             port: port_,
           );
         },
@@ -2682,7 +2590,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 54,
             port: port_,
           );
         },
@@ -2726,7 +2634,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 55,
             port: port_,
           );
         },
@@ -2770,7 +2678,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 56,
             port: port_,
           );
         },
@@ -2808,7 +2716,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2848,7 +2756,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 60,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2884,7 +2792,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 59,
             port: port_,
           );
         },
@@ -2922,7 +2830,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 62,
+            funcId: 60,
             port: port_,
           );
         },
@@ -2956,7 +2864,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 61,
             port: port_,
           );
         },
@@ -2990,7 +2898,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 62,
             port: port_,
           );
         },
@@ -3026,7 +2934,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 63,
             port: port_,
           );
         },
@@ -3070,7 +2978,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 64,
             port: port_,
           );
         },
@@ -3114,7 +3022,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 65,
             port: port_,
           );
         },
@@ -3152,7 +3060,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 68,
+            funcId: 66,
             port: port_,
           );
         },
@@ -3190,7 +3098,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 69,
+            funcId: 67,
             port: port_,
           );
         },
@@ -3228,7 +3136,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 68,
             port: port_,
           );
         },
@@ -3268,7 +3176,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 71,
+            funcId: 69,
             port: port_,
           );
         },
@@ -3308,7 +3216,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 72,
+            funcId: 70,
             port: port_,
           );
         },
@@ -3344,7 +3252,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 73,
+            funcId: 71,
             port: port_,
           );
         },
@@ -3382,7 +3290,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 72,
             port: port_,
           );
         },
@@ -3420,7 +3328,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 73,
             port: port_,
           );
         },
@@ -3458,7 +3366,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 76,
+            funcId: 74,
             port: port_,
           );
         },
@@ -3496,7 +3404,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 77,
+            funcId: 75,
             port: port_,
           );
         },
@@ -3536,7 +3444,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 78,
+            funcId: 76,
             port: port_,
           );
         },
@@ -3592,7 +3500,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 79,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3628,7 +3536,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 78,
             port: port_,
           );
         },
@@ -3664,7 +3572,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 81,
+            funcId: 79,
             port: port_,
           );
         },
@@ -3704,7 +3612,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 82,
+            funcId: 80,
             port: port_,
           );
         },
@@ -3740,7 +3648,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 83,
+            funcId: 81,
             port: port_,
           );
         },
@@ -3779,7 +3687,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 84,
+              funcId: 82,
               port: port_,
             );
           },
@@ -3817,7 +3725,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 85,
+            funcId: 83,
             port: port_,
           );
         },
@@ -3855,7 +3763,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 86,
+            funcId: 84,
             port: port_,
           );
         },
@@ -3891,7 +3799,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 87,
+            funcId: 85,
             port: port_,
           );
         },
@@ -3927,7 +3835,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 88,
+            funcId: 86,
             port: port_,
           );
         },
@@ -3969,7 +3877,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 89,
+            funcId: 87,
             port: port_,
           );
         },
@@ -4005,7 +3913,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 88,
             port: port_,
           );
         },
@@ -4045,7 +3953,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           sse_encode_opt_box_autoadd_peg_server_limits_dto(limits, serializer);
           sse_encode_u_64(fallbackMinimumSats, serializer);
           sse_encode_bool(drain, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_peg_amount_validation_dto,
@@ -4091,7 +3999,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           sse_encode_f_64(amountBrl, serializer);
           sse_encode_bool(hasReferral, serializer);
           sse_encode_opt_box_autoadd_f_64(quoteBrl, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pix_fee_dto,
@@ -4116,7 +4024,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(value, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4138,7 +4046,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -4165,7 +4073,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_64(amountBrl, serializer);
           sse_encode_opt_box_autoadd_deposit_limits_dto(limits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_deposit_validation_dto,
@@ -4190,7 +4098,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4213,7 +4121,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(digits, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4236,7 +4144,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(input, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4259,7 +4167,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4282,11 +4190,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 100,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4309,11 +4213,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(input, serializer);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 101,
-          )!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -9392,36 +9292,14 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
   Future<BalanceDto> liquidRefreshBalance() => MoozeCoreLib.instance.api
       .crateApiCoreMoozeCoreLiquidRefreshBalance(that: this);
 
-  /// Builds, signs and broadcasts a send. `mnemonic` seeds the secure
-  /// store when it holds none; signing reads the store.
+  /// Builds, signs and broadcasts a send. Signing reads the stored
+  /// mnemonic; see `with_mnemonic` for the parameter rule.
   Future<BroadcastResultDto> liquidSend({
     required SendRequestDto request,
     required String mnemonic,
   }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreLiquidSend(
     that: this,
     request: request,
-    mnemonic: mnemonic,
-  );
-
-  /// Signs a PSET and broadcasts it. Returns the txid. `mnemonic` seeds
-  /// the secure store when it holds none; signing reads the store.
-  Future<String> liquidSignAndBroadcast({
-    required String pset,
-    required String mnemonic,
-  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreLiquidSignAndBroadcast(
-    that: this,
-    pset: pset,
-    mnemonic: mnemonic,
-  );
-
-  /// Signs a SideSwap swap PSET. Returns the signed PSET. `mnemonic`
-  /// seeds the secure store when it holds none; signing reads the store.
-  Future<String> liquidSignSwapPset({
-    required String pset,
-    required String mnemonic,
-  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreLiquidSignSwapPset(
-    that: this,
-    pset: pset,
     mnemonic: mnemonic,
   );
 

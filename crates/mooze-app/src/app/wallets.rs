@@ -410,22 +410,6 @@ impl<P: Platform> App<P> {
         let mnemonic = load_mnemonic(&self.inner).await?;
         Ok((&w.send_onchain(&send_request(&request, ChainId::Liquid), &mnemonic).await?).into())
     }
-
-    /// Signs a PSET with the stored mnemonic and broadcasts it. Returns the txid.
-    pub async fn liquid_sign_and_broadcast(&self, pset: String) -> Result<String> {
-        let mut guard = self.inner.liquid.lock().await;
-        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        let mnemonic = load_mnemonic(&self.inner).await?;
-        Ok(w.sign_and_broadcast_pset(&pset, &mnemonic).await?)
-    }
-
-    /// Signs a SideSwap swap PSET with the stored mnemonic. Returns the signed PSET.
-    pub async fn liquid_sign_swap_pset(&self, pset: String) -> Result<String> {
-        let guard = self.inner.liquid.lock().await;
-        let w = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        let mnemonic = load_mnemonic(&self.inner).await?;
-        Ok(w.sign_swap_pset(&pset, &mnemonic)?)
-    }
 }
 
 #[cfg(test)]
@@ -469,23 +453,6 @@ mod tests {
         block_on(app.liquid_connect(ABANDON.into())).unwrap();
         let err = block_on(app.liquid_apply_balance_delta(vec!["a".into()], vec![])).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidInput);
-    }
-
-    #[test]
-    fn liquid_signing_without_wallet_reports_invalid_state_before_credentials() {
-        let (app, _plat) = open_test_app();
-        let err = block_on(app.liquid_sign_swap_pset("cHNldP8=".into())).unwrap_err();
-        assert_eq!(err.code, ErrorCode::InvalidState);
-        assert_eq!(err.message, "liquid wallet not connected");
-    }
-
-    #[test]
-    fn liquid_signing_needs_a_stored_mnemonic() {
-        let (app, _plat) = open_test_app();
-        block_on(app.liquid_connect(ABANDON.into())).unwrap();
-        let err =
-            block_on(app.liquid_sign_swap_pset("cHNldP8BAgQCAAAAAQQBAAEFAQABBgEDAfsEAgAAAAA=".into())).unwrap_err();
-        assert_eq!(err.code, ErrorCode::Credential);
     }
 }
 

@@ -1,14 +1,17 @@
 //! Asset swap flow: markets, quotes, accept, sign, submit.
 
+use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
+use std::sync::Arc;
 
 use super::client::SideSwapClient;
 use super::protocol::{
-    AssetPair, AssetType, Notification, QuoteResponse, SideswapAsset, SideswapMarket, StartQuotes, StartQuotesResult,
-    SwapUtxo, TradeDir, QUOTE_TIMEOUT_ERROR,
+    AssetPair, AssetType, Notification, QuoteResponse, SideswapAsset, SideswapMarket, SideswapQuote, StartQuotes,
+    StartQuotesResult, SwapUtxo, TradeDir, QUOTE_TIMEOUT_ERROR,
 };
+use super::verify::{AcceptedQuote, Outpoint, SwapRejectReason};
 use crate::domain::LiquidUtxo;
-use crate::ports::{MaybeSend, MaybeSync, WsConnector};
+use crate::ports::{Clock, MaybeSend, MaybeSync, WsConnector};
 use crate::{Error, Result};
 
 /// Wallet operations a swap needs. The wallet module implements it.
@@ -19,19 +22,23 @@ pub trait SwapSigner: MaybeSend + MaybeSync {
     /// Fresh Liquid address for swap proceeds (also used as change).
     fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend;
 
-    /// Signs the SideSwap PSET (base64) and returns the signed PSET (base64).
-    /// The implementation holds the Liquid spend lock while signing.
-    fn sign_swap_pset(&self, pset_b64: &str) -> impl Future<Output = Result<String>> + MaybeSend;
+    /// Signs the SideSwap PSET (base64) for `quote` and returns the signed
+    /// PSET (base64), once the PSET matches the quote (see
+    /// `LiquidWallet::sign_swap_pset`). The implementation holds the Liquid
+    /// spend lock while signing.
+    fn sign_swap_pset(&self, pset_b64: &str, quote: &AcceptedQuote)
+        -> impl Future<Output = Result<String>> + MaybeSend;
 
     /// Native hosts recheck session authority inside the wallet signing lock.
     fn sign_swap_pset_authorized(
         &self,
         pset_b64: &str,
+        quote: &AcceptedQuote,
         authorize: &(dyn Fn() -> Result<()> + Send + Sync),
     ) -> impl Future<Output = Result<String>> + MaybeSend {
         async move {
             authorize()?;
-            self.sign_swap_pset(pset_b64).await
+            self.sign_swap_pset(pset_b64, quote).await
         }
     }
 }
@@ -166,6 +173,50 @@ pub struct QuoteIntent {
     pub amount: u64,
     pub params: NormalizedSwap,
     pub quote_sub_id: Option<u64>,
+    /// The wallet UTXOs `start_quotes` offered.
+    pub offered_inputs: BTreeSet<Outpoint>,
+    /// Asset id the fees of the market are charged in, if the server named
+    /// it. A quote without it cannot be checked, so it cannot be accepted.
+    pub fee_asset: Option<String>,
+}
+
+impl QuoteIntent {
+    /// The quote as the user accepts it, received at `now_ms`. See the table
+    /// of `sideswap::verify`: the wallet delivers the asset it offered, in the
+    /// quote's amount of that side of the pair.
+    pub fn accept(&self, quote: &SideswapQuote, now_ms: u64) -> Option<AcceptedQuote> {
+        let fee_asset = self.fee_asset.clone()?;
+        let (send_amount, recv_amount) = if self.send_asset == self.params.base_asset {
+            (quote.base_amount, quote.quote_amount)
+        } else {
+            (quote.quote_amount, quote.base_amount)
+        };
+        Some(AcceptedQuote {
+            quote_id: quote.quote_id,
+            send_asset: self.send_asset.clone(),
+            send_amount,
+            recv_asset: self.receive_asset.clone(),
+            recv_amount,
+            server_fee: quote.server_fee,
+            fixed_fee: quote.fixed_fee,
+            fee_asset,
+            expires_at_ms: now_ms.saturating_add(quote.ttl),
+            offered_inputs: self.offered_inputs.clone(),
+        })
+    }
+}
+
+/// Most quotes kept for the active intent. The server re-quotes every few
+/// seconds and the user confirms one of the last.
+const ACCEPTED_QUOTES_KEPT: usize = 16;
+
+/// The asset id the market names with `"Base"` or `"Quote"`.
+fn fee_asset_id(side: Option<&str>, params: &NormalizedSwap) -> Option<String> {
+    match side? {
+        "Base" => Some(params.base_asset.clone()),
+        "Quote" => Some(params.quote_asset.clone()),
+        _ => None,
+    }
 }
 
 /// Result of [`SwapService::start_quote`].
@@ -181,15 +232,32 @@ pub enum StartQuoteOutcome {
 pub struct SwapService<C: WsConnector, S: SwapSigner> {
     client: SideSwapClient<C>,
     signer: S,
+    clock: Arc<dyn Clock>,
     markets: Vec<SideswapMarket>,
     gate: QuoteGate,
     active: Option<QuoteIntent>,
+    /// Success quotes of the active intent, newest last.
+    accepted: VecDeque<AcceptedQuote>,
 }
 
 impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
-    /// New service. Markets load on first use.
-    pub fn new(client: SideSwapClient<C>, signer: S) -> Self {
-        Self { client, signer, markets: Vec::new(), gate: QuoteGate::default(), active: None }
+    /// New service. Markets load on first use. `clock` dates the quotes:
+    /// a quote is signed only within its time to live.
+    pub fn new(client: SideSwapClient<C>, signer: S, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            client,
+            signer,
+            clock,
+            markets: Vec::new(),
+            gate: QuoteGate::default(),
+            active: None,
+            accepted: VecDeque::new(),
+        }
+    }
+
+    /// The quote `quote_id` of the active intent, as the user accepted it.
+    pub fn accepted_quote(&self, quote_id: u64) -> Option<&AcceptedQuote> {
+        self.accepted.iter().rev().find(|q| q.quote_id == quote_id)
     }
 
     /// The underlying client.
@@ -259,6 +327,12 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         if !self.gate.try_begin(now_ms) {
             return Ok(StartQuoteOutcome::AlreadyInProgress);
         }
+        let offered_inputs = utxos.iter().map(|u| (u.txid.clone(), u.vout)).collect();
+        let market_fee_side = self
+            .markets
+            .iter()
+            .find(|m| m.base_asset_id() == params.base_asset && m.quote_asset_id() == params.quote_asset)
+            .map(|m| m.fee_asset.clone());
         let req = StartQuotes {
             asset_pair: AssetPair { base: params.base_asset.clone(), quote: params.quote_asset.clone() },
             asset_type: params.asset_type,
@@ -276,12 +350,16 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
                 return Err(e);
             }
         };
+        let fee_side = result.fee_asset.as_deref().or(market_fee_side.as_deref());
+        let fee_asset = fee_asset_id(fee_side, &params);
         let intent = QuoteIntent {
             send_asset: send_asset.to_owned(),
             receive_asset: receive_asset.to_owned(),
             amount,
             params,
             quote_sub_id: Some(result.quote_sub_id),
+            offered_inputs,
+            fee_asset,
         };
         self.active = Some(intent.clone());
         Ok(StartQuoteOutcome::Started(intent))
@@ -291,7 +369,18 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         let Notification::Quote(q) = n else { return None };
         self.gate.on_response();
         let intent = self.active.as_ref()?;
-        q.matches_intent(&intent.send_asset, &intent.receive_asset, intent.amount).then_some(q)
+        if !q.matches_intent(&intent.send_asset, &intent.receive_asset, intent.amount) {
+            return None;
+        }
+        // Keep what the user may accept: the PSET of this quote is checked
+        // against it before any signature.
+        if let Some(accepted) = q.quote().and_then(|terms| intent.accept(terms, self.clock.now_ms())) {
+            if self.accepted.len() == ACCEPTED_QUOTES_KEPT {
+                self.accepted.pop_front();
+            }
+            self.accepted.push_back(accepted);
+        }
+        Some(q)
     }
 
     /// Quote emissions for the active intent that are already buffered.
@@ -335,6 +424,7 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
     /// Stops the quote subscription. Best-effort: errors are ignored.
     pub async fn stop_quote(&mut self) {
         self.gate.reset();
+        self.accepted.clear();
         let had_active = self.active.take().is_some();
         if had_active || self.client.is_connected() {
             let _ = self.client.stop_quotes().await;
@@ -346,31 +436,30 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         self.client.get_quote_pset(quote_id).await
     }
 
-    /// Signs `pset` and submits it with `taker_sign`. Returns the txid.
-    pub async fn sign_and_broadcast(&mut self, quote_id: u64, pset: &str) -> Result<String> {
-        let signed = self.signer.sign_swap_pset(pset).await?;
-        self.client.taker_sign(quote_id, &signed).await
-    }
-
-    /// Confirms a quote: stop quotes, get the PSET, sign, submit.
-    /// The platform enforces the 60 s cap.
+    /// Confirms a quote without a host authority check. See
+    /// [`Self::execute_swap_authorized`], the one path of a swap.
     pub async fn execute_swap(&mut self, quote_id: u64) -> Result<String> {
-        self.stop_quote().await;
-        let pset = self.get_quote_pset(quote_id).await?;
-        self.sign_and_broadcast(quote_id, &pset).await
+        self.execute_swap_authorized(quote_id, &|| Ok(())).await
     }
 
-    /// Native confirmation: revocation is checked after preparation and before submission.
-    /// Submission errors are ambiguous once signed material has been sent.
+    /// Confirms quote `quote_id`: stop quotes, get its PSET, check and sign
+    /// it, submit it. The quote must be one of the active intent and within
+    /// its time to live; the PSET must match it. Revocation is checked after
+    /// preparation and before submission. Submission errors are ambiguous
+    /// once signed material has been sent. The platform enforces the 60 s
+    /// cap.
     pub async fn execute_swap_authorized(
         &mut self,
         quote_id: u64,
         authorize: &(dyn Fn() -> Result<()> + Send + Sync),
     ) -> Result<String> {
         authorize()?;
+        let reject = |reason| Error::SwapPsetRejected { reason };
+        let quote = self.accepted_quote(quote_id).cloned().ok_or(reject(SwapRejectReason::UnknownQuote))?;
+        quote.check_binding(quote_id, self.clock.now_ms()).map_err(reject)?;
         self.stop_quote().await;
         let pset = self.get_quote_pset(quote_id).await?;
-        let signed = self.signer.sign_swap_pset_authorized(&pset, authorize).await?;
+        let signed = self.signer.sign_swap_pset_authorized(&pset, &quote, authorize).await?;
         authorize()?;
         self.client
             .taker_sign(quote_id, &signed)
@@ -393,9 +482,13 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
-    use crate::testing::{block_on, MockWs};
+    use crate::testing::{block_on, FixedClock, MockWs};
 
     const LBTC: &str = "lbtc";
+
+    fn clock() -> Arc<dyn Clock> {
+        Arc::new(FixedClock::new(0))
+    }
     const USDT: &str = "usdt";
 
     fn utxo(asset: &str, v: u64, txid: &str) -> LiquidUtxo {
@@ -462,7 +555,11 @@ mod tests {
         fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
             ready(Ok("lq1swap".to_owned()))
         }
-        fn sign_swap_pset(&self, pset_b64: &str) -> impl Future<Output = Result<String>> + MaybeSend {
+        fn sign_swap_pset(
+            &self,
+            pset_b64: &str,
+            _quote: &AcceptedQuote,
+        ) -> impl Future<Output = Result<String>> + MaybeSend {
             self.signed.lock().unwrap().push(pset_b64.to_owned());
             ready(Ok(format!("signed:{pset_b64}")))
         }
@@ -512,7 +609,7 @@ mod tests {
     fn revoked_authority_never_signs_a_swap() {
         let ws = MockWs::new(server);
         let signed = Arc::new(Mutex::new(Vec::new()));
-        let mut svc = SwapService::new(SideSwapClient::new(ws, "k"), FakeSigner { signed: signed.clone() });
+        let mut svc = SwapService::new(SideSwapClient::new(ws, "k"), FakeSigner { signed: signed.clone() }, clock());
         block_on(svc.start_quote(LBTC, USDT, 20_000, 1000)).unwrap();
         assert!(block_on(svc.execute_swap_authorized(123, &|| Err(Error::Session("locked".into())))).is_err());
         assert!(signed.lock().unwrap().is_empty());
@@ -522,7 +619,8 @@ mod tests {
     fn full_swap_flow() {
         let ws = MockWs::new(server);
         let signed = Arc::new(Mutex::new(Vec::new()));
-        let mut svc = SwapService::new(SideSwapClient::new(ws.clone(), "k"), FakeSigner { signed: signed.clone() });
+        let mut svc =
+            SwapService::new(SideSwapClient::new(ws.clone(), "k"), FakeSigner { signed: signed.clone() }, clock());
         let out = block_on(svc.start_quote(LBTC, USDT, 20_000, 1_000)).unwrap();
         let StartQuoteOutcome::Started(intent) = out else { panic!("not started") };
         assert_eq!(intent.quote_sub_id, Some(3));
@@ -559,7 +657,7 @@ mod tests {
             server(f)
         });
         let signed = Arc::new(Mutex::new(Vec::new()));
-        let mut svc = SwapService::new(SideSwapClient::new(ws, "k"), FakeSigner { signed });
+        let mut svc = SwapService::new(SideSwapClient::new(ws, "k"), FakeSigner { signed }, clock());
         block_on(svc.start_quote(USDT, LBTC, 1_000, 0)).unwrap_err(); // no USDT utxos
         let out = block_on(svc.start_quote(LBTC, USDT, 1_000, 0)).unwrap();
         assert!(matches!(out, StartQuoteOutcome::Started(_)));

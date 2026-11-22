@@ -376,14 +376,6 @@ class FakeWalletRepositoryImpl extends WalletRepository {
   }
 
   @override
-  TaskEither<WalletError, String> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  }) {
-    return TaskEither.right(pset);
-  }
-
-  @override
   TaskEither<WalletError, String> getLiquidSwapAddress() {
     return TaskEither.right('fake_liquid_swap_address');
   }

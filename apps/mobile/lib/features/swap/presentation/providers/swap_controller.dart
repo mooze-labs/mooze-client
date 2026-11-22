@@ -32,7 +32,26 @@ enum SwapErrorCode {
   timeout,
   unexpected,
   upstream,
+
+  /// The swap offer did not match the accepted quote. Nothing was signed.
+  psetRejected,
 }
+
+/// How the core words a refused swap offer: `swap offer rejected: <reason>`
+/// (`Error::SwapPsetRejected` of mooze-core; a test of mooze-app pins it).
+const String _swapOfferRejectedPrefix = 'swap offer rejected: ';
+
+/// The error of a failed swap execution, from the message of the core.
+///
+/// A refused swap offer gets its own message: nothing was signed, so the
+/// user can simply ask for a new quote. Its reason code stays in
+/// [SwapError.rawMessage] for the logs.
+SwapError swapExecutionError(String message) => SwapError(
+  code: message.startsWith(_swapOfferRejectedPrefix)
+      ? SwapErrorCode.psetRejected
+      : SwapErrorCode.upstream,
+  rawMessage: message,
+);
 
 /// Locale-agnostic swap error payload — UI calls [localize] to render it
 class SwapError {
@@ -71,6 +90,8 @@ class SwapError {
         return t.swap_error_unexpected(rawMessage ?? '');
       case SwapErrorCode.upstream:
         return rawMessage ?? t.swap_error_unexpected('');
+      case SwapErrorCode.psetRejected:
+        return t.swap_error_pset_rejected;
     }
   }
 }
@@ -1317,9 +1338,7 @@ class SwapController extends StateNotifier<SwapState> {
     return txidRes.match(
       (err) {
         _log.error(_tag, 'executeSwap failed for quoteId=$quoteId: $err');
-        return Either.left(
-          SwapError(code: SwapErrorCode.upstream, rawMessage: err),
-        );
+        return Either.left(swapExecutionError(err));
       },
       (txid) {
         _log.info(_tag, 'executeSwap succeeded — txid: $txid');

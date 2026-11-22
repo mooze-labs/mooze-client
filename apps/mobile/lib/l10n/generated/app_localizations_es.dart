@@ -3339,6 +3339,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Timeout: La operación tardó demasiado. Intenta de nuevo.';
 
   @override
+  String get swap_error_pset_rejected =>
+      'La oferta del intercambio no coincidía con la cotización. No se firmó nada.';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Error inesperado: $error';
   }

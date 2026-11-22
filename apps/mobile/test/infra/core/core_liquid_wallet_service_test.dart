@@ -145,10 +145,8 @@ void main() {
         await service.listTransactions(),
         await service.getBalance(),
         await service.getUtxos(),
-        await service.signSwapPset(pset: 'p', mnemonic: _mnemonic),
         await service.getReceiveAddress(),
         await service.buildLbtcSend(destination: 'lq1', amountSat: BigInt.one),
-        await service.signAndBroadcastPset(pset: 'p', mnemonic: _mnemonic),
         await service.estimateFee(req),
         await service.nextReceiveAddress(),
         await service.sendOnchain(req),
@@ -310,35 +308,6 @@ void main() {
       await s.dispose();
     });
 
-    test('signAndBroadcastPset validates and maps core errors', () async {
-      final noPset =
-          await service.signAndBroadcastPset(pset: ' ', mnemonic: _mnemonic);
-      expect(noPset.getLeft().toNullable()!.message, 'pset is empty');
-      final noMn = await service.signAndBroadcastPset(pset: 'p', mnemonic: '');
-      expect(noMn.getLeft().toNullable()!.message, 'mnemonic is empty');
-
-      when(() => core.liquidSignAndBroadcast(
-            pset: any(named: 'pset'),
-            mnemonic: any(named: 'mnemonic'),
-          )).thenThrow(const CoreError(
-        kind: CoreErrorKind.service,
-        message: 'wallet service failed on Liquid: lwk signTx failed: bad pset',
-      ));
-      final r = await service.signAndBroadcastPset(pset: 'p', mnemonic: 'm');
-      expect(r.getLeft().toNullable()!.message, 'lwk signTx failed: bad pset');
-      expect(r.getLeft().toNullable()!.chain, ChainId.liquid);
-    });
-
-    test('signAndBroadcastPset returns the txid', () async {
-      when(() => core.liquidSignAndBroadcast(
-            pset: any(named: 'pset'),
-            mnemonic: any(named: 'mnemonic'),
-          )).thenAnswer((_) async => 'txid2');
-      final r = await service.signAndBroadcastPset(pset: 'p', mnemonic: 'm');
-      expect(r.getOrElse((_) => ''), 'txid2');
-      verify(() => core.liquidTakeEvents()).called(1);
-    });
-
     test('swap surface goes through the core', () async {
       when(() => core.liquidUtxos()).thenAnswer((_) async => [
             LiquidUtxoDto(
@@ -350,10 +319,6 @@ void main() {
               valueBlindingFactor: 'v',
             ),
           ]);
-      when(() => core.liquidSignSwapPset(
-            pset: any(named: 'pset'),
-            mnemonic: any(named: 'mnemonic'),
-          )).thenAnswer((_) async => 'signed');
       when(() => core.liquidReceiveAddress(
             assetId: any(named: 'assetId'),
             label: any(named: 'label'),
@@ -366,10 +331,6 @@ void main() {
           ));
 
       expect((await service.getUtxos()).getOrElse((_) => []).single.vout, 1);
-      expect(
-          (await service.signSwapPset(pset: 'p', mnemonic: 'm'))
-              .getOrElse((_) => ''),
-          'signed');
       expect((await service.getReceiveAddress()).getOrElse((_) => ''),
           'lq1bare');
       final asset = (await service.nextReceiveAddress(assetId: usdtAssetId))

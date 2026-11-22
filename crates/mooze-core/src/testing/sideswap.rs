@@ -671,7 +671,11 @@ mod tests {
         fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
             ready(Ok("lq1swap".to_owned()))
         }
-        fn sign_swap_pset(&self, pset_b64: &str) -> impl Future<Output = Result<String>> + MaybeSend {
+        fn sign_swap_pset(
+            &self,
+            pset_b64: &str,
+            _quote: &crate::sideswap::AcceptedQuote,
+        ) -> impl Future<Output = Result<String>> + MaybeSend {
             self.signed.lock().unwrap().push(pset_b64.to_owned());
             ready(Ok(format!("signed:{pset_b64}")))
         }
@@ -684,7 +688,11 @@ mod tests {
     }
 
     fn service<C: WsConnector>(connector: C, signed: &Arc<Mutex<Vec<String>>>) -> SwapService<C, Signer> {
-        SwapService::new(SideSwapClient::new(connector, FAKE_API_KEY), Signer { signed: signed.clone() })
+        SwapService::new(
+            SideSwapClient::new(connector, FAKE_API_KEY),
+            Signer { signed: signed.clone() },
+            Arc::new(crate::testing::FixedClock::new(0)),
+        )
     }
 
     /// Starts a quote for 20 000 sats of L-BTC and returns its quote id.
@@ -780,13 +788,19 @@ mod tests {
     }
 
     #[test]
-    fn taker_sign_reject_is_a_protocol_error() {
+    fn taker_sign_reject_keeps_the_message_of_the_server() {
         let fake = fake();
         fake.set_taker_sign(TakerSign::Reject("utxo already spent".into()));
         let signed = Arc::default();
         let mut svc = service(fake.clone(), &signed);
         let id = quoted(&mut svc);
-        assert_eq!(block_on(svc.execute_swap(id)).unwrap_err(), Error::Protocol("utxo already spent".into()));
+        // Once signed material went out, every submission error is
+        // ambiguous; the message of the server stays in it.
+        let err = block_on(svc.execute_swap(id)).unwrap_err();
+        assert!(
+            matches!(&err, Error::SubmissionUnknown { chain: ChainId::Liquid, message } if message.contains("utxo already spent")),
+            "{err:?}"
+        );
         assert_eq!(fake.taker_sign_psets().len(), 1);
     }
 
@@ -825,7 +839,7 @@ mod tests {
         let mut svc = service(fake.clone(), &signed);
         let id = quoted(&mut svc);
         let err = block_on(svc.execute_swap(id)).unwrap_err();
-        assert!(matches!(err, Error::Network(_)), "{err:?}");
+        assert!(matches!(&err, Error::SubmissionUnknown { message, .. } if message.starts_with("network")), "{err:?}");
         assert!(fake.taker_sign_psets().is_empty());
         assert!(fake.calls().ends_with(&["market.get_quote".to_owned()]));
     }
@@ -844,7 +858,10 @@ mod tests {
         assert_eq!(fake.taker_sign_psets().len(), 1);
         fake.release_hangs();
         let err = block_on(swap).unwrap_err();
-        assert!(matches!(err, Error::Network(_)), "the released connection reads as closed: {err:?}");
+        assert!(
+            matches!(&err, Error::SubmissionUnknown { message, .. } if message.starts_with("network")),
+            "the released connection reads as closed: {err:?}"
+        );
     }
 
     #[test]

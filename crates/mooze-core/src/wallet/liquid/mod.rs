@@ -6,6 +6,7 @@
 
 pub mod classify;
 pub mod store;
+mod swap_sign;
 pub mod uri;
 
 use std::collections::HashSet;
@@ -765,29 +766,6 @@ impl<K: KvStore, C: Clock> LiquidWallet<K, C> {
         Ok(BroadcastResult { chain: CHAIN, tx_id: txid, transaction: tx, fee_paid_sat: Some(send.fee_sat) })
     }
 
-    /// Signs the wallet inputs of an external (SideSwap) PSET and returns
-    /// it unfinalized but with witnesses set.
-    pub fn sign_swap_pset(&self, pset: &str, mnemonic: &str) -> Result<String> {
-        let signer = liquid_signer(mnemonic, self.network).map_err(|e| svc(format!("lwk signSwapPset failed: {e}")))?;
-        let mut p = PartiallySignedTransaction::from_str(pset.trim())
-            .map_err(|e| svc(format!("lwk signSwapPset failed: {e}")))?;
-        for input in p.inputs_mut().iter_mut() {
-            let outpoint = OutPoint { txid: input.previous_txid, vout: input.previous_output_index };
-            if let Some(mut txout) = self.wallet_txout(&outpoint) {
-                input.in_utxo_rangeproof = txout.witness.rangeproof.take();
-                input.witness_utxo = Some(txout);
-            }
-        }
-        self.wollet.add_details(&mut p).map_err(|e| svc(format!("lwk signSwapPset failed: {}", describe(&e))))?;
-        let _ = signer.sign(&mut p);
-        for input in p.inputs_mut() {
-            if let Some((pk, sig)) = input.partial_sigs.iter().next() {
-                input.final_script_witness = Some(vec![sig.clone(), pk.to_bytes()]);
-            }
-        }
-        Ok(p.to_string())
-    }
-
     fn wallet_txout(&self, outpoint: &OutPoint) -> Option<lwk_wollet::elements::TxOut> {
         let tx = self.wollet.transaction(&outpoint.txid).ok()??;
         tx.tx.output.get(outpoint.vout as usize).cloned()
@@ -1022,7 +1000,6 @@ mod tests {
             .contains("amount must be positive"));
         assert!(w.sign_pset("", ABANDON).unwrap_err().to_string().contains("pset is empty"));
         assert!(w.sign_pset("cHNldP8=", " ").unwrap_err().to_string().contains("mnemonic is empty"));
-        assert!(w.sign_swap_pset("not a pset", ABANDON).is_err());
     }
 
     #[test]

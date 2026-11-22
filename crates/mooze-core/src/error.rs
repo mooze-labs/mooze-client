@@ -16,6 +16,10 @@ pub enum Error {
     FeeLimitExceeded { actual_sat: u64, max_sat: u64 },
     #[error("submission outcome unknown on {chain:?}: {message}")]
     SubmissionUnknown { chain: ChainId, message: String },
+    /// A SideSwap PSET did not match the quote the user accepted, or the
+    /// quote is not the accepted one any more. Nothing was signed.
+    #[error("swap offer rejected: {reason}")]
+    SwapPsetRejected { reason: crate::sideswap::verify::SwapRejectReason },
     /// The app could not finish a boot phase.
     #[error("boot failed in phase {phase}: {message}")]
     Boot { phase: String, message: String },

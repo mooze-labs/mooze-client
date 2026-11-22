@@ -732,22 +732,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
   }
 
   @override
-  TaskEither<WalletError, String> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  }) {
-    return _withLiquid(
-      (liquid) => _service(
-        () => liquid.signSwapPset(pset: pset, mnemonic: mnemonic),
-        (m) => WalletError(
-          WalletErrorType.transactionFailed,
-          'Erro ao assinar PSET de swap: $m',
-        ),
-      ),
-    );
-  }
-
-  @override
   TaskEither<WalletError, String> getLiquidSwapAddress() {
     return _withLiquid(
       (liquid) => _service(
