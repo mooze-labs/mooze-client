@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/merchant/external/datasources/merchant_mode_local_datasource.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
@@ -70,13 +71,19 @@ class SessionLockController extends Notifier<SessionLockState> {
 
     if (DateTime.now().difference(backgroundedAt) >= _timeout) {
       state = SessionLockState.locked;
+      // The route guard learns the session is covered. The pages under the
+      // overlay stay: the user comes back where they left.
+      ref.read(appAuthStateProvider).lockSession();
     } else {
       state = SessionLockState.unlocked;
     }
   }
 
   /// Clears the lock after the embedded verify-PIN flow authenticates.
-  void unlock() => state = SessionLockState.unlocked;
+  void unlock() {
+    state = SessionLockState.unlocked;
+    ref.read(appAuthStateProvider).authenticate();
+  }
 
   /// Seeds the in-memory background timestamp directly so the timeout branch of
   /// [onResumed] can be exercised deterministically in tests.

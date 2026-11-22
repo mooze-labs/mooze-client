@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/app_resumed.dart';
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
@@ -179,7 +180,7 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         BootTracer.mark('pin.authenticated.manual');
         await Future.delayed(const Duration(seconds: 1));
         BootTracer.mark('pin.confirmed.manual');
-        widget.onPinConfirmed();
+        _confirmIdentity();
       } else if (mounted) {
         setState(() => _errorCount++);
         _pinController.clear();
@@ -255,7 +256,16 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     // the app stays inactive a while, and the app switcher shows this
     // screen.
     await untilAppResumed();
-    if (mounted) widget.onPinConfirmed();
+    if (mounted) _confirmIdentity();
+  }
+
+  /// The user proved who they are (PIN, biometric or device credential):
+  /// the process is authenticated before the caller moves on, so the route
+  /// guard opens the wallet. The session short-circuit in [_checkSession]
+  /// proves nothing and does not come here.
+  void _confirmIdentity() {
+    ref.read(appAuthStateProvider).authenticate();
+    widget.onPinConfirmed();
   }
 
   /// Emergency fallback: lets users who forgot their PIN unlock using only
@@ -294,7 +304,7 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         BootTracer.mark('pin.confirmed.device_credential');
         // As after Face ID: the wallet shows once the app is active again.
         await untilAppResumed();
-        if (mounted) widget.onPinConfirmed();
+        if (mounted) _confirmIdentity();
       },
     );
   }
