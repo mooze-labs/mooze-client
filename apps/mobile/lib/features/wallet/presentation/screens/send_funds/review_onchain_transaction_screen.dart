@@ -5,7 +5,8 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
+import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
@@ -13,6 +14,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_provi
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/custom_fee_rate_option.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_quote_line.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
@@ -119,7 +121,7 @@ class _ReviewOnchainTransactionScreenState
     // Only the built transaction: the live form may hold another amount,
     // address, asset or a stale MAX.
     final psbt = ref.watch(preparedPsbtProvider);
-    final bitcoinPrice = ref.watch(bitcoinPriceProvider);
+    final bitcoinPrice = ref.watch(displayPriceProvider(Asset.btc));
     final currencySymbol = ref.watch(currencySymbolProvider);
 
     if (psbt == null) {
@@ -315,6 +317,7 @@ class _HeroAmount extends StatelessWidget {
           bitcoinPrice: bitcoinPrice,
           currencySymbol: currencySymbol,
         ),
+        SendQuoteLine(asset: asset),
       ],
     );
   }

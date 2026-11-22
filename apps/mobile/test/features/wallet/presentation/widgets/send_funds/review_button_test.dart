@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
@@ -11,7 +10,9 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/s
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/review_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 
+import '../../../../../support/fake_prices.dart';
 import '../../../../../support/fake_wallet.dart';
 import '../../../../../support/pump_app.dart';
 
@@ -30,7 +31,7 @@ void main() {
       wallet: wallet,
       stubs: const [_reviewOnchain],
       overrides: [
-        bitcoinPriceProvider.overrideWith((ref) async => 500000),
+        seededPrices({Asset.btc: 500000}),
         currencySymbolProvider.overrideWithValue(r'R$'),
       ],
       before: (c) {

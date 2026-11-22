@@ -126,8 +126,6 @@ const Set<String> notSendFormState = {
   'networkDetectionProvider',
   'clearAddressProvider',
   // Market and wallet data, not input.
-  'bitcoinPriceProvider',
-  'selectedAssetPriceProvider',
   'selectedAssetBalanceProvider',
   'selectedAssetBalanceRawProvider',
   // A display preference that outlives one send.

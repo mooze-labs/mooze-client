@@ -1712,6 +1712,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'There are issues with this transaction. Please review the details.';
 
   @override
+  String wallet_send_price_stale(String unit) {
+    return 'Price unavailable or out of date. Enter the amount in $unit.';
+  }
+
+  @override
+  String wallet_send_quote_line(String ticker, String price, String time) {
+    return '1 $ticker = $price · updated $time';
+  }
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 

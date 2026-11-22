@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_network_provider.dart';
@@ -16,7 +16,9 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
+import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -111,7 +113,7 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
         return BtcInputFormatter.formatValue(sats / 100000000);
       case SendConversionType.fiat:
         if (price == null || price <= 0) return '';
-        return FiatInputFormatter.formatValue((sats / 100000000) * price);
+        return FiatInputFormatter.formatValue(fiatFromSats(sats, price));
     }
   }
 
@@ -130,9 +132,7 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
         return (assetValue * 100000000).toInt();
       case SendConversionType.fiat:
         if (price == null || price <= 0) return 0;
-        final fiat = FiatInputFormatter.parseValue(value);
-        if (fiat <= 0) return 0;
-        return ((fiat / price) * 100000000).toInt();
+        return satsFromFiat(FiatInputFormatter.parseValue(value), price);
     }
   }
 
@@ -147,10 +147,30 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     }
   }
 
-  double? _priceFor(Asset asset) {
-    final btcPrice = ref.read(bitcoinPriceProvider).value;
-    final assetPrice = ref.read(selectedAssetPriceProvider).value;
-    return (asset == Asset.btc || asset == Asset.lbtc) ? btcPrice : assetPrice;
+  /// The price a fiat amount converts with: only a quote at most five
+  /// minutes old, in the current currency. Otherwise none, and fiat input
+  /// is off.
+  double? _priceFor(Asset asset) =>
+      ref.read(conversionQuoteProvider(asset)).price;
+
+  /// Leaves fiat input once the price for it is known to be missing or
+  /// old. The amount in base units stays; it shows in the asset instead.
+  void _leaveFiatIfStale(ConversionQuote quote) {
+    if (quote.fresh) return;
+    if (ref.read(priceQuotesProvider).warming) return;
+    if (ref.read(sendConversionTypeProvider) != SendConversionType.fiat) {
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(sendConversionTypeProvider) == SendConversionType.fiat &&
+          !ref
+              .read(conversionQuoteProvider(ref.read(selectedAssetProvider)))
+              .fresh) {
+        ref.read(sendConversionTypeProvider.notifier).state =
+            SendConversionType.asset;
+      }
+    });
   }
 
   void _resyncFromCanonical() {
@@ -221,11 +241,17 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
       (_, _) => _scheduleResync(),
     );
     ref.listen<Asset>(selectedAssetProvider, (_, _) => _scheduleResync());
-    ref.listen(bitcoinPriceProvider, (_, _) => _scheduleResync());
-    ref.listen(selectedAssetPriceProvider, (_, _) => _scheduleResync());
 
     final selectedNetwork = ref.watch(selectedNetworkProvider);
     final selectedAsset = ref.watch(selectedAssetProvider);
+    final quote = ref.watch(conversionQuoteProvider(selectedAsset));
+    final warming = ref.watch(priceQuotesProvider.select((q) => q.warming));
+    ref.listen(conversionQuoteProvider(selectedAsset), (_, next) {
+      _scheduleResync();
+      _leaveFiatIfStale(next);
+    });
+    _leaveFiatIfStale(quote);
+    final priceStale = !quote.fresh && !warming;
     final validationState = ref.watch(sendValidationControllerProvider);
     final conversionType = ref.watch(sendConversionTypeProvider);
     final amountInSats = ref.watch(amountStateProvider);
@@ -259,6 +285,20 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
             SendSectionLabel(t.wallet_send_amount_label, active: _isFocused),
             SendConversionOptionsRow(selectedAsset: selectedAsset),
           ],
+        ),
+        SizeFadeSwitcher(
+          alignment: Alignment.topCenter,
+          child: priceStale
+              ? Padding(
+                  key: const ValueKey('stale'),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SendNotice(
+                    icon: PixIcons.info,
+                    tone: PixTone.warning,
+                    message: t.wallet_send_price_stale(selectedAsset.ticker),
+                  ),
+                )
+              : const SizedBox(key: ValueKey('fresh'), width: double.infinity),
         ),
         const SizedBox(height: 14),
         _AmountRow(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -13,14 +14,30 @@ import 'price_quote.dart';
 import 'price_sync_coordinator.dart';
 
 
+/// Builds the price source of a currency. Tests give a fake one.
+typedef PriceQuoteSourceFactory =
+    PriceQuoteSource Function(Currency currency, PriceSource source);
+
+final priceQuoteSourceProvider = Provider<PriceQuoteSourceFactory>(
+  (ref) => HybridPriceService.new,
+);
+
 class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
   PriceQuotesNotifier(this._ref) : super(PriceQuotes.initial(Currency.brl)) {
     _bootstrap();
   }
 
+  /// A store that holds [quotes] and fetches nothing, for tests.
+  @visibleForTesting
+  PriceQuotesNotifier.seeded(this._ref, PriceQuotes quotes) : super(quotes);
+
+  /// Replaces the quotes of a [PriceQuotesNotifier.seeded] store.
+  @visibleForTesting
+  void seed(PriceQuotes quotes) => state = quotes;
+
   final Ref _ref;
   final PriceCacheService _cache = PriceCacheService();
-  HybridPriceService? _service;
+  PriceQuoteSource? _service;
   bool _disposed = false;
   int _generation = 0;
   Completer<void>? _firstReady;
@@ -58,7 +75,7 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
   }
 
   Future<void> _initializeForCurrency(Currency currency, PriceSource source) async {
-    _service = HybridPriceService(currency, source);
+    _service = _ref.read(priceQuoteSourceProvider)(currency, source);
     final disk = await _readAllFromCache(currency);
     if (_disposed) return;
 
@@ -81,7 +98,7 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
   /// disk for [next] fill any gap meanwhile. A newer quote always wins.
   Future<void> _swapCurrency(Currency next) async {
     if (_disposed) return;
-    _service = HybridPriceService(next, PriceSource.coingecko);
+    _service = _ref.read(priceQuoteSourceProvider)(next, PriceSource.coingecko);
 
     state = state.copyWith(
       currency: next,
@@ -129,6 +146,7 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
           currency: next,
           price: quote.price / rate.price,
           fetchedAt: quote.fetchedAt,
+          origin: PriceOrigin.converted,
         );
       });
     }
@@ -137,6 +155,7 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
       currency: next,
       price: 1,
       fetchedAt: rate?.fetchedAt ?? DateTime.now(),
+      origin: PriceOrigin.converted,
     );
     return result;
   }
@@ -152,6 +171,7 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
             currency: currency,
             price: cached.price,
             fetchedAt: cached.timestamp,
+            origin: PriceOrigin.cache,
           );
         });
       });
@@ -171,16 +191,19 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
     final results = await Future.wait(assets.map((asset) async {
       try {
         final result =
-            await service.getCoinPrice(asset, optionalCurrency: myCurrency).run();
+            await service.getCoinQuote(asset, optionalCurrency: myCurrency).run();
         return result.fold<PriceQuote?>(
           (_) => null,
           (opt) => opt.fold(
             () => null,
-            (price) => PriceQuote(
+            // The time the price was fetched: a price read back from the
+            // cache keeps its age.
+            (timed) => PriceQuote(
               asset: asset,
               currency: myCurrency,
-              price: price,
-              fetchedAt: DateTime.now(),
+              price: timed.price,
+              fetchedAt: timed.fetchedAt,
+              origin: timed.origin,
             ),
           ),
         );
@@ -198,10 +221,15 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
     var anyFresh = false;
     for (var i = 0; i < assets.length; i++) {
       final fresh = results[i];
-      if (fresh != null) {
-        next[assets[i]] = fresh;
-        anyFresh = true;
-      }
+      if (fresh == null) continue;
+      final current = next[assets[i]];
+      // A price read back from the cache never replaces a newer one.
+      final newer =
+          current == null ||
+          current.origin == PriceOrigin.converted ||
+          !fresh.fetchedAt.isBefore(current.fetchedAt);
+      if (newer) next[assets[i]] = fresh;
+      if (fresh.origin == PriceOrigin.live) anyFresh = true;
     }
 
     state = state.copyWith(

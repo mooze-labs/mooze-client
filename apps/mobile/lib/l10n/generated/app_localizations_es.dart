@@ -1727,6 +1727,16 @@ class AppLocalizationsEs extends AppLocalizations {
       'Hay problemas con esta transacción. Verifica los datos.';
 
   @override
+  String wallet_send_price_stale(String unit) {
+    return 'Cotización no disponible o desactualizada. Ingresa el monto en $unit.';
+  }
+
+  @override
+  String wallet_send_quote_line(String ticker, String price, String time) {
+    return '1 $ticker = $price · actualizado a las $time';
+  }
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos los fondos disponibles. Las tarifas se descontarán automáticamente del total.';
 

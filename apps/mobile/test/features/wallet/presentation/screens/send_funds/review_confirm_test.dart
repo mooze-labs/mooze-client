@@ -4,13 +4,15 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/partially_signed_transaction_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_onchain_transaction_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_transaction_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/transaction_sent_screen.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 
+import '../../../../../support/fake_prices.dart';
 import '../../../../../support/fake_wallet.dart';
 import '../../../../../support/pump_app.dart';
 
@@ -19,7 +21,7 @@ const _lqDestination =
     'lq1qqfk0uw9vlmqlggzs7cxmw49x8ks37l87udspmpt3ssgxjrkqqlww63xvus3c5gaz89r2kd393c4fvurwxf06qj87y2kd3vsln';
 
 final _priced = <Override>[
-  bitcoinPriceProvider.overrideWith((ref) async => 500000),
+  seededPrices({Asset.btc: 500000}),
   currencySymbolProvider.overrideWithValue(r'R$'),
 ];
 

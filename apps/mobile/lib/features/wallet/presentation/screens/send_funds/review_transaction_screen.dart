@@ -21,18 +21,20 @@ import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../providers/send_funds/bitcoin_price_provider.dart';
 import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
 import '../../providers/wallet_provider.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
+import '../../widgets/send_funds/send_quote_line.dart';
 import 'transaction_sent_screen.dart';
 
 /// Review step of a Liquid send.
@@ -57,7 +59,7 @@ class _ReviewTransactionScreenState
   @override
   Widget build(BuildContext context) {
     final psbtAsyncValue = ref.watch(psbtProvider);
-    final bitcoinPrice = ref.watch(bitcoinPriceProvider);
+    final bitcoinPrice = ref.watch(displayPriceProvider(Asset.btc));
     final currencySymbol = ref.watch(currencySymbolProvider);
     final validationState = ref.watch(sendValidationControllerProvider);
 
@@ -522,6 +524,7 @@ class _HeroAmountStack extends StatelessWidget {
           amountInSats: amountInSats,
           currencySymbol: currencySymbol,
         ),
+        SendQuoteLine(asset: asset),
       ],
     );
   }

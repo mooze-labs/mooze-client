@@ -1,183 +1,151 @@
-import 'package:fpdart/fpdart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/shared/clock/clock.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+
+import '../../connectivity/providers/connectivity_provider.dart';
 import '../models/price_service_config.dart';
-import 'price_service.dart';
+import '../models/timed_price.dart';
 import 'binance_price_service.dart';
 import 'coingecko_price_service_impl.dart';
-import 'cached_price_service.dart';
-import '../../connectivity/providers/connectivity_provider.dart';
+import 'price_cache_service.dart';
+import 'price_service.dart';
 
-class HybridPriceService extends PriceService {
+/// A source of prices with the time they were fetched.
+abstract interface class PriceQuoteSource {
+  /// The price of [asset] in [optionalCurrency] (or the source's own),
+  /// with when it was fetched and where it came from. `none` when no
+  /// source and no cache has one.
+  TaskEither<String, Option<TimedPrice>> getCoinQuote(
+    Asset asset, {
+    Currency? optionalCurrency,
+  });
+}
+
+/// Prices from CoinGecko and Binance, with a local cache as the last
+/// resort.
+///
+/// Every live source is tried, primary first, before the cache. A live
+/// price is cached; a cached price keeps the time it was fetched, so a
+/// caller can tell how old it is.
+class HybridPriceService extends PriceService implements PriceQuoteSource {
+  HybridPriceService(
+    Currency currency,
+    PriceSource primarySource, {
+    PriceService? binance,
+    PriceService? coingecko,
+    PriceCacheService? cache,
+    Clock clock = const SystemClock(),
+  }) : _defaultCurrency = currency,
+       _primarySource = primarySource,
+       _binance = binance ?? BinancePriceService(currency),
+       _coingecko = coingecko ?? CoingeckoPriceServiceImpl(currency),
+       _cache = cache ?? PriceCacheService(),
+       _clock = clock;
+
   final Currency _defaultCurrency;
   final PriceSource _primarySource;
-
-  late final PriceService _primaryService;
-  late final CachedPriceService _binanceService;
-  late final CachedPriceService _coingeckoService;
-
-  HybridPriceService(Currency currency, PriceSource primarySource)
-    : _defaultCurrency = currency,
-      _primarySource = primarySource {
-    final binanceService = BinancePriceService(currency);
-    final coingeckoService = CoingeckoPriceServiceImpl(currency);
-
-    _binanceService = CachedPriceService(binanceService, currency);
-    _coingeckoService = CachedPriceService(coingeckoService, currency);
-
-    switch (primarySource) {
-      case PriceSource.binance:
-        _primaryService = _binanceService;
-        break;
-      case PriceSource.coingecko:
-        _primaryService = _coingeckoService;
-        break;
-    }
-  }
+  final PriceService _binance;
+  final PriceService _coingecko;
+  final PriceCacheService _cache;
+  final Clock _clock;
 
   @override
   String get currency => _defaultCurrency.name;
+
+  /// The live sources, primary first.
+  List<PriceService> get _liveSources => switch (_primarySource) {
+    PriceSource.binance => [_binance, _coingecko],
+    PriceSource.coingecko => [_coingecko, _binance],
+  };
+
+  @override
+  TaskEither<String, Option<TimedPrice>> getCoinQuote(
+    Asset asset, {
+    Currency? optionalCurrency,
+  }) {
+    final target = optionalCurrency ?? _defaultCurrency;
+    return TaskEither(() async {
+      for (final source in _liveSources) {
+        final live = await source
+            .getCoinPrice(asset, optionalCurrency: target)
+            .run();
+        final price = live.toOption().flatMap((p) => p).toNullable();
+        if (price == null || !price.isFinite || price <= 0) continue;
+        // Best effort: a failed cache write does not lose the live price.
+        await _cache.cachePrice(asset, price, target).run();
+        return Right(
+          Some(
+            TimedPrice(
+              price: price,
+              fetchedAt: _clock.now(),
+              origin: PriceOrigin.live,
+            ),
+          ),
+        );
+      }
+      final cached = await _cache.getCachedPrice(asset, target).run();
+      return Right(
+        cached
+            .toOption()
+            .flatMap((c) => c)
+            .map(
+              (c) => TimedPrice(
+                price: c.price,
+                fetchedAt: c.timestamp,
+                origin: PriceOrigin.cache,
+              ),
+            ),
+      );
+    });
+  }
 
   @override
   TaskEither<String, Option<double>> getCoinPrice(
     Asset asset, {
     Currency? optionalCurrency,
-  }) {
-    final targetCurrency = optionalCurrency ?? _defaultCurrency;
-    return _tryPrimaryService(asset, targetCurrency).flatMap(
-      (result) => result.fold(
-        () => _tryAlternativeServices(asset, targetCurrency),
-        (price) => TaskEither.right(Option.of(price)),
-      ),
-    );
-  }
+  }) => getCoinQuote(
+    asset,
+    optionalCurrency: optionalCurrency,
+  ).map((quote) => quote.map((q) => q.price));
 
-  TaskEither<String, Option<double>> _tryPrimaryService(
-    Asset asset,
-    Currency currency,
-  ) {
-    return _primaryService
-        .getCoinPrice(asset, optionalCurrency: currency)
-        .flatMap(
-          (result) => result.fold(
-            () {
-              return TaskEither.right(Option<double>.none());
-            },
-            (price) {
-              return TaskEither.right(Option.of(price));
-            },
-          ),
-        )
-        .alt(() {
-          return TaskEither.right(Option<double>.none());
-        });
-  }
-
-  TaskEither<String, Option<double>> _tryAlternativeServices(
-    Asset asset,
-    Currency currency,
-  ) {
-    final alternativeServices = _getAlternativeServices();
-
-    return _tryServicesInSequence(alternativeServices, asset, currency);
-  }
-
-  List<PriceService> _getAlternativeServices() {
-    switch (_primarySource) {
-      case PriceSource.binance:
-        return [_coingeckoService];
-      case PriceSource.coingecko:
-        return [_binanceService];
-    }
-  }
-
-  TaskEither<String, Option<double>> _tryServicesInSequence(
-    List<PriceService> services,
-    Asset asset,
-    Currency currency,
-  ) {
-    if (services.isEmpty) {
-      return TaskEither.right(Option<double>.none());
-    }
-
-    final currentService = services.first;
-    final remainingServices = services.skip(1).toList();
-
-    return currentService
-        .getCoinPrice(asset, optionalCurrency: currency)
-        .flatMap(
-          (result) => result.fold(
-            () => _tryServicesInSequence(remainingServices, asset, currency),
-            (price) {
-              return TaskEither.right(Option.of(price));
-            },
-          ),
-        )
-        .alt(() => _tryServicesInSequence(remainingServices, asset, currency));
-  }
-
-  TaskEither<String, Unit> cleanExpiredCache() {
-    return _binanceService.cleanExpiredCache();
-  }
+  TaskEither<String, Unit> cleanExpiredCache() => _cache.cleanExpiredCache();
 
   TaskEither<String, bool> hasCachedPrice(
     Asset asset, {
     Currency? optionalCurrency,
-  }) {
-    final targetCurrency = optionalCurrency ?? _defaultCurrency;
-    final serviceToCheck =
-        _primarySource == PriceSource.binance
-            ? _binanceService
-            : _coingeckoService;
-    return serviceToCheck.hasCachedPrice(
-      asset,
-      optionalCurrency: targetCurrency,
-    );
-  }
+  }) => _cache
+      .getCachedPrice(asset, optionalCurrency ?? _defaultCurrency)
+      .map((cached) => cached.isSome());
 
   TaskEither<String, Option<int>> getCacheAgeInMinutes(
     Asset asset, {
     Currency? optionalCurrency,
-  }) {
-    final targetCurrency = optionalCurrency ?? _defaultCurrency;
-    final serviceToCheck =
-        _primarySource == PriceSource.binance
-            ? _binanceService
-            : _coingeckoService;
-    return serviceToCheck.getCacheAgeInMinutes(
-      asset,
-      optionalCurrency: targetCurrency,
-    );
-  }
+  }) => _cache
+      .getCachedPrice(asset, optionalCurrency ?? _defaultCurrency)
+      .map(
+        (cached) => cached.map(
+          (c) => _clock.now().difference(c.timestamp).inMinutes,
+        ),
+      );
 
   TaskEither<String, Option<double>> getCoinPriceWithConnectivityUpdate(
     Asset asset, {
     Currency? optionalCurrency,
     Ref? ref,
   }) {
-    return getCoinPrice(asset, optionalCurrency: optionalCurrency).map((
-      result,
+    return getCoinQuote(asset, optionalCurrency: optionalCurrency).map((
+      quote,
     ) {
       if (ref != null) {
-        result.fold(
-          () {
-            hasCachedPrice(
-              asset,
-              optionalCurrency: optionalCurrency,
-            ).run().then((cacheResult) {
-              cacheResult.fold((error) => {}, (hasCache) {
-                if (hasCache) {
-                  ref.read(connectivityProvider.notifier).markOffline();
-                }
-              });
-            });
-          },
-          (price) {
-            ref.read(connectivityProvider.notifier).markOnline();
-          },
-        );
+        final live = quote.toNullable()?.origin == PriceOrigin.live;
+        if (live) {
+          ref.read(connectivityProvider.notifier).markOnline();
+        } else if (quote.isSome()) {
+          ref.read(connectivityProvider.notifier).markOffline();
+        }
       }
-      return result;
+      return quote.map((q) => q.price);
     });
   }
 }

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/bitcoin_price_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/partially_signed_transaction_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
@@ -13,7 +13,9 @@ import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/rev
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_transaction_screen.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 
+import '../../../../../support/fake_prices.dart';
 import '../../../../../support/pump_app.dart';
 
 const _built = 'bc1qbuilt0destination0of0the0prepared0transaction';
@@ -48,7 +50,7 @@ void main() {
       tester,
       home: screen,
       overrides: [
-        bitcoinPriceProvider.overrideWith((ref) async => 500000),
+        seededPrices({Asset.btc: 500000}),
         currencySymbolProvider.overrideWithValue(r'R$'),
         ...overrides,
       ],
@@ -86,6 +88,27 @@ void main() {
       expect(shows('bc1qtyped0'), isFalse);
       expect(shows('USDt'), isFalse);
       expect(find.text(t.wallet_send_all_info), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('shows the quote behind its fiat values, with the time it '
+        'was fetched', (tester) async {
+      await pump(
+        tester,
+        const ReviewOnchainTransactionScreen(),
+        setUp: (c) => c.read(preparedPsbtProvider.notifier).state =
+            PreparedOnchainBitcoinTransaction(
+              destination: _built,
+              amount: BigInt.from(100000),
+              networkFees: BigInt.from(150),
+              drain: false,
+            ),
+      );
+
+      // The number follows the device locale; the line, the app language.
+      final time = DateFormat.Hm().format(pricesNow.toLocal());
+      expect(shows('1 BTC = R\$ 500'), isTrue);
+      expect(shows(time), isTrue);
       await finish(tester);
     });
 
