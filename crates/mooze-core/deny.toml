@@ -4,6 +4,7 @@ yanked = "deny"
 ignore = [
   { id = "RUSTSEC-2025-0057", reason = "fxhash: unmaintained, no known vulnerability; direct dependency of lwk_wollet. Revisit when LWK replaces it." },
   { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2: compile-time only, via lwk_wollet -> age -> i18n-embed-fl. Revisit on LWK/age upgrades." },
+  { id = "RUSTSEC-2026-0374", reason = "basic-toml: unmaintained, no known vulnerability and no fixed release; build-time only via lwk_wollet -> age -> i18n-embed-fl (proc-macro), not linked into the app. Time-boxed: review by 2027-02-22 or on LWK/age upgrades." },
 ]
 [bans]
 wildcards = "deny"
