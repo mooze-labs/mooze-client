@@ -2,7 +2,6 @@ import 'package:mooze_mobile/shared/analytics/analytics_setting.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:fpdart/fpdart.dart';
 
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
@@ -16,16 +15,8 @@ import 'package:mooze_mobile/features/settings/presentation/widgets/settings/sec
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/settings_glass_section.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/settings_page_scaffold.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
-import 'package:mooze_mobile/shared/key_management/store.dart';
 import 'package:mooze_mobile/shared/key_management/providers.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
-
-final seedProvider = FutureProvider<Either<String, Option<String>>>((
-  ref,
-) async {
-  final MnemonicStore mnemonicStore = ref.watch(mnemonicStoreProvider);
-  return mnemonicStore.getMnemonic().run();
-});
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -147,7 +138,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     rota: '/setup/pin/verify',
                     verifyPinArgs: VerifyPinArgs(
                       onPinConfirmed: () async {
-                        final seed = await ref.read(seedProvider.future);
+                        // Read at the reveal, never from a cache: the
+                        // phrase shown is the one in secure storage now.
+                        final seed = await ref
+                            .read(mnemonicStoreProvider)
+                            .getMnemonic()
+                            .run();
+                        if (!context.mounted) return;
 
                         seed.match(
                           (err) {
