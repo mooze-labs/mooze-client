@@ -131,11 +131,9 @@ void main() {
       await holder;
     });
 
-    test('a timed-out waiter still runs later and does not leak an '
-        'unhandled error', () async {
-      // The mutex is FIFO and cannot cancel a queued section. Giving up on
-      // *waiting* must not turn that section's eventual failure into an
-      // unhandled async error that crashes the zone.
+    test('a timed-out waiter never runs once the lock frees', () async {
+      // The caller was told the spend failed. If the queued section still ran
+      // later, a retry would broadcast a second payment.
       final coordinator = LiquidSpendCoordinator(
         acquireTimeout: const Duration(milliseconds: 20),
       );
@@ -155,10 +153,92 @@ void main() {
 
       gate.complete();
       await holder;
-      // Let the detached section run to completion.
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
-      expect(queuedRan, isTrue, reason: 'queued section should still execute');
+      expect(queuedRan, isFalse);
+      expect(coordinator.isBusy, isFalse);
+      expect(await coordinator.protect('retry', () async => 'ok'), 'ok');
+    });
+
+    // testWidgets runs in a fake clock, so the real 90 s timeout is exercised
+    // without waiting for it.
+    testWidgets('skips beforeSpend, body and afterSpend of an abandoned '
+        'waiter', (tester) async {
+      final coordinator = LiquidSpendCoordinator();
+      final gate = Completer<void>();
+      final calls = <String>[];
+      Object? caught;
+
+      final holder = coordinator.protect('holder', () => gate.future);
+      await tester.pump();
+
+      unawaited(
+        coordinator
+            .protect(
+              'waiter',
+              () async => calls.add('body'),
+              beforeSpend: () async => calls.add('before'),
+              afterSpend: () async => calls.add('after'),
+            )
+            .then<void>((_) {}, onError: (Object e) => caught = e),
+      );
+
+      await tester.pump(const Duration(seconds: 90));
+      expect(caught, isA<LiquidSpendLockTimeout>());
+
+      await tester.pump(const Duration(seconds: 1));
+      gate.complete();
+      await holder;
+      await tester.pump(const Duration(seconds: 5));
+
+      expect(calls, isEmpty);
+      expect(coordinator.isBusy, isFalse);
+    });
+
+    testWidgets('a waiter released just before the timeout runs normally', (
+      tester,
+    ) async {
+      final coordinator = LiquidSpendCoordinator();
+      final gate = Completer<void>();
+      final calls = <String>[];
+      Object? caught;
+      String? result;
+
+      final holder = coordinator.protect('holder', () => gate.future);
+      await tester.pump();
+
+      unawaited(
+        coordinator
+            .protect(
+              'waiter',
+              () async {
+                calls.add('body');
+                return 'txid';
+              },
+              beforeSpend: () async => calls.add('before'),
+              afterSpend: () async => calls.add('after'),
+            )
+            .then<void>((v) => result = v, onError: (Object e) => caught = e),
+      );
+
+      await tester.pump(const Duration(seconds: 89, milliseconds: 999));
+      gate.complete();
+      await holder;
+      await tester.pump(const Duration(seconds: 5));
+
+      expect(caught, isNull);
+      expect(result, 'txid');
+      expect(calls, ['before', 'body', 'after']);
+    });
+
+    test('the timeout message tells the user nothing was sent', () {
+      final timeout = LiquidSpendLockTimeout(
+        'peg-out',
+        'asset-swap',
+        const Duration(seconds: 90),
+      );
+
+      expect(timeout.toString(), contains('Nada foi enviado'));
     });
 
     test('exposes a process-wide singleton', () {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
@@ -751,6 +753,48 @@ void main() {
           .getLeft()
           .toNullable()!;
       expect(err.type, WalletErrorType.insufficientFunds);
+    });
+
+    test('a send that timed out on the spend lock never broadcasts, so a '
+        'retry sends exactly once', () async {
+      final coordinator = LiquidSpendCoordinator(
+        acquireTimeout: const Duration(milliseconds: 20),
+      );
+      final lockedRepo = ServiceBackedWalletRepository(
+        liquid: liquid,
+        bitcoin: bitcoin,
+        spendCoordinator: coordinator,
+      );
+      when(() => liquid.sendOnchain(any())).thenAnswer(
+        (_) async => Right(_broadcast(ChainId.liquid, 'lq-tx', 1000)),
+      );
+      final psbt = PreparedLayer2BitcoinTransaction(
+        destination: _lqAddr,
+        amount: BigInt.from(1000),
+        networkFees: BigInt.from(26),
+        blockchain: Blockchain.liquid,
+        drain: false,
+      );
+
+      final gate = Completer<void>();
+      final swap = coordinator.protect('asset-swap', () => gate.future);
+      await Future<void>.delayed(Duration.zero);
+
+      final first = await lockedRepo.sendL2BitcoinPayment(psbt).run();
+      expect(first.isLeft(), isTrue);
+
+      gate.complete();
+      await swap;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      verifyNever(() => liquid.sendOnchain(any()));
+      expect(
+        first.getLeft().toNullable()!.customDescription,
+        contains('Nada foi enviado'),
+      );
+
+      final retry = await lockedRepo.sendL2BitcoinPayment(psbt).run();
+      expect(retry.toNullable()!.id, 'lq-tx');
+      verify(() => liquid.sendOnchain(any())).called(1);
     });
 
     test('send failure maps to transactionFailed', () async {
