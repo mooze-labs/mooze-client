@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/routes.dart';
 import 'package:mooze_mobile/shared/deep_links/external_link_interceptor.dart';
 import 'package:mooze_mobile/shared/deep_links/pending_payment_link.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Routes that must never open from outside the app.
 const _sensitive = [
@@ -31,8 +35,13 @@ const _bip21 =
 void main() {
   late List<String> built;
   late GoRouter router;
+  late SharedPreferences prefs;
 
-  setUp(() => built = []);
+  setUp(() async {
+    built = [];
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
   tearDown(() {
     PendingPaymentLink.take();
     router.dispose();
@@ -48,6 +57,11 @@ void main() {
 
   Future<void> pumpApp(WidgetTester tester) async {
     router = createAppRouter(
+      // These tests are about links from outside, so the PIN of the
+      // process is already confirmed; the route guard has its own tests.
+      authState: AppAuthState()
+        ..lock()
+        ..authenticate(),
       routes: [
         screen('/splash'),
         screen('/home'),
@@ -55,7 +69,12 @@ void main() {
         for (final path in _sensitive) screen(path),
       ],
     );
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

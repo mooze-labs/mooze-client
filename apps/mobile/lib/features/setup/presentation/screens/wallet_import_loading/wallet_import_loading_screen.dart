@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
@@ -357,7 +358,10 @@ class _WalletImportLoadingScreenState
     } else {
       HapticFeedback.lightImpact();
     }
-    if (mounted) context.go('/home');
+    if (!mounted) return;
+    // The onboarding is over: the route guard closes its last steps.
+    ref.read(appAuthStateProvider).endOnboarding();
+    context.go('/home');
   }
 
   @override

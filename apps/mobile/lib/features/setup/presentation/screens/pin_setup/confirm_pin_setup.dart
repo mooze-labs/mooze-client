@@ -1,3 +1,4 @@
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/shared/analytics/events.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:flutter/material.dart';
@@ -118,6 +119,10 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
       if (widget.isChangingPin) {
         context.pop();
       } else {
+        // The first PIN of the wallet is saved: whoever set it is
+        // authenticated, and the route guard opens the last steps of the
+        // onboarding.
+        ref.read(appAuthStateProvider).completeInitialPinSetup();
         // For new wallet setup, offer biometric opt-in only when a
         // biometric is enrolled: a device with just a passcode has nothing
         // to turn on. Otherwise go straight to the loading screen.

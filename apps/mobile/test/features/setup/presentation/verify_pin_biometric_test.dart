@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
@@ -32,12 +33,16 @@ void main() {
   late List<(String, Duration)> haptics;
   late Duration clock;
   Duration? confirmedAt;
+  late AppAuthState auth;
+  bool? authenticatedAtConfirm;
 
   setUp(() {
     biometrics = FakeBiometrics(fingerprintDevice, enabled: true);
     haptics = [];
     clock = Duration.zero;
     confirmedAt = null;
+    auth = AppAuthState()..lock();
+    authenticatedAtConfirm = null;
   });
 
   Future<void> advance(WidgetTester tester, Duration time) async {
@@ -86,13 +91,19 @@ void main() {
     await tester.pumpWidget(
       setupTestApp(
         router: router,
-        overrides: [biometricServiceProvider.overrideWithValue(biometrics)],
+        overrides: [
+          biometricServiceProvider.overrideWithValue(biometrics),
+          appAuthStateProvider.overrideWithValue(auth),
+        ],
       ),
     );
     router.push(
       '/setup/pin/verify',
       extra: VerifyPinArgs(
-        onPinConfirmed: () => confirmedAt = clock,
+        onPinConfirmed: () {
+          confirmedAt = clock;
+          authenticatedAtConfirm = auth.isAuthenticated;
+        },
         forceAuth: true,
       ),
     );
@@ -136,6 +147,29 @@ void main() {
   testWidgets('the seal shows the biometric of the device', (tester) async {
     await open(tester, capabilities: faceIdDevice);
     expect(scene(tester).kind, BiometricKind.face);
+  });
+
+  testWidgets('a success authenticates the process before the flow goes on', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(auth.isAuthenticated, isFalse);
+    biometrics.prompts.single.complete(const Right(true));
+    await advance(tester, const Duration(seconds: 3));
+
+    expect(confirmedAt, isNotNull);
+    expect(authenticatedAtConfirm, isTrue);
+  });
+
+  testWidgets('a dismissed prompt does not authenticate the process', (
+    tester,
+  ) async {
+    await open(tester);
+    biometrics.prompts.single.complete(const Right(false));
+    await advance(tester, const Duration(milliseconds: 400));
+
+    expect(confirmedAt, isNull);
+    expect(auth.status, AuthStatus.locked);
   });
 
   testWidgets('a dismissed prompt lets the seal rest, and the button tries '

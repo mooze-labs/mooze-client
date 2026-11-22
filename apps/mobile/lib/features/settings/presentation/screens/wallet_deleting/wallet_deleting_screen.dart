@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/di/providers/pix_repository_provider.dart';
 import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
@@ -289,6 +290,9 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
     // The Mooze coin flies on into the onboarding, and the asset coins of
     // a new wallet come back out of it there.
     if (mounted) {
+      // No wallet any more: the route guard opens the onboarding and closes
+      // every wallet page.
+      ref.read(appAuthStateProvider).setNoWallet();
       context.go('/setup/onboarding', extra: StageEntrance.coinInPlace);
     }
   }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
 import 'package:mooze_mobile/app/session/session_lock_controller.dart';
 import 'package:mooze_mobile/app/session/session_lock_state.dart';
@@ -11,11 +12,17 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 /// Two minutes in the past — comfortably beyond any timeout these tests use.
 final _longAgo = DateTime.now().subtract(const Duration(minutes: 2));
 
-Future<ProviderContainer> _container(Map<String, Object> prefs) async {
+Future<ProviderContainer> _container(
+  Map<String, Object> prefs, {
+  AppAuthState? auth,
+}) async {
   SharedPreferences.setMockInitialValues(prefs);
   final sp = await SharedPreferences.getInstance();
   final container = ProviderContainer(
-    overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(sp),
+      appAuthStateProvider.overrideWithValue(auth ?? AppAuthState()),
+    ],
   );
   addTearDown(container.dispose);
   return container;
@@ -23,6 +30,40 @@ Future<ProviderContainer> _container(Map<String, Object> prefs) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('SessionLockController and the auth state of the process', () {
+    test('a lock covers the authenticated process; the unlock '
+        'authenticates it again', () async {
+      final auth = AppAuthState()
+        ..lock()
+        ..authenticate();
+      final container = await _container({}, auth: auth);
+      final controller =
+          container.read(sessionLockControllerProvider.notifier);
+
+      controller.debugSetBackgroundedAt(_longAgo);
+      controller.onResumed();
+      expect(auth.status, AuthStatus.locked);
+      expect(auth.lockedBehindOverlay, isTrue);
+
+      controller.unlock();
+      expect(auth.status, AuthStatus.authenticated);
+    });
+
+    test('no lock, no change', () async {
+      final auth = AppAuthState()
+        ..lock()
+        ..authenticate();
+      final container =
+          await _container({'sessionLockEnabled': false}, auth: auth);
+      final controller =
+          container.read(sessionLockControllerProvider.notifier);
+
+      controller.debugSetBackgroundedAt(_longAgo);
+      controller.onResumed();
+      expect(auth.status, AuthStatus.authenticated);
+    });
+  });
 
   group('SessionLockController', () {
     test('starts unlocked', () async {

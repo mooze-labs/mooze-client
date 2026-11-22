@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/merchant/presentation/providers/usecase_providers.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -119,8 +120,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     // Use WidgetsBinding to ensure navigation happens after build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        final auth = ref.read(appAuthStateProvider);
         mnemonic.fold(
           () {
+            // The route guard opens the onboarding only without a wallet.
+            auth.setNoWallet();
             // No mnemonic found: the onboarding shows until it is done, on
             // the first launch and again after the wallet is deleted.
             if (!hasCompletedOnboarding) {
@@ -152,6 +156,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             }
 
             // If was in merchant mode, require PIN before returning to merchant mode
+            // A wallet exists: nothing of it opens before the PIN. Merchant
+            // mode keeps the kiosk open, and its exit asks for the PIN.
+            auth.lock();
             if (wasInMerchantMode) {
               if (kDebugMode) {
                 debugPrint(
@@ -198,6 +205,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             "[SplashScreen] Mnemonic exists but PIN doesn't, redirecting to create PIN...",
           );
         }
+        // A wallet without a PIN has nothing to protect it yet: its setup
+        // goes on, so the route guard treats it as no wallet.
+        ref.read(appAuthStateProvider).setNoWallet();
         context.go('/setup/pin/new');
       }
     } catch (error, stackTrace) {
@@ -205,6 +215,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       if (kDebugMode) debugPrint("[SplashScreen] Stack trace: $stackTrace");
       // On error, redirect to first-access for safety
       if (mounted) {
+        ref.read(appAuthStateProvider).setNoWallet();
         context.go('/setup/first-access');
       }
     }
@@ -223,6 +234,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             "[SplashScreen] Redirecting to /setup/first-access due to error",
           );
         }
+        ref.read(appAuthStateProvider).setNoWallet();
         context.go('/setup/first-access');
       }
     });
@@ -239,6 +251,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted) return;
 
     final container = ProviderScope.containerOf(context);
+    final auth = container.read(appAuthStateProvider);
 
     final verifyPinArgs = VerifyPinArgs(
       onPinConfirmed: () {
@@ -251,7 +264,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
         // Navigate immediately — auth session is established in the background
         // by AuthInitializerWidget (via authInitializerProvider) once HomeScreen renders.
-        rootNavigatorKey.currentContext?.go('/home');
+        // The PIN screen already marked the process authenticated. A page the
+        // route guard held back before the PIN opens now, else home.
+        rootNavigatorKey.currentContext?.go(
+          auth.takePendingLocation() ?? '/home',
+        );
       },
       forceAuth: true,
       canGoBack: false,
