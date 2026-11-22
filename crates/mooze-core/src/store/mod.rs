@@ -10,7 +10,7 @@ pub mod records;
 pub mod settings;
 pub mod transactions;
 
-pub use credentials::{CredentialStore, PinStore, MNEMONIC_KEY};
+pub use credentials::{CredentialStore, MNEMONIC_KEY};
 pub use notified::NotifiedTxRegistry;
 pub use records::{AppLogStore, SwapAuditStore, SyncMetadataStore};
 pub use settings::NodeSettings;

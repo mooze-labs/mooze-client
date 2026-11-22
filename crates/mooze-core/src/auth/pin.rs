@@ -1,194 +1,239 @@
-//! PIN hash and local unlock session.
+//! PIN hashing with a memory-hard KDF.
 //!
-//! Secrets (`hashedPin`, `pinSalt`) go to [`SecureStore`]. Counters
-//! (`pinAttempts`, `lastAuthTime`, `sessionLockTimeout`) go to [`KvStore`],
-//! the key-value preferences store. Integers are stored as decimal text.
-
-use bdk_wallet::bitcoin::hashes::{sha256, Hash};
-use bdk_wallet::bitcoin::hex::DisplayHex;
+//! A six-digit PIN has a million values, so its hash must be slow and
+//! memory-hard to resist an offline search of a stolen secure store. The
+//! hash is scrypt, kept as versioned text:
+//!
+//! ```text
+//! v2$scrypt$ln=14,r=8,p=5$<salt base64>$<hash base64>
+//! ```
+//!
+//! The parameters travel in the text, so a later raise still verifies the
+//! hashes stored before it. `ln=14, r=8, p=5` uses 16 MiB and is OWASP's
+//! scrypt row equivalent to Argon2id with 19 MiB and two passes.
+//!
+//! The legacy format (v1, salted SHA-256) is verified and migrated by the
+//! app's PIN service. Nothing here writes it.
 
 use super::b64;
-use super::lock::SessionLockTimeout;
-use crate::ports::{Clock, KvStore, SecureStore};
 use crate::{Error, Result};
 
-/// Secure-store key of the PIN hash.
-pub const HASHED_PIN_KEY: &str = "hashedPin";
-/// Secure-store key of the PIN salt.
-pub const PIN_SALT_KEY: &str = "pinSalt";
-/// Preferences key of the failed attempt counter.
-pub const PIN_ATTEMPTS_KEY: &str = "pinAttempts";
-/// Preferences key of the last successful authentication time (ms).
-pub const LAST_AUTH_TIME_KEY: &str = "lastAuthTime";
-/// Maximum PIN attempts.
-pub const MAX_PIN_ATTEMPTS: u32 = 5;
-/// Minimum PIN length.
-pub const MIN_PIN_LENGTH: usize = 4;
+/// Tag that opens every v2 hash.
+pub const PIN_HASH_V2_PREFIX: &str = "v2$scrypt$";
+/// scrypt cost: N = 2^14.
+pub const PIN_KDF_LOG_N: u8 = 14;
+/// scrypt block size.
+pub const PIN_KDF_R: u32 = 8;
+/// scrypt parallelism (run in sequence here).
+pub const PIN_KDF_P: u32 = 5;
+/// Minimum PIN length the app accepts.
+pub const MIN_PIN_LENGTH: usize = 6;
 
-/// Hex SHA-256 of `pin + salt`. This is the stored hash format.
-pub fn hash_pin(pin: &str, salt: &str) -> String {
-    sha256::Hash::hash(format!("{pin}{salt}").as_bytes()).to_byte_array().to_lower_hex_string()
+const SALT_LEN: usize = 16;
+const HASH_LEN: usize = 32;
+
+// Upper bounds for parameters read back from storage, so a damaged value
+// cannot ask for gigabytes.
+const MAX_LOG_N: u8 = 20;
+const MAX_R: u32 = 32;
+const MAX_P: u32 = 16;
+
+/// Hashes `pin` with a fresh random salt and the current parameters.
+pub fn hash_pin(pin: &str) -> Result<String> {
+    let salt: [u8; SALT_LEN] = bdk_wallet::bitcoin::secp256k1::rand::random();
+    hash_pin_with(pin, &salt, PIN_KDF_LOG_N, PIN_KDF_R, PIN_KDF_P)
 }
 
-/// PIN creation and checks.
-pub struct PinService<S: SecureStore, K: KvStore, C: Clock> {
-    secure: S,
-    prefs: K,
-    clock: C,
+/// [`hash_pin`] with a given salt and parameters.
+pub fn hash_pin_with(pin: &str, salt: &[u8], log_n: u8, r: u32, p: u32) -> Result<String> {
+    if pin.chars().count() < MIN_PIN_LENGTH {
+        return Err(Error::invalid(format!("PIN must have at least {MIN_PIN_LENGTH} characters")));
+    }
+    if salt.len() < SALT_LEN {
+        return Err(Error::invalid(format!("PIN salt must have at least {SALT_LEN} bytes")));
+    }
+    let hash = derive(pin, salt, log_n, r, p)?;
+    Ok(format!("{PIN_HASH_V2_PREFIX}ln={log_n},r={r},p={p}${}${}", b64::encode(salt), b64::encode(&hash)))
 }
 
-impl<S: SecureStore, K: KvStore, C: Clock> PinService<S, K, C> {
-    /// New service.
-    pub fn new(secure: S, prefs: K, clock: C) -> Self {
-        Self { secure, prefs, clock }
-    }
+/// Whether `pin` matches the v2 hash `stored`. The comparison takes the
+/// same time wherever the hashes differ. A malformed `stored` is an error,
+/// never a match.
+pub fn verify_pin(pin: &str, stored: &str) -> Result<bool> {
+    let parsed = parse(stored)?;
+    let hash = derive(pin, &parsed.salt, parsed.log_n, parsed.r, parsed.p)?;
+    Ok(constant_time_eq(&hash, &parsed.hash))
+}
 
-    /// True if a PIN hash is stored.
-    pub async fn is_pin_setup(&self) -> Result<bool> {
-        Ok(self.secure.get(HASHED_PIN_KEY).await?.is_some())
-    }
-
-    /// Creates a PIN with a random 16-byte salt. Returns `false` if the PIN
-    /// has fewer than 4 characters.
-    pub async fn create_pin(&self, pin: &str) -> Result<bool> {
-        let salt: [u8; 16] = bdk_wallet::bitcoin::secp256k1::rand::random();
-        self.create_pin_with_salt(pin, &salt).await
-    }
-
-    /// [`Self::create_pin`] with a caller-supplied salt.
-    pub async fn create_pin_with_salt(&self, pin: &str, salt: &[u8]) -> Result<bool> {
-        // NOTE: The check counts chars, not UTF-16 units. Both counts are equal for digit PINs.
-        if pin.chars().count() < MIN_PIN_LENGTH {
-            return Ok(false);
-        }
-        let salt = b64::encode(salt);
-        self.secure.put(PIN_SALT_KEY, salt.as_bytes().to_vec()).await?;
-        self.secure.put(HASHED_PIN_KEY, hash_pin(pin, &salt).into_bytes()).await?;
-        self.put_int(PIN_ATTEMPTS_KEY, 0).await?;
-        self.update_last_auth_time().await?;
-        Ok(true)
-    }
-
-    /// Checks `pin`. Updates the attempt counter and, on success, the last
-    /// auth time. Errors if no PIN or salt is stored.
-    pub async fn authenticate(&self, pin: &str) -> Result<bool> {
-        let hashed = self.read_secret(HASHED_PIN_KEY).await?.ok_or_else(|| Error::Credential("No pin set".into()))?;
-        let salt = self.read_secret(PIN_SALT_KEY).await?.ok_or_else(|| Error::Credential("No salt set".into()))?;
-        let success = hash_pin(pin, &salt) == hashed;
-        if success {
-            self.update_last_auth_time().await?;
-            self.put_int(PIN_ATTEMPTS_KEY, 0).await?;
-        } else {
-            let attempts = self.attempts().await?;
-            self.put_int(PIN_ATTEMPTS_KEY, attempts + 1).await?;
-        }
-        Ok(success)
-    }
-
-    /// Clears the unlock session so the next open requires the PIN.
-    pub async fn invalidate_session(&self) -> Result<()> {
-        self.prefs.delete(LAST_AUTH_TIME_KEY).await
-    }
-
-    /// True if the last authentication is within the configured lock timeout.
-    pub async fn has_valid_session(&self) -> Result<bool> {
-        let Some(last) = self.get_int(LAST_AUTH_TIME_KEY).await? else {
-            return Ok(false);
-        };
-        let timeout = SessionLockTimeout::from_storage(self.get_text(SessionLockTimeout::PREFS_KEY).await?.as_deref());
-        let elapsed = self.clock.now_ms() as i64 - last;
-        Ok(elapsed < timeout.duration_ms() as i64)
-    }
-
-    /// Failed attempts since the last success.
-    pub async fn attempts(&self) -> Result<i64> {
-        Ok(self.get_int(PIN_ATTEMPTS_KEY).await?.unwrap_or(0))
-    }
-
-    async fn update_last_auth_time(&self) -> Result<()> {
-        self.put_int(LAST_AUTH_TIME_KEY, self.clock.now_ms() as i64).await
-    }
-
-    async fn read_secret(&self, key: &str) -> Result<Option<String>> {
-        match self.secure.get(key).await? {
-            None => Ok(None),
-            Some(b) => String::from_utf8(b).map(Some).map_err(Error::storage),
-        }
-    }
-
-    async fn get_text(&self, key: &str) -> Result<Option<String>> {
-        match self.prefs.get(key).await? {
-            None => Ok(None),
-            Some(b) => String::from_utf8(b).map(Some).map_err(Error::storage),
-        }
-    }
-
-    async fn get_int(&self, key: &str) -> Result<Option<i64>> {
-        match self.get_text(key).await? {
-            None => Ok(None),
-            Some(t) => t.trim().parse().map(Some).map_err(Error::storage),
-        }
-    }
-
-    async fn put_int(&self, key: &str, value: i64) -> Result<()> {
-        self.prefs.put(key, value.to_string().into_bytes()).await
+/// Whether `stored` is a v2 hash with parameters below the current ones,
+/// so the app should rehash it after the next successful check.
+pub fn pin_hash_needs_upgrade(stored: &str) -> bool {
+    match parse(stored) {
+        Ok(p) => (p.log_n, p.r, p.p) < (PIN_KDF_LOG_N, PIN_KDF_R, PIN_KDF_P),
+        Err(_) => true,
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+struct Parsed {
+    log_n: u8,
+    r: u32,
+    p: u32,
+    salt: Vec<u8>,
+    hash: Vec<u8>,
+}
+
+fn malformed(why: &str) -> Error {
+    Error::invalid(format!("malformed PIN hash: {why}"))
+}
+
+fn parse(stored: &str) -> Result<Parsed> {
+    let rest = stored.strip_prefix(PIN_HASH_V2_PREFIX).ok_or_else(|| malformed("not v2"))?;
+    let mut parts = rest.split('$');
+    let (Some(params), Some(salt), Some(hash), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return Err(malformed("expected params, salt and hash"));
+    };
+    let (mut log_n, mut r, mut p) = (None, None, None);
+    for pair in params.split(',') {
+        match pair.split_once('=') {
+            Some(("ln", v)) => log_n = v.parse::<u8>().ok(),
+            Some(("r", v)) => r = v.parse::<u32>().ok(),
+            Some(("p", v)) => p = v.parse::<u32>().ok(),
+            _ => return Err(malformed("unknown parameter")),
+        }
+    }
+    let (Some(log_n), Some(r), Some(p)) = (log_n, r, p) else {
+        return Err(malformed("missing parameter"));
+    };
+    if log_n == 0 || log_n > MAX_LOG_N || r == 0 || r > MAX_R || p == 0 || p > MAX_P {
+        return Err(malformed("parameter out of range"));
+    }
+    let salt = b64::decode(salt).map_err(|_| malformed("salt"))?;
+    let hash = b64::decode(hash).map_err(|_| malformed("hash"))?;
+    if salt.len() < SALT_LEN || hash.len() != HASH_LEN {
+        return Err(malformed("salt or hash length"));
+    }
+    Ok(Parsed { log_n, r, p, salt, hash })
+}
+
+fn derive(pin: &str, salt: &[u8], log_n: u8, r: u32, p: u32) -> Result<[u8; HASH_LEN]> {
+    let params = scrypt::Params::new(log_n, r, p, HASH_LEN).map_err(|e| Error::invalid(format!("scrypt: {e}")))?;
+    let mut out = [0u8; HASH_LEN];
+    scrypt::scrypt(pin.as_bytes(), salt, &params, &mut out).map_err(|e| Error::invalid(format!("scrypt: {e}")))?;
+    Ok(out)
+}
+
+/// Equal-length comparison whose time does not depend on where the inputs
+/// differ.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let diff = a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y));
+    std::hint::black_box(diff) == 0
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{block_on, FixedClock, MemoryKv};
-    use std::sync::Arc;
 
-    fn service() -> (PinService<MemoryKv, MemoryKv, Arc<FixedClock>>, MemoryKv, Arc<FixedClock>) {
-        let prefs = MemoryKv::new();
-        let clock = Arc::new(FixedClock::new(1_000_000));
-        (PinService::new(MemoryKv::new(), prefs.clone(), clock.clone()), prefs, clock)
+    // Cheap parameters keep the unit tests fast; the format and the checks
+    // do not depend on the cost.
+    const SALT: [u8; 16] = [7; 16];
+
+    fn cheap(pin: &str) -> String {
+        hash_pin_with(pin, &SALT, 4, 8, 1).unwrap()
     }
 
     #[test]
-    fn hash_format() {
-        // sha256("1234salt")
-        assert_eq!(hash_pin("1234", "salt"), sha256::Hash::hash(b"1234salt").to_byte_array().to_lower_hex_string());
-        assert_eq!(hash_pin("1234", "salt").len(), 64);
+    fn scrypt_matches_the_rfc_7914_vector() {
+        // RFC 7914, section 12: P = "password", S = "NaCl", N = 1024, r = 8, p = 16.
+        let params = scrypt::Params::new(10, 8, 16, 64).unwrap();
+        let mut out = [0u8; 64];
+        scrypt::scrypt(b"password", b"NaCl", &params, &mut out).unwrap();
+        assert_eq!(out[..8], [0xfd, 0xba, 0xbe, 0x1c, 0x9d, 0x34, 0x72, 0x00], "first bytes of the RFC 7914 vector");
     }
 
     #[test]
-    fn create_and_authenticate() {
-        let (svc, _, _) = service();
-        block_on(async {
-            assert!(!svc.is_pin_setup().await.unwrap());
-            assert!(matches!(svc.authenticate("1234").await, Err(Error::Credential(_))));
-            assert!(!svc.create_pin_with_salt("123", &[1; 16]).await.unwrap());
-            assert!(svc.create_pin_with_salt("1234", &[1; 16]).await.unwrap());
-            assert!(svc.is_pin_setup().await.unwrap());
-            assert!(!svc.authenticate("0000").await.unwrap());
-            assert!(!svc.authenticate("0000").await.unwrap());
-            assert_eq!(svc.attempts().await.unwrap(), 2);
-            assert!(svc.authenticate("1234").await.unwrap());
-            assert_eq!(svc.attempts().await.unwrap(), 0);
-            assert!(svc.create_pin("5678").await.unwrap());
-            assert!(svc.authenticate("5678").await.unwrap());
-        });
+    fn the_hash_is_versioned_text_with_its_parameters() {
+        let stored = cheap("123456");
+        assert!(stored.starts_with("v2$scrypt$ln=4,r=8,p=1$"), "{stored}");
+        assert_eq!(stored.split('$').count(), 5);
     }
 
     #[test]
-    fn unlock_session_window() {
-        let (svc, prefs, clock) = service();
-        block_on(async {
-            assert!(!svc.has_valid_session().await.unwrap());
-            svc.create_pin_with_salt("1234", &[0; 16]).await.unwrap();
-            // Immediate timeout: never valid.
-            assert!(!svc.has_valid_session().await.unwrap());
-            prefs.put(SessionLockTimeout::PREFS_KEY, b"seconds30".to_vec()).await.unwrap();
-            clock.advance(29_999);
-            assert!(svc.has_valid_session().await.unwrap());
-            clock.advance(1);
-            assert!(!svc.has_valid_session().await.unwrap());
-            svc.authenticate("1234").await.unwrap();
-            svc.invalidate_session().await.unwrap();
-            assert!(!svc.has_valid_session().await.unwrap());
-        });
+    fn the_right_pin_verifies_and_a_wrong_one_does_not() {
+        let stored = cheap("123456");
+        assert!(verify_pin("123456", &stored).unwrap());
+        assert!(!verify_pin("123457", &stored).unwrap());
+        assert!(!verify_pin("", &stored).unwrap());
+    }
+
+    #[test]
+    fn the_salt_changes_the_hash() {
+        let a = hash_pin_with("123456", &[1; 16], 4, 8, 1).unwrap();
+        let b = hash_pin_with("123456", &[2; 16], 4, 8, 1).unwrap();
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn a_fresh_hash_uses_a_random_salt_and_the_current_parameters() {
+        let a = hash_pin("123456").unwrap();
+        let b = hash_pin("123456").unwrap();
+        assert_ne!(a, b);
+        assert!(a.starts_with("v2$scrypt$ln=14,r=8,p=5$"), "{a}");
+        assert!(verify_pin("123456", &a).unwrap());
+        assert!(!pin_hash_needs_upgrade(&a));
+    }
+
+    #[test]
+    fn short_pins_and_short_salts_are_refused() {
+        assert!(hash_pin_with("12345", &SALT, 4, 8, 1).is_err());
+        assert!(hash_pin_with("123456", &[1; 8], 4, 8, 1).is_err());
+    }
+
+    #[test]
+    fn malformed_hashes_are_errors_never_matches() {
+        let good = cheap("123456");
+        let tampered_params = good.replace("ln=4", "ln=40");
+        let mut cases = vec![
+            String::new(),
+            "v1$abc".to_string(),
+            // The legacy SHA-256 hex.
+            "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92".to_string(),
+            good.replacen("v2$scrypt$", "v2$argon2$", 1),
+            good.replace("ln=4,", ""),
+            good.replace("ln=4", "ln=4,x=1"),
+            tampered_params,
+            format!("{good}$extra"),
+        ];
+        let parts: Vec<&str> = good.split('$').collect();
+        cases.push(format!("{}${}${}$AAAA${}", parts[0], parts[1], parts[2], parts[4]));
+        cases.push(format!("{}${}${}${}$AAAA", parts[0], parts[1], parts[2], parts[3]));
+        for stored in cases {
+            assert!(verify_pin("123456", &stored).is_err(), "{stored}");
+        }
+    }
+
+    #[test]
+    fn a_flipped_hash_byte_does_not_match() {
+        let good = cheap("123456");
+        let parts: Vec<&str> = good.split('$').collect();
+        let mut hash = b64::decode(parts[4]).unwrap();
+        hash[31] ^= 1;
+        let flipped = format!("{}${}${}${}${}", parts[0], parts[1], parts[2], parts[3], b64::encode(&hash));
+        assert!(!verify_pin("123456", &flipped).unwrap());
+    }
+
+    #[test]
+    fn older_parameters_ask_for_an_upgrade() {
+        assert!(pin_hash_needs_upgrade(&cheap("123456")));
+        assert!(pin_hash_needs_upgrade("not a hash"));
+    }
+
+    #[test]
+    fn constant_time_eq_compares_whole_inputs() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"ab"));
     }
 }
