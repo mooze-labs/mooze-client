@@ -214,11 +214,16 @@ where
         self.receive_address()
     }
 
-    fn sign_swap_pset(&self, pset_b64: &str) -> impl Future<Output = Result<String>> + MaybeSend {
+    fn sign_swap_pset(
+        &self,
+        pset_b64: &str,
+        quote: &crate::sideswap::AcceptedQuote,
+    ) -> impl Future<Output = Result<String>> + MaybeSend {
         let pset = pset_b64.to_owned();
+        let quote = quote.clone();
         async move {
             let credentials = self.credentials.load().await?;
-            self.with_wallet(|w| w.sign_swap_pset(&pset, &credentials.mnemonic)).await?
+            self.with_wallet(|w| w.sign_swap_pset(&pset, &credentials.mnemonic, &quote)).await?
         }
     }
 }
