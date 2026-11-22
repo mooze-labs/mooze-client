@@ -14,27 +14,8 @@ import 'features/splash/presentation/splash_screen.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Last location that resolved to a real route. Used to return the user to
-/// where they were after an incoming deep link is captured.
-String? _lastGoodLocation;
-
-void _trackLocation() {
-  final config = router.routerDelegate.currentConfiguration;
-  if (!config.isError) _lastGoodLocation = config.uri.toString();
-}
-
-final router = GoRouter(
+final router = createAppRouter(
   navigatorKey: rootNavigatorKey,
-  initialLocation: '/splash',
-  // Payment URIs (`bitcoin:`, `liquidnetwork:`) arrive here as unmatched
-  // routes, both on cold start (as the platform initial route) and while
-  // running. Capture them and continue to the last good location; the home
-  // screen opens the send flow once the wallet is ready. Any other unknown
-  // location also falls back instead of showing a dead error page.
-  onException: (context, state, router) {
-    PendingPaymentLink.tryCapture(state.uri);
-    router.go(_lastGoodLocation ?? '/splash');
-  },
   routes: [
     GoRoute(
       path: '/splash',
@@ -61,4 +42,53 @@ final router = GoRouter(
     ...addressExplorerRoutes,
     ...favoritePayersRoutes,
   ],
-)..routerDelegate.addListener(_trackLocation);
+);
+
+/// Builds the app router around [routes].
+GoRouter createAppRouter({
+  required List<RouteBase> routes,
+  GlobalKey<NavigatorState>? navigatorKey,
+}) {
+  /// Last internal location that resolved to a real route. Used to return
+  /// the user to where they were after an incoming link is captured.
+  String? lastGoodLocation;
+
+  late final GoRouter router;
+  router = GoRouter(
+    navigatorKey: navigatorKey,
+    initialLocation: '/splash',
+    // Links opened from outside (`bitcoin:`, `liquidnetwork:`, `liquid:`)
+    // reach the router as locations, on cold start as the platform initial
+    // route and while running as pushed route information. The router
+    // matches only the path, so `bitcoin:/settings/delete-wallet/deleting`
+    // would open that screen. External input is data, never a route: any
+    // location with a scheme is captured as a pending payment link (when it
+    // is one) and the user stays where they were. The home screen opens the
+    // send flow from the captured link once the wallet is unlocked.
+    redirect: (context, state) =>
+        externalUriRedirect(state.uri, lastGoodLocation),
+    // Unknown internal locations fall back instead of a dead error page.
+    onException: (context, state, router) {
+      router.go(lastGoodLocation ?? '/splash');
+    },
+    routes: routes,
+  );
+  router.routerDelegate.addListener(() {
+    final config = router.routerDelegate.currentConfiguration;
+    if (config.isError || config.uri.scheme.isNotEmpty) return;
+    lastGoodLocation = config.uri.toString();
+  });
+  return router;
+}
+
+/// Where the router goes instead of [uri] when it came from outside the app.
+///
+/// Internal navigation has no scheme and passes through (`null`). Anything
+/// with a scheme is captured as data when it is a payment link and replaced
+/// by [lastGoodLocation], or the splash on cold start.
+@visibleForTesting
+String? externalUriRedirect(Uri uri, String? lastGoodLocation) {
+  if (uri.scheme.isEmpty) return null;
+  PendingPaymentLink.tryCapture(uri);
+  return lastGoodLocation ?? '/splash';
+}

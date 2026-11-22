@@ -18,6 +18,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_status
 import 'package:mooze_mobile/features/wallet/presentation/widgets/transaction_status_listener.dart';
 import 'package:mooze_mobile/shared/user/widgets/level_change_listener.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+import 'package:mooze_mobile/shared/deep_links/external_link_interceptor.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
@@ -29,6 +30,10 @@ void main() async {
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');
+
+  // Before runApp, so links opened from outside are captured as data before
+  // the router can treat them as locations.
+  ExternalLinkInterceptor.install();
 
   // Clear any stale OS-level screenshot protection left by a previously leaked
   // session. The `no_screenshot` plugin persists `FLAG_SECURE` and re-applies
