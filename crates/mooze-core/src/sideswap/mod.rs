@@ -5,8 +5,10 @@ pub mod client;
 pub mod protocol;
 pub mod reconnect;
 pub mod swap;
+pub mod verify;
 
 pub use client::SideSwapClient;
 pub use protocol::{Notification, QuoteOutcome, QuoteResponse, Request};
 pub use reconnect::{ConnectionState, ReconnectAction, ReconnectPolicy, ReconnectTracker};
 pub use swap::{SwapService, SwapSigner};
+pub use verify::{AcceptedQuote, SwapRejectReason};

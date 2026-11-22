@@ -41,6 +41,7 @@ pub fn classify_error(error: &Error) -> ErrorKind {
         | Error::AmountChanged { .. }
         | Error::FeeLimitExceeded { .. }
         | Error::SubmissionUnknown { .. }
+        | Error::SwapPsetRejected { .. }
         | Error::Boot { .. }
         | Error::Protocol(_)
         | Error::InvalidInput(_)
