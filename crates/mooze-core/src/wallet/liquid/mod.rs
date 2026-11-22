@@ -64,9 +64,7 @@ pub const DRAIN_AMOUNT_ERROR: &str = "não foi possível calcular o valor do env
 /// imported: the store prefix does not depend on the wallet. LWK reports
 /// it as an encryption error of the store.
 pub fn is_recoverable_persistence_error(desc: &str) -> bool {
-    desc.contains("UpdateOnDifferentStatus")
-        || desc.contains("UpdateHeightTooOld")
-        || desc.contains("encryption error")
+    desc.contains("UpdateOnDifferentStatus") || desc.contains("UpdateHeightTooOld") || desc.contains("encryption error")
 }
 
 fn describe(e: &lwk_wollet::Error) -> String {
@@ -985,8 +983,8 @@ mod tests {
         // The store of the previous wallet of the device, encrypted with
         // the key of that wallet's descriptor. LWK reads update 0 first.
         let kv = MemoryKv::new();
-        let previous = liquid_descriptor("zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong", AppNetwork::Mainnet)
-            .unwrap();
+        let previous =
+            liquid_descriptor("zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong", AppNetwork::Mainnet).unwrap();
         let journal = JournalStore::new();
         lwk_common::EncryptedStore::new(journal.clone(), previous.encryption_key_bytes())
             .put("000000000000", b"update of the previous wallet")

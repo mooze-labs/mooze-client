@@ -580,8 +580,10 @@ pub(crate) mod tests {
     // user can try again.
     #[test]
     fn a_peg_out_without_a_confirmed_return_address_is_never_funded() {
+        /// Case name, answer to the return address, status read after it.
+        type Case = (&'static str, std::result::Result<(), PegError>, std::result::Result<PegProgress, PegError>);
         let refused = PegError::ProviderRejected("parsing address failed".into());
-        let cases: Vec<(&str, std::result::Result<(), PegError>, std::result::Result<PegProgress, PegError>)> = vec![
+        let cases: Vec<Case> = vec![
             ("refused", Err(refused.clone()), Ok(peg_out_status(Some("lq1-own")))),
             ("not kept", Ok(()), Ok(peg_out_status(None))),
             ("another address", Ok(()), Ok(peg_out_status(Some("lq1-other")))),

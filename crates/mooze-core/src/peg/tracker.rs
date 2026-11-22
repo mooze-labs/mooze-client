@@ -356,12 +356,7 @@ mod tests {
 
     fn setup() -> (PegTracker, FakeRepo, LogStore, Log) {
         let log: Log = Arc::default();
-        (
-            PegTracker::new(),
-            FakeRepo::new(log.clone(), None),
-            LogStore { log: log.clone(), fail: false },
-            log,
-        )
+        (PegTracker::new(), FakeRepo::new(log.clone(), None), LogStore { log: log.clone(), fail: false }, log)
     }
 
     #[test]
