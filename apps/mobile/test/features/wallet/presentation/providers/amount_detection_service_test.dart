@@ -163,14 +163,16 @@ void main() {
         expect(result.asset, Asset.lbtc);
       });
 
-      test('should default to L-BTC for unknown asset IDs', () {
+      test('never reads an unknown asset ID as L-BTC', () {
         const liquidBip21 =
             'liquidnetwork:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?amount=0.001&assetid=unknownassetid123';
 
         final result = AmountDetectionService.detectAmount(liquidBip21);
 
-        expect(result.hasAmount, true);
-        expect(result.asset, Asset.lbtc); // Default to L-BTC
+        // The request asks for an asset Mooze does not support: neither its
+        // amount nor an asset carries over.
+        expect(result.hasAmount, false);
+        expect(result.asset, isNull);
       });
     });
 

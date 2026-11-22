@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'package:fpdart/fpdart.dart' show Left;
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+
+import 'payment_request_query.dart';
 
 /// Stable error codes for QR validation failures, decoupled from user-facing copy
 enum QrValidationErrorCode {
@@ -15,6 +18,13 @@ enum QrValidationErrorCode {
   bitcoinFormatError,
   lightningUnsupported,
   lnurlUnsupported,
+
+  /// The request names an asset Mooze does not support.
+  unsupportedAsset,
+
+  /// The amount of the request is not a plain positive decimal with at most
+  /// eight decimals.
+  invalidAmount,
 }
 
 /// Service for validating QR code data across different blockchain networks
@@ -64,6 +74,10 @@ class QrValidationResult {
         return t.qr_validation_lightning_unsupported;
       case QrValidationErrorCode.lnurlUnsupported:
         return t.qr_validation_lnurl_unsupported;
+      case QrValidationErrorCode.unsupportedAsset:
+        return t.qr_validation_unsupported_asset;
+      case QrValidationErrorCode.invalidAmount:
+        return t.qr_validation_invalid_amount;
       case null:
         return t.qr_validation_invalid_default;
     }
@@ -126,8 +140,19 @@ class QrValidationService {
       return _validateLnurl(data);
     }
 
-    // Check for plain addresses
+    // Check for plain addresses. A query on one is read as strictly as on
+    // a BIP21 request: it carries an asset and an amount all the same.
     if (_isPlainAddress(data)) {
+      final query = data.indexOf('?');
+      if (query >= 0) {
+        final parsed = parsePaymentQuery(
+          data.substring(query + 1),
+          liquid: _isLiquidAddress(data),
+        );
+        if (parsed case Left(value: final code)) {
+          return QrValidationResult.invalid(code);
+        }
+      }
       return QrValidationResult.valid(data);
     }
 
@@ -219,25 +244,8 @@ class QrValidationService {
   }
 
   /// Validates Liquid Network BIP21 format
-  static QrValidationResult _validateLiquidBip21(String data) {
-    try {
-      final uri = Uri.parse(data);
-
-      // Validate that we have a proper address path
-      if (uri.path.isEmpty) {
-        return QrValidationResult.invalid(QrValidationErrorCode.liquidInvalid);
-      }
-
-      // Asset ID is optional, but if present, we accept it
-      // The amount detection service will handle asset ID parsing
-
-      return QrValidationResult.valid(data);
-    } catch (e) {
-      return QrValidationResult.invalid(
-        QrValidationErrorCode.liquidFormatError,
-      );
-    }
-  }
+  static QrValidationResult _validateLiquidBip21(String data) =>
+      _validateBip21(data, liquid: true);
 
   /// Checks if data is Bitcoin BIP21
   static bool _isBitcoinBip21(String data) {
@@ -245,21 +253,35 @@ class QrValidationService {
   }
 
   /// Validates Bitcoin BIP21 format
-  static QrValidationResult _validateBitcoinBip21(String data) {
-    try {
-      final uri = Uri.parse(data);
+  static QrValidationResult _validateBitcoinBip21(String data) =>
+      _validateBip21(data, liquid: false);
 
-      // Validate that we have a proper address path
-      if (uri.path.isEmpty) {
-        return QrValidationResult.invalid(QrValidationErrorCode.bitcoinInvalid);
-      }
-
-      return QrValidationResult.valid(data);
-    } catch (e) {
+  /// A BIP21 request needs an address, and its query must name a supported
+  /// asset and a valid amount (see [parsePaymentQuery]).
+  static QrValidationResult _validateBip21(
+    String data, {
+    required bool liquid,
+  }) {
+    final query = data.indexOf('?');
+    final base = query < 0 ? data : data.substring(0, query);
+    final address = base.substring(base.indexOf(':') + 1);
+    if (address.isEmpty) {
       return QrValidationResult.invalid(
-        QrValidationErrorCode.bitcoinFormatError,
+        liquid
+            ? QrValidationErrorCode.liquidInvalid
+            : QrValidationErrorCode.bitcoinInvalid,
       );
     }
+    if (query >= 0) {
+      final parsed = parsePaymentQuery(
+        data.substring(query + 1),
+        liquid: liquid,
+      );
+      if (parsed case Left(value: final code)) {
+        return QrValidationResult.invalid(code);
+      }
+    }
+    return QrValidationResult.valid(data);
   }
 
   /// Validates Lightning invoice
@@ -287,7 +309,11 @@ class QrValidationService {
       return true;
     }
 
-    // Liquid addresses
+    return _isLiquidAddress(data);
+  }
+
+  /// Checks if data starts like a Liquid address
+  static bool _isLiquidAddress(String data) {
     if (data.startsWith('lq1') ||
         data.startsWith('VJL') ||
         data.startsWith('VT') ||

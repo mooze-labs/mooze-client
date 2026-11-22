@@ -2687,6 +2687,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'LNURL no es compatible. Usa una dirección Bitcoin o Liquid.';
 
   @override
+  String get qr_validation_unsupported_asset =>
+      'Esta solicitud de pago pide un activo que Mooze no admite.';
+
+  @override
+  String get qr_validation_invalid_amount =>
+      'El monto de esta solicitud de pago no es válido.';
+
+  @override
   String get qr_validation_invalid_default => 'QR code inválido';
 
   @override
