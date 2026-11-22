@@ -127,7 +127,8 @@ PegError pegErrorFromCore(Object error) {
   if (error is LiquidSpendLockTimeout) return PegWalletBusy(error.toString());
   if (error is CoreError) {
     return switch (error.kind) {
-      CoreErrorKind.timeout => PegUnknownOutcome(
+      CoreErrorKind.timeout || CoreErrorKind.submissionUnknown =>
+        PegUnknownOutcome(
           stage: 'core',
           detail: error.message,
         ),

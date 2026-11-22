@@ -352,6 +352,51 @@ class CoreLiquidWalletService implements LiquidWalletService {
   }
 
   @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainBounded(
+    domain.SendRequest request, {
+    required int maxFeeSat,
+  }) =>
+      _sendInCore(
+        request,
+        'lwk sendOnchainBounded',
+        (core) => core.liquidSendBounded(
+          request: sendRequestToDto(request),
+          maxFeeSat: BigInt.from(maxFeeSat),
+        ),
+      );
+
+  @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainExact(
+    domain.SendRequest request, {
+    required int maxFeeSat,
+    required int expectedAmountSat,
+  }) =>
+      _sendInCore(
+        request,
+        'lwk sendOnchainExact',
+        (core) => core.liquidSendExact(
+          request: sendRequestToDto(request),
+          maxFeeSat: BigInt.from(maxFeeSat),
+          expectedAmount: BigInt.from(expectedAmountSat),
+        ),
+      );
+
+  /// A send whose mnemonic the core reads from the secure store itself.
+  Future<Either<ServiceFailure, domain.BroadcastResult>> _sendInCore(
+    domain.SendRequest request,
+    String operation,
+    Future<BroadcastResultDto> Function(MoozeCore core) broadcast,
+  ) async {
+    final invalid = _validateSend(request);
+    if (invalid != null) return Left(invalid);
+    return _guard(operation, (core) async {
+      final dto = await broadcast(core);
+      await _drainEvents(core);
+      return broadcastResultFromDto(dto);
+    });
+  }
+
+  @override
   Future<Either<ServiceFailure, domain.Balance>> refreshBalance() async {
     if (!currentState.isOperational) {
       return Left(ServiceFailure('not connected', chain: chain));

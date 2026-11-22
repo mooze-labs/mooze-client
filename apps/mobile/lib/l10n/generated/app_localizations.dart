@@ -3712,6 +3712,24 @@ abstract class AppLocalizations {
   /// **'Erro de conexão'**
   String get wallet_errors_connection;
 
+  /// No description provided for @wallet_errors_submission_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se a transação foi enviada. Não envie de novo.'**
+  String get wallet_errors_submission_unknown;
+
+  /// No description provided for @wallet_errors_fee_changed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa mudou desde a revisão. Revise o envio de novo.'**
+  String get wallet_errors_fee_changed;
+
+  /// No description provided for @wallet_errors_amount_changed.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor mudou desde a revisão. Revise o envio de novo.'**
+  String get wallet_errors_amount_changed;
+
   /// No description provided for @wallet_errors_internal.
   ///
   /// In pt, this message translates to:

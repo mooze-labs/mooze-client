@@ -2043,6 +2043,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wallet_errors_connection => 'Error de conexión';
 
   @override
+  String get wallet_errors_submission_unknown =>
+      'No pudimos confirmar si la transacción se envió. No la envíes de nuevo.';
+
+  @override
+  String get wallet_errors_fee_changed =>
+      'La tarifa cambió desde la revisión. Revisa el envío de nuevo.';
+
+  @override
+  String get wallet_errors_amount_changed =>
+      'El monto cambió desde la revisión. Revisa el envío de nuevo.';
+
+  @override
   String get wallet_errors_internal => 'Error interno';
 
   @override

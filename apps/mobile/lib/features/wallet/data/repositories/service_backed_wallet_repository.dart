@@ -111,7 +111,7 @@ class ServiceBackedWalletRepository extends WalletRepository {
     return TaskEither(() async {
       try {
         final r = await call();
-        return r.mapLeft((f) => onFailure(f.message));
+        return r.mapLeft((f) => WalletError.fromService(f, onFailure));
       } catch (e) {
         return Left(onFailure(e.toString()));
       }

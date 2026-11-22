@@ -52,6 +52,19 @@ class _FakeLiquid implements LiquidWalletService {
   }
 
   @override
+  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainBounded(
+    SendRequest request, {
+    required int maxFeeSat,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainExact(
+    SendRequest request, {
+    required int maxFeeSat,
+    required int expectedAmountSat,
+  }) => throw UnimplementedError();
+
+  @override
   Future<Either<ServiceFailure, FeeEstimate>> estimateFee(
     SendRequest request,
   ) async {

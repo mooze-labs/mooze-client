@@ -240,7 +240,28 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
 
   @override
   Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchain(
-      domain.SendRequest request) async {
+          domain.SendRequest request) =>
+      _send(request, 'bdk sendOnchain',
+          (core) => core.bitcoinSend(request: sendRequestToDto(request)));
+
+  @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainBounded(
+    domain.SendRequest request, {
+    required int maxFeeSat,
+  }) =>
+      _send(
+          request,
+          'bdk sendOnchainBounded',
+          (core) => core.bitcoinSendBounded(
+                request: sendRequestToDto(request),
+                maxFeeSat: BigInt.from(maxFeeSat),
+              ));
+
+  Future<Either<ServiceFailure, domain.BroadcastResult>> _send(
+    domain.SendRequest request,
+    String operation,
+    Future<BroadcastResultDto> Function(MoozeCore core) broadcast,
+  ) async {
     if (request.chain != ChainId.bitcoin) {
       return Left(ServiceFailure(
         'bitcoin service only handles Bitcoin on-chain sends '
@@ -258,8 +279,8 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
     if (!currentState.isOperational) {
       return Left(ServiceFailure('not connected', chain: chain));
     }
-    return _guard('bdk sendOnchain', (core) async {
-      final dto = await core.bitcoinSend(request: sendRequestToDto(request));
+    return _guard(operation, (core) async {
+      final dto = await broadcast(core);
       // The core queued a `created` event for the new transaction. Emit it
       // now, so the orchestrator persists the row before the UI sees it.
       await _drainEvents(core);
