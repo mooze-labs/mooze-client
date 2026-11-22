@@ -294,7 +294,15 @@ ServiceFailure serviceFailureFromCoreError(
       ? text
       : '$operation failed: $text';
   return ServiceFailure(message,
-      chain: chain, cause: e, stackTrace: stackTrace);
+      chain: chain,
+      kind: switch (e.kind) {
+        CoreErrorKind.submissionUnknown => ServiceFailureKind.submissionUnknown,
+        CoreErrorKind.feeLimitExceeded => ServiceFailureKind.feeLimitExceeded,
+        CoreErrorKind.amountChanged => ServiceFailureKind.amountChanged,
+        _ => ServiceFailureKind.general,
+      },
+      cause: e,
+      stackTrace: stackTrace);
 }
 
 /// Maps any error thrown by a bridge call to a [ServiceFailure].

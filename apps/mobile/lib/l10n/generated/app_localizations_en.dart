@@ -2025,6 +2025,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_errors_connection => 'Connection error';
 
   @override
+  String get wallet_errors_submission_unknown =>
+      'We couldn\'t confirm whether the transaction was sent. Don\'t send it again.';
+
+  @override
+  String get wallet_errors_fee_changed =>
+      'The fee changed since the review. Review the send again.';
+
+  @override
+  String get wallet_errors_amount_changed =>
+      'The amount changed since the review. Review the send again.';
+
+  @override
   String get wallet_errors_internal => 'Internal error';
 
   @override

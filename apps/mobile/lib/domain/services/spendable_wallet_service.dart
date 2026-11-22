@@ -37,6 +37,14 @@ abstract interface class SpendableWalletService {
   Future<Either<ServiceFailure, BroadcastResult>> sendOnchain(
     SendRequest request,
   );
+
+  /// [sendOnchain] that refuses, before signing, a fee above [maxFeeSat]
+  /// ([ServiceFailureKind.feeLimitExceeded]). A broadcast whose outcome is
+  /// unknown fails with [ServiceFailureKind.submissionUnknown].
+  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainBounded(
+    SendRequest request, {
+    required int maxFeeSat,
+  });
 }
 
 /// Min/max payment range exposed by the LSP for off-chain payments.

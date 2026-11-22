@@ -109,6 +109,14 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Builds, signs and broadcasts a send.
   Future<BroadcastResultDto> bitcoinSend({required SendRequestDto request});
 
+  /// [`Self::bitcoin_send`] that refuses, before signing, a fee above
+  /// `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose outcome is not
+  /// known fails with `SubmissionUnknown`.
+  Future<BroadcastResultDto> bitcoinSendBounded({
+    required SendRequestDto request,
+    required BigInt maxFeeSat,
+  });
+
   /// Syncs the Bitcoin wallet.
   Future<SyncOutcomeDto> bitcoinSync();
 
@@ -211,6 +219,22 @@ abstract class MoozeCore implements RustOpaqueInterface {
   Future<BroadcastResultDto> liquidSend({
     required SendRequestDto request,
     required String mnemonic,
+  });
+
+  /// A Liquid send that refuses, before signing, a fee above
+  /// `max_fee_sat`. Reads the mnemonic from the secure store. A broadcast
+  /// whose outcome is not known fails with `SubmissionUnknown`.
+  Future<BroadcastResultDto> liquidSendBounded({
+    required SendRequestDto request,
+    required BigInt maxFeeSat,
+  });
+
+  /// [`Self::liquid_send_bounded`] that also refuses a recipient amount
+  /// other than `expected_amount` (`AmountChanged`).
+  Future<BroadcastResultDto> liquidSendExact({
+    required SendRequestDto request,
+    required BigInt maxFeeSat,
+    required BigInt expectedAmount,
   });
 
   /// Syncs the Liquid wallet.

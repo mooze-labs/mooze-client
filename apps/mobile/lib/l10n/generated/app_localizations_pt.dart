@@ -2036,6 +2036,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String get wallet_errors_connection => 'Erro de conexão';
 
   @override
+  String get wallet_errors_submission_unknown =>
+      'Não conseguimos confirmar se a transação foi enviada. Não envie de novo.';
+
+  @override
+  String get wallet_errors_fee_changed =>
+      'A taxa mudou desde a revisão. Revise o envio de novo.';
+
+  @override
+  String get wallet_errors_amount_changed =>
+      'O valor mudou desde a revisão. Revise o envio de novo.';
+
+  @override
   String get wallet_errors_internal => 'Falha interna';
 
   @override

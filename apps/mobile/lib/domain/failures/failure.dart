@@ -24,10 +24,30 @@ class SyncFailure extends Failure {
   final ChainId chain;
 }
 
+/// What a failed send says about its outcome.
+enum ServiceFailureKind {
+  general,
+
+  /// The broadcast may or may not have reached the network. Never a plain
+  /// failure: the send must not be retried as a new transaction.
+  submissionUnknown,
+
+  /// The fee rose above the approved maximum; nothing was signed.
+  feeLimitExceeded,
+
+  /// The recipient amount differs from the approved one; nothing was
+  /// signed.
+  amountChanged,
+}
+
 class ServiceFailure extends Failure {
   const ServiceFailure(super.message,
-      {required this.chain, super.cause, super.stackTrace});
+      {required this.chain,
+      this.kind = ServiceFailureKind.general,
+      super.cause,
+      super.stackTrace});
   final ChainId chain;
+  final ServiceFailureKind kind;
 }
 
 class StorageFailure extends Failure {

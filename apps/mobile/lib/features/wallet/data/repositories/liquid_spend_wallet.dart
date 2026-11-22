@@ -308,7 +308,10 @@ class LiquidSpendWallet {
         ),
       );
       return r.bimap(
-        (f) => WalletError(WalletErrorType.transactionFailed, f.message),
+        (f) => WalletError.fromService(
+          f,
+          (message) => WalletError(WalletErrorType.transactionFailed, message),
+        ),
         (result) => Transaction(
           id: result.txId,
           amount: BigInt.from(result.transaction.amountSat),

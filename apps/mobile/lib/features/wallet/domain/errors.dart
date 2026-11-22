@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 enum WalletErrorType {
@@ -10,10 +11,42 @@ enum WalletErrorType {
   invalidAsset,
   connectionError,
   sdkError,
+
+  /// The broadcast may or may not have reached the network. The user must
+  /// not send again; only a check or a rebroadcast of the same transaction.
+  submissionUnknown,
+
+  /// The fee rose above the reviewed one; nothing was signed.
+  feeLimitExceeded,
+
+  /// The recipient amount differs from the reviewed one; nothing was
+  /// signed.
+  amountChanged,
 }
 
 class WalletError {
   const WalletError(this.type, [this.customDescription]);
+
+  /// The typed outcome of [failure], or [general] for a plain failure. A
+  /// submission whose outcome is unknown never becomes a plain failure.
+  factory WalletError.fromService(
+    ServiceFailure failure,
+    WalletError Function(String message) general,
+  ) => switch (failure.kind) {
+    ServiceFailureKind.submissionUnknown => WalletError(
+      WalletErrorType.submissionUnknown,
+      failure.message,
+    ),
+    ServiceFailureKind.feeLimitExceeded => WalletError(
+      WalletErrorType.feeLimitExceeded,
+      failure.message,
+    ),
+    ServiceFailureKind.amountChanged => WalletError(
+      WalletErrorType.amountChanged,
+      failure.message,
+    ),
+    ServiceFailureKind.general => general(failure.message),
+  };
 
   final WalletErrorType type;
   final String? customDescription;
@@ -58,6 +91,12 @@ class WalletError {
         return 'Erro de conexão';
       case WalletErrorType.sdkError:
         return 'Falha interna';
+      case WalletErrorType.submissionUnknown:
+        return 'Não foi possível confirmar se a transação foi enviada.';
+      case WalletErrorType.feeLimitExceeded:
+        return 'A taxa mudou desde a revisão.';
+      case WalletErrorType.amountChanged:
+        return 'O valor mudou desde a revisão.';
     }
   }
 
@@ -80,6 +119,12 @@ class WalletError {
         return t.wallet_errors_connection;
       case WalletErrorType.sdkError:
         return t.wallet_errors_internal;
+      case WalletErrorType.submissionUnknown:
+        return t.wallet_errors_submission_unknown;
+      case WalletErrorType.feeLimitExceeded:
+        return t.wallet_errors_fee_changed;
+      case WalletErrorType.amountChanged:
+        return t.wallet_errors_amount_changed;
     }
   }
 }
