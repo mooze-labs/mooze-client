@@ -55,7 +55,10 @@ class _ClipboardPasteDetectorState
     if (_clipboardContent == null) return;
 
     final notifier = ref.read(seedPhraseProvider.notifier);
-    final success = notifier.importFullPhrase(_clipboardContent!);
+    final success = notifier.importFullPhrase(
+      _clipboardContent!,
+      pasted: true,
+    );
 
     if (success) {
       setState(() {

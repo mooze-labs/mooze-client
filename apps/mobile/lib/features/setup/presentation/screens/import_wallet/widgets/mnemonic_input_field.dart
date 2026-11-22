@@ -30,9 +30,11 @@ class _MnemonicInputFieldState extends ConsumerState<MnemonicInputField> {
     final text = _controller.text;
 
     final words = text.trim().split(RegExp(r'\s+'));
+    // Each typed word is confirmed on space, so a dozen words in the field
+    // at once can only come from a paste.
     if (words.length >= 12) {
       final notifier = ref.read(seedPhraseProvider.notifier);
-      final success = notifier.importFullPhrase(text.trim());
+      final success = notifier.importFullPhrase(text.trim(), pasted: true);
       if (success) {
         _controller.clear();
         return;
