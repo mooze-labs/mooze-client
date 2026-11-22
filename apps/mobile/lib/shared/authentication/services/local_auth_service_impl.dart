@@ -1,6 +1,7 @@
 import 'package:fpdart/fpdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/store.dart';
 
 import 'local_auth_service.dart';
@@ -14,8 +15,11 @@ class LocalAuthServiceImpl implements LocalAuthenticationService {
   LocalAuthServiceImpl({required PinStore pinStore}) : _pinStore = pinStore;
 
   @override
-  TaskEither<String, Unit> savePin(String pin) {
-    return _pinStore.save(pin);
+  TaskEither<String, Unit> savePin(
+    String pin, {
+    required PinWriteAuthorization authorization,
+  }) {
+    return _pinStore.save(pin, authorization: authorization);
   }
 
   @override

@@ -8,7 +8,9 @@ import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
 import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/providers/has_pin_provider.dart';
+import 'package:mooze_mobile/shared/key_management/store/pin_store.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_entry_view.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
@@ -19,10 +21,14 @@ class ConfirmPinSetupScreen extends ConsumerStatefulWidget {
   const ConfirmPinSetupScreen({
     super.key,
     required this.pin,
-    this.isChangingPin = false,
+    this.changeAuthorization,
   });
   final String pin;
-  final bool isChangingPin;
+
+  /// Set when the user changes the PIN; see [NewPinSetupScreen].
+  final PinChangeAuthorization? changeAuthorization;
+
+  bool get isChangingPin => changeAuthorization != null;
 
   @override
   ConsumerState<ConfirmPinSetupScreen> createState() =>
@@ -65,12 +71,26 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
 
     final pinSetupRepository = ref.read(pinSetupRepositoryProvider);
     BootTracer.mark('pin_confirm.create.begin');
-    final result = await pinSetupRepository.createPin(inputPin).run();
+    final result = await pinSetupRepository
+        .createPin(
+          inputPin,
+          authorization:
+              widget.changeAuthorization ?? const InitialPinSetup(),
+        )
+        .run();
     BootTracer.mark('pin_confirm.create.end', {'ok': result.isRight()});
+    if (!mounted) return;
 
-    result.match((failure) => AppSnackBar.error(context, failure.toString()), (
-      _,
-    ) async {
+    result.match((failure) {
+      if (failure == PinStore.unauthorized) {
+        // The change was not confirmed with the current PIN in time, or
+        // the route was opened without it: nothing was written.
+        AppSnackBar.error(context, t.pin_change_unauthorized);
+        if (widget.isChangingPin) context.pop();
+        return;
+      }
+      AppSnackBar.error(context, failure.toString());
+    }, (_) async {
       if (!widget.isChangingPin) {
         final method = ref.read(analyticsSetupMethodProvider);
         if (method != null) {

@@ -36,6 +36,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../shared/authentication/fake_biometrics.dart';
 import '../../../shared/widgets/motion/motion_test_helpers.dart';
 import 'setup_test_app.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 
 class _FakeLifecycle implements AppLifecycleController {
   final starts = <Completer<Either<Failure, AppState>>>[];
@@ -66,7 +67,10 @@ class _FakeLifecycle implements AppLifecycleController {
 
 class _FakePins implements PinSetupRepository {
   @override
-  TaskEither<String, Unit> createPin(String pin) => TaskEither.right(unit);
+  TaskEither<String, Unit> createPin(
+    String pin, {
+    required PinWriteAuthorization authorization,
+  }) => TaskEither.right(unit);
 
   @override
   TaskEither<String, bool> validatePin(String pin) => TaskEither.right(true);

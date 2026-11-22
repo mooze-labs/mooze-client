@@ -18,6 +18,7 @@ import 'package:mooze_mobile/features/settings/presentation/widgets/settings/set
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:mooze_mobile/shared/key_management/store.dart';
 import 'package:mooze_mobile/shared/key_management/providers.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 
 final seedProvider = FutureProvider<Either<String, Option<String>>>((
   ref,
@@ -179,7 +180,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     rota: '/setup/pin/verify',
                     verifyPinArgs: VerifyPinArgs(
                       onPinConfirmed: () {
-                        context.pushReplacement('/setup/pin/new', extra: true);
+                        // The new PIN is written only with this token, so
+                        // no other way into the route can replace the PIN.
+                        final authorization = ref
+                            .read(pinChangeAuthorizationProvider.notifier)
+                            .issue();
+                        context.pushReplacement(
+                          '/setup/pin/new',
+                          extra: authorization,
+                        );
                       },
                       forceAuth: true,
                     ),

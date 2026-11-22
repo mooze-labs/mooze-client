@@ -1150,6 +1150,12 @@ abstract class AppLocalizations {
   /// **'que você acabou de criar.'**
   String get pin_confirm_instruction_3;
 
+  /// No description provided for @pin_change_unauthorized.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirme o PIN atual para trocar o PIN. Nada foi alterado.'**
+  String get pin_change_unauthorized;
+
   /// No description provided for @pin_mismatch.
   ///
   /// In pt, this message translates to:

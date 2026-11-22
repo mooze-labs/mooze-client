@@ -8,7 +8,6 @@ import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/confi
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_dots.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../shared/authentication/fake_biometrics.dart';
 import '../../../shared/widgets/motion/motion_test_helpers.dart';
 import 'setup_test_app.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
+import 'package:mooze_mobile/shared/key_management/store/key_store_impl.dart';
+import 'package:mooze_mobile/shared/key_management/store/pin_store_impl.dart';
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
@@ -133,7 +135,9 @@ void main() {
       recordHaptics(tester);
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
-      await AuthenticationService().createPin('111111');
+      await PinStoreImpl(
+      keyStore: KeyStoreImpl(),
+    ).save('111111', authorization: const InitialPinSetup()).run();
       var confirmed = false;
       final router = GoRouter(
         initialLocation: '/before',
