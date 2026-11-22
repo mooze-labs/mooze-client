@@ -1467,6 +1467,7 @@
   },
   "swap_error_no_active_quote": "Nenhum quote ativo",
   "swap_error_timeout": "Timeout: A operação demorou muito. Tente novamente.",
+  "swap_error_pset_rejected": "A oferta da troca não correspondia à cotação. Nada foi assinado.",
   "swap_error_unexpected": "Erro inesperado: {error}",
   "@swap_error_unexpected": {
     "placeholders": {

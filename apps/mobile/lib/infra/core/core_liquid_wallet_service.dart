@@ -247,18 +247,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
     });
   }
 
-  @override
-  Future<Either<ServiceFailure, String>> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  }) async {
-    if (!currentState.isOperational) {
-      return Left(ServiceFailure('not connected', chain: chain));
-    }
-    return _guard('lwk signSwapPset',
-        (core) => core.liquidSignSwapPset(pset: pset, mnemonic: mnemonic));
-  }
-
   // ─────────────────────────────────────────── native Liquid send
 
   @override
@@ -296,30 +284,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
         'fee_rate_sat_per_kvb': draft.feeRateSatPerKvb,
       });
       return draft;
-    });
-  }
-
-  @override
-  Future<Either<ServiceFailure, String>> signAndBroadcastPset({
-    required String pset,
-    required String mnemonic,
-  }) async {
-    if (!currentState.isOperational) {
-      return Left(ServiceFailure('not connected', chain: chain));
-    }
-    if (pset.trim().isEmpty) {
-      return Left(ServiceFailure('pset is empty', chain: chain));
-    }
-    if (mnemonic.trim().isEmpty) {
-      return Left(ServiceFailure('mnemonic is empty', chain: chain));
-    }
-    return _guard('lwk signAndBroadcastPset', (core) async {
-      final txid =
-          await core.liquidSignAndBroadcast(pset: pset, mnemonic: mnemonic);
-      logger.info('liquid.broadcast.ok', {'txid': txid});
-      // The core ran a best-effort post-sync. Emit what it found.
-      await _drainEvents(core);
-      return txid;
     });
   }
 

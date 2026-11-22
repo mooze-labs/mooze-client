@@ -103,10 +103,5 @@ abstract class WalletRepository {
 
   TaskEither<WalletError, List<LiquidUtxo>> getLiquidUtxos();
 
-  TaskEither<WalletError, String> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  });
-
   TaskEither<WalletError, String> getLiquidSwapAddress();
 }

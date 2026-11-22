@@ -6004,6 +6004,12 @@ abstract class AppLocalizations {
   /// **'Timeout: A operação demorou muito. Tente novamente.'**
   String get swap_error_timeout;
 
+  /// No description provided for @swap_error_pset_rejected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A oferta da troca não correspondia à cotação. Nada foi assinado.'**
+  String get swap_error_pset_rejected;
+
   /// No description provided for @swap_error_unexpected.
   ///
   /// In pt, this message translates to:

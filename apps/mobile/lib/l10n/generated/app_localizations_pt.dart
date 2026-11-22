@@ -3330,6 +3330,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Timeout: A operação demorou muito. Tente novamente.';
 
   @override
+  String get swap_error_pset_rejected =>
+      'A oferta da troca não correspondia à cotação. Nada foi assinado.';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Erro inesperado: $error';
   }

@@ -146,13 +146,6 @@ abstract interface class WalletRepository {
   /// before handing UTXOs off to SideSwap.
   Future<Either<Failure, List<LiquidUtxo>>> getLiquidUtxos();
 
-  /// Sign a SideSwap-supplied PSET. Caller passes the mnemonic per
-  /// call; the repository (and underlying service) does NOT cache it.
-  Future<Either<Failure, String>> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  });
-
   /// Liquid receive address used by the swap flow. Same data path as
   /// `liquidReceiveAddress(assetId: null)` but documented separately
   /// to make the swap-call-site grep clean.

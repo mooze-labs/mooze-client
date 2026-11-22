@@ -857,28 +857,11 @@ void main() {
         valueBlindingFactor: 'v',
       );
       when(() => liquid.getUtxos()).thenAnswer((_) async => Right([utxo]));
-      when(() => liquid.signSwapPset(pset: 'pset', mnemonic: 'm'))
-          .thenAnswer((_) async => const Right('signed'));
       when(() => liquid.getReceiveAddress())
           .thenAnswer((_) async => const Right(_lqAddr));
 
       expect((await repo.getLiquidUtxos().run()).toNullable(), [utxo]);
-      expect(
-        (await repo.signSwapPset(pset: 'pset', mnemonic: 'm').run())
-            .toNullable(),
-        'signed',
-      );
       expect((await repo.getLiquidSwapAddress().run()).toNullable(), _lqAddr);
-    });
-
-    test('sign failure keeps the old kind and message', () async {
-      when(() => liquid.signSwapPset(pset: 'p', mnemonic: 'm'))
-          .thenAnswer((_) async => Left(_fail('bad', ChainId.liquid)));
-      final err = (await repo.signSwapPset(pset: 'p', mnemonic: 'm').run())
-          .getLeft()
-          .toNullable()!;
-      expect(err.type, WalletErrorType.transactionFailed);
-      expect(err.customDescription, 'Erro ao assinar PSET de swap: bad');
     });
 
     test('block height failure maps to networkError', () async {

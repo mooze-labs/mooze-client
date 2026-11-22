@@ -3310,6 +3310,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Timeout: The operation took too long. Try again.';
 
   @override
+  String get swap_error_pset_rejected =>
+      'The swap offer didn\'t match the quote. Nothing was signed.';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Unexpected error: $error';
   }

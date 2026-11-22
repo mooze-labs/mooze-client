@@ -93,7 +93,9 @@ mod tests {
             reason: mooze_core::sideswap::SwapRejectReason::ReceiveTooLow,
         });
         assert_eq!(rejected.details.as_deref(), Some("swap_pset_rejected"));
-        assert!(rejected.message.contains("receive_too_low"), "the reason code stays in the message for logs");
+        // The mobile app reads this prefix (`swapExecutionError`); the reason
+        // code stays in the message for the logs.
+        assert_eq!(rejected.message, "swap offer rejected: receive_too_low");
     }
 
     #[test]

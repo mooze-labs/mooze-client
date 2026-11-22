@@ -291,18 +291,6 @@ class WalletRepositoryImpl implements WalletRepository {
   }
 
   @override
-  Future<Either<Failure, String>> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  }) async {
-    final r = await liquid.signSwapPset(pset: pset, mnemonic: mnemonic);
-    return r.fold(
-      (f) => Left<Failure, String>(f),
-      (s) => Right<Failure, String>(s),
-    );
-  }
-
-  @override
   Future<Either<Failure, String>> getLiquidSwapAddress() async {
     final r = await liquid.getReceiveAddress();
     return r.fold(

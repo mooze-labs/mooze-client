@@ -27,20 +27,6 @@ abstract interface class LiquidWalletService
   /// amount themselves. Empty list if the wallet has no UTXOs.
   Future<Either<ServiceFailure, List<LiquidUtxo>>> getUtxos();
 
-  /// Sign a pre-built PSET (Partially Signed Elements Transaction)
-  /// using the wallet's mnemonic. Used by the SideSwap flow: the
-  /// server constructs the PSET, the wallet signs its own inputs and
-  /// returns the signed PSET for server-side broadcast.
-  ///
-  /// [mnemonic] is supplied by the caller — the service does NOT cache
-  /// it (matches V2's "no in-memory mnemonic state" invariant). The
-  /// caller fetches it once from `SecureCredentialStore` per signing
-  /// request.
-  Future<Either<ServiceFailure, String>> signSwapPset({
-    required String pset,
-    required String mnemonic,
-  });
-
   /// Next unused confidential Liquid address derived from the LWK
   /// descriptor. Used by the swap flow as the destination for swap
   /// proceeds — must come from LWK (not Breez) because the swap PSET
@@ -53,11 +39,6 @@ abstract interface class LiquidWalletService
     required BigInt amountSat,
     double? feeRateSatPerVb,
     bool drain = false,
-  });
-
-  Future<Either<ServiceFailure, String>> signAndBroadcastPset({
-    required String pset,
-    required String mnemonic,
   });
 
   /// Re-read LWK's local balance view (`w.balances()`) and update the
