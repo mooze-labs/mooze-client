@@ -101,6 +101,7 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
     // indicator.
     logger.info('app.start.ready', {});
     BootTracer.mark('lifecycle.ready');
+    BootTracer.stop();
     _emit(currentState.copyWith(
       phase: AppPhase.ready,
       readyAt: clock.now(),

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 
-/// Master switch. Flip to `false` to silence every tracer call in one
-/// place — leave the `BootTracer.mark(...)` sprinkles in production
-/// code paths since they compile down to a `static const` check.
-const bool kBootTraceEnabled = true;
+/// Master switch. Off in release builds and off by default in debug: pass
+/// `--dart-define=MOOZE_BOOT_TRACE=true` to a debug or profile run to trace a
+/// boot. The `BootTracer.mark(...)` calls can stay in production code paths:
+/// in release they compile down to a constant check.
+const bool kBootTraceEnabled =
+    !kReleaseMode && bool.fromEnvironment('MOOZE_BOOT_TRACE');
 
 /// Diagnostic helper for finding UI-thread freezes during app boot.
 ///
@@ -23,26 +25,49 @@ const bool kBootTraceEnabled = true;
 ///    emission, before/after heavy compute) and the relative
 ///    positions vs. the heartbeats locate which phase blocks.
 ///
-/// All output goes through `debugPrint`, which Flutter throttles in
-/// debug and elides in release; safe to leave wired.
+/// All output goes through `debugPrint`, which also prints in release, so
+/// marks must never carry amounts, txids, addresses or other wallet data.
+/// The heartbeat stops when the app is ready, and after [maxRunTime] at the
+/// latest.
 class BootTracer {
   BootTracer._();
 
+  /// Hard limit for the heartbeat, in case the app never reaches ready.
+  static const Duration maxRunTime = Duration(seconds: 30);
+
   static final Stopwatch _stopwatch = Stopwatch();
   static Timer? _timer;
+  static Timer? _hardStop;
   static int _lastTickMs = 0;
   static int _seq = 0;
+  static bool _forcedOn = false;
+
+  static bool get _enabled => kBootTraceEnabled || _forcedOn;
+
+  /// Turns tracing on in tests. Ignored outside debug builds.
+  @visibleForTesting
+  static set debugEnabledForTest(bool value) {
+    assert(() {
+      _forcedOn = value;
+      return true;
+    }());
+  }
+
+  /// Whether the heartbeat timer is running.
+  @visibleForTesting
+  static bool get isRunning => _timer != null;
 
   /// Begin the periodic heartbeat. Idempotent — calling twice is a
   /// no-op (avoids double-timers when the app rebuilds the widget
   /// tree during hot-reload).
   static void start() {
-    if (!kBootTraceEnabled) return;
-    if (_stopwatch.isRunning) return;
+    if (!_enabled) return;
+    if (_timer != null) return;
     _stopwatch.start();
-    _lastTickMs = 0;
+    _lastTickMs = _stopwatch.elapsedMilliseconds;
     _seq = 0;
     mark('tracer.start');
+    _hardStop = Timer(maxRunTime, stop);
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       final now = _stopwatch.elapsedMilliseconds;
       final delta = now - _lastTickMs;
@@ -56,7 +81,7 @@ class BootTracer {
   /// Stamp a milestone. Cheap and synchronous so it can sit on the
   /// hot path without adding measurable cost.
   static void mark(String label, [Map<String, Object?>? extra]) {
-    if (!kBootTraceEnabled) return;
+    if (!_enabled) return;
     final ms = _stopwatch.elapsedMilliseconds;
     final extraStr = (extra == null || extra.isEmpty)
         ? ''
@@ -71,7 +96,7 @@ class BootTracer {
     String label,
     Future<T> Function() body,
   ) async {
-    if (!kBootTraceEnabled) return body();
+    if (!_enabled) return body();
     mark('$label.before');
     final start = _stopwatch.elapsedMilliseconds;
     try {
@@ -86,11 +111,12 @@ class BootTracer {
     }
   }
 
-  /// Stop the heartbeat. Normally unused — let it run for the lifetime
-  /// of the app while diagnosing.
+  /// Stop the heartbeat. Called when the app lifecycle reaches ready. The
+  /// clock keeps running so later marks still show their time since start.
   static void stop() {
     _timer?.cancel();
     _timer = null;
-    _stopwatch.stop();
+    _hardStop?.cancel();
+    _hardStop = null;
   }
 }
