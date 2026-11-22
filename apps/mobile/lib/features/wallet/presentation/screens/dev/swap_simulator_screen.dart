@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart' hide State;
@@ -66,6 +67,9 @@ class _SwapSimulatorScreenState extends ConsumerState<SwapSimulatorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // This screen can wipe pending swap state; it must do nothing in release
+    // even if something routes to it.
+    if (!kDebugMode) return const SizedBox.shrink();
     final pendingSwaps = ref.watch(pendingSwapsProvider);
     final notifier = ref.read(pendingSwapsProvider.notifier);
 

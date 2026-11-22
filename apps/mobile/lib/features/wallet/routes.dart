@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,19 +171,19 @@ class _MainNavigationScaffoldState
   }
 }
 
-final walletRoutes = [
+/// Developer tools (`/dev/*`) are registered only in debug builds.
+const bool kDevRoutesEnabled = kDebugMode;
+
+final walletRoutes = buildWalletRoutes();
+
+List<RouteBase> buildWalletRoutes({
+  bool devRoutesEnabled = kDevRoutesEnabled,
+}) => [
+  if (devRoutesEnabled) ..._devRoutes(),
   // Live detail surface for an in-progress peg-in / peg-out. Reads
   // the optimistic row from `pendingSwapsProvider` by localId so the
   // screen updates as the phase machine advances; gracefully shows a
   // "completed" view when the reconciler retires the row mid-view.
-  GoRoute(
-    path: '/dev/swap-simulator',
-    builder: (context, state) => const SwapSimulatorScreen(),
-  ),
-  GoRoute(
-    path: '/dev/raw-tx-dump',
-    builder: (context, state) => const RawTxDumpScreen(),
-  ),
   GoRoute(
     path: '/swap/converting/:localId',
     builder: (context, state) {
@@ -277,4 +278,21 @@ int _getIndexFromLocation(String location) {
   if (location.startsWith('/swap')) return 3;
   if (location.startsWith('/menu')) return 4;
   return 0;
+}
+
+/// The swap simulator can wipe pending swap state, so these routes must never
+/// exist in a release build. `kDebugMode` is a compile-time constant: in
+/// release this returns an empty list and the screens are tree-shaken away.
+List<RouteBase> _devRoutes() {
+  if (!kDebugMode) return const [];
+  return [
+    GoRoute(
+      path: '/dev/swap-simulator',
+      builder: (context, state) => const SwapSimulatorScreen(),
+    ),
+    GoRoute(
+      path: '/dev/raw-tx-dump',
+      builder: (context, state) => const RawTxDumpScreen(),
+    ),
+  ];
 }
