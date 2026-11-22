@@ -3343,6 +3343,19 @@ class AppLocalizationsEs extends AppLocalizations {
       'La oferta del intercambio no coincidía con la cotización. No se firmó nada.';
 
   @override
+  String tx_unknown_asset_title(String prefix) {
+    return 'Activo desconocido · $prefix';
+  }
+
+  @override
+  String tx_unknown_asset_amount(String amount) {
+    return '$amount unidades';
+  }
+
+  @override
+  String get tx_unknown_assets_section => 'Activos no reconocidos';
+
+  @override
   String swap_error_unexpected(String error) {
     return 'Error inesperado: $error';
   }

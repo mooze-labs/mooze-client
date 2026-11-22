@@ -48,7 +48,7 @@ enum Asset {
   /// Resolve an [Asset] from its on-chain asset ID. Returns null if no
   /// match — callers MUST handle the null case rather than defaulting to BTC,
   /// which the legacy code did silently and which masked routing bugs.
-  static Asset? fromId(String id) => switch (id) {
+  static Asset? tryFromId(String id) => switch (id) {
         btcNativeAssetId => Asset.btc,
         lbtcAssetId => Asset.lbtc,
         usdtAssetId => Asset.usdt,

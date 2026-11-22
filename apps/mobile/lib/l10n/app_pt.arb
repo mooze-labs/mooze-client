@@ -1468,6 +1468,11 @@
   "swap_error_no_active_quote": "Nenhum quote ativo",
   "swap_error_timeout": "Timeout: A operação demorou muito. Tente novamente.",
   "swap_error_pset_rejected": "A oferta da troca não correspondia à cotação. Nada foi assinado.",
+  "tx_unknown_asset_title": "Ativo desconhecido · {prefix}",
+  "@tx_unknown_asset_title": {"placeholders": {"prefix": {"type": "String"}}},
+  "tx_unknown_asset_amount": "{amount} unidades",
+  "@tx_unknown_asset_amount": {"placeholders": {"amount": {"type": "String"}}},
+  "tx_unknown_assets_section": "Ativos não reconhecidos",
   "swap_error_unexpected": "Erro inesperado: {error}",
   "@swap_error_unexpected": {
     "placeholders": {

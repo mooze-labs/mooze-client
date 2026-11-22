@@ -58,8 +58,10 @@ class SharedPreferencesBalanceSnapshotStore implements BalanceSnapshotStore {
       final balances = <Asset, BigInt>{};
       rawBalances.forEach((assetId, value) {
         final amount = BigInt.tryParse(value.toString());
-        if (amount != null) {
-          balances[Asset.fromId(assetId as String)] = amount;
+        // An asset Mooze does not know is skipped, never read as BTC.
+        final asset = Asset.tryFromId(assetId as String);
+        if (amount != null && asset != null) {
+          balances[asset] = amount;
         }
       });
 

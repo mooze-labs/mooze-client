@@ -413,8 +413,8 @@ class ApiPixPaymentLinkRepository implements PixPaymentLinkRepository {
     );
   }
 
-  /// The asset of an id, among the [acceptedAssets]. [Asset.fromId] would
-  /// read an unknown id as Bitcoin.
+  /// The asset of an id, among the [acceptedAssets]. An unknown id is no
+  /// asset, never Bitcoin.
   static Asset? _assetFromId(Object? id) {
     for (final asset in acceptedAssets) {
       if (asset.id == id) return asset;

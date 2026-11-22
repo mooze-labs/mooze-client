@@ -128,11 +128,16 @@ class PendingSwap {
         'swapAddress': swapAddress,
       };
 
-  static PendingSwap fromJson(Map<String, dynamic> json) {
+  /// The stored swap, or `null` when one of its assets is not one Mooze
+  /// knows: a record that cannot be shown truthfully is dropped.
+  static PendingSwap? fromJson(Map<String, dynamic> json) {
+    final fromAsset = Asset.tryFromId(json['fromAsset'] as String);
+    final toAsset = Asset.tryFromId(json['toAsset'] as String);
+    if (fromAsset == null || toAsset == null) return null;
     return PendingSwap(
       localId: json['localId'] as String,
-      fromAsset: Asset.fromId(json['fromAsset'] as String),
-      toAsset: Asset.fromId(json['toAsset'] as String),
+      fromAsset: fromAsset,
+      toAsset: toAsset,
       sentAmount: BigInt.parse(json['sentAmount'] as String),
       estimatedReceivedAmount:
           BigInt.parse(json['estimatedReceivedAmount'] as String),
@@ -203,6 +208,7 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
       final list = (jsonDecode(raw) as List)
           .cast<Map<String, dynamic>>()
           .map(PendingSwap.fromJson)
+          .whereType<PendingSwap>()
           .toList(growable: false);
       final now = DateTime.now();
       return list

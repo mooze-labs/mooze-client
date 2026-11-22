@@ -1218,6 +1218,9 @@
   "swap_error_no_active_quote": "Ninguna cotización activa",
   "swap_error_timeout": "Timeout: La operación tardó demasiado. Intenta de nuevo.",
   "swap_error_pset_rejected": "La oferta del intercambio no coincidía con la cotización. No se firmó nada.",
+  "tx_unknown_asset_title": "Activo desconocido · {prefix}",
+  "tx_unknown_asset_amount": "{amount} unidades",
+  "tx_unknown_assets_section": "Activos no reconocidos",
   "swap_error_unexpected": "Error inesperado: {error}",
   "@swap_error_unexpected": {
     "placeholders": {

@@ -1218,6 +1218,9 @@
   "swap_error_no_active_quote": "No active quote",
   "swap_error_timeout": "Timeout: The operation took too long. Try again.",
   "swap_error_pset_rejected": "The swap offer didn't match the quote. Nothing was signed.",
+  "tx_unknown_asset_title": "Unknown asset · {prefix}",
+  "tx_unknown_asset_amount": "{amount} units",
+  "tx_unknown_assets_section": "Unrecognized assets",
   "swap_error_unexpected": "Unexpected error: {error}",
   "@swap_error_unexpected": {
     "placeholders": {

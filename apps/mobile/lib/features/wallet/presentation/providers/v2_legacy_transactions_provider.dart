@@ -152,7 +152,8 @@ final v2LegacyTransactionsProvider =
             'len': txs.length,
           });
           final tAdapt = DateTime.now();
-          final adapted = txs.map(_v2ToLegacy).toList(growable: false);
+          final adapted =
+              txs.map(_v2ToLegacy).nonNulls.toList(growable: false);
           final adaptMs = DateTime.now().difference(tAdapt).inMilliseconds;
           // Peg-swap merge MUST run inline too — same pre-unifier
           // pass `_adaptAndUnify` does on the isolate path. Without
@@ -250,7 +251,7 @@ class _AdaptPayload {
 List<legacy.Transaction> _adaptAndUnify(_AdaptPayload payload) {
   final input = payload.txs;
   // 1. Per-row adapt V2 → legacy.
-  final adapted = input.map(_v2ToLegacy).toList();
+  final adapted = input.map(_v2ToLegacy).nonNulls.toList();
 
   // 2. Pre-unifier merge: Breez chain-swap rows carry
   //    `swapLockupTxId` + `swapClaimTxId` pointing at the BDK halves
@@ -507,5 +508,6 @@ int _mix(int h, int value) {
 }
 
 /// Per-row V2 → legacy mapping. Shared with the service-backed legacy
-/// wallet repository, see [legacyTransactionFromV2].
-legacy.Transaction _v2ToLegacy(v2.Transaction t) => legacyTransactionFromV2(t);
+/// wallet repository, see [legacyTransactionFromV2]. `null` for a transfer of
+/// an asset Mooze does not know, which the history shows apart.
+legacy.Transaction? _v2ToLegacy(v2.Transaction t) => legacyTransactionFromV2(t);

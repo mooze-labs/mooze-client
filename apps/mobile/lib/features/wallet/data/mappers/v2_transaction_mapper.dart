@@ -2,6 +2,7 @@ import 'package:mooze_mobile/domain/entities/chain.dart' as v2;
 import 'package:mooze_mobile/domain/entities/transaction.dart' as v2;
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart'
     as legacy;
+import 'package:mooze_mobile/features/wallet/domain/entities/unknown_asset_activity.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
@@ -11,7 +12,10 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 /// The home list adapter (`v2LegacyTransactionsProvider`) and the
 /// service-backed legacy wallet repository share this function, so both
 /// paths render the same row for the same V2 transaction.
-legacy.Transaction legacyTransactionFromV2(v2.Transaction t) {
+///
+/// `null` for a transfer of a Liquid asset Mooze does not know: it is never
+/// a money row (see [unknownAssetActivityFromV2]).
+legacy.Transaction? legacyTransactionFromV2(v2.Transaction t) {
   // Peg-in claim / peg-out lockup from Breez surface as
   // `PaymentDetails_Bitcoin`, so `_mapPayment` tags them with
   // `chain: ChainId.bitcoin`. But the asset that actually crossed the
@@ -34,7 +38,9 @@ legacy.Transaction legacyTransactionFromV2(v2.Transaction t) {
   } else if (t.chain == v2.ChainId.bitcoin) {
     asset = Asset.btc;
   } else if (t.assetId != null) {
-    asset = Asset.fromId(t.assetId!);
+    final known = Asset.tryFromId(t.assetId!);
+    if (known == null) return null;
+    asset = known;
   } else {
     // Liquid + Lightning entries with no assetId == L-BTC pool.
     asset = Asset.lbtc;
@@ -66,22 +72,12 @@ legacy.Transaction legacyTransactionFromV2(v2.Transaction t) {
     v2.TransactionStatus.failed => legacy.TransactionStatus.failed,
   };
 
-  // Swap-pair pass-through. `Asset.fromId` throws on unknown asset ids
-  // (e.g., a Liquid asset the wallet doesn't recognise); the
-  // try/catch keeps the row renderable as a generic swap rather than
-  // failing the whole adapter.
-  Asset? fromAsset;
-  Asset? toAsset;
-  if (t.fromAssetId != null) {
-    try {
-      fromAsset = Asset.fromId(t.fromAssetId!);
-    } catch (_) {/* unknown asset id — leave null */}
-  }
-  if (t.toAssetId != null) {
-    try {
-      toAsset = Asset.fromId(t.toAssetId!);
-    } catch (_) {/* unknown asset id — leave null */}
-  }
+  // Swap-pair pass-through. A leg in an asset Mooze does not know stays
+  // null, so the row renders as a generic swap and that leg is never named
+  // as another asset.
+  final fromAsset =
+      t.fromAssetId == null ? null : Asset.tryFromId(t.fromAssetId!);
+  final toAsset = t.toAssetId == null ? null : Asset.tryFromId(t.toAssetId!);
   final sentAmount =
       t.sentAmountSat == null ? null : BigInt.from(t.sentAmountSat!);
   final receivedAmount =
@@ -102,5 +98,21 @@ legacy.Transaction legacyTransactionFromV2(v2.Transaction t) {
     sentAmount: sentAmount,
     receivedAmount: receivedAmount,
     feesSat: BigInt.from(t.feeSat),
+  );
+}
+
+/// The transfer of [t], when it moves a Liquid asset Mooze does not know;
+/// `null` for every other transaction, which [legacyTransactionFromV2] maps.
+UnknownAssetActivity? unknownAssetActivityFromV2(v2.Transaction t) {
+  final assetId = t.assetId;
+  if (t.chain != v2.ChainId.liquid || assetId == null) return null;
+  if (Asset.tryFromId(assetId) != null) return null;
+  return UnknownAssetActivity(
+    id: t.id,
+    assetId: assetId,
+    amount: BigInt.from(t.amountSat),
+    incoming: t.direction == v2.TransactionDirection.incoming,
+    pending: t.status == v2.TransactionStatus.pending,
+    timestamp: t.timestamp,
   );
 }

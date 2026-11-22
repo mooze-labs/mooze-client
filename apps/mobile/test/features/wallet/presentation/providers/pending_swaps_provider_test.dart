@@ -662,7 +662,7 @@ void main() {
         errorMessage: null,
       );
 
-      final round = PendingSwap.fromJson(original.toJson());
+      final round = PendingSwap.fromJson(original.toJson())!;
 
       expect(round.localId, original.localId);
       expect(round.fromAsset, original.fromAsset);

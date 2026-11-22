@@ -91,6 +91,18 @@ void main() {
       expect(prefs.getString('unrelated_key'), 'keep-me');
     });
 
+    test('an unknown asset id in a stored snapshot is skipped, not BTC',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        '${SharedPreferencesBalanceSnapshotStore.keyPrefix}wallet-a':
+            '{"savedAt": 1, "balances": {"${'ab' * 32}": "5000", "$usdtAssetId": "7"}}',
+      });
+      store = SharedPreferencesBalanceSnapshotStore();
+
+      final loaded = await store.load('wallet-a');
+      expect(loaded!.balances, {Asset.usdt: BigInt.from(7)});
+    });
+
     test('load returns null for a corrupt (non-JSON) entry', () async {
       SharedPreferences.setMockInitialValues({
         '${SharedPreferencesBalanceSnapshotStore.keyPrefix}wallet-a': 'not-json',
