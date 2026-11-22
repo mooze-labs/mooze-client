@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
 import 'package:mooze_mobile/features/referral_input/presentation/screens/referral_input_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/currency_selector_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/delete_wallet_screen.dart';
@@ -30,7 +31,12 @@ final settingsRoutes = [
     pageBuilder: (context, state) => fadeThroughPage(
       context: context,
       state: state,
-      child: const WalletDeletingScreen(),
+      child: WalletDeletingScreen(
+        authorization: switch (state.extra) {
+          final DeleteAuthorization token => token,
+          _ => null,
+        },
+      ),
     ),
   ),
   GoRoute(

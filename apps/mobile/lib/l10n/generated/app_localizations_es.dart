@@ -656,6 +656,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get language_system => 'Idioma del dispositivo';
 
   @override
+  String get delete_wallet_authorization_required =>
+      'Confirma con tu PIN para eliminar la billetera.';
+
+  @override
   String get delete_wallet_title => 'Eliminar billetera';
 
   @override

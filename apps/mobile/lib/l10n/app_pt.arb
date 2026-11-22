@@ -276,6 +276,7 @@
   "language_english": "Inglês",
   "language_spanish": "Espanhol",
   "language_system": "Idioma do dispositivo",
+  "delete_wallet_authorization_required": "Confirme com o seu PIN para deletar a carteira.",
   "delete_wallet_title": "Deletar carteira",
   "delete_wallet_warning_title": "Atenção ao deletar sua ",
   "delete_wallet_word": "carteira",

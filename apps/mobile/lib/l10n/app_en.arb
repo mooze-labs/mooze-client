@@ -196,6 +196,7 @@
   "language_english": "English",
   "language_spanish": "Spanish",
   "language_system": "Device language",
+  "delete_wallet_authorization_required": "Confirm with your PIN to delete the wallet.",
   "delete_wallet_title": "Delete wallet",
   "delete_wallet_warning_title": "Be careful when deleting your ",
   "delete_wallet_word": "wallet",

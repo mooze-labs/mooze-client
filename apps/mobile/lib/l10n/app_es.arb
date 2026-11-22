@@ -196,6 +196,7 @@
   "language_english": "Inglés",
   "language_spanish": "Español",
   "language_system": "Idioma del dispositivo",
+  "delete_wallet_authorization_required": "Confirma con tu PIN para eliminar la billetera.",
   "delete_wallet_title": "Eliminar billetera",
   "delete_wallet_warning_title": "Cuidado al eliminar tu ",
   "delete_wallet_word": "billetera",
