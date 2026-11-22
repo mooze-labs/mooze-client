@@ -9,6 +9,7 @@ import 'package:mooze_mobile/shared/authentication/services/biometric_service.da
 import 'package:mooze_mobile/shared/security/secure_screen.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_hero.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_through_page.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 
 final setupRoutes = [
   GoRoute(
@@ -47,21 +48,25 @@ final setupRoutes = [
   ),
   GoRoute(
     path: "/setup/pin/new",
-    builder: (context, state) {
-      final isChangingPin = state.extra as bool? ?? false;
-      return NewPinSetupScreen(isChangingPin: isChangingPin);
-    },
+    builder: (context, state) => NewPinSetupScreen(
+      changeAuthorization: switch (state.extra) {
+        final PinChangeAuthorization token => token,
+        _ => null,
+      },
+    ),
   ),
   GoRoute(
     path: "/setup/pin/confirm",
     builder: (context, state) {
       final extra = state.extra;
       String? pin;
-      bool isChangingPin = false;
+      PinChangeAuthorization? changeAuthorization;
 
       if (extra is Map<String, dynamic>) {
         pin = extra['pin'] as String?;
-        isChangingPin = extra['isChangingPin'] as bool? ?? false;
+        if (extra['authorization'] case final PinChangeAuthorization token) {
+          changeAuthorization = token;
+        }
       } else if (extra is String) {
         pin = extra;
       }
@@ -72,7 +77,10 @@ final setupRoutes = [
         });
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
-      return ConfirmPinSetupScreen(pin: pin, isChangingPin: isChangingPin);
+      return ConfirmPinSetupScreen(
+        pin: pin,
+        changeAuthorization: changeAuthorization,
+      );
     },
   ),
   GoRoute(

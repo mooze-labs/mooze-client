@@ -175,6 +175,7 @@
   "pin_confirm_instruction_1": "Enter the ",
   "pin_confirm_instruction_2": "PIN ",
   "pin_confirm_instruction_3": "you just created again.",
+  "pin_change_unauthorized": "Confirm your current PIN to change it. Nothing was changed.",
   "pin_mismatch": "PINs don't match",
   "pin_validate_title": "Verify PIN",
   "pin_validate_security": "Security check",

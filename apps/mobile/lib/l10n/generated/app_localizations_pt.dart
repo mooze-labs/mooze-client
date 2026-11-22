@@ -586,6 +586,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get pin_confirm_instruction_3 => 'que você acabou de criar.';
 
   @override
+  String get pin_change_unauthorized =>
+      'Confirme o PIN atual para trocar o PIN. Nada foi alterado.';
+
+  @override
   String get pin_mismatch => 'PINs não coincidem';
 
   @override

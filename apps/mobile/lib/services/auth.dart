@@ -15,26 +15,6 @@ class AuthenticationService {
     return hashedPin != null;
   }
 
-  Future<bool> createPin(String pin) async {
-    if (pin.length < 4) {
-      return false;
-    }
-
-    final String salt = _generateSalt();
-
-    final bytes = utf8.encode("$pin$salt");
-    final digest = sha256.convert(bytes);
-
-    await secureStorage.write(key: "pinSalt", value: salt);
-    await secureStorage.write(key: "hashedPin", value: digest.toString());
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt("pinAttempts", 0);
-    await _updateLastAuthTime();
-
-    return true;
-  }
-
   Future<bool> authenticate(String pin) async {
     // Session validity is intentionally not checked here — the bypass belongs
     // in VerifyPinScreen._checkSession(), which respects forceAuth. Checking it

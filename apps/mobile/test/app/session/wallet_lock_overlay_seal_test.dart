@@ -14,7 +14,6 @@ import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
 import 'package:mooze_mobile/app/session/widgets/wallet_lock_overlay.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
@@ -26,6 +25,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/authentication/fake_biometrics.dart';
 import '../../shared/widgets/motion/motion_test_helpers.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
+import 'package:mooze_mobile/shared/key_management/store/key_store_impl.dart';
+import 'package:mooze_mobile/shared/key_management/store/pin_store_impl.dart';
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
@@ -311,7 +313,9 @@ void main() {
       'too', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await resumeLocked(tester);
-    await AuthenticationService().createPin('111111');
+    await PinStoreImpl(
+      keyStore: KeyStoreImpl(),
+    ).save('111111', authorization: const InitialPinSetup()).run();
     biometrics.prompts.single.complete(const Right(false));
     await advance(tester, const Duration(milliseconds: 400));
     await tester.tap(find.text(t.pin_use_pin));
