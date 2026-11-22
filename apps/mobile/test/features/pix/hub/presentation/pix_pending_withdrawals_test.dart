@@ -11,7 +11,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/providers/pix_send_pr
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../pix_send_fakes.dart';
+import '../../../../support/pix_send_fakes.dart';
 
 /// Lets the queued futures and microtasks finish.
 Future<void> _settle() async {

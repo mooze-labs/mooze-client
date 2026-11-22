@@ -8,7 +8,7 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/test_app.dart';
-import 'fake_swap_repository.dart';
+import '../../../support/fake_swap_repository.dart';
 
 final lbtc = Asset.lbtc.id;
 final depix = Asset.depix.id;

@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../shared/fake_core_sync_helpers.dart';
 import '../check_digit_core_sync_helpers.dart';
-import '../pix_send_fakes.dart';
+import '../../../../support/pix_send_fakes.dart';
 
 /// Lets the queued futures and microtasks finish.
 Future<void> _settle() async {

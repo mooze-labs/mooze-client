@@ -109,6 +109,15 @@ class FakePegOrchestrator implements PegOrchestrator {
     String? externalPayoutAddress,
   }) {
     executions++;
-    return TaskEither.left(const PegProviderRejected('not in tests'));
+    return TaskEither(() => onExecute(direction, amountSat));
   }
+
+  /// What [execute] answers, by default a rejection. A test sets it to an
+  /// order, to any [PegError] (as [PegUnknownOutcome]), or to wait on a
+  /// completer for an order in flight.
+  Future<Either<PegError, PegExecution>> Function(
+    PegDirection direction,
+    BigInt amountSat,
+  )
+  onExecute = (_, _) async => const Left(PegProviderRejected('not in tests'));
 }

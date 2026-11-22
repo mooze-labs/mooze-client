@@ -12,7 +12,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_sele
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'fake_peg_orchestrator.dart';
+import '../../../support/fake_peg_orchestrator.dart';
 import 'fixed_fee_provider.dart';
 
 void main() {

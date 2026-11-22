@@ -77,10 +77,15 @@ class FakeSwapRepository implements SwapRepository {
   @override
   Future<void> forceReconnect() async {}
 
+  /// What [executeSwap] answers, by default the txid `signed`. A test sets
+  /// it to fail, or to wait on a completer for a signature in flight.
+  Future<Either<String, String>> Function(int quoteId) onExecute = (_) async =>
+      right('signed');
+
   @override
   TaskEither<String, String> executeSwap(int quoteId) {
     signed.add(quoteId);
-    return TaskEither.right('signed');
+    return TaskEither(() => onExecute(quoteId));
   }
 
   @override

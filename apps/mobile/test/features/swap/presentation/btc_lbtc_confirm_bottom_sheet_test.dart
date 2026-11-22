@@ -16,7 +16,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 
-import 'fake_peg_orchestrator.dart';
+import '../../../support/fake_peg_orchestrator.dart';
 import 'fixed_fee_provider.dart';
 
 /// The live quote of 30 000 sats, as the swap screen hands it over.
