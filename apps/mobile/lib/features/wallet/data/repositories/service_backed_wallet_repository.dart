@@ -278,16 +278,28 @@ class ServiceBackedWalletRepository extends WalletRepository {
         _bitcoinBuildError,
       );
 
+      // The amount is what the recipient gets: the balance minus the fee.
+      // The core drains every input whatever amount it is given, so this
+      // only sets what the review, the success screen and the record show.
       return fee.flatMap(
-        (estimate) => total.map(
-          (amount) => PreparedOnchainBitcoinTransaction(
-            destination: destination,
-            amount: amount,
-            networkFees: BigInt.from(estimate.absoluteFeeSat),
-            drain: true,
-            feeRateSatPerVByte: feeRateSatPerVbyte,
-          ),
-        ),
+        (estimate) => total.flatMap((balance) {
+          final fees = BigInt.from(estimate.absoluteFeeSat);
+          final recipient = balance - fees;
+          if (recipient <= BigInt.zero) {
+            return TaskEither.left(
+              const WalletError(WalletErrorType.insufficientFunds),
+            );
+          }
+          return TaskEither.right(
+            PreparedOnchainBitcoinTransaction(
+              destination: destination,
+              amount: recipient,
+              networkFees: fees,
+              drain: true,
+              feeRateSatPerVByte: feeRateSatPerVbyte,
+            ),
+          );
+        }),
       );
     });
   }

@@ -3,12 +3,18 @@ import 'dart:math';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
+/// A transaction built for review. The review screens, the success screen
+/// and the stored record read only these fields, never the live send form,
+/// so what the user reviews is what is signed.
 sealed class PartiallySignedTransaction {
   String get destination;
   Asset get asset;
   Blockchain get blockchain;
   bool get drain;
 
+  /// What the recipient receives, in base units (sats, or 10⁻⁸ of a token).
+  /// For a drain it is the balance left after the network fee when the fee
+  /// is paid in the same asset.
   BigInt get satoshi;
   BigInt get networkFees;
 }
