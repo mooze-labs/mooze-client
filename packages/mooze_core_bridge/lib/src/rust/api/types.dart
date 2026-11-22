@@ -82,4 +82,16 @@ enum CoreErrorKind {
 
   /// The API session is missing or could not be refreshed.
   session,
+
+  /// A broadcast may or may not have reached the network. Never a
+  /// failure: the send must not be retried as a new transaction.
+  submissionUnknown,
+
+  /// The built transaction's fee is above the approved maximum. Nothing
+  /// was signed.
+  feeLimitExceeded,
+
+  /// The recipient amount differs from the approved one. Nothing was
+  /// signed.
+  amountChanged,
 }

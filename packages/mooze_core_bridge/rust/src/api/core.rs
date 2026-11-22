@@ -275,6 +275,43 @@ impl MoozeCore {
         delegate!(self.bitcoin_send(request))
     }
 
+    /// [`Self::bitcoin_send`] that refuses, before signing, a fee above
+    /// `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose outcome is not
+    /// known fails with `SubmissionUnknown`.
+    pub async fn bitcoin_send_bounded(
+        &self,
+        request: SendRequestDto,
+        max_fee_sat: u64,
+    ) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.bitcoin_send_bounded(request, max_fee_sat))
+    }
+
+    /// A Liquid send that refuses, before signing, a fee above
+    /// `max_fee_sat`. Reads the mnemonic from the secure store. A broadcast
+    /// whose outcome is not known fails with `SubmissionUnknown`.
+    pub async fn liquid_send_bounded(
+        &self,
+        request: SendRequestDto,
+        max_fee_sat: u64,
+    ) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.liquid_send_bounded(request, max_fee_sat))
+    }
+
+    /// [`Self::liquid_send_bounded`] that also refuses a recipient amount
+    /// other than `expected_amount` (`AmountChanged`).
+    pub async fn liquid_send_exact(
+        &self,
+        request: SendRequestDto,
+        max_fee_sat: u64,
+        expected_amount: u64,
+    ) -> Result<BroadcastResultDto, CoreError> {
+        let app = self.app.clone();
+        on_runtime(
+            async move { app.liquid_send_authorized_exact(request, max_fee_sat, expected_amount, || Ok(())).await },
+        )
+        .await
+    }
+
     /// Chain tip height.
     pub async fn bitcoin_block_height(&self) -> Result<u32, CoreError> {
         delegate!(self.bitcoin_block_height())

@@ -29,6 +29,15 @@ pub enum CoreErrorKind {
     Other,
     /// The API session is missing or could not be refreshed.
     Session,
+    /// A broadcast may or may not have reached the network. Never a
+    /// failure: the send must not be retried as a new transaction.
+    SubmissionUnknown,
+    /// The built transaction's fee is above the approved maximum. Nothing
+    /// was signed.
+    FeeLimitExceeded,
+    /// The recipient amount differs from the approved one. Nothing was
+    /// signed.
+    AmountChanged,
 }
 
 /// Error thrown on the Dart side by every failing bridge call.
@@ -55,7 +64,15 @@ impl From<mooze_core::Error> for CoreError {
 impl From<mooze_app::AppError> for CoreError {
     fn from(e: mooze_app::AppError) -> Self {
         use mooze_app::ErrorCode as C;
-        let kind = match e.code {
+        // The outcome tags first: a submission with an unknown outcome must
+        // never read as a plain network failure.
+        let tagged = match e.details.as_deref() {
+            Some("submission_unknown") => Some(CoreErrorKind::SubmissionUnknown),
+            Some("fee_changed") => Some(CoreErrorKind::FeeLimitExceeded),
+            Some("amount_changed") => Some(CoreErrorKind::AmountChanged),
+            _ => None,
+        };
+        let kind = tagged.unwrap_or(match e.code {
             C::Service => CoreErrorKind::Service,
             C::Storage => CoreErrorKind::Storage,
             C::Credential => CoreErrorKind::Credential,
@@ -65,7 +82,44 @@ impl From<mooze_app::AppError> for CoreError {
             C::Timeout => CoreErrorKind::Timeout,
             C::Session => CoreErrorKind::Session,
             C::Transport | C::Other => CoreErrorKind::Other,
-        };
+        });
         Self { kind, message: e.message }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mooze_core::domain::ChainId;
+    use mooze_core::Error as E;
+
+    fn kind(e: E) -> CoreErrorKind {
+        CoreError::from(e).kind
+    }
+
+    #[test]
+    fn send_outcomes_keep_their_own_kinds() {
+        assert_eq!(
+            kind(E::SubmissionUnknown { chain: ChainId::Bitcoin, message: "connection reset".into() }),
+            CoreErrorKind::SubmissionUnknown
+        );
+        assert_eq!(kind(E::FeeLimitExceeded { actual_sat: 300, max_sat: 200 }), CoreErrorKind::FeeLimitExceeded);
+        assert_eq!(kind(E::AmountChanged { expected_sat: 100, actual_sat: 99 }), CoreErrorKind::AmountChanged);
+    }
+
+    #[test]
+    fn an_unknown_submission_never_reads_as_a_network_failure() {
+        assert_eq!(kind(E::Network("timeout".into())), CoreErrorKind::Network);
+        assert_ne!(
+            kind(E::SubmissionUnknown { chain: ChainId::Liquid, message: "timeout".into() }),
+            CoreErrorKind::Network
+        );
+    }
+
+    #[test]
+    fn other_errors_keep_their_code_kinds() {
+        assert_eq!(kind(E::InvalidInput("x".into())), CoreErrorKind::InvalidInput);
+        assert_eq!(kind(E::Timeout("x".into())), CoreErrorKind::Timeout);
+        assert_eq!(kind(E::InsufficientFeeAsset { missing_sat: 1 }), CoreErrorKind::Other);
     }
 }
