@@ -21,6 +21,9 @@ use bdk_wallet::{ChangeSet, KeychainKind, LoadError, SignOptions, Wallet};
 use super::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use super::backend::{BitcoinElectrum, ElectrumConfig};
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+use super::broadcast::electrum_refusal;
+use super::broadcast::{classify_broadcast, BroadcastFailure};
 use super::descriptors::{bitcoin_descriptors, bitcoin_network, bitcoin_network_kind, BitcoinDescriptors};
 use super::endpoints::EndpointResolver;
 use super::explorer::{
@@ -322,70 +325,6 @@ fn check_request(request: &SendRequest, verb: &str) -> Result<()> {
         return Err(svc(format!("bitcoin service does not handle asset sends (got assetId: {a})")));
     }
     Ok(())
-}
-
-/// Why a broadcast did not go through.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum BroadcastFailure {
-    /// The node refused this transaction explicitly; it is not on the
-    /// network through this node.
-    Rejected(String),
-    /// A transport error, a timeout, or an answer that proves nothing: the
-    /// transaction may have reached the network.
-    Unknown(String),
-}
-
-/// Node answers meaning the transaction is already in its mempool or chain.
-const ALREADY_KNOWN: [&str; 5] = [
-    "already in block chain",
-    "already in mempool",
-    "txn-already-known",
-    "txn-already-in-mempool",
-    "transaction already exists",
-];
-
-/// Answers that look like a refusal but may come from this very
-/// transaction, already confirmed: its inputs are gone because it spent
-/// them. The reconciler decides those.
-const MAYBE_OURS: [&str; 3] = ["missingorspent", "missing-inputs", "missing inputs"];
-
-/// The outcome of a broadcast error `text`, where `refused` says whether
-/// the node answered (rather than the transport failing):
-///
-/// | Answer | Outcome |
-/// |---|---|
-/// | already in the mempool or chain | accepted |
-/// | inputs missing or spent | unknown |
-/// | any other answer of the node | rejected |
-/// | transport error or timeout | unknown |
-pub(crate) fn classify_broadcast(text: &str, refused: bool) -> std::result::Result<(), BroadcastFailure> {
-    let lower = text.to_lowercase();
-    if ALREADY_KNOWN.iter().any(|m| lower.contains(m)) {
-        return Ok(());
-    }
-    if refused && !MAYBE_OURS.iter().any(|m| lower.contains(m)) {
-        return Err(BroadcastFailure::Rejected(text.to_owned()));
-    }
-    Err(BroadcastFailure::Unknown(text.to_owned()))
-}
-
-/// Whether an Electrum error carries a refusal of the server rather than a
-/// transport failure.
-#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-fn electrum_refusal(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    [
-        "electrum server error",
-        "rpc error",
-        "rejected",
-        "bad-txns",
-        "min relay fee",
-        "insufficient fee",
-        "dust",
-        "mandatory-script-verify",
-    ]
-    .iter()
-    .any(|m| lower.contains(m))
 }
 
 /// Builds an unsigned PSBT.
@@ -1381,19 +1320,6 @@ mod tests {
         assert_eq!(tx.output.len(), 1);
         assert_eq!(tx.output[0].value.to_sat(), 100_000 - fee);
         assert_eq!(fee, p.network_fee_sat);
-    }
-
-    #[test]
-    fn broadcast_errors_map_to_outcomes() {
-        assert_eq!(classify_broadcast("sendrawtransaction RPC error: txn-already-in-mempool", true), Ok(()));
-        assert_eq!(classify_broadcast("Transaction already in block chain", true), Ok(()));
-        assert!(matches!(classify_broadcast("min relay fee not met", true), Err(BroadcastFailure::Rejected(_))));
-        // Its own inputs may be gone because it already confirmed.
-        assert!(matches!(
-            classify_broadcast("bad-txns-inputs-missingorspent", true),
-            Err(BroadcastFailure::Unknown(_))
-        ));
-        assert!(matches!(classify_broadcast("connection reset by peer", false), Err(BroadcastFailure::Unknown(_))));
     }
 
     /// Sends from a wallet funded with one output, through the real Electrum
