@@ -17,6 +17,7 @@ import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_tr
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:intl/intl.dart';
@@ -37,6 +38,7 @@ import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
 import '../../widgets/send_funds/send_quote_line.dart';
+import 'send_outcome_unknown_screen.dart';
 import 'transaction_sent_screen.dart';
 
 /// Review step of a Liquid send.
@@ -272,34 +274,43 @@ class _ReviewTransactionScreenState
         walletControllerProvider.future,
       );
 
-      final result = await walletControllerResult.fold(
-        (error) async {
-          _log.error(
-            _tag,
-            'Wallet controller unavailable: ${error.description}',
-          );
-          return left<String, dynamic>(
-            AppLocalizations.of(
-              context,
-            ).wallet_send_wallet_error(error.description),
-          );
-        },
-        (controller) async =>
-            await controller.confirmTransaction(psbt: psbt).run(),
-      );
+      final Either<WalletError, Transaction> result =
+          await walletControllerResult.fold((error) async {
+            _log.error(
+              _tag,
+              'Wallet controller unavailable: ${error.description}',
+            );
+            return Left(error);
+          }, (controller) => controller.confirmTransaction(psbt: psbt).run());
 
       outcomeReported = true;
       result.fold(
         (error) {
+          final unknown = error.type == WalletErrorType.submissionUnknown;
           analytics.track(
             AnalyticsEvent.send(
               'send_failed',
               analyticsChain,
-              errorCode: 'unknown',
+              errorCode: unknown ? 'submission_unknown' : 'unknown',
             ),
           );
           _log.error(_tag, 'Transaction broadcast failed: $error');
-          _showErrorDialog(context, error);
+          if (!context.mounted) return;
+          // The broadcast may have reached the network: never "try
+          // again", only check or rebroadcast the same transaction.
+          if (unknown) {
+            SendOutcomeUnknownScreen.show(
+              context,
+              wallet: psbt.blockchain == Blockchain.bitcoin
+                  ? ChainId.bitcoin
+                  : ChainId.liquid,
+              asset: psbt.asset,
+              amount: psbt.satoshi,
+              destination: psbt.destination,
+            );
+            return;
+          }
+          _showErrorDialog(context, error.localize(context));
         },
         (transaction) {
           analytics.track(
@@ -323,11 +334,7 @@ class _ReviewTransactionScreenState
               // Swallowed by design.
             }
           });
-          _showSuccessScreen(
-            context,
-            psbt,
-            transaction is Transaction ? transaction.id : null,
-          );
+          _showSuccessScreen(context, psbt, transaction.id);
         },
       );
     } catch (e, stackTrace) {

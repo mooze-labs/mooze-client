@@ -1740,6 +1740,29 @@ class AppLocalizationsPt extends AppLocalizations {
   String get ops_check_status => 'Verificar status';
 
   @override
+  String get send_unknown_rebroadcast => 'Reenviar a mesma transação';
+
+  @override
+  String get send_unknown_home => 'Voltar ao início';
+
+  @override
+  String get send_not_sent_title => 'Pagamento não enviado';
+
+  @override
+  String get send_not_sent_body =>
+      'Confirmamos que este pagamento não saiu da carteira. Você pode enviá-lo agora.';
+
+  @override
+  String get send_not_sent_retry => 'Enviar agora';
+
+  @override
+  String get send_replaced_title => 'Pagamento substituído';
+
+  @override
+  String get send_replaced_body =>
+      'As moedas deste pagamento foram gastas por outra transação. Confira o histórico antes de enviar de novo.';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.';
 

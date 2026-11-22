@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 
 import 'package:mooze_mobile/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class WalletController {
@@ -92,22 +93,18 @@ class WalletController {
     }
   }
 
-  TaskEither<String, Transaction> confirmTransaction({
+  /// Broadcasts the reviewed transaction. The error keeps its type: a
+  /// [WalletErrorType.submissionUnknown] must never read as a plain failure.
+  TaskEither<WalletError, Transaction> confirmTransaction({
     required PartiallySignedTransaction psbt,
   }) {
     switch (psbt) {
       case PreparedOnchainBitcoinTransaction():
-        return _walletRepository
-            .sendOnchainBitcoinPayment(psbt)
-            .mapLeft((err) => err.description);
+        return _walletRepository.sendOnchainBitcoinPayment(psbt);
       case PreparedLayer2BitcoinTransaction():
-        return _walletRepository
-            .sendL2BitcoinPayment(psbt)
-            .mapLeft((err) => err.description);
+        return _walletRepository.sendL2BitcoinPayment(psbt);
       case PreparedStablecoinTransaction():
-        return _walletRepository
-            .sendStablecoinPayment(psbt)
-            .mapLeft((err) => err.description);
+        return _walletRepository.sendStablecoinPayment(psbt);
     }
   }
 
