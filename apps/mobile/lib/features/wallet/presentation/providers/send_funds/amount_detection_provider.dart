@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_query.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class AmountDetectionResult {
@@ -197,79 +198,39 @@ class AmountDetectionService {
     return const AmountDetectionResult();
   }
 
-  /// Extracts query parameters from simple addresses
+  /// Extracts the asset and the amount of a payment request.
+  ///
+  /// The query is read as validation reads it ([parsePaymentQuery]): a
+  /// request that names an asset Mooze does not support, or an amount that
+  /// is not valid, yields no asset and no amount, never L-BTC.
   static AmountDetectionResult _extractQueryParameters(String address) {
-    try {
-      final parts = address.split('?');
-      if (parts.length != 2) return const AmountDetectionResult();
+    final query = address.indexOf('?');
+    final baseAddress = address.substring(0, query);
 
-      final baseAddress = parts[0];
-      final queryString = parts[1];
+    // Determine the network from the URI scheme or the address format.
+    // Strip the BIP21 scheme first, because a scheme hides the address
+    // prefix that identifies the network.
+    final lowerBase = baseAddress.toLowerCase();
+    final schemeIndex = baseAddress.indexOf(':');
+    final bareAddress =
+        schemeIndex >= 0 ? baseAddress.substring(schemeIndex + 1) : baseAddress;
+    final liquid = lowerBase.startsWith('liquidnetwork:') ||
+        lowerBase.startsWith('liquid:') ||
+        bareAddress.startsWith('lq1') ||
+        bareAddress.startsWith('VJL') ||
+        bareAddress.startsWith('VT') ||
+        bareAddress.startsWith('VG');
 
-      // Parse query parameters manually
-      final params = <String, String>{};
-      for (final param in queryString.split('&')) {
-        final keyValue = param.split('=');
-        if (keyValue.length == 2) {
-          params[keyValue[0]] = Uri.decodeComponent(keyValue[1]);
-        }
-      }
-
-      // Determine asset from the URI scheme or the address format.
-      // Strip the BIP21 scheme first, because a scheme hides the address
-      // prefix that identifies the network.
-      Asset asset = Asset.btc;
-      final lowerBase = baseAddress.toLowerCase();
-      final schemeIndex = baseAddress.indexOf(':');
-      final bareAddress =
-          schemeIndex >= 0 ? baseAddress.substring(schemeIndex + 1) : baseAddress;
-
-      if (lowerBase.startsWith('liquidnetwork:') ||
-          lowerBase.startsWith('liquid:') ||
-          bareAddress.startsWith('lq1') ||
-          bareAddress.startsWith('VJL') ||
-          bareAddress.startsWith('VT') ||
-          bareAddress.startsWith('VG')) {
-        asset = Asset.lbtc; // Liquid Network
-      }
-
-      // Parse asset ID if present (Liquid only)
-      final assetId = params['assetid'];
-      if (assetId != null && assetId.isNotEmpty) {
-        if (assetId ==
-            'ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2') {
-          asset = Asset.usdt; // USDT on Liquid
-        } else if (assetId ==
-            '02f22f8d9c76ab41661a2729e4752e2c5d1a263012141b86ea98af5472df5189') {
-          asset = Asset.depix; // DEPIX on Liquid
-        } else if (assetId ==
-            '6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d') {
-          asset = Asset.lbtc; // L-BTC on Liquid
-        }
-      }
-
-      // Parse amount if present
-      final amountStr = params['amount'];
-      int? satoshis;
-
-      if (amountStr != null && amountStr.isNotEmpty) {
-        final amount = double.tryParse(amountStr);
-        if (amount != null && amount > 0) {
-          satoshis = (amount * 100000000).round();
-        }
-      }
-
-      return AmountDetectionResult(
-        amountInSats: satoshis,
-        asset: asset,
-        label: params['label'],
-        message: params['message'],
-      );
-    } catch (e) {
-      // Ignore parsing errors
-    }
-
-    return const AmountDetectionResult();
+    return parsePaymentQuery(address.substring(query + 1), liquid: liquid)
+        .match(
+      (_) => const AmountDetectionResult(),
+      (request) => AmountDetectionResult(
+        amountInSats: request.amount?.toInt(),
+        asset: request.asset ?? (liquid ? Asset.lbtc : Asset.btc),
+        label: request.label,
+        message: request.message,
+      ),
+    );
   }
 }
 

@@ -1175,6 +1175,8 @@
   "qr_validation_bitcoin_format_error": "Erro ao processar QR Bitcoin: formato inválido",
   "qr_validation_lightning_unsupported": "Lightning não é suportado para envio. Use um endereço Bitcoin ou Liquid.",
   "qr_validation_lnurl_unsupported": "LNURL não é suportado. Use um endereço Bitcoin ou Liquid.",
+  "qr_validation_unsupported_asset": "Este pedido de pagamento pede um ativo que a Mooze não suporta.",
+  "qr_validation_invalid_amount": "O valor deste pedido de pagamento não é válido.",
   "qr_validation_invalid_default": "QR code inválido",
   "tx_sent_title": "Transação Enviada!",
   "tx_sent_subtitle": "Seu {ticker} foi enviado com sucesso",

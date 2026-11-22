@@ -4852,6 +4852,18 @@ abstract class AppLocalizations {
   /// **'LNURL não é suportado. Use um endereço Bitcoin ou Liquid.'**
   String get qr_validation_lnurl_unsupported;
 
+  /// No description provided for @qr_validation_unsupported_asset.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este pedido de pagamento pede um ativo que a Mooze não suporta.'**
+  String get qr_validation_unsupported_asset;
+
+  /// No description provided for @qr_validation_invalid_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor deste pedido de pagamento não é válido.'**
+  String get qr_validation_invalid_amount;
+
   /// No description provided for @qr_validation_invalid_default.
   ///
   /// In pt, this message translates to:

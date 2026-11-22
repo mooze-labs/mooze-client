@@ -2665,6 +2665,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'LNURL is not supported. Use a Bitcoin or Liquid address.';
 
   @override
+  String get qr_validation_unsupported_asset =>
+      'This payment request asks for an asset Mooze doesn\'t support.';
+
+  @override
+  String get qr_validation_invalid_amount =>
+      'The amount in this payment request is not valid.';
+
+  @override
   String get qr_validation_invalid_default => 'Invalid QR code';
 
   @override
