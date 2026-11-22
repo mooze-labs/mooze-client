@@ -23,6 +23,7 @@ import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
 import 'package:mooze_mobile/shared/clock/clock.dart' as app;
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/key_management/providers/wallet_epoch_provider.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_coins.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_hero.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_token.dart';
@@ -343,6 +344,8 @@ void main() {
     expect(forgotAt, greaterThanOrEqualTo(run.farewellEnd));
     verify(() => session.resetIdentity()).called(1);
     expect(lifecycle.deletes, hasLength(1));
+    // Every cache of the deleted mnemonic reads secure storage again.
+    expect(container.read(walletEpochProvider), 1);
     // The onboarding takes the Mooze coin as it is.
     expect(opened.extras.last, StageEntrance.coinInPlace);
   });
@@ -464,6 +467,8 @@ void main() {
     expect(motion(tester).farewell, 0);
     expect(haptics, isEmpty);
     expect(opened.last, isNull);
+    // The wallet is still there, and so is its mnemonic.
+    expect(container.read(walletEpochProvider), 0);
 
     await tester.tap(find.text(t.common_retry));
     await advance(tester, const Duration(milliseconds: 400));

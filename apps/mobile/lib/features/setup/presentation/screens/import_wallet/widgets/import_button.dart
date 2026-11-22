@@ -14,7 +14,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
-import 'package:mooze_mobile/shared/key_management/providers/mnemonic_provider.dart';
+import 'package:mooze_mobile/shared/key_management/providers/wallet_epoch_provider.dart';
 import 'package:mooze_mobile/shared/network/providers.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
@@ -86,7 +86,7 @@ class ImportButton extends ConsumerWidget {
             // legacy mnemonic / balance / tx caches re-evaluate against
             // the freshly imported wallet.
             BootTracer.mark('import_button.invalidates.begin');
-            ref.invalidate(mnemonicProvider);
+            ref.read(walletEpochProvider.notifier).bump();
             BootTracer.mark('import_button.invalidate.mnemonic');
             // Rebuild the auth chain (new ECDSA identity from the imported
             // mnemonic) and drop the Pix + user/level caches so the imported

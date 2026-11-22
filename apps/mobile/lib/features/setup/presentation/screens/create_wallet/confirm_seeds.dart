@@ -198,7 +198,7 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
       // after a delete) and force the walletId to regenerate so the cache-
       // first balance provider re-binds to a fresh, empty namespace.
       await SharedPreferencesBalanceSnapshotStore().clearAll();
-      ref.invalidate(mnemonicProvider);
+      ref.read(walletEpochProvider.notifier).bump();
       ref.invalidate(walletIdProvider);
       ref.invalidate(allBalancesProvider);
 

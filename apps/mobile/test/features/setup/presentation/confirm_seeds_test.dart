@@ -1,13 +1,46 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/confirm_seeds.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/selected_words_row.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_grid_selector.dart';
+import 'package:mooze_mobile/shared/authentication/providers/session_manager_service_provider.dart';
+import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
+import 'package:mooze_mobile/shared/key_management/providers/key_store_provider.dart';
+import 'package:mooze_mobile/shared/key_management/providers/wallet_epoch_provider.dart';
+import 'package:mooze_mobile/shared/key_management/store/key_store.dart';
+import 'package:mooze_mobile/shared/key_management/store/mnemonic_store_impl.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'setup_test_app.dart';
+
+class _MockSession extends Mock implements SessionManagerService {}
+
+/// Secure storage, in memory.
+class _MemoryKeyStore implements KeyStore {
+  final keys = <String, String>{};
+
+  @override
+  TaskEither<String, Option<String>> getKey(String key) =>
+      TaskEither.right(Option.fromNullable(keys[key]));
+
+  @override
+  TaskEither<String, Unit> saveKey(String key, String value) {
+    keys[key] = value;
+    return TaskEither.right(unit);
+  }
+
+  @override
+  TaskEither<String, Unit> deleteKey(String key) {
+    keys.remove(key);
+    return TaskEither.right(unit);
+  }
+}
 
 /// Twelve different words, so each word has one position.
 const _words = [
@@ -26,7 +59,15 @@ const _words = [
 ];
 
 void main() {
-  Future<void> open(WidgetTester tester, {double textScale = 1}) async {
+  late OpenedRoutes opened;
+
+  setUp(() => opened = OpenedRoutes());
+
+  Future<void> open(
+    WidgetTester tester, {
+    double textScale = 1,
+    List<Override> overrides = const [],
+  }) async {
     usePhoneSize(tester);
     final router = GoRouter(
       initialLocation: '/setup/create-wallet/confirm-seeds',
@@ -36,9 +77,12 @@ void main() {
           path: '/setup/create-wallet/confirm-seeds',
           builder: (_, _) => const ConfirmMnemonicScreen(),
         ),
+        opened.stub('/setup/pin/new'),
       ],
     );
-    await tester.pumpWidget(setupTestApp(router: router, textScale: textScale));
+    await tester.pumpWidget(
+      setupTestApp(router: router, textScale: textScale, overrides: overrides),
+    );
     await settle(tester);
   }
 
@@ -70,6 +114,37 @@ void main() {
     await choose(tester, _words[positions[2] - 1]);
 
     expect(confirmEnabled(tester), isTrue);
+  });
+
+  testWidgets('confirming saves the new phrase, makes every cache of the '
+      'old one read again, and opens the first PIN', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = _MemoryKeyStore()..keys[mnemonicKey] = 'an old wallet';
+    final session = _MockSession();
+    when(
+      () => session.resetIdentity(),
+    ).thenAnswer((_) => TaskEither.right(unit));
+    await open(
+      tester,
+      overrides: [
+        keyStoreProvider.overrideWithValue(storage),
+        sessionManagerServiceProvider.overrideWithValue(session),
+      ],
+    );
+    final providers = ProviderScope.containerOf(
+      tester.element(find.byType(ConfirmMnemonicScreen)),
+    );
+    final positions = asked(tester);
+    for (final position in positions) {
+      await choose(tester, _words[position - 1]);
+    }
+
+    await tester.tap(find.byType(PrimaryButton));
+    await settle(tester);
+
+    expect(storage.keys[mnemonicKey], _words.join(' '));
+    expect(providers.read(walletEpochProvider), 1);
+    expect(opened.last, '/setup/pin/new');
   });
 
   testWidgets('a second tap frees the slot of a word', (tester) async {
