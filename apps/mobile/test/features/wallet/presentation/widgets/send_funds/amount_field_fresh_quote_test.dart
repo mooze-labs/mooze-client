@@ -22,6 +22,7 @@ void main() {
   Future<TestApp> open(
     WidgetTester tester, {
     required DateTime fetchedAt,
+    bool warming = false,
   }) async {
     final wallet = await FakeWallet.connect();
     final app = await pumpApp(
@@ -31,7 +32,11 @@ void main() {
       ),
       wallet: wallet,
       overrides: [
-        seededPrices({Asset.btc: 500000}, fetchedAt: fetchedAt),
+        seededPrices(
+          {Asset.btc: 500000},
+          fetchedAt: fetchedAt,
+          warming: warming,
+        ),
         isOnlineProvider.overrideWithValue(true),
       ],
       before: (c) => c.read(selectedAssetProvider.notifier).state = Asset.btc,
@@ -83,6 +88,22 @@ void main() {
     await tester.enterText(find.byType(TextField), '100000');
     await tester.pump();
     expect(app.read(amountStateProvider), 100000);
+    await app.close(tester);
+  });
+
+  testWidgets('while the prices still load, an old quote never converts a '
+      'typed fiat amount', (tester) async {
+    final app = await open(
+      tester,
+      fetchedAt: pricesNow.subtract(const Duration(minutes: 6)),
+      warming: true,
+    );
+    expect(mode(app), SendConversionType.fiat);
+
+    await tester.enterText(find.byType(TextField), '10000');
+    await tester.pump();
+
+    expect(app.read(amountStateProvider), 0);
     await app.close(tester);
   });
 
