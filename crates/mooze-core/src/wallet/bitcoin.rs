@@ -34,6 +34,7 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore};
+use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary};
 use crate::{Error, Result};
 
 /// KV key of the aggregated BDK `ChangeSet` (JSON).
@@ -323,18 +324,92 @@ fn check_request(request: &SendRequest, verb: &str) -> Result<()> {
     Ok(())
 }
 
+/// Why a broadcast did not go through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum BroadcastFailure {
+    /// The node refused this transaction explicitly; it is not on the
+    /// network through this node.
+    Rejected(String),
+    /// A transport error, a timeout, or an answer that proves nothing: the
+    /// transaction may have reached the network.
+    Unknown(String),
+}
+
+/// Node answers meaning the transaction is already in its mempool or chain.
+const ALREADY_KNOWN: [&str; 5] = [
+    "already in block chain",
+    "already in mempool",
+    "txn-already-known",
+    "txn-already-in-mempool",
+    "transaction already exists",
+];
+
+/// Answers that look like a refusal but may come from this very
+/// transaction, already confirmed: its inputs are gone because it spent
+/// them. The reconciler decides those.
+const MAYBE_OURS: [&str; 3] = ["missingorspent", "missing-inputs", "missing inputs"];
+
+/// The outcome of a broadcast error `text`, where `refused` says whether
+/// the node answered (rather than the transport failing):
+///
+/// | Answer | Outcome |
+/// |---|---|
+/// | already in the mempool or chain | accepted |
+/// | inputs missing or spent | unknown |
+/// | any other answer of the node | rejected |
+/// | transport error or timeout | unknown |
+pub(crate) fn classify_broadcast(text: &str, refused: bool) -> std::result::Result<(), BroadcastFailure> {
+    let lower = text.to_lowercase();
+    if ALREADY_KNOWN.iter().any(|m| lower.contains(m)) {
+        return Ok(());
+    }
+    if refused && !MAYBE_OURS.iter().any(|m| lower.contains(m)) {
+        return Err(BroadcastFailure::Rejected(text.to_owned()));
+    }
+    Err(BroadcastFailure::Unknown(text.to_owned()))
+}
+
+/// Whether an Electrum error carries a refusal of the server rather than a
+/// transport failure.
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+fn electrum_refusal(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    [
+        "electrum server error",
+        "rpc error",
+        "rejected",
+        "bad-txns",
+        "min relay fee",
+        "insufficient fee",
+        "dust",
+        "mandatory-script-verify",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+}
+
 /// Builds an unsigned PSBT.
 ///
 /// `drain` or `subtract_fee_from_amount` drains the whole wallet to the
 /// destination and ignores `amount_sat`. A fee-rate override keeps its
 /// fraction (see [`fee_rate_from_sat_per_vb`]); without it BDK uses its
 /// default rate of 1 sat/vB.
-pub fn build_psbt(wallet: &mut Wallet, request: &SendRequest) -> Result<Psbt> {
+///
+/// `reserved` holds the outpoints of sends that may already be on the
+/// network: they are never selected, even for a drain.
+pub fn build_psbt(
+    wallet: &mut Wallet,
+    request: &SendRequest,
+    reserved: &[bdk_wallet::bitcoin::OutPoint],
+) -> Result<Psbt> {
     let address = Address::from_str(request.destination.trim())
         .and_then(|a| a.require_network(wallet.network()))
         .map_err(|e| svc(format!("invalid address: {e}")))?;
     let script = address.script_pubkey();
     let mut builder = wallet.build_tx();
+    if !reserved.is_empty() {
+        builder.unspendable(reserved.to_vec());
+    }
     if request.drain || request.subtract_fee_from_amount {
         builder.drain_wallet().drain_to(script);
     } else {
@@ -390,7 +465,7 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     state: ServiceState,
 }
 
-impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
+impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// Loads the wallet from `kv`, or creates it if the store is empty.
     /// Primes balance and history from the stored state (cold restore).
     /// The first sync still reports every stored transaction as created,
@@ -691,7 +766,8 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
     /// Fee of the PSBT the request would build.
     pub async fn estimate_fee(&mut self, request: &SendRequest) -> Result<FeeEstimate> {
         check_request(request, "estimates")?;
-        let psbt = build_psbt(&mut self.wallet, request)?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
         self.persist().await?;
         let fee = psbt.fee().map_err(|e| svc(format!("bdk estimateFee failed: {e}")))?;
         Ok(FeeEstimate {
@@ -708,7 +784,8 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
     }
     /// Exact recipient amount and fee for an unsigned request, including Max.
     pub async fn prepare_exact_send(&mut self, request: &SendRequest) -> Result<(u64, u64)> {
-        let psbt = build_psbt(&mut self.wallet, request)?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
         self.persist().await?;
         let fee = psbt.fee().map_err(svc)?.to_sat();
         let amount = if request.drain {
@@ -733,7 +810,8 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         let mut req = SendRequest::new(CHAIN, destination, amount_sat);
         req.drain = drain;
         req.fee_rate_override_sat_per_vbyte = fee_rate_sat_per_vbyte.map(|r| r as f64);
-        let psbt = build_psbt(&mut self.wallet, &req)?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, &req, &reserved)?;
         self.persist().await?;
         let fee = psbt.fee().map_err(svc)?.to_sat();
         let amount = if drain {
@@ -815,13 +893,19 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         authorize: impl FnOnce() -> Result<()> + Send,
     ) -> Result<(bdk_wallet::bitcoin::Transaction, u64)> {
         check_request(request, "sends")?;
-        let mut psbt = build_psbt(&mut self.wallet, request)?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
         let actual_sat = psbt.fee().map_err(svc)?.to_sat();
         if actual_sat > max_fee_sat {
             return Err(Error::FeeLimitExceeded { actual_sat, max_sat: max_fee_sat });
         }
         self.persist().await?;
         authorize()?;
+        Ok((self.sign(psbt).await?, actual_sat))
+    }
+
+    /// Signs `psbt` and extracts the transaction.
+    async fn sign(&mut self, mut psbt: Psbt) -> Result<bdk_wallet::bitcoin::Transaction> {
         let signers: Vec<&SignersContainer> = self.signers.iter().collect();
         let finalized = self
             .wallet
@@ -830,15 +914,12 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         if !finalized {
             return Err(svc("bdk sign returned false (watch-only descriptor?)"));
         }
-        let fee = psbt.fee().map_err(|e| svc(format!("bdk sendOnchain failed: {e}")))?.to_sat();
-        let tx = psbt.extract_tx().map_err(|e| svc(format!("bdk sendOnchain failed: {e}")))?;
-        Ok((tx, fee))
+        psbt.extract_tx().map_err(|e| svc(format!("bdk sendOnchain failed: {e}")))
     }
 
     /// Builds, signs and broadcasts.
     pub async fn send_onchain(&mut self, request: &SendRequest) -> Result<BroadcastResult> {
-        let (tx, fee) = self.build_signed(request).await?;
-        self.finish_send(request, tx, fee, false).await
+        self.send_journaled(request, u64::MAX, || Ok(()), OperationKind::BtcSend).await
     }
 
     pub async fn send_onchain_bounded(&mut self, request: &SendRequest, max_fee_sat: u64) -> Result<BroadcastResult> {
@@ -852,8 +933,51 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         max_fee_sat: u64,
         authorize: impl FnOnce() -> Result<()> + Send,
     ) -> Result<BroadcastResult> {
-        let (tx, fee) = self.build_signed_authorized(request, max_fee_sat, authorize).await?;
-        self.finish_send(request, tx, fee, true).await
+        self.send_journaled(request, max_fee_sat, authorize, OperationKind::BtcSend).await
+    }
+
+    /// Builds, signs and broadcasts under the operation journal:
+    ///
+    /// 1. the inputs of sends that may already be on the network are never
+    ///    selected;
+    /// 2. a record of `kind` is written before signing, `signed` (txid,
+    ///    inputs, raw transaction) and `submitting` before the broadcast;
+    /// 3. an accepted broadcast is applied to the wallet at once, so the
+    ///    next build cannot spend the same coins;
+    /// 4. a broadcast that may have reached the network keeps its inputs
+    ///    reserved and fails with [`Error::SubmissionUnknown`], never with a
+    ///    plain error.
+    pub async fn send_journaled(
+        &mut self,
+        request: &SendRequest,
+        max_fee_sat: u64,
+        authorize: impl FnOnce() -> Result<()> + Send,
+        kind: OperationKind,
+    ) -> Result<BroadcastResult> {
+        check_request(request, "sends")?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
+        let fee = psbt.fee().map_err(svc)?.to_sat();
+        if fee > max_fee_sat {
+            return Err(Error::FeeLimitExceeded { actual_sat: fee, max_sat: max_fee_sat });
+        }
+        self.persist().await?;
+        authorize()?;
+        let summary = OperationSummary {
+            destination: request.destination.clone(),
+            asset_id: None,
+            amount_sat: request.amount_sat,
+            fee_sat: fee,
+        };
+        let op = self.ops().begin(kind, summary).await?;
+        let tx = match self.sign(psbt).await {
+            Ok(tx) => tx,
+            Err(e) => {
+                let _ = self.ops().record_failed_before_submit(&op.local_id, &e.to_string()).await;
+                return Err(e);
+            }
+        };
+        self.finish_send(request, tx, fee, &op.local_id).await
     }
 
     async fn finish_send(
@@ -861,18 +985,34 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         request: &SendRequest,
         tx: bdk_wallet::bitcoin::Transaction,
         fee: u64,
-        bounded: bool,
+        op_id: &str,
     ) -> Result<BroadcastResult> {
-        self.broadcast_tx(&tx).await.map_err(|e| {
-            if bounded {
-                Error::SubmissionUnknown { chain: CHAIN, message: e.to_string() }
-            } else {
-                e
-            }
-        })?;
-        self.endpoints.report_success(CHAIN);
         let txid = tx.compute_txid().to_string();
+        let inputs = tx.input.iter().map(|i| i.previous_output.to_string()).collect();
+        let raw = bdk_wallet::bitcoin::consensus::encode::serialize_hex(&tx);
+        // Written before any network call: a kill from here on leaves a
+        // record the next start reads as unknown.
+        self.ops().record_signed(op_id, &txid, inputs, raw).await?;
+        self.ops().record_submitting(op_id).await?;
+        match self.broadcast_tx(&tx).await {
+            Ok(()) => {}
+            Err(BroadcastFailure::Rejected(message)) => {
+                let _ = self.ops().record_rejected(op_id, &message).await;
+                return Err(svc(format!("bdk sendOnchain failed: broadcast rejected: {message}")));
+            }
+            Err(BroadcastFailure::Unknown(message)) => {
+                let _ = self.ops().record_unknown(op_id, &message).await;
+                return Err(Error::SubmissionUnknown { chain: CHAIN, message });
+            }
+        }
+        self.endpoints.report_success(CHAIN);
         let now = self.clock.now_ms();
+        // The wallet sees its coins spent before any sync, so the next build
+        // cannot pick them again. Best effort: the money already left, and
+        // the journal keeps the inputs reserved meanwhile.
+        self.wallet.apply_unconfirmed_txs([(tx.clone(), now / 1000)]);
+        let _ = self.persist().await;
+        let _ = self.ops().record_submitted(op_id).await;
         // NOTE: amount is the requested amount even for a drain, by design.
         let mut mapped = Transaction::new(
             txid.clone(),
@@ -891,20 +1031,64 @@ impl<K: KvStore, C: Clock> BitcoinWallet<K, C> {
         Ok(BroadcastResult { chain: CHAIN, tx_id: txid, transaction: mapped, fee_paid_sat: Some(fee) })
     }
 
-    /// Broadcasts through the configured backend.
-    async fn broadcast_tx(&mut self, tx: &bdk_wallet::bitcoin::Transaction) -> Result<()> {
+    /// The journal, with the time of the wallet's clock now.
+    fn ops(&self) -> OperationJournal<K, At> {
+        OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()))
+    }
+
+    /// Outpoints of Bitcoin sends that may already be on the network or are
+    /// about to be: no new transaction may spend them until the reconciler
+    /// proves they were not sent.
+    pub async fn reserved_outpoints(&self) -> Result<Vec<bdk_wallet::bitcoin::OutPoint>> {
+        let mut out = Vec::new();
+        for op in self.ops().list().await? {
+            if op.kind.wallet() != CHAIN || !op.state.reserves_inputs() {
+                continue;
+            }
+            out.extend(op.inputs.iter().filter_map(|i| bdk_wallet::bitcoin::OutPoint::from_str(i).ok()));
+        }
+        Ok(out)
+    }
+
+    /// Broadcasts through the configured backend. A node answer that the
+    /// transaction is already there counts as accepted.
+    async fn broadcast_tx(
+        &mut self,
+        tx: &bdk_wallet::bitcoin::Transaction,
+    ) -> std::result::Result<(), BroadcastFailure> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
-            let client = self.electrum_client(&config, "bdk sendOnchain failed").await?;
+            let client = match self.electrum_client(&config, "bdk sendOnchain failed").await {
+                Ok(c) => c,
+                // Nothing was sent: the connection never opened.
+                Err(e) => return Err(BroadcastFailure::Unknown(e.to_string())),
+            };
             return match client.broadcast(tx.clone()).await {
                 Ok(_) => Ok(()),
-                Err(e) => Err(self.electrum_err("bdk sendOnchain failed", e)),
+                Err(e) => {
+                    let text = e.to_string();
+                    let outcome = classify_broadcast(&text, electrum_refusal(&text));
+                    if matches!(outcome, Err(BroadcastFailure::Unknown(_))) {
+                        self.electrum = None;
+                        self.endpoints.report_failure(CHAIN);
+                    }
+                    outcome
+                }
             };
         }
-        let client = self.client()?;
+        let client = match self.client() {
+            Ok(c) => c,
+            Err(e) => return Err(BroadcastFailure::Unknown(e.to_string())),
+        };
         match client.broadcast(tx).await {
             Ok(()) => Ok(()),
-            Err(e) => Err(self.net_err("bdk sendOnchain failed", e)),
+            Err(esplora_client::Error::HttpResponse { status, message }) => {
+                classify_broadcast(&message, (400..500).contains(&status))
+            }
+            Err(e) => {
+                self.endpoints.report_failure(CHAIN);
+                Err(BroadcastFailure::Unknown(e.to_string()))
+            }
         }
     }
 
@@ -1197,6 +1381,153 @@ mod tests {
         assert_eq!(tx.output.len(), 1);
         assert_eq!(tx.output[0].value.to_sat(), 100_000 - fee);
         assert_eq!(fee, p.network_fee_sat);
+    }
+
+    #[test]
+    fn broadcast_errors_map_to_outcomes() {
+        assert_eq!(classify_broadcast("sendrawtransaction RPC error: txn-already-in-mempool", true), Ok(()));
+        assert_eq!(classify_broadcast("Transaction already in block chain", true), Ok(()));
+        assert!(matches!(classify_broadcast("min relay fee not met", true), Err(BroadcastFailure::Rejected(_))));
+        // Its own inputs may be gone because it already confirmed.
+        assert!(matches!(
+            classify_broadcast("bad-txns-inputs-missingorspent", true),
+            Err(BroadcastFailure::Unknown(_))
+        ));
+        assert!(matches!(classify_broadcast("connection reset by peer", false), Err(BroadcastFailure::Unknown(_))));
+    }
+
+    /// Sends from a wallet funded with one output, through the real Electrum
+    /// client against a fake server.
+    #[cfg(feature = "electrum")]
+    mod journaled_sends {
+        use super::*;
+        use crate::store::operations::{At, OperationJournal, OperationState};
+        use crate::testing::net::{Broadcast, FakeElectrum};
+
+        const DEST: &str = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
+
+        struct Setup {
+            w: BitcoinWallet<MemoryKv, FixedClock>,
+            kv: MemoryKv,
+            electrum: FakeElectrum,
+        }
+
+        fn setup() -> Setup {
+            let kv = MemoryKv::new();
+            let mut w = connect(kv.clone());
+            let electrum = FakeElectrum::bitcoin();
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+            fund(&mut w, 100_000);
+            Setup { w, kv, electrum }
+        }
+
+        fn request(amount: u64) -> SendRequest {
+            let mut r = SendRequest::new(ChainId::Bitcoin, DEST, amount);
+            r.fee_rate_override_sat_per_vbyte = Some(2.0);
+            r
+        }
+
+        fn journal(kv: &MemoryKv) -> OperationJournal<MemoryKv, At> {
+            OperationJournal::new(kv.clone(), At(1_000))
+        }
+
+        fn inputs(tx: &bdk_wallet::bitcoin::Transaction) -> Vec<String> {
+            tx.input.iter().map(|i| i.previous_output.to_string()).collect()
+        }
+
+        #[test]
+        fn two_sends_in_a_row_never_share_inputs() {
+            let mut s = setup();
+            let first = block_on(s.w.send_onchain(&request(30_000))).unwrap();
+            let sent = s.electrum.broadcasts();
+            let first_tx: bdk_wallet::bitcoin::Transaction =
+                bdk_wallet::bitcoin::consensus::encode::deserialize(&sent[0]).unwrap();
+
+            // No sync in between.
+            let (second, _) = block_on(s.w.build_signed(&request(30_000))).unwrap();
+
+            let reused: Vec<_> = inputs(&second).into_iter().filter(|i| inputs(&first_tx).contains(i)).collect();
+            assert!(reused.is_empty(), "{reused:?} spent twice");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Submitted);
+            assert_eq!(op.txid.as_deref(), Some(first.tx_id.as_str()));
+        }
+
+        #[test]
+        fn a_broadcast_dropped_after_relay_is_unknown_and_keeps_its_inputs() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+
+            let err = block_on(s.w.send_onchain(&request(30_000))).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Bitcoin, .. }), "{err:?}");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Unknown);
+            let raw = bdk_wallet::bitcoin::consensus::encode::serialize_hex(
+                &bdk_wallet::bitcoin::consensus::encode::deserialize::<bdk_wallet::bitcoin::Transaction>(
+                    &s.electrum.broadcasts()[0],
+                )
+                .unwrap(),
+            );
+            assert_eq!(op.raw_signed_tx.as_deref(), Some(raw.as_str()), "the journal holds what went out");
+            assert!(s.electrum.knows(op.txid.as_deref().unwrap()), "it did reach the network");
+            assert_eq!(
+                block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().map(|o| o.local_id),
+                Some(op.local_id.clone())
+            );
+        }
+
+        #[test]
+        fn the_next_build_skips_reserved_inputs_until_the_reconciler_frees_them() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            assert!(block_on(s.w.send_onchain(&request(30_000))).is_err());
+
+            // The only coin is reserved: nothing can be built from it.
+            let err = block_on(s.w.build_signed(&request(30_000))).unwrap_err();
+            assert!(err.to_string().to_lowercase().contains("insufficient"), "{err}");
+
+            // The reconciler proved it was not sent.
+            let id = block_on(journal(&s.kv).list()).unwrap()[0].local_id.clone();
+            block_on(journal(&s.kv).record_outcome(&id, OperationState::NotSent)).unwrap();
+            assert!(block_on(s.w.build_signed(&request(30_000))).is_ok());
+        }
+
+        #[test]
+        fn already_in_the_mempool_counts_as_sent() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AlreadyInMempool);
+
+            let sent = block_on(s.w.send_onchain(&request(30_000))).unwrap();
+
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Submitted);
+            assert_eq!(op.txid.as_deref(), Some(sent.tx_id.as_str()));
+        }
+
+        #[test]
+        fn an_explicit_refusal_is_rejected_not_unknown_and_does_not_block() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::Reject("min relay fee not met".into()));
+
+            let err = block_on(s.w.send_onchain(&request(30_000))).unwrap_err();
+
+            assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::Rejected);
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().is_none());
+            // Its inputs stay reserved until the reconciler settles it.
+            assert!(block_on(s.w.build_signed(&request(30_000))).is_err());
+        }
+
+        #[test]
+        fn a_fee_above_the_bound_records_nothing() {
+            let mut s = setup();
+            let err = block_on(s.w.send_onchain_bounded(&request(30_000), 10)).unwrap_err();
+            assert!(matches!(err, Error::FeeLimitExceeded { .. }), "{err:?}");
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
     }
 
     #[test]
