@@ -6,12 +6,14 @@ pub mod addresses;
 pub mod credentials;
 pub mod json;
 pub mod notified;
+pub mod operations;
 pub mod records;
 pub mod settings;
 pub mod transactions;
 
 pub use credentials::{CredentialStore, MNEMONIC_KEY};
 pub use notified::NotifiedTxRegistry;
+pub use operations::{OperationJournal, OperationKind, OperationState, OperationSummary, OutgoingOperation};
 pub use records::{AppLogStore, SwapAuditStore, SyncMetadataStore};
 pub use settings::NodeSettings;
 pub use transactions::{merge_transaction, TransactionStore};
