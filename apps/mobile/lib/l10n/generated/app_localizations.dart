@@ -3172,6 +3172,48 @@ abstract class AppLocalizations {
   /// **'Verificar status'**
   String get ops_check_status;
 
+  /// No description provided for @send_unknown_rebroadcast.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reenviar a mesma transação'**
+  String get send_unknown_rebroadcast;
+
+  /// No description provided for @send_unknown_home.
+  ///
+  /// In pt, this message translates to:
+  /// **'Voltar ao início'**
+  String get send_unknown_home;
+
+  /// No description provided for @send_not_sent_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pagamento não enviado'**
+  String get send_not_sent_title;
+
+  /// No description provided for @send_not_sent_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirmamos que este pagamento não saiu da carteira. Você pode enviá-lo agora.'**
+  String get send_not_sent_body;
+
+  /// No description provided for @send_not_sent_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar agora'**
+  String get send_not_sent_retry;
+
+  /// No description provided for @send_replaced_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pagamento substituído'**
+  String get send_replaced_title;
+
+  /// No description provided for @send_replaced_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'As moedas deste pagamento foram gastas por outra transação. Confira o histórico antes de enviar de novo.'**
+  String get send_replaced_body;
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:

@@ -1732,6 +1732,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ops_check_status => 'Check status';
 
   @override
+  String get send_unknown_rebroadcast => 'Rebroadcast the same transaction';
+
+  @override
+  String get send_unknown_home => 'Back to home';
+
+  @override
+  String get send_not_sent_title => 'Payment not sent';
+
+  @override
+  String get send_not_sent_body =>
+      'We confirmed this payment never left the wallet. You can send it now.';
+
+  @override
+  String get send_not_sent_retry => 'Send now';
+
+  @override
+  String get send_replaced_title => 'Payment replaced';
+
+  @override
+  String get send_replaced_body =>
+      'The coins of this payment were spent by another transaction. Check the history before sending again.';
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 

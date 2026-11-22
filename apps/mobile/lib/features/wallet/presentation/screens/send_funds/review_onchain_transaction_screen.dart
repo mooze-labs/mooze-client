@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/f
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
@@ -23,6 +24,7 @@ import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
+import 'send_outcome_unknown_screen.dart';
 import 'transaction_sent_screen.dart';
 
 /// Review step of a Bitcoin on-chain send.
@@ -77,14 +79,25 @@ class _ReviewOnchainTransactionScreenState
 
           await txResult.match(
             (error) async {
-              if (mounted) {
-                AppSnackBar.error(
+              if (!mounted) return;
+              // The broadcast may have reached the network: never "try
+              // again", only check or rebroadcast the same transaction.
+              if (error.type == WalletErrorType.submissionUnknown) {
+                await SendOutcomeUnknownScreen.show(
                   context,
-                  AppLocalizations.of(
-                    context,
-                  ).wallet_send_tx_error(error.toString()),
+                  wallet: ChainId.bitcoin,
+                  asset: psbt.asset,
+                  amount: psbt.satoshi,
+                  destination: psbt.destination,
                 );
+                return;
               }
+              AppSnackBar.error(
+                context,
+                AppLocalizations.of(
+                  context,
+                ).wallet_send_tx_error(error.localize(context)),
+              );
             },
             (transaction) async {
               Future<void>.microtask(() async {
