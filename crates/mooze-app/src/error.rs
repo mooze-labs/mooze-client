@@ -68,6 +68,7 @@ impl From<mooze_core::Error> for AppError {
             E::FeeLimitExceeded { .. } => Some("fee_changed".into()),
             E::AmountChanged { .. } => Some("amount_changed".into()),
             E::SubmissionUnknown { .. } => Some("submission_unknown".into()),
+            E::SwapPsetRejected { .. } => Some("swap_pset_rejected".into()),
             _ => None,
         };
         Self { code, message: e.to_string(), details }
@@ -88,6 +89,11 @@ mod tests {
             AppError::from(mooze_core::Error::SubmissionUnknown { chain: ChainId::Liquid, message: "timeout".into() });
         assert_eq!(uncertain.details.as_deref(), Some("submission_unknown"));
         assert_ne!(AppError::from(mooze_core::Error::Network("timeout".into())).details, uncertain.details);
+        let rejected = AppError::from(mooze_core::Error::SwapPsetRejected {
+            reason: mooze_core::sideswap::SwapRejectReason::ReceiveTooLow,
+        });
+        assert_eq!(rejected.details.as_deref(), Some("swap_pset_rejected"));
+        assert!(rejected.message.contains("receive_too_low"), "the reason code stays in the message for logs");
     }
 
     #[test]

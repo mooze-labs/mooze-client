@@ -55,7 +55,7 @@ impl<P: Platform> App<P> {
         let client = SideSwapClient::new(inner.platform.ws(), api_key)
             .with_url(url.unwrap_or_else(|| SIDESWAP_API_URL.to_owned()))
             .with_clock(Arc::new(inner.platform.clock()));
-        let mut swap = SwapService::new(client, LiquidPort::new(inner));
+        let mut swap = SwapService::new(client, LiquidPort::new(inner), Arc::new(inner.platform.clock()));
         swap.client_mut().connect().await?;
         *guard = Some(swap);
         Ok(())

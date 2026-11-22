@@ -55,8 +55,6 @@ export interface CoreClient {
   liquidEstimateFee(request: T.SendRequestDto): Promise<T.FeeEstimateDto>;
   liquidBuildLbtcSend(destination: string, amountSat: number, feeRateSatPerVb: number | null, drain: boolean): Promise<T.LiquidSendDraftDto>;
   liquidSend(request: T.SendRequestDto): Promise<T.BroadcastResultDto>;
-  liquidSignAndBroadcast(pset: string): Promise<string>;
-  liquidSignSwapPset(pset: string): Promise<string>;
   pixCreateDeposit(amountInCents: number, assetId: string, taxIdNumber: string | null, address: string | null): Promise<T.PixDepositDto>;
   pixPollTick(): Promise<Array<T.PixStatusEventDto>>;
   pixActivePolls(): Promise<number>;
@@ -157,8 +155,6 @@ export const METHOD_NAMES = [
   "liquid_estimate_fee",
   "liquid_build_lbtc_send",
   "liquid_send",
-  "liquid_sign_and_broadcast",
-  "liquid_sign_swap_pset",
   "pix_create_deposit",
   "pix_poll_tick",
   "pix_active_polls",

@@ -431,26 +431,6 @@ impl MoozeCore {
         })
         .await
     }
-
-    /// Signs a PSET and broadcasts it. Returns the txid. Signing reads the
-    /// stored mnemonic; see `with_mnemonic` for the parameter rule.
-    pub async fn liquid_sign_and_broadcast(&self, pset: String, mnemonic: String) -> Result<String, CoreError> {
-        self.with_mnemonic(mnemonic, || {
-            let pset = pset.clone();
-            async move { delegate!(self.liquid_sign_and_broadcast(pset)) }
-        })
-        .await
-    }
-
-    /// Signs a SideSwap swap PSET. Returns the signed PSET. Signing reads
-    /// the stored mnemonic; see `with_mnemonic` for the parameter rule.
-    pub async fn liquid_sign_swap_pset(&self, pset: String, mnemonic: String) -> Result<String, CoreError> {
-        self.with_mnemonic(mnemonic, || {
-            let pset = pset.clone();
-            async move { delegate!(self.liquid_sign_swap_pset(pset)) }
-        })
-        .await
-    }
 }
 
 #[cfg(test)]
@@ -572,14 +552,27 @@ pub(crate) mod tests {
         assert!(err.message.contains("Unsafe device"), "{}", err.message);
     }
 
+    /// A send that fails once the mnemonic is settled: no destination.
+    fn bad_send() -> SendRequestDto {
+        SendRequestDto {
+            destination: String::new(),
+            amount_sat: 1,
+            asset_id: None,
+            fee_priority: FeePriorityDto::Low,
+            label: None,
+            subtract_fee_from_amount: false,
+            fee_rate_override_sat_per_vbyte: None,
+            drain: false,
+        }
+    }
+
     #[test]
     fn liquid_signing_parameter_must_match_a_stored_mnemonic() {
         let core = open_core("mismatch-mnemonic");
         let map = with_memory_store(&core);
         map.lock().unwrap().insert("mnemonic_mainWallet".into(), ABANDON.into());
         runtime().block_on(core.liquid_connect(ABANDON.into())).unwrap();
-        let err =
-            runtime().block_on(core.liquid_sign_swap_pset("not-a-pset".into(), "other words".into())).unwrap_err();
+        let err = runtime().block_on(core.liquid_send(bad_send(), "other words".into())).unwrap_err();
         assert_eq!(err.kind, CoreErrorKind::InvalidInput);
         assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
     }
@@ -588,7 +581,7 @@ pub(crate) mod tests {
     fn liquid_signing_without_a_wallet_writes_nothing() {
         let core = open_core("no-wallet-no-write");
         let map = with_memory_store(&core);
-        let err = runtime().block_on(core.liquid_sign_swap_pset("not-a-pset".into(), ABANDON.into())).unwrap_err();
+        let err = runtime().block_on(core.liquid_send(bad_send(), ABANDON.into())).unwrap_err();
         assert_eq!(err.kind, CoreErrorKind::InvalidState);
         assert!(!map.lock().unwrap().contains_key("mnemonic_mainWallet"));
     }
@@ -598,11 +591,11 @@ pub(crate) mod tests {
         let core = open_core("seed-mnemonic");
         let map = with_memory_store(&core);
         runtime().block_on(core.liquid_connect(ABANDON.into())).unwrap();
-        // The PSET is garbage: the call fails after the mnemonic is in place.
-        let _ = runtime().block_on(core.liquid_sign_swap_pset("not-a-pset".into(), ABANDON.into()));
+        // The request is invalid: the call fails after the mnemonic is in place.
+        let _ = runtime().block_on(core.liquid_send(bad_send(), ABANDON.into()));
         assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
         // A stored mnemonic wins over the parameter.
-        let _ = runtime().block_on(core.liquid_sign_swap_pset("not-a-pset".into(), "other words".into()));
+        let _ = runtime().block_on(core.liquid_send(bad_send(), "other words".into()));
         assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
     }
 
