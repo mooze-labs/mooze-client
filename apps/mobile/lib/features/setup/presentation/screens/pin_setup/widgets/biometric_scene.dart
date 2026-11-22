@@ -153,8 +153,11 @@ class BiometricMotion {
   /// A failure, from 0 to 1 over `Motion.durationEmphasis`.
   final double shake;
 
+  /// The [ambient] at which the seal has come in whole.
+  static const enteredAt = 0.24;
+
   /// The entrance of the seal, from 0 to 1.
-  double get entrance => stageProgress(ambient, 0, 0.24);
+  double get entrance => stageProgress(ambient, 0, enteredAt);
 
   /// A slow sway that rises and falls back to 0.
   double get drift => math.sin(math.pi * ambient);

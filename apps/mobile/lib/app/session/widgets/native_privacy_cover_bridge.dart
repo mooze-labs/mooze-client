@@ -34,7 +34,8 @@ import 'privacy_shield_overlay.dart';
 ///   active state without leaving it;
 /// - to leave once the app is back and Flutter has drawn its first frame,
 ///   with the lock or the privacy shield already in place, so the wallet
-///   never shows in between.
+///   never shows in between; not when the app left the foreground again
+///   before that frame.
 ///
 /// It does nothing on other platforms. Put it in the `builder` of the app,
 /// where the theme is known.
@@ -165,7 +166,12 @@ class _NativePrivacyCoverBridgeState
     // The lock and the shield change in this same event: the first frame
     // after it already shows them.
     WidgetsBinding.instance.endOfFrame.then((_) {
-      if (mounted) _invoke('release');
+      // A trip out of the app before this frame raised the cover again,
+      // and this release would take it down in the app switcher. The next
+      // return releases it.
+      final resumed =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (mounted && resumed) _invoke('release');
     });
   }
 

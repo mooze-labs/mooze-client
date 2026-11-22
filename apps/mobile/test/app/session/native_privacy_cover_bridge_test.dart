@@ -157,6 +157,24 @@ void main() {
     expect(calls, ['release()']);
   }, variant: ios);
 
+  testWidgets('keeps the cover when the app leaves the foreground again '
+      'before that first frame: the cover went up for the new trip, and the '
+      'next return releases it', (tester) async {
+    await pump(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    calls.clear();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(calls, isNot(contains('release()')));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, ['release()']);
+  }, variant: ios);
+
   group('the picture of the shield', () {
     List<String> images() =>
         calls.where((c) => c.startsWith('setImage')).toList();

@@ -10,6 +10,7 @@ import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_haptics.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 
+import '../app_resumed.dart';
 import '../auth_prompt_controller.dart';
 import '../privacy_shield_controller.dart';
 import '../privacy_shield_state.dart';
@@ -266,6 +267,9 @@ class _LockedViewState extends ConsumerState<_LockedView>
     setState(() => _unlocking = true);
     widget.onAuthenticated();
     if (check) await _seal.succeed();
+    // The wallet shows only once the app is active again: after Face ID
+    // the app stays inactive a while, and the app switcher shows the lock.
+    await untilAppResumed();
     if (!mounted) return;
     if (Motion.isReduced(context)) {
       _exit.value = 1;

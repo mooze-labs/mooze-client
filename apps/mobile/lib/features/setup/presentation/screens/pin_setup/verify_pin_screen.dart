@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_resumed.dart';
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_seal.dart';
@@ -250,6 +251,10 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   Future<void> _succeed() async {
     setState(() => _confirmed = true);
     await _seal.succeed();
+    // The wallet shows only once the app is active again: after Face ID
+    // the app stays inactive a while, and the app switcher shows this
+    // screen.
+    await untilAppResumed();
     if (mounted) widget.onPinConfirmed();
   }
 
@@ -284,11 +289,12 @@ class _VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     result.fold(
       (error) =>
           AppSnackBar.error(context, t.biometric_auth_error(error.message)),
-      (authenticated) {
-        if (authenticated) {
-          BootTracer.mark('pin.confirmed.device_credential');
-          widget.onPinConfirmed();
-        }
+      (authenticated) async {
+        if (!authenticated) return;
+        BootTracer.mark('pin.confirmed.device_credential');
+        // As after Face ID: the wallet shows once the app is active again.
+        await untilAppResumed();
+        if (mounted) widget.onPinConfirmed();
       },
     );
   }

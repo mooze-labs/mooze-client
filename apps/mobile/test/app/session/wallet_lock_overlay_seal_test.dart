@@ -397,6 +397,32 @@ void main() {
       expect(find.text('wallet').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('after the biometric, while the system keeps the app '
+        'inactive, the check plays and the lock stays whole over the wallet; '
+        'it fades away once the app is active again, so the app switcher '
+        'never shows the wallet', (tester) async {
+      await lockedGate(tester);
+      // The prompt takes the app out of the active state, and the app
+      // stays inactive a while after it closes.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      biometrics.prompts.single.complete(const Right(true));
+      await advance(tester, const Duration(seconds: 3));
+      expect(locked(), isFalse);
+      expect(motion(tester).success, 1);
+      expect(cover(tester), 1);
+      expect(coverGone(tester), isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await advance(tester, const Duration(milliseconds: 400));
+      expect(coverGone(tester), isTrue);
+      expect(find.text('wallet').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('while the privacy shield is up, a cover on its way out '
         'shows whole', (tester) async {
       await lockedGate(tester);

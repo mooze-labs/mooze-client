@@ -209,6 +209,54 @@ void main() {
     expect(motion(tester).success, 1);
   });
 
+  testWidgets('a success while the seal is still coming in lets it finish '
+      'its entrance, then rest: it never stays half shown', (tester) async {
+    await open(tester);
+    // The page is in place, and the seal has only begun to come in.
+    expect(motion(tester).entrance, inExclusiveRange(0, 1));
+
+    biometrics.prompts.single.complete(const Right(true));
+    await advance(tester, const Duration(seconds: 3));
+    expect(motion(tester).entrance, 1);
+    expect(BiometricScene.sealAt(motion(tester), finale: finale).opacity, 1);
+    // It rests: no sway after the entrance.
+    expect(motion(tester).ambient, BiometricMotion.enteredAt);
+  });
+
+  testWidgets('a success before the seal comes in lets it come in whole once '
+      'the page is in place, and rest', (tester) async {
+    await push(tester);
+    expect(motion(tester).ambient, 0);
+    biometrics.prompts.single.complete(const Right(true));
+
+    await advance(tester, const Duration(seconds: 3));
+    expect(motion(tester).entrance, 1);
+    expect(motion(tester).ambient, BiometricMotion.enteredAt);
+  });
+
+  testWidgets('after the biometric, while the system keeps the app '
+      'inactive, the check plays and the screen waits for the app to be '
+      'active again before it goes on, so the app switcher never shows the '
+      'wallet', (tester) async {
+    await open(tester);
+    // The prompt takes the app out of the active state, and the app stays
+    // inactive a while after it closes.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    biometrics.prompts.single.complete(const Right(true));
+    await advance(tester, const Duration(seconds: 3));
+    expect(motion(tester).success, 1);
+    expect(confirmedAt, isNull);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await advance(tester, step);
+    expect(confirmedAt, isNotNull);
+  });
+
   testWidgets('with reduced motion, the check shows at once, with a light '
       'haptic, and the PIN is confirmed at once', (tester) async {
     reduceMotion(tester);

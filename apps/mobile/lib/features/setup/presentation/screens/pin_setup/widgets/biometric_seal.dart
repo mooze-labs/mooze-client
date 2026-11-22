@@ -76,10 +76,15 @@ class BiometricSeal {
     shake: _shake.value,
   );
 
-  /// The seal comes in, sways, and rests within 5 s.
+  /// The seal comes in, sways, and rests within 5 s. Once the success
+  /// plays, it only comes in, and rests.
   void enter() {
     if (still) {
       _ambient.value = 1;
+    } else if (_success.isAnimating || _success.value > 0) {
+      _ambient
+        ..value = 0
+        ..animateTo(BiometricMotion.enteredAt);
     } else {
       _ambient.forward(from: 0);
     }
@@ -119,8 +124,13 @@ class BiometricSeal {
   /// motion, the seal shows its end at once, with a light haptic.
   Future<void> succeed() {
     stopScanning();
-    // The picture rests as the success plays.
+    // The picture rests as the success plays. A seal still coming in, as
+    // when the prompt answers right after the splash, first ends its
+    // entrance at its own pace: stopped there, it would stay half shown.
     _ambient.stop();
+    if (_ambient.value > 0 && _ambient.value < BiometricMotion.enteredAt) {
+      _ambient.animateTo(BiometricMotion.enteredAt);
+    }
     if (still) {
       _success.value = 1;
       HapticFeedback.lightImpact();

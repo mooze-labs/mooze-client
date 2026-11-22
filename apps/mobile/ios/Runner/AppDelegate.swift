@@ -193,7 +193,14 @@ final class PrivacyCover {
   private func release() {
     fallback?.cancel()
     fallback = nil
-    guard let view = cover else { return }
+    // Only over an active app. A release that arrives after the app left
+    // the foreground again, a message of Flutter sent before the scene
+    // deactivated, would take down the cover of that new trip, in the app
+    // switcher. The next activation releases it.
+    let active = UIApplication.shared.connectedScenes.contains {
+      $0.activationState == .foregroundActive
+    }
+    guard active, let view = cover else { return }
     cover = nil
     picture = nil
     UIView.animate(
