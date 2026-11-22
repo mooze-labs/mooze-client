@@ -1074,6 +1074,21 @@ mod tests {
         }
 
         #[test]
+        fn the_wallet_itself_knows_a_sent_coin_is_spent_before_any_sync() {
+            let mut s = setup();
+            let req = request(&s.w);
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+            // The reconciler settled it: the journal no longer reserves the
+            // coin. The wallet alone must know it is gone.
+            let id = block_on(journal(&s.kv).list()).unwrap()[0].local_id.clone();
+            block_on(journal(&s.kv).record_outcome(&id, OperationState::Succeeded)).unwrap();
+
+            let err = block_on(s.w.build_send(&req)).unwrap_err();
+
+            assert!(err.to_string().contains("Insufficient funds"), "{err}");
+        }
+
+        #[test]
         fn a_broadcast_dropped_after_relay_is_unknown_and_keeps_its_inputs() {
             let mut s = setup();
             s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
