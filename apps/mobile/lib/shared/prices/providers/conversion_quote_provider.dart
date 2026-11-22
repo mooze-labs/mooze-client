@@ -53,8 +53,12 @@ class ConversionQuoteNotifier
 
     _expiry?.cancel();
     ref.onDispose(() => _expiry?.cancel());
-    if (fresh) {
-      final left = quote.fetchedAt.add(maxConversionQuoteAge).difference(now);
+    final left = fresh
+        ? quote.fetchedAt.add(maxConversionQuoteAge).difference(now)
+        : Duration.zero;
+    // Armed only with time left: a timer due now would rebuild this at
+    // once, again and again.
+    if (left > Duration.zero) {
       _expiry = Timer(
         left + const Duration(milliseconds: 1),
         ref.invalidateSelf,
