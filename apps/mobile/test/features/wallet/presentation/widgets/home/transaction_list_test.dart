@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -155,6 +156,32 @@ void main() {
 
     expect(_inserts, findsNothing);
     expect(_messages(tester), hasLength(1));
+  });
+
+  // A send that a fee bump replaced reads replaced, with its amount struck
+  // through: it is not a second payment, and it did not fail.
+  testWidgets('a replaced send reads replaced, its amount struck', (
+    tester,
+  ) async {
+    final replaced = Transaction(
+      id: 'replaced',
+      amount: BigInt.from(30000),
+      blockchain: Blockchain.bitcoin,
+      asset: Asset.btc,
+      type: TransactionType.send,
+      status: TransactionStatus.replaced,
+      createdAt: DateTime(2026, 10, 27, 12),
+    );
+    await _pumpList(tester, transactions);
+    await _emit(tester, transactions, [replaced, _tx('a')]);
+
+    final t = lookupAppLocalizations(const Locale('pt'));
+    expect(find.textContaining(t.tx_status_replaced), findsOneWidget);
+    expect(find.textContaining(t.tx_status_failed), findsNothing);
+    final struck = tester
+        .widgetList<Text>(find.textContaining('30.000'))
+        .where((text) => text.style?.decoration == TextDecoration.lineThrough);
+    expect(struck, hasLength(1));
   });
 
   testWidgets('all new rows are a reload: no insert and no announcement', (

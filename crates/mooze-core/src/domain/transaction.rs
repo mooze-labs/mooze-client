@@ -20,6 +20,10 @@ pub enum TransactionStatus {
     Pending,
     Confirmed,
     Failed,
+    /// Another transaction spent its coins, such as a fee bump of it: the
+    /// wallet no longer counts it. It reads pending or confirmed again if
+    /// the chain takes it after all.
+    Replaced,
 }
 
 /// Backend that produced the record.

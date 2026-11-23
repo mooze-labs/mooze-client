@@ -5,16 +5,17 @@
 //! scan. Network calls use `bdk_esplora` with a no-op sleeper: wasm has no
 //! timer runtime, and retry pacing belongs to the platform.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::time::Duration;
 
 use bdk_esplora::esplora_client::{self, r#async::Sleeper, AsyncClient};
 use bdk_esplora::EsploraAsyncExt;
 use bdk_wallet::bitcoin::secp256k1::Secp256k1;
-use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Psbt, ScriptBuf};
+use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Psbt, ScriptBuf, TxOut, Txid};
 use bdk_wallet::chain::{ChainPosition, Merge};
 use bdk_wallet::descriptor::IntoWalletDescriptor;
+use bdk_wallet::error::{BuildFeeBumpError, CreateTxError};
 use bdk_wallet::signer::SignersContainer;
 use bdk_wallet::{ChangeSet, KeychainKind, LoadError, SignOptions, Wallet};
 
@@ -30,6 +31,7 @@ use super::endpoints::EndpointResolver;
 use super::explorer::{
     hex, index_range, AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo,
 };
+use super::fee_bump::{self, FeeBumpDraft, FeeBumpQuote, FeeBumpRefusal};
 use super::fees::{bitcoin_fee_rate, BitcoinFeeEstimate};
 use super::tracker::{sort_newest_first, TxTracker};
 use crate::domain::{
@@ -38,7 +40,7 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore};
-use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary};
+use crate::store::operations::{At, OperationJournal, OperationKind, OperationState, OperationSummary};
 use crate::{Error, Result};
 
 /// KV key of the aggregated BDK `ChangeSet` (JSON).
@@ -186,6 +188,73 @@ pub fn tx_views(wallet: &Wallet) -> Vec<BdkTxView> {
                 confirmation_time_s: time,
                 confirmation_height: height,
             }
+        })
+        .collect()
+}
+
+/// A send of the wallet that another transaction replaced: a fee bump of
+/// it, or another spend of one of its coins. The wallet no longer counts
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplacedTx {
+    pub view: BdkTxView,
+    /// When the wallet last saw it unconfirmed (seconds), if it did.
+    pub seen_s: Option<u64>,
+    /// The transaction that replaced it is in a block: it will not come
+    /// back.
+    pub replacement_confirmed: bool,
+}
+
+impl ReplacedTx {
+    /// The history row: a [`TransactionStatus::Replaced`] transaction.
+    pub fn to_transaction(&self, now_ms: u64) -> Transaction {
+        let mut tx = map_tx(&self.view, now_ms);
+        tx.status = TransactionStatus::Replaced;
+        if let Some(s) = self.seen_s {
+            tx.timestamp_ms = s * 1000;
+        }
+        tx
+    }
+}
+
+/// Wallet sends that lost to a live transaction spending one of their
+/// coins.
+///
+/// BDK keeps every transaction it saw, and lists only the live ones: those
+/// in a block, or in the mempool without a newer conflict. A send that a
+/// fee bump replaced drops out of that list; without this, it would stay
+/// pending in the history forever, next to its bump.
+pub fn replaced_txs(wallet: &Wallet) -> Vec<ReplacedTx> {
+    let live: HashMap<Txid, bool> =
+        wallet.transactions().map(|c| (c.tx_node.txid, c.chain_position.is_confirmed())).collect();
+    let graph = wallet.tx_graph();
+    graph
+        .full_txs()
+        .filter(|node| !live.contains_key(&node.txid))
+        .filter_map(|node| {
+            let tx = node.tx.as_ref();
+            let (sent, received) = wallet.sent_and_received(tx);
+            if sent == Amount::ZERO {
+                return None;
+            }
+            let replacement_confirmed = tx
+                .input
+                .iter()
+                .flat_map(|i| graph.outspends(i.previous_output))
+                .filter(|by| **by != node.txid)
+                .find_map(|by| live.get(by).copied())?;
+            Some(ReplacedTx {
+                view: BdkTxView {
+                    txid: node.txid.to_string(),
+                    sent_sat: sent.to_sat(),
+                    received_sat: received.to_sat(),
+                    fee_sat: wallet.calculate_fee(tx).ok().map(|a| a.to_sat()),
+                    confirmation_time_s: None,
+                    confirmation_height: None,
+                },
+                seen_s: node.last_seen.or(node.first_seen),
+                replacement_confirmed,
+            })
         })
         .collect()
 }
@@ -387,6 +456,168 @@ fn paid_to(psbt: &Psbt, script: &ScriptBuf) -> Result<u64> {
         .ok_or_else(|| svc("amount overflow"))
 }
 
+fn refused(reason: FeeBumpRefusal) -> Error {
+    Error::FeeBumpRefused { reason }
+}
+
+/// An unconfirmed send of the wallet, as a fee bump would replace it.
+struct BumpTarget {
+    txid: Txid,
+    tx: bdk_wallet::bitcoin::Transaction,
+    fee_sat: u64,
+    /// The outputs a bump keeps: every one but the change.
+    recipients: Vec<TxOut>,
+    /// The change, which pays the extra fee.
+    change_sat: Option<u64>,
+}
+
+/// The unconfirmed send `txid` of `wallet`, or why a fee bump cannot
+/// replace it.
+fn bump_target(wallet: &Wallet, txid: &str) -> Result<BumpTarget> {
+    let txid = Txid::from_str(txid.trim()).map_err(|_| refused(FeeBumpRefusal::NotFound))?;
+    // Only the live transactions: one already replaced is not found.
+    let live = wallet.get_tx(txid).ok_or(refused(FeeBumpRefusal::NotFound))?;
+    if live.chain_position.is_confirmed() {
+        return Err(refused(FeeBumpRefusal::Confirmed));
+    }
+    let tx = live.tx_node.tx.as_ref().clone();
+    if !tx.is_explicitly_rbf() {
+        return Err(refused(FeeBumpRefusal::NotReplaceable));
+    }
+    let graph = wallet.tx_graph();
+    let own_coin = |input: &bdk_wallet::bitcoin::TxIn| {
+        graph.get_txout(input.previous_output).is_some_and(|out| wallet.is_mine(out.script_pubkey.clone()))
+    };
+    if tx.input.is_empty() || !tx.input.iter().all(own_coin) {
+        return Err(refused(FeeBumpRefusal::NotOutgoing));
+    }
+    let fee_sat = wallet.calculate_fee(&tx).map_err(|_| refused(FeeBumpRefusal::NotOutgoing))?.to_sat();
+    // A live transaction that spends one of its outputs, such as a later
+    // send from its change, would drop out with it: BDK does not check.
+    let spends_an_output = |vout: usize| {
+        let output = bdk_wallet::bitcoin::OutPoint::new(txid, vout as u32);
+        graph.outspends(output).iter().any(|by| wallet.get_tx(*by).is_some())
+    };
+    if (0..tx.output.len()).any(spends_an_output) {
+        return Err(refused(FeeBumpRefusal::HasDescendants));
+    }
+    // As BDK picks it: the last output to the change keychain, when the
+    // transaction has another one.
+    let change = (tx.output.len() > 1)
+        .then(|| {
+            tx.output.iter().rposition(|o| {
+                matches!(wallet.derivation_of_spk(o.script_pubkey.clone()), Some((KeychainKind::Internal, _)))
+            })
+        })
+        .flatten();
+    let recipients: Vec<TxOut> =
+        tx.output.iter().enumerate().filter(|(i, _)| Some(*i) != change).map(|(_, o)| o.clone()).collect();
+    let change_sat = change.map(|i| tx.output[i].value.to_sat());
+    Ok(BumpTarget { txid, tx, fee_sat, recipients, change_sat })
+}
+
+impl BumpTarget {
+    fn vsize(&self) -> u64 {
+        self.tx.vsize() as u64
+    }
+
+    /// What the recipients receive.
+    fn amount_sat(&self) -> u64 {
+        self.recipients.iter().map(|o| o.value.to_sat()).sum()
+    }
+
+    /// The address of the first recipient.
+    fn destination(&self, wallet: &Wallet) -> String {
+        self.recipients
+            .first()
+            .and_then(|o| Address::from_script(&o.script_pubkey, wallet.network()).ok())
+            .map(|a| a.to_string())
+            .unwrap_or_default()
+    }
+
+    fn quote(&self, wallet: &Wallet) -> FeeBumpQuote {
+        let weight = self.tx.weight().to_wu();
+        let vsize = self.vsize();
+        FeeBumpQuote {
+            txid: self.txid.to_string(),
+            destination: self.destination(wallet),
+            amount_sat: self.amount_sat(),
+            fee_sat: self.fee_sat,
+            vsize,
+            fee_rate_sat_per_vb: self.fee_sat as f64 / vsize.max(1) as f64,
+            min_fee_rate_sat_per_vb: fee_bump::sat_per_vb_up(fee_bump::min_rate_sat_per_kwu(self.fee_sat, weight)),
+            change_sat: self.change_sat.unwrap_or(0),
+            // The whole change as fee, over the size with the change: a
+            // bump is no bigger, so the change pays any rate up to this.
+            max_fee_rate_sat_per_vb: self
+                .change_sat
+                .map(|change| fee_bump::sat_per_vb_down((self.fee_sat + change).saturating_mul(1000) / weight.max(1))),
+        }
+    }
+
+    /// Fails unless `bump` replaces the transaction as a fee bump must: the
+    /// same coins, every recipient paid as before, nothing else paid out of
+    /// the wallet, and the relay rules met.
+    fn check_bump(&self, wallet: &Wallet, bump: &bdk_wallet::bitcoin::Transaction, fee_sat: u64) -> Result<()> {
+        let coins = |tx: &bdk_wallet::bitcoin::Transaction| {
+            let mut coins: Vec<_> = tx.input.iter().map(|i| i.previous_output).collect();
+            coins.sort();
+            coins
+        };
+        if coins(bump) != coins(&self.tx) {
+            return Err(svc("the fee bump spends other coins than the transaction it replaces"));
+        }
+        let mut outputs = bump.output.clone();
+        for recipient in &self.recipients {
+            let Some(i) = outputs.iter().position(|o| o == recipient) else {
+                let paid = bump.output.iter().filter(|o| o.script_pubkey == recipient.script_pubkey).map(|o| o.value);
+                return Err(Error::AmountChanged {
+                    expected_sat: recipient.value.to_sat(),
+                    actual_sat: paid.sum::<Amount>().to_sat(),
+                });
+            };
+            outputs.remove(i);
+        }
+        // What is left is the new change.
+        if outputs.iter().any(|o| !wallet.is_mine(o.script_pubkey.clone())) {
+            return Err(svc("the fee bump pays an output outside the wallet"));
+        }
+        fee_bump::check_replacement(self.fee_sat, self.vsize(), fee_sat, bump.vsize() as u64)
+    }
+}
+
+/// A fee bump error of BDK as the wallet's own refusal.
+fn bump_build_error(e: BuildFeeBumpError) -> Error {
+    match e {
+        BuildFeeBumpError::TransactionNotFound(_) => refused(FeeBumpRefusal::NotFound),
+        BuildFeeBumpError::TransactionConfirmed(_) => refused(FeeBumpRefusal::Confirmed),
+        BuildFeeBumpError::IrreplaceableTransaction(_) => refused(FeeBumpRefusal::NotReplaceable),
+        BuildFeeBumpError::UnknownUtxo(_) | BuildFeeBumpError::FeeRateUnavailable => {
+            refused(FeeBumpRefusal::NotOutgoing)
+        }
+        other => svc(format!("bdk fee bump failed: {other}")),
+    }
+}
+
+/// A build error of a fee bump. It adds no coin, so too little money means
+/// the change cannot pay the rate.
+fn bump_create_error(e: CreateTxError) -> Error {
+    match e {
+        CreateTxError::CoinSelection(_) => refused(FeeBumpRefusal::ChangeTooSmall),
+        CreateTxError::FeeRateTooLow { .. } | CreateTxError::FeeTooLow { .. } => refused(FeeBumpRefusal::RateTooLow),
+        other => svc(format!("bdk fee bump failed: {other}")),
+    }
+}
+
+/// A fee bump built for review by [`BitcoinWallet::prepare_fee_bump`].
+struct BumpDraft {
+    psbt: Psbt,
+    replaces: Txid,
+    destination: String,
+    amount_sat: u64,
+    fee_sat: u64,
+}
+
 /// A send built for review by [`BitcoinWallet::prepare_draft`]: the
 /// unsigned transaction and what it pays.
 struct BitcoinDraft {
@@ -444,6 +675,18 @@ pub struct SignedBitcoinSend {
     pub fee_sat: u64,
     request: SendRequest,
     tx: bdk_wallet::bitcoin::Transaction,
+    /// For a fee bump: the transaction it replaces.
+    replaces: Option<Txid>,
+}
+
+/// What a journal record ties a signed transaction to.
+#[derive(Debug, Clone, Copy)]
+enum OpLink<'a> {
+    None,
+    /// The peg order it funds.
+    PegOrder(&'a str),
+    /// The transaction a fee bump replaces.
+    Replaces(Txid),
 }
 
 /// What a drain sends: the value of its outputs, the whole of the coins
@@ -486,6 +729,9 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     last_balance: Balance,
     state: ServiceState,
     drafts: DraftBook<BitcoinDraft>,
+    bump_drafts: DraftBook<BumpDraft>,
+    /// Sends replaced by a transaction in a block, by txid.
+    replaced_for_good: HashSet<String>,
 }
 
 impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
@@ -554,6 +800,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             last_balance: Balance::default(),
             state: ServiceState::default(),
             drafts: DraftBook::default(),
+            bump_drafts: DraftBook::default(),
+            replaced_for_good: HashSet::new(),
         };
         this.persist().await?;
         this.refresh_cache(now);
@@ -697,6 +945,10 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
 
     fn refresh_cache(&mut self, now_ms: u64) {
         let mut mapped: Vec<Transaction> = tx_views(&self.wallet).iter().map(|v| map_tx(v, now_ms)).collect();
+        let replaced = replaced_txs(&self.wallet);
+        mapped.extend(replaced.iter().map(|r| r.to_transaction(now_ms)));
+        self.replaced_for_good =
+            replaced.into_iter().filter(|r| r.replacement_confirmed).map(|r| r.view.txid).collect();
         sort_newest_first(&mut mapped);
         self.last_list = mapped;
         self.last_balance = map_balance(&self.wallet.balance(), now_ms);
@@ -728,17 +980,27 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let full = self.needs_full_scan;
         let update = self.fetch_update(full, start_s).await?;
         self.endpoints.report_success(CHAIN);
-        self.wallet.apply_update(update).map_err(|e| svc(format!("bdk sync failed: {e}")))?;
-        self.persist().await?;
+        let changed = self.apply_chain_update(update).await?;
         if full {
             self.needs_full_scan = false;
         }
-        let now = self.clock.now_ms();
-        self.refresh_cache(now);
-        let changed = self.tracker.diff(&self.last_list, now);
         let end = self.clock.now_ms();
         self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
         Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+    }
+
+    /// Applies what a scan found, persists, queues the history changes,
+    /// and settles the journal records of sends replaced for good. Returns
+    /// the number of changes.
+    async fn apply_chain_update(&mut self, update: bdk_wallet::Update) -> Result<usize> {
+        self.wallet.apply_update(update).map_err(|e| svc(format!("bdk sync failed: {e}")))?;
+        self.persist().await?;
+        let now = self.clock.now_ms();
+        self.refresh_cache(now);
+        let changed = self.tracker.diff(&self.last_list, now);
+        // Best effort: the next sync tries again.
+        let _ = self.settle_replaced().await;
+        Ok(changed)
     }
 
     /// Chain tip height.
@@ -1016,11 +1278,12 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
         self.persist().await?;
         authorize()?;
-        self.sign_and_journal(psbt, request, amount, fee, kind, peg_order_id).await
+        let link = peg_order_id.map_or(OpLink::None, OpLink::PegOrder);
+        self.sign_and_journal(psbt, request, amount, fee, kind, link).await
     }
 
-    /// Writes `psbt` to the journal as a `kind` operation, signs it, and
-    /// records it `signed`, before anything goes out.
+    /// Writes `psbt` to the journal as a `kind` operation tied to `link`,
+    /// signs it, and records it `signed`, before anything goes out.
     async fn sign_and_journal(
         &mut self,
         psbt: Psbt,
@@ -1028,7 +1291,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         amount: u64,
         fee: u64,
         kind: OperationKind,
-        peg_order_id: Option<&str>,
+        link: OpLink<'_>,
     ) -> Result<SignedBitcoinSend> {
         let summary = OperationSummary {
             destination: request.destination.clone(),
@@ -1037,8 +1300,14 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             fee_sat: fee,
         };
         let op = self.ops().begin(kind, summary).await?;
-        if let Some(order_id) = peg_order_id {
-            self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
+        match link {
+            OpLink::None => {}
+            OpLink::PegOrder(order_id) => {
+                self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
+            }
+            OpLink::Replaces(txid) => {
+                self.ops().record_replaces(&op.local_id, &txid.to_string()).await?;
+            }
         }
         let tx = match self.sign(psbt).await {
             Ok(tx) => tx,
@@ -1060,6 +1329,10 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             fee_sat: fee,
             request: request.clone(),
             tx,
+            replaces: match link {
+                OpLink::Replaces(txid) => Some(txid),
+                _ => None,
+            },
         })
     }
 
@@ -1126,7 +1399,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
         draft.check_reviewed()?;
         let BitcoinDraft { psbt, request, amount_sat, fee_sat, .. } = draft;
-        self.sign_and_journal(psbt, &request, amount_sat, fee_sat, OperationKind::BtcSend, None).await
+        self.sign_and_journal(psbt, &request, amount_sat, fee_sat, OperationKind::BtcSend, OpLink::None).await
     }
 
     /// [`Self::sign_draft`], then [`Self::submit_journaled`].
@@ -1145,7 +1418,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// Broadcasts a send signed by [`Self::sign_journaled`]. See
     /// [`Self::send_journaled`] for what each answer leaves in the journal.
     pub async fn submit_journaled(&mut self, signed: SignedBitcoinSend) -> Result<BroadcastResult> {
-        let SignedBitcoinSend { op_id, txid, fee_sat: fee, request, tx, .. } = signed;
+        let SignedBitcoinSend { op_id, txid, fee_sat: fee, request, tx, replaces, .. } = signed;
         let op_id = op_id.as_str();
         let request = &request;
         self.ops().record_submitting(op_id).await?;
@@ -1164,8 +1437,12 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let now = self.clock.now_ms();
         // The wallet sees its coins spent before any sync, so the next build
         // cannot pick them again. Best effort: the money already left, and
-        // the journal keeps the inputs reserved meanwhile.
-        self.wallet.apply_unconfirmed_txs([(tx.clone(), now / 1000)]);
+        // the journal keeps the inputs reserved meanwhile. A fee bump must
+        // read newer than what it replaces, or the wallet keeps that one as
+        // the live transaction.
+        let replaced_seen_s = replaces.and_then(|r| self.wallet.tx_graph().get_tx_node(r)).and_then(|n| n.last_seen);
+        let seen_s = replaced_seen_s.map_or(now / 1000, |s| (now / 1000).max(s + 1));
+        self.wallet.apply_unconfirmed_txs([(tx.clone(), seen_s)]);
         let _ = self.persist().await;
         let _ = self.ops().record_submitted(op_id).await;
         // NOTE: amount is the requested amount even for a drain, by design.
@@ -1183,8 +1460,155 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         mapped.label = request.label.clone();
         mapped.source = Some(TransactionSource::Bdk);
         self.tracker.force_register(&mapped, now);
-        self.last_list.insert(0, mapped.clone());
+        if replaces.is_some() {
+            // The transaction it replaces now reads replaced: that change
+            // goes out with the new send, before any sync.
+            self.refresh_cache(now);
+            self.tracker.diff(&self.last_list, now);
+        } else {
+            self.last_list.insert(0, mapped.clone());
+        }
         Ok(BroadcastResult { chain: CHAIN, tx_id: txid, transaction: mapped, fee_paid_sat: Some(fee) })
+    }
+
+    /// Journal records of sends that a transaction in a block replaced
+    /// move to `replaced`: the fee bump confirmed, or the transaction it
+    /// replaced did. Records still in flight stay with their sender.
+    async fn settle_replaced(&self) -> Result<()> {
+        if self.replaced_for_good.is_empty() {
+            return Ok(());
+        }
+        for op in self.ops().list().await? {
+            let lost = op.txid.as_ref().is_some_and(|t| self.replaced_for_good.contains(t));
+            if op.kind.wallet() == CHAIN && lost && op.state.can_move_to(OperationState::Replaced) {
+                self.ops().record_outcome(&op.local_id, OperationState::Replaced).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a fee bump of a peg-in funding: its order records its txid.
+    async fn refuse_peg_funding(&self, txid: &Txid) -> Result<()> {
+        let txid = txid.to_string();
+        let ops = self.ops().list().await?;
+        if ops.iter().any(|op| op.kind == OperationKind::PegIn && op.txid.as_deref() == Some(txid.as_str())) {
+            return Err(refused(FeeBumpRefusal::PegFunding));
+        }
+        Ok(())
+    }
+
+    /// What a fee bump of the unconfirmed send `txid` starts from: its fee,
+    /// its rate, the lowest rate a bump may pay, and the change that pays
+    /// the extra fee.
+    ///
+    /// Refused with [`Error::FeeBumpRefused`] when the wallet does not
+    /// hold `txid` as a live transaction, or it is confirmed, does not
+    /// signal replaceability (BIP125), spends a coin of another wallet, or
+    /// funds a peg-in. A send without change still gets a quote, with no
+    /// change, so the host can say why it cannot be sped up.
+    pub async fn fee_bump_quote(&self, txid: &str) -> Result<FeeBumpQuote> {
+        let target = bump_target(&self.wallet, txid)?;
+        self.refuse_peg_funding(&target.txid).await?;
+        Ok(target.quote(&self.wallet))
+    }
+
+    /// Builds a fee bump of the unconfirmed send `txid` at
+    /// `fee_rate_sat_per_vb`, for review, and keeps the unsigned
+    /// transaction. [`Self::send_fee_bump`] signs it as it is.
+    ///
+    /// The bump pays the same recipients the same amounts from the same
+    /// coins, and takes the extra fee from the change: it adds no coin.
+    /// Refused before anything is built:
+    ///
+    /// - with [`Error::InvalidFeeRate`] for a rate outside the bounds of
+    ///   every Bitcoin send;
+    /// - with [`Error::FeeBumpRefused`] as [`Self::fee_bump_quote`] is, and
+    ///   also while a payment of this wallet has an unknown outcome (a bump
+    ///   is a new spend), without change, at a rate that does not beat the
+    ///   transaction's own by the incremental relay fee, or at a rate the
+    ///   change cannot pay.
+    pub async fn prepare_fee_bump(&mut self, txid: &str, fee_rate_sat_per_vb: f64) -> Result<FeeBumpDraft> {
+        let rate_kwu = bitcoin_fee_rate::to_sat_per_kwu(fee_rate_sat_per_vb)?;
+        let target = bump_target(&self.wallet, txid)?;
+        self.refuse_peg_funding(&target.txid).await?;
+        if self.ops().blocking(CHAIN).await?.is_some() {
+            return Err(refused(FeeBumpRefusal::OperationPending));
+        }
+        if target.change_sat.is_none() {
+            return Err(refused(FeeBumpRefusal::NoChange));
+        }
+        if rate_kwu < fee_bump::min_rate_sat_per_kwu(target.fee_sat, target.tx.weight().to_wu()) {
+            return Err(refused(FeeBumpRefusal::RateTooLow));
+        }
+        let built = {
+            let mut builder = self.wallet.build_fee_bump(target.txid).map_err(bump_build_error)?;
+            builder.fee_rate(FeeRate::from_sat_per_kwu(rate_kwu));
+            // The coins of the transaction only: the extra fee comes from
+            // its change, never from a coin the review did not show.
+            builder.manually_selected_only();
+            builder.finish().map_err(bump_create_error)
+        };
+        let psbt = built?;
+        self.persist().await?;
+        let fee_sat = psbt.fee().map_err(svc)?.to_sat();
+        target.check_bump(&self.wallet, &psbt.unsigned_tx, fee_sat)?;
+        let inputs = psbt.unsigned_tx.input.iter().map(|i| i.previous_output.to_string()).collect();
+        let destination = target.destination(&self.wallet);
+        let amount_sat = target.amount_sat();
+        let draft = BumpDraft { psbt, replaces: target.txid, destination: destination.clone(), amount_sat, fee_sat };
+        let (draft_id, expires_at_ms) = self.bump_drafts.insert(self.clock.now_ms(), draft);
+        Ok(FeeBumpDraft {
+            draft_id,
+            replaces_txid: target.txid.to_string(),
+            destination,
+            amount_sat,
+            original_fee_sat: target.fee_sat,
+            fee_sat,
+            fee_rate_sat_per_vb,
+            inputs,
+            expires_at_ms,
+        })
+    }
+
+    /// Signs and journals the fee bump draft `draft_id` as it was
+    /// reviewed: a [`OperationKind::BtcFeeBump`] record that names the
+    /// transaction it replaces.
+    ///
+    /// Refused before anything is signed or journaled: with
+    /// [`Error::DraftStale`] when the draft is unknown or expired, or the
+    /// transaction it replaces confirmed or was replaced meanwhile; with
+    /// [`Error::FeeBumpRefused`] while a payment of this wallet has an
+    /// unknown outcome; and when the transaction differs from its review.
+    /// A draft is taken once, whatever the outcome.
+    pub async fn sign_fee_bump(&mut self, draft_id: &str) -> Result<SignedBitcoinSend> {
+        let draft = self.bump_drafts.take(draft_id, self.clock.now_ms())?;
+        let target = match bump_target(&self.wallet, &draft.replaces.to_string()) {
+            Ok(target) => target,
+            Err(Error::FeeBumpRefused { reason }) => {
+                return Err(stale(format!("the transaction can no longer be bumped: {reason}")));
+            }
+            Err(e) => return Err(e),
+        };
+        if self.ops().blocking(CHAIN).await?.is_some() {
+            return Err(refused(FeeBumpRefusal::OperationPending));
+        }
+        let fee_sat = draft.psbt.fee().map_err(svc)?.to_sat();
+        if fee_sat > draft.fee_sat {
+            return Err(Error::FeeLimitExceeded { actual_sat: fee_sat, max_sat: draft.fee_sat });
+        }
+        target.check_bump(&self.wallet, &draft.psbt.unsigned_tx, fee_sat)?;
+        let BumpDraft { psbt, replaces, destination, amount_sat, .. } = draft;
+        let request = SendRequest::new(CHAIN, destination, amount_sat);
+        let link = OpLink::Replaces(replaces);
+        self.sign_and_journal(psbt, &request, amount_sat, fee_sat, OperationKind::BtcFeeBump, link).await
+    }
+
+    /// [`Self::sign_fee_bump`], then [`Self::submit_journaled`]. Once the
+    /// bump is accepted, the transaction it replaces reads
+    /// [`TransactionStatus::Replaced`] in the history.
+    pub async fn send_fee_bump(&mut self, draft_id: &str) -> Result<BroadcastResult> {
+        let signed = self.sign_fee_bump(draft_id).await?;
+        self.submit_journaled(signed).await
     }
 
     /// The journal, with the time of the wallet's clock now.
@@ -2061,6 +2485,515 @@ mod tests {
 
             assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
             assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        // ───────────────────────────── fee bumps
+
+        /// A recipient outside the wallet.
+        const PAYEE: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+
+        fn pay(amount: u64) -> SendRequest {
+            let mut r = SendRequest::new(ChainId::Bitcoin, PAYEE, amount);
+            r.fee_rate_override_sat_per_vbyte = Some(2.0);
+            r
+        }
+
+        fn payee() -> ScriptBuf {
+            Address::from_str(PAYEE).unwrap().assume_checked().script_pubkey()
+        }
+
+        fn refusal(e: &Error) -> Option<FeeBumpRefusal> {
+            match e {
+                Error::FeeBumpRefused { reason } => Some(*reason),
+                _ => None,
+            }
+        }
+
+        /// A block at `height` confirms `txid`, as a scan reports it.
+        fn confirm(w: &mut BitcoinWallet<MemoryKv, FixedClock>, txid: &str, height: u32) {
+            use bdk_wallet::bitcoin::hashes::Hash;
+            use bdk_wallet::bitcoin::BlockHash;
+            use bdk_wallet::chain::{BlockId, ConfirmationBlockTime, TxUpdate};
+            let block_id = BlockId { height, hash: BlockHash::from_byte_array([height as u8; 32]) };
+            let mut tx_update = TxUpdate::default();
+            let anchor = ConfirmationBlockTime { block_id, confirmation_time: 1_700_000_000 };
+            tx_update.anchors.insert((anchor, Txid::from_str(txid).unwrap()));
+            let chain = Some(w.wallet.latest_checkpoint().insert(block_id));
+            let update = bdk_wallet::Update { last_active_indices: Default::default(), tx_update, chain };
+            block_on(w.apply_chain_update(update)).unwrap();
+        }
+
+        fn row(w: &BitcoinWallet<MemoryKv, FixedClock>, txid: &str) -> Transaction {
+            w.list_transactions().iter().find(|t| t.id == txid).cloned().unwrap()
+        }
+
+        fn op_of(kv: &MemoryKv, txid: &str) -> crate::store::operations::OutgoingOperation {
+            block_on(journal(kv).list()).unwrap().into_iter().find(|o| o.txid.as_deref() == Some(txid)).unwrap()
+        }
+
+        /// A send of 30 000 sat at 2 sat/vB, accepted, and seen in the
+        /// wallet history by the reconciler.
+        fn sent_at_two_sat_per_vbyte(s: &mut Setup) -> String {
+            let sent = block_on(s.w.send_onchain(&pay(30_000))).unwrap();
+            let op = op_of(&s.kv, &sent.tx_id);
+            block_on(journal(&s.kv).record_outcome(&op.local_id, OperationState::Succeeded)).unwrap();
+            // As after a sync: every transaction seen, every event taken.
+            let history = s.w.last_list.clone();
+            s.w.tracker.diff(&history, 1_000);
+            s.w.take_events();
+            sent.tx_id
+        }
+
+        // The quote tells what a bump starts from: the fee and rate paid,
+        // the lowest rate a bump may pay, and the change that pays more.
+        #[test]
+        fn a_quote_reads_the_send_it_would_bump() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let original = sent(&s.electrum, 0);
+
+            let quote = block_on(s.w.fee_bump_quote(&txid)).unwrap();
+
+            let fee = 100_000 - original.output.iter().map(|o| o.value.to_sat()).sum::<u64>();
+            assert_eq!((quote.txid.as_str(), quote.destination.as_str()), (txid.as_str(), PAYEE));
+            assert_eq!((quote.amount_sat, quote.fee_sat, quote.change_sat), (30_000, fee, 100_000 - 30_000 - fee));
+            assert_eq!(quote.vsize, original.vsize() as u64);
+            assert!((quote.fee_rate_sat_per_vb - 2.0).abs() < 0.05, "{}", quote.fee_rate_sat_per_vb);
+            // BDK asks 1 sat/vB more than the send paid, in tenths.
+            assert!(quote.min_fee_rate_sat_per_vb >= quote.fee_rate_sat_per_vb + 1.0);
+            assert!(quote.min_fee_rate_sat_per_vb < quote.fee_rate_sat_per_vb + 1.1);
+            let tenths = quote.min_fee_rate_sat_per_vb * 10.0;
+            assert!((tenths - tenths.round()).abs() < 1e-9, "{}", quote.min_fee_rate_sat_per_vb);
+            // About 70 000 sat over 141 vB.
+            let max = quote.max_fee_rate_sat_per_vb.unwrap();
+            assert!(max > 450.0 && max < 500.0, "{max}");
+        }
+
+        // The bump pays the same recipient the same amount from the same
+        // coins, at least at the rate asked, and is journaled as a bump of
+        // the send before it goes out. The send then reads replaced, and
+        // the wallet counts the bump only.
+        #[test]
+        fn a_bump_replaces_the_send_with_the_same_payment_at_a_higher_rate() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let original = sent(&s.electrum, 0);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            assert_eq!((draft.replaces_txid.as_str(), draft.destination.as_str()), (txid.as_str(), PAYEE));
+            assert_eq!(draft.amount_sat, 30_000);
+            assert_eq!(draft.inputs, inputs(&original));
+            assert_eq!(draft.original_fee_sat, block_on(s.w.fee_bump_quote(&txid)).unwrap().fee_sat);
+            assert!(draft.extra_fee_sat() > 0);
+
+            let result = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap();
+
+            let bump = sent(&s.electrum, 1);
+            assert_eq!(inputs(&bump), inputs(&original), "the same coins, and no other");
+            assert!(bump.output.iter().any(|o| o.script_pubkey == payee() && o.value.to_sat() == 30_000));
+            let fee = 100_000 - bump.output.iter().map(|o| o.value.to_sat()).sum::<u64>();
+            assert_eq!((fee, result.fee_paid_sat), (draft.fee_sat, Some(draft.fee_sat)));
+            // At least the rate asked, by weight, as BDK and the nodes count it.
+            assert!(fee * 1000 / bump.weight().to_wu() >= 5 * 250, "{fee} for {}", bump.weight());
+            assert_eq!(result.tx_id, bump.compute_txid().to_string());
+
+            let op = op_of(&s.kv, &result.tx_id);
+            assert_eq!((op.kind, op.state), (OperationKind::BtcFeeBump, OperationState::Submitted));
+            assert_eq!(op.replaces_txid.as_deref(), Some(txid.as_str()));
+            assert_eq!((op.summary.destination.as_str(), op.summary.amount_sat), (PAYEE, 30_000));
+            assert_eq!(op.summary.fee_sat, draft.fee_sat);
+
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Replaced);
+            assert_eq!(row(&s.w, &result.tx_id).status, TransactionStatus::Pending);
+            assert_eq!(s.w.bdk().balance().total().to_sat(), 100_000 - 30_000 - draft.fee_sat);
+            let events = s.w.take_events();
+            let kinds: Vec<_> =
+                events.iter().map(|e| (e.kind, e.transaction.id.as_str(), e.transaction.status)).collect();
+            assert_eq!(
+                kinds,
+                [
+                    (crate::domain::TransactionEventKind::Created, result.tx_id.as_str(), TransactionStatus::Pending),
+                    (crate::domain::TransactionEventKind::StatusChanged, txid.as_str(), TransactionStatus::Replaced),
+                ]
+            );
+        }
+
+        // A scan may have seen the send in a mempool later than the clock
+        // reads now: the bump still reads newer, or the wallet would keep
+        // the send as the live one.
+        #[test]
+        fn a_bump_reads_newer_than_its_send_whatever_the_clock() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let original = sent(&s.electrum, 0);
+            s.w.wallet.apply_unconfirmed_txs([(original, 50)]);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+
+            let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Replaced);
+            assert_eq!(row(&s.w, &bump).status, TransactionStatus::Pending);
+        }
+
+        // Once the bump confirms, the send it replaced reads replaced in
+        // the journal too, though it had already reached the network.
+        #[test]
+        fn a_confirmed_bump_settles_the_send_it_replaced_as_replaced() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+            // A scan that finds nothing new: the bump is still unconfirmed,
+            // and the send could still win.
+            block_on(s.w.apply_chain_update(bdk_wallet::Update::default())).unwrap();
+            assert_eq!(op_of(&s.kv, &txid).state, OperationState::Succeeded, "not before the bump confirms");
+
+            confirm(&mut s.w, &bump, 1);
+
+            assert_eq!(op_of(&s.kv, &txid).state, OperationState::Replaced);
+            assert_eq!(op_of(&s.kv, &bump).state, OperationState::Submitted);
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Replaced);
+            assert_eq!(row(&s.w, &bump).status, TransactionStatus::Confirmed);
+            assert_eq!(
+                s.w.list_transactions().iter().filter(|t| t.direction == TransactionDirection::Outgoing).count(),
+                2
+            );
+        }
+
+        // The send that confirms first wins: then the bump reads replaced,
+        // in the history and in the journal.
+        #[test]
+        fn a_send_that_confirms_before_its_bump_replaces_the_bump() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+
+            confirm(&mut s.w, &txid, 1);
+
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Confirmed);
+            assert_eq!(row(&s.w, &bump).status, TransactionStatus::Replaced);
+            assert_eq!(op_of(&s.kv, &bump).state, OperationState::Replaced);
+            assert_eq!(op_of(&s.kv, &txid).state, OperationState::Succeeded);
+            let events = s.w.take_events();
+            assert!(events
+                .iter()
+                .any(|e| e.transaction.id == bump && e.transaction.status == TransactionStatus::Replaced));
+        }
+
+        // A bump with no answer to its broadcast is unknown: it blocks the
+        // wallet, and no other bump starts until it is settled.
+        #[test]
+        fn an_unanswered_bump_is_unknown_and_no_second_bump_starts() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+
+            let err = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Bitcoin, .. }), "{err:?}");
+            let bump = sent(&s.electrum, 1).compute_txid().to_string();
+            let op = op_of(&s.kv, &bump);
+            assert_eq!((op.kind, op.state), (OperationKind::BtcFeeBump, OperationState::Unknown));
+            assert_eq!(op.replaces_txid.as_deref(), Some(txid.as_str()));
+            assert_eq!(
+                block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().map(|o| o.local_id),
+                Some(op.local_id)
+            );
+            // The wallet does not know which one the network took.
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Pending);
+
+            s.electrum.set_broadcast(Broadcast::Accept);
+            let again = block_on(s.w.prepare_fee_bump(&txid, 8.0)).unwrap_err();
+            assert_eq!(refusal(&again), Some(FeeBumpRefusal::OperationPending));
+            assert_eq!(s.electrum.broadcasts().len(), 2);
+        }
+
+        #[test]
+        fn a_refused_bump_is_rejected_and_the_send_stays_pending() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            s.electrum.set_broadcast(Broadcast::Reject("insufficient fee".into()));
+
+            let err = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap_err();
+
+            assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
+            let bump = sent(&s.electrum, 1).compute_txid().to_string();
+            assert_eq!(op_of(&s.kv, &bump).state, OperationState::Rejected);
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Pending);
+            assert!(!s.w.list_transactions().iter().any(|t| t.id == bump));
+        }
+
+        // Only an unconfirmed send of this wallet that signals
+        // replaceability can be bumped.
+        #[test]
+        fn only_an_unconfirmed_replaceable_send_of_this_wallet_is_bumped() {
+            use bdk_wallet::bitcoin::{absolute, transaction, OutPoint, Sequence, TxIn};
+            let mut s = setup();
+            for missing in ["not-a-txid", "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"] {
+                assert_eq!(
+                    refusal(&block_on(s.w.fee_bump_quote(missing)).unwrap_err()),
+                    Some(FeeBumpRefusal::NotFound)
+                );
+            }
+
+            // A deposit from another wallet, even one that signals, and
+            // whose fee the wallet can read.
+            let to = s.w.wallet.peek_address(KeychainKind::External, 1).address;
+            let theirs =
+                OutPoint::new("4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b".parse().unwrap(), 7);
+            s.w.wallet.insert_txout(theirs, TxOut { value: Amount::from_sat(80_000), script_pubkey: payee() });
+            let deposit = bdk_wallet::bitcoin::Transaction {
+                version: transaction::Version::TWO,
+                lock_time: absolute::LockTime::ZERO,
+                input: vec![TxIn {
+                    previous_output: theirs,
+                    sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                    ..Default::default()
+                }],
+                output: vec![TxOut { value: Amount::from_sat(70_000), script_pubkey: to.script_pubkey() }],
+            };
+            let deposit_id = deposit.compute_txid().to_string();
+            s.w.wallet.apply_unconfirmed_txs([(deposit, 1)]);
+            let err = block_on(s.w.fee_bump_quote(&deposit_id)).unwrap_err();
+            assert_eq!(refusal(&err), Some(FeeBumpRefusal::NotOutgoing));
+
+            // A send of this wallet that does not signal.
+            let psbt = {
+                let to = destination_script(&s.w.wallet, &request(0)).unwrap();
+                let mut builder = s.w.wallet.build_tx();
+                builder.add_recipient(to, Amount::from_sat(10_000));
+                builder.fee_rate(FeeRate::from_sat_per_kwu(500));
+                builder.set_exact_sequence(Sequence::MAX);
+                builder.finish().unwrap()
+            };
+            let final_tx = block_on(s.w.sign(psbt)).unwrap();
+            let final_id = final_tx.compute_txid().to_string();
+            s.w.wallet.apply_unconfirmed_txs([(final_tx, 1)]);
+            let err = block_on(s.w.fee_bump_quote(&final_id)).unwrap_err();
+            assert_eq!(refusal(&err), Some(FeeBumpRefusal::NotReplaceable));
+            assert_eq!(
+                refusal(&block_on(s.w.prepare_fee_bump(&final_id, 5.0)).unwrap_err()),
+                Some(FeeBumpRefusal::NotReplaceable)
+            );
+
+            // A send in a block.
+            confirm(&mut s.w, &final_id, 1);
+            let err = block_on(s.w.fee_bump_quote(&final_id)).unwrap_err();
+            assert_eq!(refusal(&err), Some(FeeBumpRefusal::Confirmed));
+            assert!(s.electrum.broadcasts().is_empty());
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+        }
+
+        // A later send from the change of a send would drop out with a bump
+        // of it: that send is not bumped, though the later one can be.
+        #[test]
+        fn a_send_whose_change_funds_a_later_send_is_not_bumped() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            // The only coin left is the change of that send.
+            let later = block_on(s.w.send_onchain(&pay(10_000))).unwrap().tx_id;
+            let spent = inputs(&sent(&s.electrum, 1));
+            assert!(spent.iter().all(|coin| coin.starts_with(txid.as_str())), "{spent:?}");
+
+            let quote = block_on(s.w.fee_bump_quote(&txid)).unwrap_err();
+            let prepare = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap_err();
+
+            assert_eq!(refusal(&quote), Some(FeeBumpRefusal::HasDescendants));
+            assert_eq!(refusal(&prepare), Some(FeeBumpRefusal::HasDescendants));
+            assert!(block_on(s.w.fee_bump_quote(&later)).is_ok());
+        }
+
+        // A peg-in funding keeps its txid: its order records it.
+        #[test]
+        fn a_peg_in_funding_is_not_bumped() {
+            let mut s = setup();
+            let prepared = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&prepared, "order-9")).unwrap();
+            let funding = block_on(s.w.submit_journaled(signed)).unwrap().tx_id;
+
+            assert_eq!(refusal(&block_on(s.w.fee_bump_quote(&funding)).unwrap_err()), Some(FeeBumpRefusal::PegFunding));
+            assert_eq!(
+                refusal(&block_on(s.w.prepare_fee_bump(&funding, 5.0)).unwrap_err()),
+                Some(FeeBumpRefusal::PegFunding)
+            );
+        }
+
+        // The extra fee comes from the change only: without change, or with
+        // too little for the rate, the bump is refused, even when the
+        // wallet holds another coin that could pay.
+        #[test]
+        fn a_bump_takes_its_fee_from_the_change_and_never_from_another_coin() {
+            let mut s = setup();
+            let small = block_on(s.w.send_onchain(&pay(99_000))).unwrap().tx_id;
+            // A coin that could pay any fee, confirmed: BDK would add it to
+            // a bump on its own.
+            let other = fund_from(&mut s.w, 500_000, 1);
+            confirm(&mut s.w, &other.txid.to_string(), 1);
+            let quote = block_on(s.w.fee_bump_quote(&small)).unwrap();
+            assert!(quote.change_sat > 0 && quote.change_sat < 1_000, "{}", quote.change_sat);
+            let max = quote.max_fee_rate_sat_per_vb.unwrap();
+
+            let err = block_on(s.w.prepare_fee_bump(&small, max + 10.0)).unwrap_err();
+
+            assert_eq!(refusal(&err), Some(FeeBumpRefusal::ChangeTooSmall));
+            // Up to the highest rate the change pays, it builds, from the
+            // send's own coins.
+            let draft = block_on(s.w.prepare_fee_bump(&small, max)).unwrap();
+            assert_eq!(draft.inputs, inputs(&sent(&s.electrum, 0)));
+            assert!(!draft.inputs.contains(&other.to_string()));
+            assert_eq!(draft.amount_sat, 99_000);
+
+            // A drain has no change at all.
+            let mut s = setup();
+            let drained = block_on(s.w.send_onchain(&drain())).unwrap().tx_id;
+            let quote = block_on(s.w.fee_bump_quote(&drained)).unwrap();
+            assert_eq!((quote.change_sat, quote.max_fee_rate_sat_per_vb), (0, None));
+            fund_from(&mut s.w, 500_000, 1);
+            let err = block_on(s.w.prepare_fee_bump(&drained, 5.0)).unwrap_err();
+            assert_eq!(refusal(&err), Some(FeeBumpRefusal::NoChange));
+        }
+
+        #[test]
+        fn a_bump_beats_the_send_by_the_relay_increment() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let quote = block_on(s.w.fee_bump_quote(&txid)).unwrap();
+
+            for rate in [2.0, quote.min_fee_rate_sat_per_vb - 0.1] {
+                let err = block_on(s.w.prepare_fee_bump(&txid, rate)).unwrap_err();
+                assert_eq!(refusal(&err), Some(FeeBumpRefusal::RateTooLow), "{rate}");
+            }
+            for rate in [f64::NAN, 0.0, -1.0, 1e6] {
+                let err = block_on(s.w.prepare_fee_bump(&txid, rate)).unwrap_err();
+                assert!(matches!(err, Error::InvalidFeeRate { chain: ChainId::Bitcoin, .. }), "{rate}: {err:?}");
+            }
+            let draft = block_on(s.w.prepare_fee_bump(&txid, quote.min_fee_rate_sat_per_vb)).unwrap();
+            assert!(draft.fee_sat >= quote.fee_sat + quote.vsize, "{} vs {}", draft.fee_sat, quote.fee_sat);
+            assert!(block_on(journal(&s.kv).list()).unwrap().len() == 1, "nothing journaled by a review");
+        }
+
+        // A payment with an unknown outcome blocks every new spend of the
+        // wallet, a bump included, at review and at confirm.
+        #[test]
+        fn no_bump_while_a_payment_has_an_unknown_outcome() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            fund_from(&mut s.w, 50_000, 1);
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            assert!(block_on(s.w.send_onchain(&request(10_000))).is_err());
+            s.electrum.set_broadcast(Broadcast::Accept);
+
+            let at_review = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap_err();
+            let at_confirm = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap_err();
+
+            assert_eq!(refusal(&at_review), Some(FeeBumpRefusal::OperationPending));
+            assert_eq!(refusal(&at_confirm), Some(FeeBumpRefusal::OperationPending));
+            assert_eq!(s.electrum.broadcasts().len(), 2, "the send and the unknown one only");
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 2);
+        }
+
+        // A bump draft is signed once, not after it expires, and not once
+        // the send it replaces confirmed.
+        #[test]
+        fn a_bump_draft_is_signed_once_and_only_while_its_send_is_unconfirmed() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let first = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            let late = block_on(s.w.prepare_fee_bump(&txid, 6.0)).unwrap();
+            // A bump draft is no send draft.
+            assert!(matches!(block_on(s.w.send_draft(&first.draft_id)), Err(Error::DraftStale { .. })));
+            s.w.clock.advance(crate::wallet::drafts::DRAFT_TTL_MS);
+            assert!(matches!(block_on(s.w.send_fee_bump(&late.draft_id)), Err(Error::DraftStale { .. })));
+            assert!(matches!(block_on(s.w.send_fee_bump(&first.draft_id)), Err(Error::DraftStale { .. })));
+
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+            let again = block_on(s.w.prepare_fee_bump(&txid, 6.0)).unwrap();
+            let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+            assert!(matches!(block_on(s.w.send_fee_bump(&draft.draft_id)), Err(Error::DraftStale { .. })));
+            // The send it was built against was replaced.
+            assert!(matches!(block_on(s.w.send_fee_bump(&again.draft_id)), Err(Error::DraftStale { .. })));
+
+            let next = block_on(s.w.prepare_fee_bump(&bump, 9.0)).unwrap();
+            confirm(&mut s.w, &bump, 1);
+            let err = block_on(s.w.send_fee_bump(&next.draft_id)).unwrap_err();
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            assert_eq!(s.electrum.broadcasts().len(), 2);
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 2);
+        }
+
+        // What is signed is what the review showed: a bump draft whose
+        // transaction pays the recipient less, pays someone else, or a
+        // higher fee, signs nothing.
+        #[test]
+        fn a_bump_that_differs_from_its_review_signs_nothing() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let mut tampered = |edit: &dyn Fn(&mut Psbt, &ScriptBuf), cheaper_by: u64| {
+                let id = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap().draft_id;
+                let mut psbt = s.w.bump_drafts.take(&id, 1_000).unwrap().psbt;
+                edit(&mut psbt, &payee());
+                let fee_sat = psbt.fee().unwrap().to_sat() - cheaper_by;
+                let draft = BumpDraft {
+                    psbt,
+                    replaces: Txid::from_str(&txid).unwrap(),
+                    destination: PAYEE.into(),
+                    amount_sat: 30_000,
+                    fee_sat,
+                };
+                let (id, _) = s.w.bump_drafts.insert(1_000, draft);
+                block_on(s.w.send_fee_bump(&id)).unwrap_err()
+            };
+            let change = |psbt: &mut Psbt, to: &ScriptBuf| {
+                psbt.unsigned_tx.output.iter().position(|o| &o.script_pubkey != to).unwrap()
+            };
+
+            let less = tampered(
+                &|psbt, to| {
+                    let c = change(psbt, to);
+                    let r = psbt.unsigned_tx.output.iter().position(|o| &o.script_pubkey == to).unwrap();
+                    psbt.unsigned_tx.output[r].value -= Amount::from_sat(1_000);
+                    psbt.unsigned_tx.output[c].value += Amount::from_sat(1_000);
+                },
+                0,
+            );
+            assert!(matches!(less, Error::AmountChanged { expected_sat: 30_000, actual_sat: 29_000 }), "{less:?}");
+
+            let elsewhere = tampered(
+                &|psbt, to| {
+                    let c = change(psbt, to);
+                    psbt.unsigned_tx.output[c].script_pubkey =
+                        Address::from_str("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+                            .unwrap()
+                            .assume_checked()
+                            .script_pubkey();
+                },
+                0,
+            );
+            assert!(elsewhere.to_string().contains("outside the wallet"), "{elsewhere}");
+
+            let dearer = tampered(&|_, _| {}, 1);
+            assert!(matches!(dearer, Error::FeeLimitExceeded { .. }), "{dearer:?}");
+
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1);
+        }
+
+        // A send whose coin another device spent reads replaced, not
+        // pending forever; the journal follows once that spend confirms.
+        #[test]
+        fn a_send_whose_coin_another_device_spent_reads_replaced() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let coin = inputs(&sent(&s.electrum, 0))[0].clone();
+
+            spend_elsewhere(&mut s.w, &coin);
+            s.w.refresh_cache(2_000);
+
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Replaced);
+            assert_eq!(op_of(&s.kv, &txid).state, OperationState::Succeeded, "the other spend is unconfirmed");
         }
     }
 

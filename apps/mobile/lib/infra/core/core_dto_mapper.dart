@@ -14,6 +14,7 @@ import '../../domain/entities/balance.dart';
 import '../../domain/entities/bitcoin_fee_rates.dart';
 import '../../domain/entities/broadcast_result.dart';
 import '../../domain/entities/chain.dart';
+import '../../domain/entities/fee_bump.dart';
 import '../../domain/entities/fee_estimate.dart';
 import '../../domain/entities/liquid_send_draft.dart';
 import '../../domain/entities/liquid_utxo.dart';
@@ -75,12 +76,14 @@ TransactionStatus statusFromDto(StatusDto s) => switch (s) {
       StatusDto.pending => TransactionStatus.pending,
       StatusDto.confirmed => TransactionStatus.confirmed,
       StatusDto.failed => TransactionStatus.failed,
+      StatusDto.replaced => TransactionStatus.replaced,
     };
 
 StatusDto statusToDto(TransactionStatus s) => switch (s) {
       TransactionStatus.pending => StatusDto.pending,
       TransactionStatus.confirmed => StatusDto.confirmed,
       TransactionStatus.failed => StatusDto.failed,
+      TransactionStatus.replaced => StatusDto.replaced,
     };
 
 TransactionSource sourceFromDto(SourceDto s) => switch (s) {
@@ -238,6 +241,30 @@ SendDraft sendDraftFromDto(SendDraftDto d) => SendDraft(
       expiresAt: _fromMs(d.expiresAtMs),
     );
 
+FeeBumpQuote feeBumpQuoteFromDto(FeeBumpQuoteDto d) => FeeBumpQuote(
+      txid: d.txid,
+      destination: d.destination,
+      amountSat: d.amountSat.toInt(),
+      feeSat: d.feeSat.toInt(),
+      vsize: d.vsize.toInt(),
+      feeRateSatPerVByte: d.feeRateSatPerVbyte,
+      minFeeRateSatPerVByte: d.minFeeRateSatPerVbyte,
+      changeSat: d.changeSat.toInt(),
+      maxFeeRateSatPerVByte: d.maxFeeRateSatPerVbyte,
+    );
+
+FeeBumpDraft feeBumpDraftFromDto(FeeBumpDraftDto d) => FeeBumpDraft(
+      draftId: d.draftId,
+      replacesTxid: d.replacesTxid,
+      destination: d.destination,
+      amountSat: d.amountSat.toInt(),
+      originalFeeSat: d.originalFeeSat.toInt(),
+      feeSat: d.feeSat.toInt(),
+      feeRateSatPerVByte: d.feeRateSatPerVbyte,
+      inputs: List.unmodifiable(d.inputs),
+      expiresAt: _fromMs(d.expiresAtMs),
+    );
+
 BitcoinFeeRates bitcoinFeeRatesFromDto(BitcoinFeeRatesDto d) => BitcoinFeeRates(
       lowSatPerVByte: d.lowSatPerVbyte.toInt(),
       mediumSatPerVByte: d.mediumSatPerVbyte.toInt(),
@@ -292,6 +319,17 @@ final RegExp _corePrefix = RegExp(
   r'^(wallet service failed on \w+|sync failed on \w+): ',
 );
 
+/// The reason the core gives at the end of a refused fee bump:
+/// `fee bump refused: <reason>`.
+final RegExp _feeBumpReason = RegExp(r'fee bump refused: ([a-z_]+)');
+
+/// Why the core refused a fee bump, from the message of a
+/// [CoreErrorKind.feeBumpRefused] error.
+FeeBumpRefusal feeBumpRefusalFromCoreError(CoreError e) {
+  final code = _feeBumpReason.firstMatch(e.message)?.group(1);
+  return code == null ? FeeBumpRefusal.other : FeeBumpRefusal.fromCode(code);
+}
+
 /// Returns the [CoreError] message without the core's variant prefix.
 ///
 /// A `service` error then carries the same text as the old lwk/bdk
@@ -320,8 +358,12 @@ ServiceFailure serviceFailureFromCoreError(
         CoreErrorKind.feeLimitExceeded => ServiceFailureKind.feeLimitExceeded,
         CoreErrorKind.amountChanged => ServiceFailureKind.amountChanged,
         CoreErrorKind.draftStale => ServiceFailureKind.draftStale,
+        CoreErrorKind.feeBumpRefused => ServiceFailureKind.feeBumpRefused,
         _ => ServiceFailureKind.general,
       },
+      feeBumpRefusal: e.kind == CoreErrorKind.feeBumpRefused
+          ? feeBumpRefusalFromCoreError(e)
+          : null,
       cause: e,
       stackTrace: stackTrace);
 }

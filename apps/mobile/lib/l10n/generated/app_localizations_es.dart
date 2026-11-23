@@ -7389,4 +7389,107 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get human_verification_payment_label => 'Pago de verificación';
+
+  @override
+  String get tx_status_replaced => 'Reemplazado';
+
+  @override
+  String get tx_status_replaced_fem => 'Reemplazada';
+
+  @override
+  String get tx_detail_replaced_note =>
+      'Otra transacción que gasta las mismas monedas reemplazó a esta, como una aceleración. Esta no movió dinero: el pago sale una sola vez.';
+
+  @override
+  String get tx_speed_up_action => 'Acelerar';
+
+  @override
+  String get tx_speed_up_subtitle => 'Pagar una comisión mayor';
+
+  @override
+  String get tx_speed_up_blocked => 'Otro pago se está verificando';
+
+  @override
+  String get speed_up_title => 'Acelerar transacción';
+
+  @override
+  String get speed_up_intro =>
+      'Paga una comisión mayor para que la red confirme este pago antes. El destinatario y el monto siguen iguales; la comisión extra sale de tu cambio.';
+
+  @override
+  String get speed_up_current_fee => 'Comisión actual';
+
+  @override
+  String get speed_up_new_fee => 'Nueva comisión';
+
+  @override
+  String get speed_up_extra_fee => 'Comisión extra';
+
+  @override
+  String get speed_up_fee_rate => 'Comisión por vbyte';
+
+  @override
+  String get speed_up_recipient_gets => 'El destinatario recibe';
+
+  @override
+  String speed_up_min_rate(String rate) {
+    return 'Mínimo para acelerar: $rate sat/vB';
+  }
+
+  @override
+  String speed_up_rate_too_low(String rate) {
+    return 'La nueva tasa debe ser de al menos $rate sat/vB para reemplazar esta transacción.';
+  }
+
+  @override
+  String speed_up_use_rate(String rate) {
+    return 'Usar $rate sat/vB';
+  }
+
+  @override
+  String speed_up_change_too_small(String rate) {
+    return 'El cambio de esta transacción no paga esa tasa. El máximo es $rate sat/vB.';
+  }
+
+  @override
+  String get speed_up_no_change =>
+      'Esta transacción no tiene cambio para pagar la comisión extra, así que no se puede acelerar.';
+
+  @override
+  String get speed_up_unavailable =>
+      'Esta transacción ya no se puede acelerar: fue confirmada o reemplazada.';
+
+  @override
+  String get speed_up_pending_operation =>
+      'Otro pago de esta billetera está sin confirmar. Acelera este cuando se verifique.';
+
+  @override
+  String get speed_up_has_descendants =>
+      'Otro envío de esta billetera ya usa el cambio de esta transacción. Acelerarla cancelaría ese envío.';
+
+  @override
+  String get speed_up_review_again =>
+      'La revisión expiró o la billetera cambió. Revisa la aceleración de nuevo.';
+
+  @override
+  String get speed_up_review => 'Revisar aceleración';
+
+  @override
+  String get speed_up_change_rate => 'Cambiar tasa';
+
+  @override
+  String get speed_up_extra_from_change =>
+      'La comisión extra sale del cambio de esta transacción. No se usa ninguna otra moneda.';
+
+  @override
+  String get speed_up_sent_title => 'Transacción acelerada';
+
+  @override
+  String get speed_up_sent_body =>
+      'La nueva comisión está en la red. En el historial, la transacción anterior aparece como reemplazada.';
+
+  @override
+  String speed_up_failed(String error) {
+    return 'No se pudo acelerar: $error';
+  }
 }

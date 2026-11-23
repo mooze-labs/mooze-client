@@ -99,4 +99,9 @@ enum CoreErrorKind {
   /// the wallet changed, or a coin it spends is spent or reserved.
   /// Nothing was signed; the user reviews again.
   draftStale,
+
+  /// The wallet does not bump the fee of this transaction, or not at this
+  /// rate. Nothing was signed. The message ends with the reason:
+  /// `fee bump refused: <reason>`.
+  feeBumpRefused,
 }

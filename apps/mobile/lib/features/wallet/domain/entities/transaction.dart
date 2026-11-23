@@ -3,7 +3,9 @@ import '../enums/blockchain.dart';
 
 enum TransactionType { send, receive, swap, redeposit, submarine, unknown }
 
-enum TransactionStatus { pending, confirmed, failed, refundable }
+/// [replaced]: another transaction spent its coins, such as a fee bump of
+/// it. It moved no money.
+enum TransactionStatus { pending, confirmed, failed, refundable, replaced }
 
 class Transaction {
   final String id;

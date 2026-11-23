@@ -10,7 +10,16 @@ import 'wallet.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// What an operation does.
-enum OperationKindDto { btcSend, liquidSend, assetSwap, pegIn, pegOut }
+enum OperationKindDto {
+  btcSend,
+  liquidSend,
+  assetSwap,
+  pegIn,
+  pegOut,
+
+  /// A fee bump of a Bitcoin send.
+  btcFeeBump,
+}
 
 /// Where an operation stands. See `mooze_core::store::operations`.
 enum OperationStateDto {
@@ -43,6 +52,9 @@ class OutgoingOperationDto {
   final BigInt amountSat;
   final BigInt feeSat;
   final String? txid;
+
+  /// For a fee bump: the transaction it replaces.
+  final String? replacesTxid;
   final BigInt? lastCheckedMs;
   final String? detail;
 
@@ -58,6 +70,7 @@ class OutgoingOperationDto {
     required this.amountSat,
     required this.feeSat,
     this.txid,
+    this.replacesTxid,
     this.lastCheckedMs,
     this.detail,
   });
@@ -75,6 +88,7 @@ class OutgoingOperationDto {
       amountSat.hashCode ^
       feeSat.hashCode ^
       txid.hashCode ^
+      replacesTxid.hashCode ^
       lastCheckedMs.hashCode ^
       detail.hashCode;
 
@@ -94,6 +108,7 @@ class OutgoingOperationDto {
           amountSat == other.amountSat &&
           feeSat == other.feeSat &&
           txid == other.txid &&
+          replacesTxid == other.replacesTxid &&
           lastCheckedMs == other.lastCheckedMs &&
           detail == other.detail;
 }

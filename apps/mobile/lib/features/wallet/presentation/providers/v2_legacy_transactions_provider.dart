@@ -403,6 +403,7 @@ legacy.Transaction _buildPegSwapRow(
         v2.TransactionStatus.pending => legacy.TransactionStatus.pending,
         v2.TransactionStatus.confirmed => legacy.TransactionStatus.confirmed,
         v2.TransactionStatus.failed => legacy.TransactionStatus.failed,
+        v2.TransactionStatus.replaced => legacy.TransactionStatus.replaced,
       };
   final pegStatus = mapStatus(peg.status);
   final bdkStatus = bdk == null ? null : mapStatus(bdk.status);
