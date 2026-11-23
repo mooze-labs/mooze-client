@@ -6140,6 +6140,7 @@ impl SseDecode for crate::api::types::CoreErrorKind {
             11 => crate::api::types::CoreErrorKind::AmountChanged,
             12 => crate::api::types::CoreErrorKind::DraftStale,
             13 => crate::api::types::CoreErrorKind::FeeBumpRefused,
+            14 => crate::api::types::CoreErrorKind::PegAddressMismatch,
             _ => unreachable!("Invalid variant for CoreErrorKind: {}", inner),
         };
     }
@@ -8174,6 +8175,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::CoreErrorKind {
             Self::AmountChanged => 11.into_dart(),
             Self::DraftStale => 12.into_dart(),
             Self::FeeBumpRefused => 13.into_dart(),
+            Self::PegAddressMismatch => 14.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -9760,6 +9762,7 @@ impl SseEncode for crate::api::types::CoreErrorKind {
                 crate::api::types::CoreErrorKind::AmountChanged => 11,
                 crate::api::types::CoreErrorKind::DraftStale => 12,
                 crate::api::types::CoreErrorKind::FeeBumpRefused => 13,
+                crate::api::types::CoreErrorKind::PegAddressMismatch => 14,
                 _ => {
                     unimplemented!("");
                 }

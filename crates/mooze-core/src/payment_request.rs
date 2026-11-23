@@ -92,6 +92,25 @@ mod tests {
         assert!(parse(&format!("bitcoin:{conf}"), m).is_err());
     }
 
+    // A peg checks its addresses with the same parsing: the chain asked
+    // for, on the app's network, in one text per address.
+    #[test]
+    fn canonical_address_is_of_the_chain_and_the_network() {
+        let m = AppNetwork::Mainnet;
+        assert_eq!(canonical_address(BC1, ChainId::Bitcoin, m).as_deref(), Some(BC1));
+        assert_eq!(canonical_address(&BC1.to_uppercase(), ChainId::Bitcoin, m).as_deref(), Some(BC1));
+        assert_eq!(canonical_address(BTC, ChainId::Bitcoin, AppNetwork::Testnet).as_deref(), Some(BTC));
+        assert_eq!(canonical_address(BTC, ChainId::Bitcoin, m), None);
+        assert_eq!(canonical_address(BC1, ChainId::Liquid, m), None);
+        assert_eq!(canonical_address(BC1, ChainId::Lightning, m), None);
+        let conf = liquid(&AddressParams::LIQUID, true, false);
+        assert_eq!(canonical_address(&conf, ChainId::Liquid, m), Some(conf.clone()));
+        assert_eq!(canonical_address(&conf, ChainId::Bitcoin, m), None);
+        assert_eq!(canonical_address(&conf, ChainId::Liquid, AppNetwork::Testnet), None);
+        assert_eq!(canonical_address(&liquid(&AddressParams::LIQUID, false, false), ChainId::Liquid, m), None);
+        assert_eq!(canonical_address("bc1ext", ChainId::Bitcoin, m), None);
+    }
+
     #[test]
     fn lightning_is_refused_in_every_form() {
         for input in [
@@ -246,13 +265,32 @@ fn liquid_params(n: AppNetwork) -> &'static AddressParams {
 }
 
 fn is_bitcoin_address(address: &str, n: AppNetwork) -> bool {
-    bitcoin::Address::<NetworkUnchecked>::from_str(address).is_ok_and(|a| a.is_valid_for_network(bitcoin_network(n)))
+    canonical_address(address, ChainId::Bitcoin, n).is_some()
 }
 
 /// A confidential Liquid address of the network. The wallet blinds every
 /// output, so the core refuses an unconfidential one.
 fn is_liquid_address(address: &str, n: AppNetwork) -> bool {
-    elements::Address::from_str(address).is_ok_and(|a| a.params == liquid_params(n) && a.blinding_pubkey.is_some())
+    canonical_address(address, ChainId::Liquid, n).is_some()
+}
+
+/// `address` in its canonical text, when it is an address of `chain` on
+/// `network` that the wallet can pay: a Bitcoin address, or a confidential
+/// Liquid one. `None` for anything else, an address of another network
+/// included. Two spellings of one address (bech32 in capitals) give the
+/// same text.
+pub fn canonical_address(address: &str, chain: ChainId, network: AppNetwork) -> Option<String> {
+    match chain {
+        ChainId::Bitcoin => bitcoin::Address::<NetworkUnchecked>::from_str(address)
+            .ok()
+            .and_then(|a| a.require_network(bitcoin_network(network)).ok())
+            .map(|a| a.to_string()),
+        ChainId::Liquid => elements::Address::from_str(address)
+            .ok()
+            .filter(|a| a.params == liquid_params(network) && a.blinding_pubkey.is_some())
+            .map(|a| a.to_string()),
+        ChainId::Lightning | ChainId::Aggregate => None,
+    }
 }
 
 /// Reads a payment request strictly: a real address of `network` (Bitcoin,

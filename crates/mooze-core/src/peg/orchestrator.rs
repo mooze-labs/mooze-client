@@ -2,8 +2,10 @@
 
 use std::future::Future;
 
-use super::entities::{PegDirection, PegError, PegOrder, PegPhase};
+use super::entities::{PegAddressField, PegDirection, PegError, PegOrder, PegPhase};
 use super::repository::PegRepository;
+use crate::domain::{AppNetwork, ChainId};
+use crate::payment_request::canonical_address;
 use crate::ports::{MaybeSend, MaybeSync};
 use crate::wallet::fees::{bitcoin_fee_rate, liquid_fee_rate};
 use crate::Result;
@@ -161,12 +163,14 @@ pub struct PegOrchestrator<R, W, S> {
     repository: R,
     wallet: W,
     store: S,
+    /// Network of the app: an external payout address must be of it.
+    network: AppNetwork,
 }
 
 impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
-    /// New orchestrator.
-    pub fn new(repository: R, wallet: W, store: S) -> Self {
-        Self { repository, wallet, store }
+    /// New orchestrator for the wallets of `network`.
+    pub fn new(repository: R, wallet: W, store: S, network: AppNetwork) -> Self {
+        Self { repository, wallet, store, network }
     }
 
     /// The repository.
@@ -208,17 +212,25 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
         })
     }
 
-    async fn resolve_payout_address(
+    /// The external payout address in its canonical text, or `None` to pay
+    /// the own wallet. Only a peg-out takes one, and only a Bitcoin address
+    /// of the app's network: SideSwap would pay any address it accepts, and
+    /// BTC sent to an address of another network is lost.
+    fn external_payout_address(
         &self,
         direction: PegDirection,
         external: Option<&str>,
-    ) -> std::result::Result<String, PegError> {
-        if let Some(ext) = external.map(str::trim).filter(|e| !e.is_empty()) {
-            if direction.is_peg_in() {
-                return Err(PegError::WalletFailure("peg-in deve receber em endereço da própria carteira".into()));
-            }
-            return Ok(ext.to_owned());
+    ) -> std::result::Result<Option<String>, PegError> {
+        let Some(ext) = external.map(str::trim).filter(|e| !e.is_empty()) else {
+            return Ok(None);
+        };
+        if direction.is_peg_in() {
+            return Err(PegError::WalletFailure("peg-in deve receber em endereço da própria carteira".into()));
         }
+        canonical_address(ext, ChainId::Bitcoin, self.network).map(Some).ok_or(PegError::InvalidPayoutAddress)
+    }
+
+    async fn own_payout_address(&self, direction: PegDirection) -> std::result::Result<String, PegError> {
         if direction.is_peg_in() {
             self.wallet.liquid_payout_address().await
         } else {
@@ -237,9 +249,12 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
     /// It never broadcasts an amount below the minimum of SideSwap, which
     /// does not process such a peg: the funds could be lost. The check does
     /// not rely on a previous [`Self::quote`]. Nor does it create an order
-    /// at a fee rate the funding wallet would refuse.
+    /// at a fee rate the funding wallet would refuse, or for an external
+    /// payout address that is not a Bitcoin address of the app's network.
     ///
-    /// A peg-out also gets a return address before any L-BTC leaves (see
+    /// Before any funding, the order SideSwap reports must be the one asked
+    /// for (see [`Self::confirm_order`]). A peg-out also gets a return
+    /// address before any L-BTC leaves (see
     /// [`Self::register_return_address`]): if the deposit still falls below
     /// the minimum, SideSwap sends it back to the wallet.
     pub async fn execute(
@@ -251,23 +266,25 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
         external_payout_address: Option<&str>,
     ) -> std::result::Result<PegExecution, PegError> {
         ensure_fee_rate(direction, fee_rate_sat_per_vbyte)?;
+        let external = self.external_payout_address(direction, external_payout_address)?;
         let minimum = self.repository.get_limits().await?.minimum_for(direction);
         if !drain {
             ensure_minimum(amount_sat, minimum)?;
         }
-        let payout = self.resolve_payout_address(direction, external_payout_address).await?;
+        let payout = match external {
+            Some(address) => address,
+            None => self.own_payout_address(direction).await?,
+        };
         let order = self.repository.create_order(direction, &payout).await?;
 
         if let Err(e) = self.store.record_created(&order, amount_sat).await {
             return Err(PegError::WalletFailure(format!("falha ao registrar operação: {e}")));
         }
 
-        if !order.direction.is_peg_in() {
-            if let Err(e) = self.register_return_address(&order).await {
-                // Nothing was broadcast: the order is dead, the user can retry.
-                self.mark_failed(&order.order_id, &e).await;
-                return Err(e);
-            }
+        if let Err(e) = self.confirm_order(&order, &payout).await {
+            // Nothing was signed or sent: the order is dead, the user can retry.
+            self.mark_failed(&order.order_id, &e).await;
+            return Err(e);
         }
 
         let quote = if order.direction.is_peg_in() {
@@ -337,8 +354,39 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
         }
     }
 
+    /// Reads the order back from SideSwap before any funding. It must pay
+    /// out to `payout`, the address asked for, and take the deposit at the
+    /// address given at creation: a server or a connection that changed
+    /// either would get the funds. A peg-out must also report its return
+    /// address (see [`Self::register_return_address`]).
+    async fn confirm_order(&mut self, order: &PegOrder, payout: &str) -> std::result::Result<(), PegError> {
+        let return_address =
+            if order.direction.is_peg_in() { None } else { Some(self.register_return_address(order).await?) };
+        let status = self.repository.get_status(order.direction, &order.order_id).await?;
+        let (payout_chain, deposit_chain) = if order.direction.is_peg_in() {
+            (ChainId::Liquid, ChainId::Bitcoin)
+        } else {
+            (ChainId::Bitcoin, ChainId::Liquid)
+        };
+        ensure_same_address(PegAddressField::Payout, payout_chain, self.network, payout, &status.payout_address)?;
+        ensure_same_address(
+            PegAddressField::Deposit,
+            deposit_chain,
+            self.network,
+            &order.deposit_address,
+            &status.deposit_address,
+        )?;
+        if let Some(address) = return_address {
+            if status.return_address.as_deref() != Some(address.as_str()) {
+                return Err(PegError::ProviderRejected("endereço de devolução não foi registrado".into()));
+            }
+        }
+        Ok(())
+    }
+
     /// Gives a peg-out order the address of our own Liquid wallet as its
-    /// return address, and reads it back from the order status.
+    /// return address. Returns the address, which the order status must
+    /// then report.
     ///
     /// SideSwap returns a peg-out deposit below its minimum
     /// (`InsufficientAmount`) to this address, minus the network fee.
@@ -346,14 +394,10 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
     /// the BTC goes to an external address: the L-BTC left this wallet. A
     /// peg-in has no return: SideSwap keeps BTC below the minimum, so the
     /// minimum check is its only guard.
-    async fn register_return_address(&mut self, order: &PegOrder) -> std::result::Result<(), PegError> {
+    async fn register_return_address(&mut self, order: &PegOrder) -> std::result::Result<String, PegError> {
         let address = self.wallet.liquid_payout_address().await?;
         self.repository.set_return_address(&order.order_id, &address).await?;
-        let status = self.repository.get_status(order.direction, &order.order_id).await?;
-        if status.return_address.as_deref() != Some(address.as_str()) {
-            return Err(PegError::ProviderRejected("endereço de devolução não foi registrado".into()));
-        }
-        Ok(())
+        Ok(address)
     }
 
     async fn mark_failed(&self, order_id: &str, error: &PegError) {
@@ -369,6 +413,23 @@ fn ensure_minimum(amount_sat: u64, minimum_sat: u64) -> std::result::Result<(), 
         return Err(PegError::BelowMinimum { minimum_sat, actual_sat: amount_sat });
     }
     Ok(())
+}
+
+/// Refuses an address of the order, as SideSwap reports it, other than the
+/// expected one. Two spellings of one address of `chain` on `network`
+/// (bech32 in capitals) are the same address.
+fn ensure_same_address(
+    field: PegAddressField,
+    chain: ChainId,
+    network: AppNetwork,
+    expected: &str,
+    actual: &str,
+) -> std::result::Result<(), PegError> {
+    let canonical = |address: &str| canonical_address(address, chain, network);
+    if expected == actual || canonical(expected).is_some_and(|e| Some(e) == canonical(actual)) {
+        return Ok(());
+    }
+    Err(PegError::AddressMismatch { field, expected: expected.to_owned(), actual: actual.to_owned() })
 }
 
 /// Refuses a fee rate that the funding wallet would refuse, before an
@@ -396,6 +457,12 @@ pub(crate) mod tests {
     use crate::testing::block_on;
     use crate::Error;
 
+    /// Mainnet Bitcoin addresses, for the checks that parse them.
+    const BC1: &str = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+    const BC1_OTHER: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    /// A testnet Bitcoin address.
+    const TB1: &str = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx";
+
     pub(crate) const LIMITS: PegServerLimits = PegServerLimits {
         min_peg_in_sat: 10_000,
         min_peg_out_sat: 25_000,
@@ -407,26 +474,50 @@ pub(crate) mod tests {
 
     pub(crate) struct FakeRepo {
         pub log: Log,
+        /// Answer to a status read. `None`: the order last created, as the
+        /// server keeps it, with the return address registered; a failure
+        /// before any order.
         pub status: Option<std::result::Result<PegProgress, PegError>>,
         /// Answer to a return address registration.
         pub return_answer: std::result::Result<(), PegError>,
+        created: Option<PegOrder>,
+        return_address: Option<String>,
     }
 
     impl FakeRepo {
         pub(crate) fn new(log: Log, status: Option<std::result::Result<PegProgress, PegError>>) -> Self {
-            Self { log, status, return_answer: Ok(()) }
+            Self { log, status, return_answer: Ok(()), created: None, return_address: None }
+        }
+
+        /// The status of the order last created, as the server keeps it.
+        fn kept_status(&self) -> std::result::Result<PegProgress, PegError> {
+            let order = self.created.as_ref().ok_or_else(|| PegError::TransportFailure("none".into()))?;
+            Ok(PegProgress {
+                order_id: order.order_id.clone(),
+                direction: order.direction,
+                phase: PegPhase::AwaitingDeposit,
+                deposits: vec![],
+                deposit_address: order.deposit_address.clone(),
+                payout_address: order.payout_address.clone(),
+                return_address: self.return_address.clone(),
+            })
         }
     }
 
     /// The status of `order-1`, a peg-out, with `return_address` registered.
     fn peg_out_status(return_address: Option<&str>) -> PegProgress {
+        reported(PegDirection::PegOut, "lq1-deposit", "bc1-own", return_address)
+    }
+
+    /// The status of `order-1` as the server reports it.
+    fn reported(direction: PegDirection, deposit: &str, payout: &str, return_address: Option<&str>) -> PegProgress {
         PegProgress {
             order_id: "order-1".into(),
-            direction: PegDirection::PegOut,
+            direction,
             phase: PegPhase::AwaitingDeposit,
             deposits: vec![],
-            deposit_address: "lq1-deposit".into(),
-            payout_address: "bc1-own".into(),
+            deposit_address: deposit.into(),
+            payout_address: payout.into(),
             return_address: return_address.map(str::to_owned),
         }
     }
@@ -441,14 +532,16 @@ pub(crate) mod tests {
             payout_address: &str,
         ) -> impl Future<Output = std::result::Result<PegOrder, PegError>> + MaybeSend {
             self.log.lock().unwrap().push(format!("create:{payout_address}"));
-            ready(Ok(PegOrder {
+            let order = PegOrder {
                 order_id: "order-1".into(),
                 direction,
                 deposit_address: if direction.is_peg_in() { "bc1-deposit".into() } else { "lq1-deposit".into() },
                 payout_address: payout_address.to_owned(),
                 created_at_ms: 1,
                 expires_at_ms: None,
-            }))
+            };
+            self.created = Some(order.clone());
+            ready(Ok(order))
         }
         fn get_status(
             &mut self,
@@ -456,7 +549,7 @@ pub(crate) mod tests {
             _order_id: &str,
         ) -> impl Future<Output = std::result::Result<PegProgress, PegError>> + MaybeSend {
             self.log.lock().unwrap().push("status".into());
-            ready(self.status.clone().unwrap_or(Err(PegError::TransportFailure("none".into()))))
+            ready(self.status.clone().unwrap_or_else(|| self.kept_status()))
         }
         fn set_return_address(
             &mut self,
@@ -464,6 +557,9 @@ pub(crate) mod tests {
             address: &str,
         ) -> impl Future<Output = std::result::Result<(), PegError>> + MaybeSend {
             self.log.lock().unwrap().push(format!("return:{order_id}:{address}"));
+            if self.return_answer.is_ok() {
+                self.return_address = Some(address.to_owned());
+            }
             ready(self.return_answer.clone())
         }
     }
@@ -493,6 +589,18 @@ pub(crate) mod tests {
     }
 
     impl FakeWallet {
+        /// A wallet whose every step succeeds.
+        fn new(log: &Log) -> Self {
+            Self {
+                log: log.clone(),
+                fail_quote: false,
+                fail_sign: false,
+                broadcast: Broadcast::Accepted,
+                signed_as: None,
+                drain_balance: 0,
+            }
+        }
+
         fn sign(&self, chain: &str, order_id: &str, q: PegFundingQuote<String>) -> SignedPegFunding<String> {
             self.log.lock().unwrap().push(format!("sign-{chain}:{order_id}:{}", q.handle));
             let (amount_sat, network_fee_sat) = self.signed_as.unwrap_or((q.amount_sat, q.network_fee_sat));
@@ -623,8 +731,9 @@ pub(crate) mod tests {
         let log: Log = Arc::default();
         (
             PegOrchestrator::new(
-                // SideSwap keeps the return address that the peg-out registers.
-                FakeRepo::new(log.clone(), Some(Ok(peg_out_status(Some("lq1-own"))))),
+                // SideSwap keeps the order as asked, and the return address
+                // that the peg-out registers.
+                FakeRepo::new(log.clone(), None),
                 FakeWallet {
                     log: log.clone(),
                     fail_quote,
@@ -634,6 +743,7 @@ pub(crate) mod tests {
                     drain_balance,
                 },
                 LogStore { log: log.clone(), fail: fail_store, fail_funded: false },
+                AppNetwork::Mainnet,
             ),
             log,
         )
@@ -745,12 +855,17 @@ pub(crate) mod tests {
     }
 
     // A peg-in below the minimum is lost: SideSwap has no return for BTC.
-    // The minimum check is its only guard.
+    // The minimum check is its only guard. Its order is still read back
+    // before the funding.
     #[test]
     fn a_peg_in_registers_no_return_address() {
         let (mut o, log) = orch(false, false, false);
         block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)).unwrap();
-        assert!(logged(&log, &["return", "status"]).is_empty());
+        assert!(logged(&log, &["return"]).is_empty());
+        assert_eq!(
+            logged(&log, &["create:", "status", "quote"]),
+            ["create:lq1-own", "status", "quote-btc:bc1-deposit"]
+        );
     }
 
     // Without a confirmed return address, a peg-out deposit below the
@@ -806,8 +921,8 @@ pub(crate) mod tests {
     #[test]
     fn payout_address_rules() {
         let (mut o, log) = orch(false, false, false);
-        block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(" bc1ext "))).unwrap();
-        assert_eq!(log.lock().unwrap()[0], "create:bc1ext");
+        block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(&format!(" {BC1} ")))).unwrap();
+        assert_eq!(log.lock().unwrap()[0], format!("create:{BC1}"));
         // The BTC goes to the external address, but a return still comes back
         // to our own wallet, which sent the L-BTC.
         assert!(log.lock().unwrap().contains(&"return:order-1:lq1-own".to_owned()));
@@ -818,6 +933,160 @@ pub(crate) mod tests {
         let (mut o, log) = orch(false, false, false);
         block_on(o.execute(PegDirection::PegIn, 30_000, None, false, Some("  "))).unwrap();
         assert_eq!(log.lock().unwrap()[0], "create:lq1-own");
+    }
+
+    /// A confidential Liquid mainnet address.
+    fn liquid_address() -> String {
+        use lwk_wollet::elements::bitcoin::{secp256k1, PublicKey};
+        use lwk_wollet::elements::{Address, AddressParams};
+        let g = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+        let blinder: secp256k1::PublicKey = g.parse().unwrap();
+        Address::p2wpkh(&g.parse::<PublicKey>().unwrap(), Some(blinder), &AddressParams::LIQUID).to_string()
+    }
+
+    // SideSwap pays any address it accepts, and BTC sent to an address of
+    // another network is lost. An external payout address that is not a
+    // Bitcoin address of the app's network is refused before any order.
+    #[test]
+    fn an_invalid_external_payout_address_creates_no_order() {
+        let bad_checksum = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlj";
+        for address in ["bc1ext", TB1, bad_checksum, &liquid_address(), "lnbc10u1p0xlkhkpp5test", "bitcoin:x"] {
+            let (mut o, log) = orch(false, false, false);
+
+            let result = block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(address)));
+
+            assert_eq!(result, Err(PegError::InvalidPayoutAddress), "{address}");
+            assert!(log.lock().unwrap().is_empty(), "{address}: {:?}", log.lock().unwrap());
+        }
+        // The network of the app decides.
+        let (mut o, log) = orch(false, false, false);
+        o.network = AppNetwork::Testnet;
+        assert_eq!(
+            block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(BC1))),
+            Err(PegError::InvalidPayoutAddress)
+        );
+        block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(TB1))).unwrap();
+        assert_eq!(logged(&log, &["create:"]), [format!("create:{TB1}")]);
+        // A valid address goes to SideSwap in its canonical text.
+        let (mut o, log) = orch(false, false, false);
+        block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(&BC1.to_uppercase()))).unwrap();
+        assert_eq!(logged(&log, &["create:"]), [format!("create:{BC1}")]);
+    }
+
+    // SideSwap pays out to the address its order holds, and the funding
+    // goes to the deposit address of the order. Before any funding the
+    // order is read back: an address other than the payout asked for, or
+    // the deposit given at creation, aborts the peg before anything is
+    // signed, journaled or sent.
+    #[test]
+    fn a_server_status_with_another_address_aborts_before_funding() {
+        for direction in [PegDirection::PegIn, PegDirection::PegOut] {
+            // The order as created, and the return address it registers.
+            let (deposit, payout, ret) = if direction.is_peg_in() {
+                ("bc1-deposit", "lq1-own", None)
+            } else {
+                ("lq1-deposit", "bc1-own", Some("lq1-own"))
+            };
+            for (field, status, expected, actual) in [
+                (PegAddressField::Payout, reported(direction, deposit, "other-payout", ret), payout, "other-payout"),
+                (PegAddressField::Deposit, reported(direction, "other-deposit", payout, ret), deposit, "other-deposit"),
+            ] {
+                let case = format!("{direction:?} {field:?}");
+                let (mut o, log) = orch(false, false, false);
+                o.repository_mut().status = Some(Ok(status));
+
+                let result = block_on(o.execute(direction, 30_000, None, false, None));
+
+                let mismatch = PegError::AddressMismatch { field, expected: expected.into(), actual: actual.into() };
+                assert_eq!(result, Err(mismatch), "{case}");
+                assert!(logged(&log, &["quote", "sign", "funded", "broadcast", "abandon"]).is_empty(), "{case}");
+                assert_eq!(log.lock().unwrap().last().unwrap(), "terminal:order-1:failed", "{case}");
+            }
+        }
+    }
+
+    // An address is compared as an address: the payout asked for, in
+    // capitals, is the same one. Another real address is not.
+    #[test]
+    fn the_order_addresses_are_compared_as_addresses() {
+        let (mut o, log) = orch(false, false, false);
+        o.repository_mut().status =
+            Some(Ok(reported(PegDirection::PegOut, "lq1-deposit", &BC1.to_uppercase(), Some("lq1-own"))));
+        block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(BC1))).unwrap();
+        assert_eq!(logged(&log, &["broadcast"]), ["broadcast:lwk-txid"]);
+
+        let (mut o, log) = orch(false, false, false);
+        o.repository_mut().status = Some(Ok(reported(PegDirection::PegOut, "lq1-deposit", BC1_OTHER, Some("lq1-own"))));
+        assert_eq!(
+            block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(BC1))),
+            Err(PegError::AddressMismatch {
+                field: PegAddressField::Payout,
+                expected: BC1.into(),
+                actual: BC1_OTHER.into()
+            })
+        );
+        assert!(logged(&log, &["quote", "broadcast"]).is_empty());
+    }
+
+    // An order that cannot be read back is not funded either.
+    #[test]
+    fn a_peg_in_whose_order_cannot_be_read_back_is_never_funded() {
+        for error in [PegError::TransportFailure("down".into()), PegError::OrderNotFound("order-1".into())] {
+            let (mut o, log) = orch(false, false, false);
+            o.repository_mut().status = Some(Err(error.clone()));
+
+            assert_eq!(block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)), Err(error));
+            assert!(logged(&log, &["quote", "sign", "funded", "broadcast"]).is_empty());
+            assert_eq!(log.lock().unwrap().last().unwrap(), "terminal:order-1:failed");
+        }
+    }
+
+    // The same through the SideSwap client: `peg_status` must report the
+    // `addr_recv` asked for in `peg` and the `addr` that `peg` answered.
+    #[test]
+    fn the_order_is_read_back_through_the_sideswap_client() {
+        use crate::testing::sideswap::FakeSideSwap;
+        use serde_json::{json, Value};
+
+        for (case, addr, addr_recv, funded) in [
+            ("as asked", "lq1-deposit", BC1, true),
+            ("another payout", "lq1-deposit", BC1_OTHER, false),
+            ("another deposit", "lq1-other", BC1, false),
+        ] {
+            let server = FakeSideSwap::new();
+            server.on_request(move |frame: &Value| {
+                let result = match frame["method"].as_str()? {
+                    "peg" => {
+                        json!({"order_id": "order-1", "peg_addr": "lq1-deposit", "created_at": 1, "expires_at": 0})
+                    }
+                    "peg_return_address" => Value::Null,
+                    "peg_status" => json!({"order_id": "order-1", "peg_in": false, "addr": addr,
+                        "addr_recv": addr_recv, "created_at": 1, "expires_at": 0, "list": [],
+                        "return_address": "lq1-own"}),
+                    _ => return None,
+                };
+                Some(vec![json!({"id": frame["id"], "method": frame["method"], "result": result})])
+            });
+            let log: Log = Arc::default();
+            let mut o = PegOrchestrator::new(
+                server.client(),
+                FakeWallet::new(&log),
+                LogStore { log: log.clone(), fail: false, fail_funded: false },
+                AppNetwork::Mainnet,
+            );
+
+            let result = block_on(o.execute(PegDirection::PegOut, 30_000, None, false, Some(BC1)));
+
+            assert_eq!(result.is_ok(), funded, "{case}: {result:?}");
+            assert_eq!(
+                server.calls(),
+                ["login_client", "server_status", "peg", "peg_return_address", "peg_status"],
+                "{case}"
+            );
+            assert_eq!(server.received()[2]["params"]["recv_addr"], BC1, "{case}");
+            let sent = logged(&log, &["sign", "funded", "broadcast"]);
+            assert_eq!(sent.len(), if funded { 3 } else { 0 }, "{case}: {sent:?}");
+        }
     }
 
     /// The fake orchestrator with its wallet's broadcast answering `broadcast`.
@@ -871,6 +1140,7 @@ pub(crate) mod tests {
                 drain_balance: 0,
             },
             KvPegStore::new(kv.clone(), FixedClock::new(1_000), "w1"),
+            AppNetwork::Mainnet,
         );
         let e = block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)).unwrap();
         assert!(e.outcome_unknown);

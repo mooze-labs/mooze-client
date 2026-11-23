@@ -104,4 +104,9 @@ enum CoreErrorKind {
   /// rate. Nothing was signed. The message ends with the reason:
   /// `fee bump refused: <reason>`.
   feeBumpRefused,
+
+  /// SideSwap reports a peg order with a payout or deposit address other
+  /// than the one asked for or given. Nothing was signed or sent, and the
+  /// order is failed.
+  pegAddressMismatch,
 }

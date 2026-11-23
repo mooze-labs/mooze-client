@@ -46,6 +46,10 @@ pub enum CoreErrorKind {
     /// rate. Nothing was signed. The message ends with the reason:
     /// `fee bump refused: <reason>`.
     FeeBumpRefused,
+    /// SideSwap reports a peg order with a payout or deposit address other
+    /// than the one asked for or given. Nothing was signed or sent, and the
+    /// order is failed.
+    PegAddressMismatch,
 }
 
 /// Error thrown on the Dart side by every failing bridge call.
@@ -80,6 +84,7 @@ impl From<mooze_app::AppError> for CoreError {
             Some("amount_changed") => Some(CoreErrorKind::AmountChanged),
             Some("draft_stale") => Some(CoreErrorKind::DraftStale),
             Some("fee_bump_refused") => Some(CoreErrorKind::FeeBumpRefused),
+            Some("peg_address_mismatch") => Some(CoreErrorKind::PegAddressMismatch),
             _ => None,
         };
         let kind = tagged.unwrap_or(match e.code {
@@ -122,6 +127,20 @@ mod tests {
             (refused.kind, refused.message.as_str()),
             (CoreErrorKind::FeeBumpRefused, "fee bump refused: no_change")
         );
+    }
+
+    // The hosts tell a peg stopped for its order addresses apart from
+    // another refusal of SideSwap.
+    #[test]
+    fn a_peg_address_mismatch_keeps_its_kind() {
+        let tagged = mooze_app::AppError {
+            code: mooze_app::ErrorCode::Service,
+            message: "x".into(),
+            details: Some("peg_address_mismatch".into()),
+        };
+        assert_eq!(CoreError::from(tagged).kind, CoreErrorKind::PegAddressMismatch);
+        let untagged = mooze_app::AppError::new(mooze_app::ErrorCode::Service, "x");
+        assert_eq!(CoreError::from(untagged).kind, CoreErrorKind::Service);
     }
 
     #[test]

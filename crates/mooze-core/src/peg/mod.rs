@@ -8,7 +8,7 @@ pub mod store;
 pub mod tracker;
 pub mod validation;
 
-pub use entities::{PegDirection, PegError, PegOrder, PegPhase, PegProgress, PegServerLimits};
+pub use entities::{PegAddressField, PegDirection, PegError, PegOrder, PegPhase, PegProgress, PegServerLimits};
 pub use orchestrator::{
     PegExecution, PegFundingQuote, PegOrchestrator, PegQuote, PegStore, PegWallet, SignedPegFunding,
 };

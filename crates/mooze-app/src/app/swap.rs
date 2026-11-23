@@ -32,15 +32,23 @@ fn peg_store<P: Platform>(inner: &Inner<P>, wallet_id: &str) -> KvPegStore<P::Kv
 }
 
 /// Peg failure as a facade error. The message is the Portuguese UI text.
+/// An order that SideSwap reports with other addresses carries the
+/// `peg_address_mismatch` tag, so the hosts can tell it apart.
 fn peg_app_error(e: PegError) -> AppError {
     let code = match &e {
-        PegError::BelowMinimum { .. } | PegError::InsufficientFunds(_) => ErrorCode::InvalidInput,
+        PegError::BelowMinimum { .. } | PegError::InsufficientFunds(_) | PegError::InvalidPayoutAddress => {
+            ErrorCode::InvalidInput
+        }
         PegError::TransportFailure(_) => ErrorCode::Network,
         PegError::UnknownOutcome { .. } => ErrorCode::Timeout,
         PegError::WalletBusy(_) => ErrorCode::InvalidState,
-        PegError::ProviderRejected(_) | PegError::OrderNotFound(_) | PegError::WalletFailure(_) => ErrorCode::Service,
+        PegError::ProviderRejected(_)
+        | PegError::OrderNotFound(_)
+        | PegError::WalletFailure(_)
+        | PegError::AddressMismatch { .. } => ErrorCode::Service,
     };
-    AppError::new(code, e.message())
+    let details = matches!(e, PegError::AddressMismatch { .. }).then(|| "peg_address_mismatch".to_owned());
+    AppError { code, message: e.message(), details }
 }
 
 impl<P: Platform> App<P> {
@@ -183,7 +191,7 @@ impl<P: Platform> App<P> {
         let store = peg_store(inner, "");
         let mut guard = inner.sideswap.lock().await;
         let client = session(&mut guard)?.client_mut();
-        let mut orchestrator = PegOrchestrator::new(client, WalletPegPort::new(inner), store);
+        let mut orchestrator = PegOrchestrator::new(client, WalletPegPort::new(inner), store, inner.network);
         let r = orchestrator.quote(direction.into(), amount_sat, fee_rate_sat_per_vbyte, drain).await;
         r.map(Into::into).map_err(peg_app_error)
     }
@@ -204,7 +212,7 @@ impl<P: Platform> App<P> {
         let store = peg_store(inner, &wallet_id);
         let mut guard = inner.sideswap.lock().await;
         let client = session(&mut guard)?.client_mut();
-        let mut orchestrator = PegOrchestrator::new(client, WalletPegPort::new(inner), store);
+        let mut orchestrator = PegOrchestrator::new(client, WalletPegPort::new(inner), store, inner.network);
         let executed = orchestrator
             .execute(direction.into(), amount_sat, fee_rate_sat_per_vbyte, drain, external_payout_address.as_deref())
             .await;
@@ -425,6 +433,48 @@ mod tests {
         app.subscribe(Box::new(Collect(got2.clone())));
         block_on(app.sideswap_start_events()).unwrap();
         assert!(block_on(app.sideswap_events_running()).unwrap());
+    }
+
+    // SideSwap reports the order of a peg-out with another payout address:
+    // the peg stops before any funding, with a tag the hosts tell apart,
+    // and the stored order is failed. An external address of another
+    // network creates no order at all.
+    #[test]
+    fn a_peg_whose_order_reports_another_address_is_never_funded() {
+        const BC1: &str = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+        const OTHER: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+        let server = |frame: &str| {
+            let v: Value = serde_json::from_str(frame).unwrap();
+            let reply = |r: Value| vec![json!({"id": v["id"], "method": v["method"], "result": r}).to_string()];
+            match v["method"].as_str().unwrap_or_default() {
+                "peg" => reply(json!({"order_id": "o1", "peg_addr": "lq1-deposit", "created_at": 1, "expires_at": 0})),
+                "peg_return_address" => reply(Value::Null),
+                "peg_status" => reply(json!({"order_id": "o1", "peg_in": false, "addr": "lq1-deposit",
+                    "addr_recv": OTHER, "created_at": 1, "expires_at": 0, "list": []})),
+                _ => replies(frame),
+            }
+        };
+        let (plat, _exec) = TestPlatform::new();
+        let plat = plat.with_ws(MockWs::new(server));
+        let app = block_on(App::open(test_config(), plat.clone())).unwrap();
+        plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        block_on(app.sideswap_connect("key".into(), None)).unwrap();
+        let execute = |wallet: &str, address: &str| {
+            block_on(app.peg_execute(wallet.into(), PegDirectionDto::PegOut, 30_000, None, false, Some(address.into())))
+        };
+
+        let e = execute("w1", BC1).unwrap_err();
+
+        assert_eq!((e.code, e.details.as_deref()), (ErrorCode::Service, Some("peg_address_mismatch")));
+        let stored = block_on(app.peg_list("w1".into())).unwrap();
+        assert_eq!((stored.len(), stored[0].status.as_str(), stored[0].funding_tx_id.as_deref()), (1, "failed", None));
+        assert!(block_on(app.peg_tracked()).unwrap().is_empty());
+
+        let e = execute("w2", "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx").unwrap_err();
+
+        assert_eq!(e.code, ErrorCode::InvalidInput);
+        assert!(block_on(app.peg_list("w2".into())).unwrap().is_empty());
     }
 
     // A peg whose funding the journal proves never left the wallet ends
