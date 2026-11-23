@@ -47,6 +47,8 @@ class MainActivity : FlutterFragmentActivity() {
         credentialBridge.register(flutterEngine)
 
         paymentLinks.register(flutterEngine)
+
+        CrashReportBridge(applicationContext).register(flutterEngine)
     }
 
     // Payment links come through PaymentLinkBridge only. The activity is

@@ -27,6 +27,7 @@ import 'package:mooze_mobile/services/app_logger_service.dart'
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/diagnostics/crash_capture.dart';
+import 'package:mooze_mobile/shared/diagnostics/native_crash_reports.dart';
 import 'package:mooze_mobile/shared/logging/release_logging.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
@@ -99,11 +100,33 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   bool _v2BootStarted = false;
 
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // iOS may hand over the crashes of earlier runs a while after the
+    // launch.
+    _lifecycle = AppLifecycleListener(onResume: _keepCrashes);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
   /// Wires the app logger to its database and file, so that what was
-  /// caught at boot is kept even if no screen reads the logger.
+  /// caught at boot is kept even if no screen reads the logger, and keeps
+  /// the crashes of earlier runs that only the platform saw.
   void _keepCrashes() {
     if (!mounted) return;
-    ref.read(appLoggerProvider);
+    unawaited(
+      NativeCrashReports(
+        logger: ref.read(appLoggerProvider),
+        preferences: ref.read(sharedPreferencesProvider),
+      ).collect(),
+    );
   }
 
   @override
