@@ -132,10 +132,18 @@ impl<C: WsConnector> PegRepository for SideSwapClient<C> {
             return Err(PegError::WalletFailure("endereço de destino vazio".into()));
         }
         let req = Request::peg(direction.as_peg_in_flag(), payout_address);
+        // Without a connection nothing goes out: that failure is plain.
+        if let Err(e) = self.connect().await {
+            return Err(read_failure(e));
+        }
         let v = match self.call(&req).await {
             Ok(v) => v,
-            // A create is not idempotent: the order may exist server-side.
-            Err(Error::Timeout(d)) => {
+            // A create is not idempotent, and the client never sends it
+            // twice: once it may have gone out, a timeout or a dropped
+            // connection leaves an order that may exist server-side. No
+            // funding follows, and the hosts settle it against the stored
+            // orders: it has none.
+            Err(Error::Timeout(d) | Error::Network(d)) => {
                 return Err(PegError::UnknownOutcome { stage: "createOrder".into(), detail: d, order_id: None })
             }
             Err(Error::Protocol(m)) => return Err(PegError::ProviderRejected(m)),
@@ -292,6 +300,61 @@ mod tests {
             Err(PegError::ProviderRejected("invalid address".into()))
         );
         assert!(matches!(block_on(r.create_order(PegDirection::PegOut, "  ")), Err(PegError::WalletFailure(_))));
+    }
+
+    /// Methods of the frames sent, in order.
+    fn methods(ws: &MockWs) -> Vec<String> {
+        ws.sent()
+            .iter()
+            .map(|f| serde_json::from_str::<Value>(f).unwrap()["method"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    // The connection drops after the `peg` went out: SideSwap may have
+    // created the order. It is never sent again, which would create a
+    // second one, and its outcome is unknown, with no order to fund. The
+    // hosts settle it against the stored orders, which do not have it.
+    #[test]
+    fn a_peg_order_whose_answer_is_lost_is_unknown_and_sent_once() {
+        let ws = MockWs::new(|f| {
+            let v: Value = serde_json::from_str(f).unwrap();
+            match v["method"].as_str().unwrap() {
+                "login_client" => vec![json!({"id": v["id"], "method": "login_client", "result": {}}).to_string()],
+                // No answer: the connection closes.
+                _ => vec![],
+            }
+        });
+        let mut r = SideSwapPegRepository::new(SideSwapClient::new(ws.clone(), "k"));
+
+        let e = block_on(r.create_order(PegDirection::PegOut, "bc1qpayout")).unwrap_err();
+
+        assert!(
+            matches!(&e, PegError::UnknownOutcome { stage, order_id: None, .. } if stage == "createOrder"),
+            "{e:?}"
+        );
+        assert_eq!(methods(&ws), ["login_client", "peg"]);
+    }
+
+    /// A connector that never connects.
+    struct Unreachable;
+
+    impl WsConnector for Unreachable {
+        type Connection = crate::testing::MockWsConnection;
+
+        fn connect(&self, _url: &str) -> impl Future<Output = crate::Result<Self::Connection>> + MaybeSend {
+            std::future::ready(Err(Error::Network("unreachable".into())))
+        }
+    }
+
+    // Without a connection the `peg` never went out: a plain failure, which
+    // the user may retry.
+    #[test]
+    fn a_peg_order_without_a_connection_is_a_plain_failure() {
+        let mut client = SideSwapClient::new(Unreachable, "k");
+        assert!(matches!(
+            block_on(client.create_order(PegDirection::PegOut, "bc1qpayout")),
+            Err(PegError::TransportFailure(_))
+        ));
     }
 
     #[test]

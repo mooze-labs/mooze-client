@@ -177,7 +177,8 @@ impl<C: WsConnector> SideSwapClient<C> {
         match self.call_connected(req, accept).await {
             // The server, a proxy or the OS dropped an idle connection, for
             // example while the app slept: the request got no answer. A new
-            // connection answers it, once. A signed swap is not sent again.
+            // connection answers it, once. A signed swap or a peg order is
+            // not sent again (see `Request::is_resendable`).
             Err(Error::Network(_)) if !self.is_connected() && req.is_resendable() => {
                 self.connect().await?;
                 self.call_connected(req, accept).await
@@ -543,7 +544,71 @@ mod tests {
         assert!(matches!(block_on(c.call(&Request::taker_sign(7, "pset"))), Err(Error::Network(_))));
         assert_eq!(count(&ws, "market"), 1);
         assert!(!Request::taker_sign(7, "pset").is_resendable());
-        assert!(Request::peg(true, "x").is_resendable());
+    }
+
+    // The first `peg` may have created an order before the drop: sent
+    // again on a new connection, it would create a second one. The caller
+    // gets the drop, and the client stays down until the next call.
+    #[test]
+    fn a_peg_order_is_never_sent_twice() {
+        // The server answers a `peg` only on a second connection, as if the
+        // first answer was lost with its connection.
+        let pegs = AtomicUsize::new(0);
+        let ws = MockWs::new(move |f| {
+            if let Some(login) = login_ok(f) {
+                return login;
+            }
+            if pegs.fetch_add(1, Ordering::SeqCst) == 0 {
+                return vec![];
+            }
+            vec![json!({"id": id_of(f), "method": "peg", "result": {"order_id": "second"}}).to_string()]
+        });
+        let mut c = SideSwapClient::new(ws.clone(), "k");
+
+        assert!(matches!(block_on(c.call(&Request::peg(true, "lq1"))), Err(Error::Network(_))));
+
+        assert_eq!((count(&ws, "login_client"), count(&ws, "peg")), (1, 1));
+        assert!(!c.is_connected());
+    }
+
+    // Only a signed swap and a new peg order act twice when sent twice.
+    // Every other request reads, or sets the same state again, so a new
+    // connection may send it once more.
+    #[test]
+    fn only_requests_that_act_twice_are_never_resent() {
+        use crate::sideswap::protocol::{AssetPair, AssetType, TradeDir};
+
+        let never = [Request::taker_sign(7, "pset"), Request::peg(true, "lq1"), Request::peg(false, "bc1")];
+        for request in &never {
+            assert!(!request.is_resendable(), "{request:?}");
+        }
+        let start = StartQuotes {
+            asset_pair: AssetPair { base: "B".into(), quote: "Q".into() },
+            asset_type: AssetType::Base,
+            amount: 1,
+            trade_dir: TradeDir::Sell,
+            utxos: vec![],
+            receive_address: "lq1".into(),
+            change_address: "lq1".into(),
+        };
+        let again = [
+            Request::login("k"),
+            Request::server_status(),
+            Request::peg_status(true, "o"),
+            Request::peg_return_address("o", "lq1"),
+            Request::subscribe_value(PEG_IN_WALLET_BALANCE),
+            Request::unsubscribe_value(PEG_IN_WALLET_BALANCE),
+            Request::assets(true, false),
+            Request::list_markets(),
+            Request::start_quotes(&start),
+            Request::stop_quotes(),
+            Request::get_quote(7),
+            Request::chart_sub("B", "Q"),
+            Request::chart_unsub("B", "Q"),
+        ];
+        for request in &again {
+            assert!(request.is_resendable(), "{request:?}");
+        }
     }
 
     #[test]
