@@ -1,5 +1,5 @@
 //! Fee helpers: Bitcoin fee estimates from the Blockstream and BitGo
-//! providers, Liquid fee rate rules and the Pix purchase fee.
+//! providers, and Liquid fee rate rules.
 
 use std::collections::BTreeMap;
 
@@ -160,28 +160,6 @@ pub mod liquid_fee_rate {
     }
 }
 
-/// Pix purchase fee as a fraction.
-///
-/// `fiat_amount_cents` is in BRL cents. For `asset_id == "lbtc"` the
-/// amount is divided by 1.02 first (liquidity provider spread).
-pub fn pix_fee_fraction(asset_id: &str, fiat_amount_cents: u64, has_referral: bool) -> f64 {
-    let mut reais = fiat_amount_cents as f64 / 100.0;
-    if asset_id == "lbtc" {
-        reais /= 1.02;
-    }
-    let mut base = if reais >= 5000.0 {
-        2.75
-    } else if reais >= 500.0 {
-        3.25
-    } else {
-        3.5
-    };
-    if has_referral {
-        base -= 0.5;
-    }
-    base / 100.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,15 +251,5 @@ mod tests {
         assert_eq!(from_sat_per_vb(Some(f64::NAN)), 100.0);
         assert_eq!(from_sat_per_vb(Some(0.25)), 250.0);
         assert_eq!(to_sat_per_vb(250.0), 0.25);
-    }
-
-    #[test]
-    fn pix_fee_tiers() {
-        assert_eq!(pix_fee_fraction("depix", 10_000, false), 0.035);
-        assert_eq!(pix_fee_fraction("depix", 50_000, false), 0.0325);
-        assert_eq!(pix_fee_fraction("depix", 500_000, true), 0.0225);
-        // 510.00 BRL / 1.02 = 500.00 -> middle tier.
-        assert_eq!(pix_fee_fraction("lbtc", 51_000, false), 0.0325);
-        assert_eq!(pix_fee_fraction("lbtc", 50_999, false), 0.035);
     }
 }
