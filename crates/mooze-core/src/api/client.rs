@@ -16,7 +16,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::url::join_url;
-use crate::ports::{HttpClient, HttpMethod, HttpRequest, HttpResponse, MaybeSend, MaybeSync};
+use crate::ports::{
+    HttpClient, HttpMethod, HttpRequest, HttpResponse, MaybeSend, MaybeSync, DEFAULT_REQUEST_TIMEOUT_MS,
+};
 use crate::{Error, Result};
 
 /// Default backend base URL.
@@ -69,13 +71,15 @@ impl<T: SessionProvider + ?Sized> SessionProvider for Arc<T> {
 pub struct ApiConfig {
     /// Base URL without a trailing slash, for example `https://api.mooze.app`.
     pub base_url: String,
-    /// Per-request timeout. `None` sets no timeout.
+    /// Per-request timeout. `None` leaves it to the platform default.
+    /// The default is [`DEFAULT_REQUEST_TIMEOUT_MS`], set on every request
+    /// so a host whose HTTP port has no default still bounds them.
     pub timeout_ms: Option<u64>,
 }
 
 impl Default for ApiConfig {
     fn default() -> Self {
-        Self { base_url: DEFAULT_BASE_URL.to_owned(), timeout_ms: None }
+        Self { base_url: DEFAULT_BASE_URL.to_owned(), timeout_ms: Some(DEFAULT_REQUEST_TIMEOUT_MS) }
     }
 }
 
@@ -267,6 +271,38 @@ mod tests {
         assert_eq!(req.headers.get(AUTHORIZATION_HEADER).unwrap(), "Bearer old");
         assert_eq!(req.headers.get(USER_AGENT_HEADER).unwrap(), BACKEND_USER_AGENT);
         assert!(req.body.is_none());
+    }
+
+    #[test]
+    fn every_api_request_carries_the_request_timeout() {
+        let http = MockHttp::new();
+        http.on_json(HttpMethod::Get, ME, 200, json!({}));
+        http.on_json(HttpMethod::Post, "https://api.mooze.app/auth/refresh", 200, json!({}));
+        let api = MoozeApi::new(http.clone(), FakeSession::default(), ApiConfig::default());
+        assert_eq!(api.config().timeout_ms, Some(30_000));
+        block_on(api.get_json::<Value>("/users/me")).unwrap();
+        block_on(api.send(HttpMethod::Post, "/auth/refresh", Some(json!({})))).unwrap();
+        let timeouts: Vec<_> = http.requests().iter().map(|r| r.timeout_ms).collect();
+        assert_eq!(timeouts, vec![Some(30_000), Some(30_000)]);
+
+        let config = ApiConfig { timeout_ms: Some(1_000), ..ApiConfig::default() };
+        let api = MoozeApi::new(http.clone(), FakeSession::default(), config);
+        block_on(api.get_json::<Value>("/users/me")).unwrap();
+        assert_eq!(http.last_request().unwrap().timeout_ms, Some(1_000), "the override wins");
+    }
+
+    #[test]
+    fn a_stalled_api_request_ends_with_the_platform_timeout() {
+        // The platform enforces `timeout_ms` and answers `Timeout`; the
+        // client passes it on, without a retry.
+        let http = MockHttp::new();
+        http.on_error(HttpMethod::Get, ME, Error::Timeout("operation timed out".into()));
+        let session = Arc::new(FakeSession::default());
+        let api = MoozeApi::new(http.clone(), session.clone(), ApiConfig::default());
+        let err = block_on(api.get_json::<Value>("/users/me")).unwrap_err();
+        assert!(matches!(err, Error::Timeout(_)), "{err:?}");
+        assert_eq!(http.requests().len(), 1);
+        assert_eq!(session.refreshes.load(Ordering::SeqCst), 0);
     }
 
     #[test]

@@ -123,6 +123,7 @@ impl Platform for NativePlatform {
     fn secure(&self) -> LateSecureStore {
         self.secure.clone()
     }
+    // The default client bounds every request: 10 s to connect, 30 s in all.
     fn http(&self) -> ReqwestHttpClient {
         ReqwestHttpClient::default()
     }
@@ -372,5 +373,94 @@ mod tests {
     #[test]
     fn system_clock_is_after_2025() {
         assert!(SystemClock.now_ms() > 1_735_689_600_000);
+    }
+
+    // ───────────────────────────── HTTP timeouts
+
+    use mooze_core::ports::{HttpClient, HttpRequest, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS};
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+
+    /// Base URL of a server that reads each request and never answers nor
+    /// closes. With `head`, it sends that status line and headers first, so
+    /// only the body stalls.
+    fn stalled_server(head: Option<&'static str>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for mut stream in listener.incoming().flatten() {
+                let _ = stream.read(&mut [0u8; 4096]);
+                if let Some(head) = head {
+                    let _ = stream.write_all(head.as_bytes());
+                }
+                held.push(stream);
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn send(client: &ReqwestHttpClient, request: HttpRequest) -> (Result<mooze_core::ports::HttpResponse>, Duration) {
+        let started = Instant::now();
+        let result = runtime().block_on(client.send(request));
+        (result, started.elapsed())
+    }
+
+    /// The HTTP client the app gets from the platform.
+    fn platform_http() -> ReqwestHttpClient {
+        NativePlatform { kv: FileKv::open(temp_dir("http")).unwrap(), secure: LateSecureStore::default() }.http()
+    }
+
+    #[test]
+    fn the_platform_http_client_bounds_the_connection_and_the_request() {
+        let http = platform_http();
+        assert_eq!(http.connect_timeout_ms(), Some(DEFAULT_CONNECT_TIMEOUT_MS));
+        assert_eq!(http.request_timeout_ms(), Some(DEFAULT_REQUEST_TIMEOUT_MS));
+        assert_eq!((DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS), (10_000, 30_000));
+    }
+
+    #[test]
+    fn a_stalled_server_ends_with_a_timeout_at_the_client_limit() {
+        // The default client with a shorter request limit, so the test does
+        // not wait 30 s; `the_default_client_gives_up_after_30_s` waits.
+        let url = stalled_server(None);
+        let client = ReqwestHttpClient::with_timeouts(DEFAULT_CONNECT_TIMEOUT_MS, 300);
+        let (result, elapsed) = send(&client, HttpRequest::get(format!("{url}/v2/transactions")));
+        assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+        assert!(elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(5), "{elapsed:?}");
+    }
+
+    #[test]
+    fn a_request_limit_overrides_the_client_limit() {
+        let url = stalled_server(None);
+        let (result, elapsed) = send(&platform_http(), HttpRequest::get(url).timeout_ms(300));
+        assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+        assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+    }
+
+    #[test]
+    fn a_body_that_stalls_after_the_status_is_a_timeout_too() {
+        let url = stalled_server(Some("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n"));
+        let client = ReqwestHttpClient::with_timeouts(DEFAULT_CONNECT_TIMEOUT_MS, 300);
+        let (result, elapsed) = send(&client, HttpRequest::get(url));
+        assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+        assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+    }
+
+    #[test]
+    fn a_refused_connection_stays_a_network_error() {
+        let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let (result, _) = send(&platform_http(), HttpRequest::get(format!("http://{addr}")));
+        assert!(matches!(result, Err(Error::Network(_))), "{result:?}");
+    }
+
+    /// Waits the real 30 s. Run it with `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "waits the full 30 s default"]
+    fn the_default_client_gives_up_after_30_s() {
+        let url = stalled_server(None);
+        let (result, elapsed) = send(&platform_http(), HttpRequest::get(url));
+        assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+        assert!(elapsed >= Duration::from_secs(29) && elapsed < Duration::from_secs(31), "{elapsed:?}");
     }
 }

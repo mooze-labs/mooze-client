@@ -20,7 +20,7 @@ use mooze_core::auth::{get_device_id, metrics_json, DeviceInfo, SessionManager};
 use mooze_core::domain::{AppNetwork, ChainId};
 use mooze_core::migration::{import_flutter_data, is_migrated, parse_snapshot};
 use mooze_core::pix::rules::DepositPoll;
-use mooze_core::ports::{KvStore, MaybeSend};
+use mooze_core::ports::{KvStore, MaybeSend, DEFAULT_REQUEST_TIMEOUT_MS};
 use mooze_core::store::CredentialStore;
 #[cfg(feature = "electrum")]
 use mooze_core::wallet::ElectrumConfig;
@@ -154,7 +154,8 @@ pub(crate) async fn auth<P: Platform>(inner: &Inner<P>) -> Result<Arc<Auth<P>>> 
     let safe = inner.device_safe.load(Ordering::SeqCst);
     manager.set_device_safe(safe);
     let session = SerializedSession { manager: Arc::new(manager), lock: Arc::new(Mutex::new(())) };
-    let api = MoozeApi::new(http, session.clone(), ApiConfig { base_url, timeout_ms: None });
+    let api =
+        MoozeApi::new(http, session.clone(), ApiConfig { base_url, timeout_ms: Some(DEFAULT_REQUEST_TIMEOUT_MS) });
     api.set_device_safe(safe);
     api.set_metrics(inner.metrics.read().unwrap_or_else(|e| e.into_inner()).clone());
     let auth = Arc::new(Auth { session, api, has_signer: !credentials.is_absent() });
@@ -412,6 +413,19 @@ pub(crate) mod tests {
         plat.secure_insert("jwt", JWT_1);
         plat.secure_insert("refresh_token", "rt");
         assert_eq!(block_on(app.auth_access_token()).unwrap(), JWT_1);
+    }
+
+    #[test]
+    fn api_requests_carry_the_request_timeout() {
+        let (app, plat) = open_test_app();
+        plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        plat.secure_insert("jwt", JWT_1);
+        plat.secure_insert("refresh_token", "rt");
+        let url = format!("{DEFAULT_BASE_URL}/users/me");
+        plat.http.on_json(HttpMethod::Get, &url, 200, json!({}));
+        block_on(app.api_request(HttpMethodDto::Get, "/users/me".into(), None)).unwrap();
+        let sent = plat.http.requests().into_iter().find(|r| r.url == url).unwrap();
+        assert_eq!(sent.timeout_ms, Some(30_000));
     }
 
     #[test]
