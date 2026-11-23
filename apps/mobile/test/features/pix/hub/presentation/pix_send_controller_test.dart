@@ -263,6 +263,21 @@ void main() {
       expect(wallet.sends, isEmpty);
     });
 
+    test('a DePix balance equal to the deposit funds it: the network fee '
+        'is paid in L-BTC, not added to the DePix', () async {
+      wallet.balance = 4689 * PixWithdrawal.depixUnitsPerCent;
+      await quoted();
+
+      final quote = controller.state.quote!;
+      expect(quote.networkFeeSats, 152);
+      expect(quote.canFund, isTrue);
+      expect(quote.fundingBlocker, isNull);
+      expect(await controller.confirmAndFund(), isTrue);
+      expect(wallet.sends, [
+        ('lq1qqdepositw-1', 4689 * PixWithdrawal.depixUnitsPerCent),
+      ]);
+    });
+
     test('reuses a quote that still fits the draft', () async {
       await quoted();
       now = now.add(const Duration(minutes: 5));

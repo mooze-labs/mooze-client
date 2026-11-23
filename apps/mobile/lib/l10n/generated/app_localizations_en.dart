@@ -4830,6 +4830,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ready to review — fees will be deducted from the total amount';
 
   @override
+  String get wallet_send_drain_ready_token =>
+      'Ready to review — the whole balance is sent, and the network fee is paid in L-BTC';
+
+  @override
   String get wallet_send_fee_estimated => 'Estimated fee';
 
   @override
@@ -5065,6 +5069,11 @@ class AppLocalizationsEn extends AppLocalizations {
     String balance,
   ) {
     return 'Insufficient balance. You need $total sats ($amount + $fee $satText fee), but only $balance sats are available';
+  }
+
+  @override
+  String wallet_send_error_insufficient_lbtc_fee(String asset) {
+    return 'Not enough L-BTC for the network fee. The fee to send $asset is paid in L-BTC.';
   }
 
   @override

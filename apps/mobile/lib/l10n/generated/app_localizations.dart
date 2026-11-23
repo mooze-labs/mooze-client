@@ -8668,6 +8668,12 @@ abstract class AppLocalizations {
   /// **'Pronto para revisar - as taxas serão deduzidas do valor total'**
   String get wallet_send_drain_ready;
 
+  /// No description provided for @wallet_send_drain_ready_token.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pronto para revisar - todo o saldo será enviado, e a taxa da rede é paga em L-BTC'**
+  String get wallet_send_drain_ready_token;
+
   /// No description provided for @wallet_send_fee_estimated.
   ///
   /// In pt, this message translates to:
@@ -9057,6 +9063,12 @@ abstract class AppLocalizations {
     String satText,
     String balance,
   );
+
+  /// No description provided for @wallet_send_error_insufficient_lbtc_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Saldo de L-BTC insuficiente para a taxa da rede. A taxa para enviar {asset} é paga em L-BTC.'**
+  String wallet_send_error_insufficient_lbtc_fee(String asset);
 
   /// No description provided for @wallet_send_error_fee_calc_failed.
   ///
