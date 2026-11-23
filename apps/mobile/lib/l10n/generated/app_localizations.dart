@@ -3382,6 +3382,12 @@ abstract class AppLocalizations {
   /// **'Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.'**
   String get peg_unknown_body;
 
+  /// No description provided for @peg_address_mismatch_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.'**
+  String get peg_address_mismatch_body;
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:

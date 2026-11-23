@@ -780,6 +780,7 @@
   "swap_close": "Fechar",
   "peg_unknown_title": "Conversão sem confirmação",
   "peg_unknown_body": "Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.",
+  "peg_address_mismatch_body": "A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.",
   "wallet_send_all_info": "Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.",
   "wallet_send_destination_network": "Rede de Destino",
   "wallet_send_destination_address": "Endereço de Destino",

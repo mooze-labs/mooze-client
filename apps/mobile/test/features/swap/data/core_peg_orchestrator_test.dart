@@ -280,6 +280,33 @@ void main() {
       expect(error, isA<PegUnknownOutcome>());
     });
 
+    // The sheet shows this one in the user's language, and the peg must
+    // not read as unknown: nothing went out.
+    test('an order SideSwap reports with other addresses is its own error',
+        () async {
+      when(
+        () => core.pegExecute(
+          walletId: any(named: 'walletId'),
+          direction: any(named: 'direction'),
+          amountSat: any(named: 'amountSat'),
+          feeRateSatPerVbyte: any(named: 'feeRateSatPerVbyte'),
+          drain: any(named: 'drain'),
+          externalPayoutAddress: any(named: 'externalPayoutAddress'),
+        ),
+      ).thenThrow(
+        const CoreError(
+          kind: CoreErrorKind.pegAddressMismatch,
+          message: 'A SideSwap informou outro endereço para esta ordem.',
+        ),
+      );
+
+      final result = await orchestrator
+          .execute(direction: PegDirection.pegOut, amountSat: BigInt.from(1))
+          .run();
+
+      expect(result.getLeft().toNullable(), isA<PegAddressMismatch>());
+    });
+
     test('other core errors keep the core text', () {
       final error = pegErrorFromCore(
         const CoreError(

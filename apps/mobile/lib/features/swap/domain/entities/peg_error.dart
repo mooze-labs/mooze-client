@@ -104,6 +104,19 @@ class PegUnknownOutcome extends PegError {
       'antes de tentar novamente.';
 }
 
+/// SideSwap reported the order with a payout or deposit address other than
+/// the one asked for or given. Nothing was signed or sent, and the order is
+/// failed. The sheet shows `peg_address_mismatch_body` in the user's
+/// language.
+class PegAddressMismatch extends PegError {
+  const PegAddressMismatch();
+
+  @override
+  String get message =>
+      'A SideSwap informou um endereço diferente para esta conversão. Nada '
+      'foi enviado.';
+}
+
 /// A failure that mooze-core reported. [message] is the core's Portuguese
 /// text, ready for a snackbar.
 class PegCoreFailure extends PegError {

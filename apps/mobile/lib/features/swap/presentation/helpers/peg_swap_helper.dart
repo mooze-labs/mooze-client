@@ -118,6 +118,9 @@ class PegSwapHelper {
       _showUnknown();
       return;
     }
-    AppSnackBar.error(context, error.message);
+    final message = error is PegAddressMismatch
+        ? AppLocalizations.of(context).peg_address_mismatch_body
+        : error.message;
+    AppSnackBar.error(context, message);
   }
 }

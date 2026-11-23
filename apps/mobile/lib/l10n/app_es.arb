@@ -631,6 +631,7 @@
   "swap_close": "Cerrar",
   "peg_unknown_title": "Conversión sin confirmación",
   "peg_unknown_body": "No pudimos confirmar si el depósito de la conversión salió. No hagas otra conversión: estamos verificando la red.",
+  "peg_address_mismatch_body": "SideSwap informó una dirección diferente para esta conversión. No se envió nada. Inténtalo de nuevo más tarde.",
   "wallet_send_all_info": "Enviando todos los fondos disponibles. Las tarifas se descontarán automáticamente del total.",
   "wallet_send_destination_network": "Red de Destino",
   "wallet_send_destination_address": "Dirección de Destino",

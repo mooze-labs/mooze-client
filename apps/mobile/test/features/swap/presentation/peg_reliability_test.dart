@@ -250,6 +250,28 @@ void main() {
       await peg.app.close(tester);
     });
 
+    // Nothing was sent: the peg fails like a refusal, with its own text in
+    // the user's language.
+    testWidgets('an order SideSwap reports with other addresses fails, and '
+        'says so', (tester) async {
+      final outcomes = <String>[];
+      final peg = await sheet(
+        tester,
+        outcomes: outcomes,
+        execute: () async => const Left(PegAddressMismatch()),
+      );
+
+      await confirm(tester, peg);
+
+      expect(sheetTitle, findsNothing);
+      expect(find.text(t.peg_address_mismatch_body), findsOneWidget);
+      expect(find.text(t.peg_unknown_body), findsNothing);
+      expect(outcomes, ['error']);
+      expect(peg.rows.single.phase, PendingSwapPhase.failed);
+      expect(peg.tracker.tracked, isEmpty);
+      await peg.app.close(tester);
+    });
+
     testWidgets('a refusal still fails, and its row goes after 8 s', (
       tester,
     ) async {
