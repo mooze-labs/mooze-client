@@ -1,5 +1,6 @@
 import 'package:fpdart/fpdart.dart';
 
+import '../entities/bitcoin_fee_rates.dart';
 import '../entities/transaction.dart';
 import '../failures/failure.dart';
 import 'spendable_wallet_service.dart';
@@ -26,6 +27,11 @@ abstract interface class BitcoinWalletService
   /// Electrum query fails — UI should treat that as "confirmations
   /// unknown" and not block rendering.
   Future<Either<ServiceFailure, int>> getBlockHeight();
+
+  /// Fee rates of the wallet's own chain backend: the fallback when the
+  /// public fee APIs fail. A failure when the backend is unreachable or
+  /// has no rate for one of the speeds; the core never makes one up.
+  Future<Either<ServiceFailure, BitcoinFeeRates>> feeRates();
 
   /// Register a transaction that was broadcast *outside* this service
   /// (e.g. through the legacy `BitcoinWallet.sendOnchainBitcoinPayment`

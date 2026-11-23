@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
+import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
+import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:mooze_mobile/features/wallet/presentation/controllers/wallet_controller.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
@@ -71,7 +74,7 @@ void main() {
 
   /// A BTC send on the Bitcoin network. The fee rates are economic 2,
   /// normal 5 and fast 9 sat/vB.
-  ProviderContainer container({bool drain = false}) {
+  ProviderContainer container({bool drain = false, FeeProvider? source}) {
     wallet = _RecordingController();
     final container = ProviderContainer(
       overrides: [
@@ -83,7 +86,11 @@ void main() {
         cleanAddressProvider.overrideWithValue('bc1qdestination'),
         finalAmountProvider.overrideWithValue(10000),
         isDrainTransactionProvider.overrideWithValue(drain),
-        bitcoinFeeServiceProvider.overrideWithValue(FixedFeeProvider().service),
+        bitcoinFeeServiceProvider.overrideWithValue(
+          source == null
+              ? FixedFeeProvider().service
+              : BitcoinFeeService(providers: [source]),
+        ),
         sendValidationControllerProvider.overrideWith(_ReadyValidation.new),
       ],
     );
@@ -131,4 +138,29 @@ void main() {
 
     expect(wallet.rates, [14, 14]);
   });
+  // The wallet used to get a null rate here and build at 1 sat/vB.
+  for (final drain in [false, true]) {
+    test('without a fee rate, no transaction starts '
+        '(${drain ? 'whole balance' : 'amount'})', () async {
+      final c = container(drain: drain, source: _NoFees());
+
+      final estimate = await c.read(feeEstimationProvider.future);
+      await expectLater(
+        c.read(psbtProvider.future),
+        throwsA(isA<BitcoinFeeUnavailable>()),
+      );
+
+      expect(estimate.errorMessage, FeeEstimation.feeUnavailable);
+      expect(wallet.rates, isEmpty);
+    });
+  }
+}
+
+/// Every fee source down.
+class _NoFees implements FeeProvider {
+  @override
+  String get providerName => 'none';
+
+  @override
+  Future<BitcoinFeeEstimate?> fetchFeeEstimate() async => null;
 }

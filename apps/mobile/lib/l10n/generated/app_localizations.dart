@@ -3592,6 +3592,24 @@ abstract class AppLocalizations {
   /// **'Bem acima da Rápida ({rate} sat/vB). Você pode pagar mais do que precisa.'**
   String wallet_fee_custom_above_fast(int rate);
 
+  /// No description provided for @wallet_fee_unavailable_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível estimar a taxa da rede agora'**
+  String get wallet_fee_unavailable_title;
+
+  /// No description provided for @wallet_fee_unavailable_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.'**
+  String get wallet_fee_unavailable_body;
+
+  /// No description provided for @wallet_send_review_fee_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível estimar a taxa da rede agora. Tente novamente em instantes.'**
+  String get wallet_send_review_fee_unavailable;
+
   /// No description provided for @tx_confirmed_title.
   ///
   /// In pt, this message translates to:

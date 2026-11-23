@@ -857,6 +857,9 @@
       }
     }
   },
+  "wallet_fee_unavailable_title": "Não foi possível estimar a taxa da rede agora",
+  "wallet_fee_unavailable_body": "O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.",
+  "wallet_send_review_fee_unavailable": "Não foi possível estimar a taxa da rede agora. Tente novamente em instantes.",
   "tx_confirmed_title": "Transação Confirmada!",
   "tx_received_asset": "Você recebeu {ticker}",
   "@tx_received_asset": {

@@ -33,6 +33,7 @@ void main() {
   Future<ProviderContainer> pump(
     WidgetTester tester, {
     required bool customFee,
+    FixedFeeProvider? fees,
   }) async {
     SharedPreferences.setMockInitialValues({
       SendCustomFeeEnabledNotifier.key: customFee,
@@ -45,7 +46,7 @@ void main() {
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
           selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
-            FixedFeeProvider().service,
+            (fees ?? FixedFeeProvider()).service,
           ),
         ],
         child: MaterialApp(
@@ -170,6 +171,75 @@ void main() {
     expect(tester.getSize(find.byType(FeeSpeedSelectionWidget)), loading);
   });
 
+  testWidgets('the speeds on screen are the rates the send uses: one '
+      'fetch for both', (tester) async {
+    final fees = FixedFeeProvider();
+    final container = await pump(tester, customFee: false, fees: fees);
+
+    await tester.tap(find.text(t.wallet_fee_fast));
+    await tester.pumpAndSettle();
+
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 9);
+    expect(fees.fetches, 1);
+  });
+
+  testWidgets('with no fee source, the choice says the send waits for a '
+      'rate, and a tap asks again', (tester) async {
+    final source = _Flaky();
+    SharedPreferences.setMockInitialValues({
+      SendCustomFeeEnabledNotifier.key: true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          selectedAssetProvider.overrideWith((ref) => Asset.btc),
+          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          bitcoinFeeServiceProvider.overrideWithValue(
+            BitcoinFeeService(providers: [source]),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) =>
+              Theme(data: AppTheme.darkTheme(context), child: child!),
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(20),
+              child: FeeSpeedSelectionWidget(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FeeSpeedSelectionWidget)),
+    );
+
+    // No speed and no rate to pick: nothing on screen stands for a rate.
+    expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
+    expect(find.byType(FeeSpeedSelector), findsNothing);
+    expect(find.byType(CustomFeeRateOption), findsNothing);
+    await expectLater(
+      container.read(bitcoinSendFeeRateProvider.future),
+      throwsA(isA<BitcoinFeeUnavailable>()),
+    );
+    expect(source.fetches, 1);
+
+    source.up = true;
+    await tester.tap(find.text(t.common_retry));
+    await tester.pumpAndSettle();
+
+    expect(source.fetches, 2);
+    expect(find.text(t.wallet_fee_unavailable_title), findsNothing);
+    expect(selectedSpeed(tester), FeeSpeed.medium);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 5);
+  });
+
   testWidgets('a closed custom row opens again on a new selection', (
     tester,
   ) async {
@@ -188,6 +258,21 @@ void main() {
 
     expect(find.byType(TextField), findsOneWidget);
   });
+}
+
+/// A fee source that is down until [up], and counts the fetches.
+class _Flaky implements FeeProvider {
+  bool up = false;
+  int fetches = 0;
+
+  @override
+  String get providerName => 'flaky';
+
+  @override
+  Future<BitcoinFeeEstimate?> fetchFeeEstimate() async {
+    fetches++;
+    return up ? fixedBitcoinFees() : null;
+  }
 }
 
 /// A fee source whose rates arrive with [rates].

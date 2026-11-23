@@ -4,12 +4,18 @@ import '../../domain/models/bitcoin_fee_estimate.dart';
 import '../providers/blockstream_fee_provider.dart';
 import '../providers/bitgo_fee_provider.dart';
 
+/// The Bitcoin fee rates of the first of its sources that answers.
+///
+/// There is no default rate: when every source fails, the answer is null,
+/// and a Bitcoin send waits for a rate rather than go out at one the
+/// network never quoted.
 class BitcoinFeeService {
   final List<FeeProvider> _providers;
 
   BitcoinFeeService({List<FeeProvider>? providers})
     : _providers = providers ?? [BlockstreamFeeProvider(), BitgoFeeProvider()];
 
+  /// The rates of the first source that answers, or null when all fail.
   Future<BitcoinFeeEstimate?> fetchFeeEstimate() async {
     for (int i = 0; i < _providers.length; i++) {
       final provider = _providers[i];
@@ -38,14 +44,5 @@ class BitcoinFeeService {
     }
 
     return null;
-  }
-
-  BitcoinFeeEstimate getDefaultFeeEstimate() {
-    return BitcoinFeeEstimate(
-      lowFeeSatPerVByte: 1,
-      mediumFeeSatPerVByte: 3,
-      fastFeeSatPerVByte: 5,
-      feeByBlockTarget: {'1': 5.0, '3': 3.0, '6': 2.0, '144': 1.0},
-    );
   }
 }

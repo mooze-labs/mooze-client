@@ -14,6 +14,7 @@ import 'package:mooze_mobile/domain/entities/chain.dart';
 import '../../providers/balance_provider.dart';
 import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/send_funds/drain_provider.dart';
+import '../../providers/send_funds/fee_speed_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/prepared_psbt_provider.dart';
 import '../../providers/send_funds/selected_asset_provider.dart';
@@ -103,6 +104,12 @@ class ReviewButton extends ConsumerWidget {
       }
 
       try {
+        // Fee rates that failed to load are asked for again: the network
+        // may be back.
+        if (ref.exists(bitcoinSendFeeEstimateProvider) &&
+            ref.read(bitcoinSendFeeEstimateProvider).hasError) {
+          ref.invalidate(bitcoinSendFeeEstimateProvider);
+        }
         ref.invalidate(psbtProvider);
 
         final psbtResult = await ref.read(psbtProvider.future);
@@ -120,6 +127,10 @@ class ReviewButton extends ConsumerWidget {
             context.push('/send-funds/review-onchain');
           },
         );
+      } on BitcoinFeeUnavailable {
+        // No rate, so nothing was built: the send never goes out at a rate
+        // that nobody chose.
+        preparationController.setError(t.wallet_send_review_fee_unavailable);
       } catch (e) {
         final errorMessage = await _parseError(e.toString(), ref, t);
         preparationController.setError(errorMessage);

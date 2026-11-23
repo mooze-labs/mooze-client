@@ -289,6 +289,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
                 category: SendValidationErrorCategory.balance,
               ),
             );
+          } else if (feeEstimation.errorMessage ==
+              FeeEstimation.feeUnavailable) {
+            // Nothing the user entered is wrong. The fee choice says that
+            // the rate is missing, and Review stops there and asks again.
           } else if (feeEstimation.errorMessage != 'INSUFFICIENT_FUNDS') {
             errors.add(
               SendValidationError(
