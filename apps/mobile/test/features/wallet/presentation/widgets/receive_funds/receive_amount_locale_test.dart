@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
@@ -19,7 +20,8 @@ const _liquidAddress = 'lq1qqreceiveaddress';
 const _bitcoinAddress = 'bc1qreceiveaddress';
 
 /// The amount typed on the receive screen is the amount the request asks
-/// for, to the base unit, in the decimal format of the app language. Only
+/// for, to the base unit, in the format of the app language. A stablecoin
+/// amount fills its cents from the right, as the merchant keypad does. Only
 /// APIs older than the fix, so the same tests run on the code before it.
 void main() {
   Future<TestApp> open(
@@ -68,8 +70,48 @@ void main() {
   String fieldText(WidgetTester tester) =>
       tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
+  /// Replaces the whole text of the field with [text] in one edit.
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
+    await tester.pump();
+  }
+
+  /// Types [keys] one at a time at the end of the field, as the keyboard
+  /// sends them.
+  Future<void> press(WidgetTester tester, String keys) async {
+    for (final key in keys.split('')) {
+      await type(tester, fieldText(tester) + key);
+    }
+  }
+
+  Future<void> backspace(WidgetTester tester) async {
+    final text = fieldText(tester);
+    await type(tester, text.substring(0, text.length - 1));
+  }
+
+  /// Pastes [text] from the clipboard over the whole field, as the Paste
+  /// action of the field does.
+  Future<void> paste(WidgetTester tester, String text) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async =>
+          call.method == 'Clipboard.getData' ? {'text': text} : null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.showKeyboard(find.byType(TextField));
+    final controller = tester
+        .widget<TextField>(find.byType(TextField))
+        .controller!;
+    controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: controller.text.length,
+    );
+    await tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .pasteText(SelectionChangedCause.toolbar);
     await tester.pump();
   }
 
@@ -98,21 +140,29 @@ void main() {
     );
   }
 
-  group('a stablecoin amount with the decimal comma of pt-BR', () {
+  group('a stablecoin amount in pt-BR fills its cents from the right', () {
     const cases = [
-      // typed, asset, plain amount, URI amount, base units
-      ('10,50', Asset.usdt, '10.5', '10.50000000', 1050000000),
-      ('64,35', Asset.depix, '64.35', '64.35000000', 6435000000),
-      ('0,29', Asset.usdt, '0.29', '0.29000000', 29000000),
-      ('1,15', Asset.depix, '1.15', '1.15000000', 115000000),
+      // keys, asset, field, plain amount, URI amount, base units
+      ('1050', Asset.usdt, '10,50', '10.5', '10.50000000', 1050000000),
+      ('6435', Asset.depix, '64,35', '64.35', '64.35000000', 6435000000),
+      ('29', Asset.usdt, '0,29', '0.29', '0.29000000', 29000000),
+      ('115', Asset.depix, '1,15', '1.15', '1.15000000', 115000000),
+      (
+        '123456',
+        Asset.usdt,
+        '1.234,56',
+        '1234.56',
+        '1234.56000000',
+        123456000000,
+      ),
     ];
-    for (final (typed, asset, plain, uriAmount, units) in cases) {
-      testWidgets('$typed ${asset.ticker} requests exactly $units base '
-          'units', (tester) async {
+    for (final (keys, asset, shown, plain, uriAmount, units) in cases) {
+      testWidgets('$keys typed is $shown ${asset.ticker}, exactly $units '
+          'base units', (tester) async {
         final app = await open(tester, asset: asset);
-        await type(tester, typed);
+        await press(tester, keys);
 
-        expect(fieldText(tester), typed);
+        expect(fieldText(tester), shown);
         expect(app.read(receiveAmountProvider), plain);
 
         final uri = await generate(tester, app, 'Gerar fatura');
@@ -127,87 +177,131 @@ void main() {
     }
   });
 
-  testWidgets('in pt-BR, a dot typed is the decimal key too, and the field '
-      'shows the comma', (tester) async {
+  testWidgets('each digit comes in as the last cent; a separator typed '
+      'changes nothing, and backspace takes the last digit off', (
+    tester,
+  ) async {
     final app = await open(tester, asset: Asset.usdt);
-    await type(tester, '10.50');
+    const steps = [('9', '0,09', '0.09'), ('5', '0,95', '0.95')];
+    for (final (key, shown, plain) in steps) {
+      await press(tester, key);
+      expect(fieldText(tester), shown);
+      expect(app.read(receiveAmountProvider), plain);
+    }
+    await press(tester, '0');
+    for (final key in [',', '.']) {
+      await press(tester, key);
+      expect(fieldText(tester), '9,50', reason: key);
+      expect(app.read(receiveAmountProvider), '9.5', reason: key);
+    }
 
-    expect(fieldText(tester), '10,50');
-    expect(app.read(receiveAmountProvider), '10.5');
+    await backspace(tester);
+    expect(fieldText(tester), '0,95');
+    expect(app.read(receiveAmountProvider), '0.95');
     expect(
       uriUnits((await generate(tester, app, 'Gerar fatura'))!),
-      BigInt.from(1050000000),
+      BigInt.from(95000000),
     );
     await app.close(tester);
   });
 
-  testWidgets('in English, the decimal point is kept and a comma typed '
-      'becomes it', (tester) async {
+  testWidgets('in English, the cents show with the decimal point and comma '
+      'groups', (tester) async {
     final app = await open(
       tester,
       asset: Asset.usdt,
       locale: const Locale('en'),
     );
-    await type(tester, '10.50');
-    expect(fieldText(tester), '10.50');
-    expect(app.read(receiveAmountProvider), '10.5');
-
-    await type(tester, '');
-    await type(tester, '10,50');
-    expect(fieldText(tester), '10.50');
-    expect(app.read(receiveAmountProvider), '10.5');
-
-    // Half-typed, as in pt-BR: no amount yet, though a double reads it.
-    for (final text in ['10.', '.5']) {
-      await type(tester, text);
-      expect(app.read(receiveAmountProvider), '', reason: text);
-    }
-    await type(tester, '10.50');
+    await press(tester, '123456');
+    expect(fieldText(tester), '1,234.56');
+    expect(app.read(receiveAmountProvider), '1234.56');
+    await press(tester, '.');
+    expect(fieldText(tester), '1,234.56');
 
     expect(
       uriUnits((await generate(tester, app, 'Generate invoice'))!),
-      BigInt.from(1050000000),
+      BigInt.from(123456000000),
     );
     await app.close(tester);
   });
 
-  testWidgets('a half-typed amount is no amount yet, not an error', (
+  testWidgets('in Spanish, as in pt-BR', (tester) async {
+    final app = await open(
+      tester,
+      asset: Asset.depix,
+      locale: const Locale('es'),
+    );
+    await press(tester, '123456');
+    expect(fieldText(tester), '1.234,56');
+    expect(
+      uriUnits((await generate(tester, app, 'Generar factura'))!),
+      BigInt.from(123456000000),
+    );
+    await app.close(tester);
+  });
+
+  testWidgets('the keyboard of the cents has no decimal key; BTC keeps it', (
+    tester,
+  ) async {
+    TextInputType keyboard() =>
+        tester.widget<TextField>(find.byType(TextField)).keyboardType;
+
+    var app = await open(tester, asset: Asset.usdt);
+    expect(keyboard(), const TextInputType.numberWithOptions());
+    await app.close(tester);
+
+    app = await open(tester, asset: Asset.lbtc);
+    expect(keyboard(), const TextInputType.numberWithOptions(decimal: true));
+    await app.close(tester);
+  });
+
+  testWidgets('an amount is never half-typed: no digits, or zero, is an '
+      'empty field, which asks for no amount', (tester) async {
+    final app = await open(tester, asset: Asset.usdt);
+    // The hint shows zero as the field writes it.
+    expect(find.text('0,00'), findsOneWidget);
+
+    await press(tester, '0');
+    expect(fieldText(tester), '');
+    await press(tester, '9');
+    await backspace(tester);
+    expect(fieldText(tester), '');
+    expect(app.read(receiveAmountProvider), '');
+    expect(app.read(receiveValidationControllerProvider).amountError, isNull);
+    expect(find.text('0,00'), findsOneWidget);
+
+    expect(
+      await generate(tester, app, 'Gerar fatura'),
+      'liquidnetwork:$_liquidAddress?assetid=${Asset.usdt.id}',
+    );
+    await app.close(tester);
+  });
+
+  testWidgets('the field takes at most 12 digits, and nothing but digits', (
     tester,
   ) async {
     final app = await open(tester, asset: Asset.usdt);
-    for (final text in ['10,', ',']) {
-      await type(tester, text);
-      expect(fieldText(tester), text);
-      expect(app.read(receiveAmountProvider), '', reason: text);
-      expect(app.read(receiveValidationControllerProvider).amountError, isNull);
-    }
+    await press(tester, '999999999999');
+    expect(fieldText(tester), '9.999.999.999,99');
+    expect(app.read(receiveAmountProvider), '9999999999.99');
 
-    await type(tester, ',5');
-    expect(app.read(receiveAmountProvider), '');
-    await type(tester, '0,5');
-    expect(app.read(receiveAmountProvider), '0.5');
+    // A 13th digit, a sign, an exponent, a letter, a space.
+    for (final key in ['9', '-', 'e', 'a', ' ']) {
+      await press(tester, key);
+      expect(fieldText(tester), '9.999.999.999,99', reason: key);
+      expect(app.read(receiveAmountProvider), '9999999999.99', reason: key);
+    }
+    expect(
+      uriUnits((await generate(tester, app, 'Gerar fatura'))!),
+      BigInt.parse('999999999999000000'),
+    );
     await app.close(tester);
   });
 
-  testWidgets('the field refuses what is not an amount and keeps what was '
-      'there', (tester) async {
+  testWidgets('back from fiat, the asset field shows the cents typed, and the '
+      'request keeps them', (tester) async {
     final app = await open(tester, asset: Asset.usdt);
-    await type(tester, '1,12345678');
-    expect(app.read(receiveAmountProvider), '1.12345678');
-
-    // A ninth decimal, a second separator, a sign, an exponent, a letter.
-    for (final text in ['1,123456789', '1,1,2', '-1', '1e5', '1a', '1 0']) {
-      await type(tester, text);
-      expect(fieldText(tester), '1,12345678', reason: text);
-      expect(app.read(receiveAmountProvider), '1.12345678', reason: text);
-    }
-    await app.close(tester);
-  });
-
-  testWidgets('back from fiat, the asset field shows the amount with the '
-      'comma, and the request keeps it', (tester) async {
-    final app = await open(tester, asset: Asset.usdt);
-    await type(tester, '10,50');
+    await press(tester, '1050');
 
     await tester.tap(find.text(r'R$').first);
     await app.settle(tester);
@@ -219,13 +313,82 @@ void main() {
       ReceiveConversionType.asset,
     );
 
-    expect(fieldText(tester), '10,5');
+    expect(fieldText(tester), '10,50');
     expect(app.read(receiveAmountProvider), '10.5');
     expect(
       uriUnits((await generate(tester, app, 'Gerar fatura'))!),
       BigInt.from(1050000000),
     );
     await app.close(tester);
+  });
+
+  testWidgets('an amount converted from fiat shows in the asset field as the '
+      'nearest cent, and the request asks for that cent', (tester) async {
+    final app = await open(
+      tester,
+      asset: Asset.usdt,
+      mode: ReceiveConversionType.fiat,
+    );
+    // R$ 10,00 at R$ 5,40 per USDt is 1.851852 USDt.
+    await type(tester, '1000');
+    await app.settle(tester);
+    expect(app.read(receiveAmountProvider), '1.851852');
+
+    await tester.tap(find.text('USDT').first);
+    await app.settle(tester);
+    expect(fieldText(tester), '1,85');
+    expect(app.read(receiveAmountProvider), '1.85');
+    expect(
+      uriUnits((await generate(tester, app, 'Gerar fatura'))!),
+      BigInt.from(185000000),
+    );
+    await app.close(tester);
+  });
+
+  group('a pasted amount grouped by thousands', () {
+    const cases = [
+      // locale, pasted, field, button
+      (Locale('pt'), '1.000,50', '1.000,50', 'Gerar fatura'),
+      (Locale('pt'), '1000,5', '1.000,50', 'Gerar fatura'),
+      (Locale('es'), '1.000,50', '1.000,50', 'Generar factura'),
+      (Locale('en'), '1,000.50', '1,000.50', 'Generate invoice'),
+    ];
+    for (final (locale, pasted, shown, button) in cases) {
+      testWidgets('in ${locale.languageCode}, $pasted requests exactly '
+          '1000.5 and shows as $shown', (tester) async {
+        final app = await open(tester, asset: Asset.usdt, locale: locale);
+        await paste(tester, pasted);
+
+        expect(fieldText(tester), shown);
+        expect(app.read(receiveAmountProvider), '1000.5');
+        final uri = await generate(tester, app, button);
+        expect(
+          uri,
+          'liquidnetwork:$_liquidAddress?amount=1000.50000000'
+          '&assetid=${Asset.usdt.id}',
+        );
+        expect(uriUnits(uri!), BigInt.from(100050000000));
+        await app.close(tester);
+      });
+    }
+
+    testWidgets('a pasted amount the language does not write is refused, and '
+        'the field keeps what it had', (tester) async {
+      const refused = [
+        (Locale('pt'), '0,07', ['1.00,5', '1,000.50', '10.50', r'R$ 1,00']),
+        (Locale('en'), '0.07', ['1,0000.5', '1.000,50', '10,50', r'$1.00']),
+      ];
+      for (final (locale, kept, texts) in refused) {
+        final app = await open(tester, asset: Asset.usdt, locale: locale);
+        await press(tester, '7');
+        for (final text in texts) {
+          await paste(tester, text);
+          expect(fieldText(tester), kept, reason: text);
+          expect(app.read(receiveAmountProvider), '0.07', reason: text);
+        }
+        await app.close(tester);
+      }
+    });
   });
 
   testWidgets('a few sats request exactly those sats, never a rounded or '

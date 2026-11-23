@@ -4,14 +4,17 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// The amount of a receive request as text, and the base units it stands
 /// for, with no `double` in between.
 ///
-/// Two texts carry it. The stablecoin field shows the app locale's decimal
-/// separator, never grouped (`10,5` in pt-BR, as
-/// `DecimalAmountInputFormatter` keeps it). `receiveAmountProvider` and the
-/// payment URI hold it plain (`10.5`), whatever the locale.
+/// Two texts carry it. The stablecoin field shows cents the app locale's
+/// way, grouped by thousands (`1.234,50` in pt-BR, as
+/// `CentsAmountInputFormatter` writes it). `receiveAmountProvider` and the
+/// payment URI hold it plain (`1234.5`), whatever the locale.
 abstract final class ReceiveAmountUnits {
+  /// Decimals the stablecoin field shows.
+  static const int fieldDecimals = 2;
+
   /// Base units of [asset] that [text], typed in the asset field the
-  /// [locale] way, stands for; null for no amount yet, such as an empty or
-  /// half-typed field (`10,`).
+  /// [locale] way, stands for; null for an empty field or any text that is
+  /// not an amount.
   static BigInt? parseField(String text, Asset asset, MoneyLocale locale) =>
       MoneyParser.tryParseUnits(
         text,
@@ -20,9 +23,17 @@ abstract final class ReceiveAmountUnits {
       );
 
   /// [units] of [asset] as the asset field writes them, the [locale] way
-  /// and never grouped: 1050000000 USDt is `10,5` in pt-BR.
+  /// with 2 decimals: 123450000000 USDt is `1.234,50` in pt-BR. An amount
+  /// between two cents shows the nearest one.
   static String formatField(BigInt units, Asset asset, MoneyLocale locale) =>
-      formatPlain(units, asset).replaceFirst('.', locale.decimalSeparator);
+      MoneyParser.formatUnits(
+        units,
+        decimals: MoneyParser.decimalsOf(asset),
+        locale: locale,
+        minFractionDigits: fieldDecimals,
+        maxFractionDigits: fieldDecimals,
+        rounding: RoundingMode.halfUp,
+      );
 
   /// Base units of [asset] that the plain [text] (`10.5`) stands for; null
   /// for any other text.

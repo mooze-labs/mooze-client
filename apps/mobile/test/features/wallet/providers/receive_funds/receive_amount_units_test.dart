@@ -14,8 +14,10 @@ void main() {
         ('0,29', MoneyLocale.ptBr, 29000000),
         ('1,000', MoneyLocale.ptBr, 100000000),
         ('0,00000001', MoneyLocale.ptBr, 1),
+        ('1.234,56', MoneyLocale.ptBr, 123456000000),
         ('10.50', MoneyLocale.en, 1050000000),
         ('1.15', MoneyLocale.en, 115000000),
+        ('1,234.56', MoneyLocale.en, 123456000000),
       ];
       for (final (text, locale, units) in cases) {
         expect(
@@ -26,7 +28,7 @@ void main() {
       }
     });
 
-    test('is null for no amount yet', () {
+    test('is null for an empty field or text that is not an amount', () {
       for (final text in ['', '10,', ',5', ',', '1,123456789']) {
         expect(
           ReceiveAmountUnits.parseField(text, Asset.usdt, MoneyLocale.ptBr),
@@ -49,16 +51,16 @@ void main() {
         Asset.usdt,
         MoneyLocale.ptBr,
       ),
-      '10,5',
+      '10,50',
     );
     expect(
       ReceiveAmountUnits.formatField(
-        BigInt.from(123456789000),
+        BigInt.from(123456000000),
         Asset.depix,
         MoneyLocale.ptBr,
       ),
-      // Never grouped, so the field can read it back.
-      '1234,56789',
+      // Grouped, as the cents field writes it.
+      '1.234,56',
     );
     expect(
       ReceiveAmountUnits.formatField(
@@ -66,7 +68,15 @@ void main() {
         Asset.usdt,
         MoneyLocale.en,
       ),
-      '10.5',
+      '10.50',
+    );
+    expect(
+      ReceiveAmountUnits.formatField(
+        BigInt.from(123456000000),
+        Asset.usdt,
+        MoneyLocale.en,
+      ),
+      '1,234.56',
     );
     expect(
       ReceiveAmountUnits.formatPlain(BigInt.from(1050000000), Asset.usdt),
@@ -78,20 +88,39 @@ void main() {
     );
 
     final wrong = <int>[];
-    for (var units = 0; units <= 100000; units++) {
-      final n = BigInt.from(units);
+    final unitsPerCent = BigInt.from(1000000);
+    for (var cents = 0; cents <= 100000; cents++) {
+      final n = BigInt.from(cents) * unitsPerCent;
       for (final locale in [MoneyLocale.ptBr, MoneyLocale.en]) {
         final field = ReceiveAmountUnits.formatField(n, Asset.usdt, locale);
         if (ReceiveAmountUnits.parseField(field, Asset.usdt, locale) != n) {
-          wrong.add(units);
+          wrong.add(cents);
         }
       }
+    }
+    for (var units = 0; units <= 100000; units++) {
+      final n = BigInt.from(units);
       final plain = ReceiveAmountUnits.formatPlain(n, Asset.usdt);
       if (ReceiveAmountUnits.parsePlain(plain, Asset.usdt) != n) {
         wrong.add(units);
       }
     }
     expect(wrong, isEmpty);
+  });
+
+  test('the field shows an amount between two cents as the nearest '
+      'cent', () {
+    String field(int units) => ReceiveAmountUnits.formatField(
+      BigInt.from(units),
+      Asset.usdt,
+      MoneyLocale.ptBr,
+    );
+    // 1.851852 USDt, as a fiat amount converts.
+    expect(field(185185200), '1,85');
+    expect(field(184500000), '1,85');
+    expect(field(184499999), '1,84');
+    expect(field(123456789000), '1.234,57');
+    expect(field(400000), '0,00');
   });
 
   test('parsePlain reads only plain text', () {

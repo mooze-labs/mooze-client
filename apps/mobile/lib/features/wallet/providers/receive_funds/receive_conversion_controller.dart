@@ -241,12 +241,25 @@ class ReceiveConversionController extends StateNotifier<void> {
               .read(receiveAssetValueProvider.notifier)
               .state = BtcInputFormatter.formatValue(assetDouble);
         } else {
-          // The amount is plain (`10.5`); the field shows `10,5` in pt-BR.
+          // The amount is plain (`10.5`); the field shows cents, `10,50` in
+          // pt-BR.
           final units =
               ReceiveAmountUnits.parsePlain(currentAssetValue, selectedAsset);
-          ref.read(receiveAssetValueProvider.notifier).state = units == null
-              ? ''
-              : ReceiveAmountUnits.formatField(units, selectedAsset, locale);
+          if (units == null) {
+            ref.read(receiveAssetValueProvider.notifier).state = '';
+            break;
+          }
+          final field =
+              ReceiveAmountUnits.formatField(units, selectedAsset, locale);
+          ref.read(receiveAssetValueProvider.notifier).state = field;
+          // An amount converted from fiat can fall between two cents. The
+          // request asks for the cents the field shows.
+          final shown =
+              ReceiveAmountUnits.parseField(field, selectedAsset, locale)!;
+          if (shown != units) {
+            ref.read(receiveAmountProvider.notifier).state =
+                ReceiveAmountUnits.formatPlain(shown, selectedAsset);
+          }
         }
         break;
 
