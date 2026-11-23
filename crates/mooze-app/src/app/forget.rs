@@ -9,8 +9,8 @@ use crate::{AppError, ErrorCode, Platform, Result};
 impl<P: Platform> App<P> {
     /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
     /// and the peg tracking, drops the session manager, and deletes the
-    /// wallet's data from the key-value store, except the outgoing
-    /// operations still to settle (see `mooze_core::store::wallet_data`).
+    /// wallet's data from the key-value store, its whole journal of
+    /// outgoing operations included (see `mooze_core::store::wallet_data`).
     /// Returns the count of keys deleted.
     ///
     /// Refuses while the secure store holds a mnemonic: the wallet could
@@ -48,11 +48,13 @@ mod tests {
     use mooze_core::domain::DEPIX_ASSET_ID;
     use mooze_core::migration::MIGRATION_DONE_KEY;
     use mooze_core::ports::{HttpMethod, KvStore};
+    use mooze_core::store::operations::{OperationJournal, OperationKind, OperationSummary};
     use mooze_core::store::wallet_data::WALLET_DATA_PREFIXES;
     use mooze_core::testing::block_on;
     use mooze_core::wallet::bitcoin::CHANGESET_KEY;
     use serde_json::json;
 
+    use crate::dto::ChainDto;
     use crate::testing::{open_test_app, TestPlatform, ABANDON, JWT_1};
     use crate::ErrorCode;
 
@@ -128,5 +130,28 @@ mod tests {
 
         // Nothing is left to forget.
         assert_eq!(block_on(app.wallet_forget()).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_wallet_imported_again_is_not_gated_by_its_old_send() {
+        let (app, plat) = open_test_app();
+        let journal = OperationJournal::new(plat.kv.clone(), plat.clock.clone());
+        block_on(async {
+            let summary =
+                OperationSummary { destination: "bc1qdest".into(), asset_id: None, amount_sat: 10_000, fee_sat: 150 };
+            let send = journal.begin(OperationKind::BtcSend, summary).await.unwrap();
+            let input = format!("{}:0", "ab".repeat(32));
+            journal.record_signed(&send.local_id, "txid", vec![input], "00".into()).await.unwrap();
+            journal.record_unknown(&send.local_id, "timeout").await.unwrap();
+        });
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_some());
+
+        block_on(app.wallet_forget()).unwrap();
+
+        // The same mnemonic, imported again.
+        plat.secure_insert(super::MNEMONIC_KEY, ABANDON);
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_none());
+        assert!(block_on(app.ops_list()).unwrap().is_empty());
     }
 }

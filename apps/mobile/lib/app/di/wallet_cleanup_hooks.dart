@@ -117,7 +117,7 @@ const _legacyPixPreferenceKeys = [
 ];
 
 /// Makes the core forget the wallet: its chain state, transactions,
-/// settled operations, pegs, swaps and PIX records, and its tracked pegs
+/// outgoing operations, pegs, swaps and PIX records, and its tracked pegs
 /// and PIX polls. The core refuses while a mnemonic is stored, so run it
 /// once the mnemonic is gone.
 Future<void> Function() buildCoreWalletCleanupHook(Ref ref) {
