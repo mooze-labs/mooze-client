@@ -27,7 +27,7 @@ const _channel = MethodChannel('com.flutterplaza.no_screenshot_methods');
 const _path = '/setup/create-wallet/confirm-seeds';
 
 /// BIP39 test vectors whose phrase repeats words, and phrases without
-/// repeats (SeedQR specification).
+/// repeats (SeedQR specification). All are valid BIP39 phrases.
 const _phrases = {
   '12 words, "legal" "winner" "thank" twice':
       'legal winner thank year wave sausage worth useful legal winner thank '
@@ -54,6 +54,12 @@ const _phrases = {
   '12 words without repeats':
       'forum undo fragile fade shy sign arrest garment culture tube off '
       'merit',
+  // Made for these tests: thirteen different words, so the grid comes from
+  // the phrase alone, and half of the checks ask "abandon" twice.
+  '24 words, "abandon" twelve times':
+      'abandon abandon abandon abandon abandon abandon abandon abandon '
+      'abandon abandon abandon abandon legal winner thank year wave sausage '
+      'worth useful letter advice cage blue',
   '24 words without repeats':
       'attack pizza motion avocado network gather crop fresh patrol '
       'unusual wild holiday candy pony ranch winter theme error hybrid van '

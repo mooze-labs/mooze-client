@@ -62,6 +62,17 @@ const _repeated = [
   ),
 ];
 
+/// A 24-word phrase made for these tests: "abandon" twelve times, then
+/// twelve other words. With thirteen different words it fills the grid
+/// from the phrase alone, and half of its checks ask "abandon" twice.
+const _halfAbandon = (
+  entropy: '0000000000000000000000000000000007f7f7f7f7f7f7f7f7f7f7f808080808',
+  phrase:
+      'abandon abandon abandon abandon abandon abandon abandon abandon '
+      'abandon abandon abandon abandon legal winner thank year wave sausage '
+      'worth useful letter advice cage blue',
+);
+
 /// A 24-word phrase without repeats (SeedQR specification).
 const _distinct24 =
     'attack pizza motion avocado network gather crop fresh patrol unusual '
@@ -194,7 +205,7 @@ Future<List<String>> _verifyWithin(
 
 void main() {
   test('the vectors are valid BIP39 phrases', () {
-    for (final vector in _repeated) {
+    for (final vector in [..._repeated, _halfAbandon]) {
       expect(
         Mnemonic(_bytes(vector.entropy), Language.english).sentence,
         vector.phrase,
@@ -207,7 +218,7 @@ void main() {
   test('every vector with repeated words can be answered, and only with '
       'the right words', () async {
     final failures = await _verifyWithin(const Duration(seconds: 30), [
-      for (final vector in _repeated) vector.phrase,
+      for (final vector in [..._repeated, _halfAbandon]) vector.phrase,
     ], 300);
     expect(failures, isEmpty);
   });
