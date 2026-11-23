@@ -39,6 +39,7 @@ import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/peg_follow_up_provider.dart';
+import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
@@ -121,6 +122,9 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   late final AppLifecycleListener _lifecycle;
 
+  /// Keeps the sync supervisor alive once it starts.
+  ProviderSubscription<SyncSupervisor?>? _syncSupervisor;
+
   @override
   void initState() {
     super.initState();
@@ -132,6 +136,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _syncSupervisor?.close();
     super.dispose();
   }
 
@@ -146,6 +151,14 @@ class _MyAppState extends ConsumerState<MyApp> {
         preferences: ref.read(sharedPreferencesProvider),
       ).collect(),
     );
+  }
+
+  /// Starts the supervisor that reconnects a failed chain and retries a
+  /// failed boot, in the foreground. A listener keeps it without rebuilding
+  /// the app.
+  void _superviseSync() {
+    if (!mounted) return;
+    _syncSupervisor ??= ref.listenManual(syncSupervisorProvider, (_, _) {});
   }
 
   @override
@@ -166,13 +179,11 @@ class _MyAppState extends ConsumerState<MyApp> {
       });
       // After the first frame: off the path to it.
       WidgetsBinding.instance.addPostFrameCallback((_) => _keepCrashes());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _superviseSync());
     }
     ref.read(connectivityProvider);
     // Resumes the stored pegs once the wallet is open.
     ref.watch(pegFollowUpProvider);
-    // Reconnects a failed chain and retries a failed boot, in the
-    // foreground. A listener keeps it without rebuilding the app.
-    ref.listen(syncSupervisorProvider, (_, _) {});
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     return LevelChangeListener(
