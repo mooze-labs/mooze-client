@@ -152,6 +152,23 @@ impl<P: Platform> App<P> {
         Ok((&w.send_onchain(&send_request(&request, ChainId::Bitcoin)).await?).into())
     }
 
+    /// Builds a send for review. The wallet keeps the unsigned transaction
+    /// for [`Self::bitcoin_confirm_send`].
+    pub async fn bitcoin_prepare_send(&self, request: SendRequestDto) -> Result<SendDraftDto> {
+        let mut guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.prepare_draft(&send_request(&request, ChainId::Bitcoin)).await?).into())
+    }
+
+    /// Signs and broadcasts the reviewed send `draft_id`, as it was built.
+    /// A draft that can no longer be signed as reviewed fails with
+    /// `draft_stale` before anything is signed.
+    pub async fn bitcoin_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto> {
+        let mut guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.send_draft(&draft_id).await?).into())
+    }
+
     pub async fn bitcoin_send_bounded(&self, request: SendRequestDto, max_fee_sat: u64) -> Result<BroadcastResultDto> {
         let mut guard = self.inner.bitcoin.lock().await;
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
@@ -403,6 +420,24 @@ impl<P: Platform> App<P> {
         Ok((&w.build_lbtc_send(&destination, amount_sat, fee_rate_sat_per_vb, drain).await?).into())
     }
 
+    /// Builds a send for review. The wallet keeps the unsigned PSET for
+    /// [`Self::liquid_confirm_send`].
+    pub async fn liquid_prepare_send(&self, request: SendRequestDto) -> Result<SendDraftDto> {
+        let mut guard = self.inner.liquid.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        Ok((&w.prepare_draft(&send_request(&request, ChainId::Liquid)).await?).into())
+    }
+
+    /// Signs and broadcasts the reviewed send `draft_id`, as it was built.
+    /// Signs with the stored mnemonic. A draft that can no longer be signed
+    /// as reviewed fails with `draft_stale` before anything is signed.
+    pub async fn liquid_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto> {
+        let mut guard = self.inner.liquid.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        let mnemonic = load_mnemonic(&self.inner).await?;
+        Ok((&w.send_draft(&draft_id, &mnemonic).await?).into())
+    }
+
     /// Builds, signs and broadcasts a send. Signs with the stored mnemonic.
     pub async fn liquid_send(&self, request: SendRequestDto) -> Result<BroadcastResultDto> {
         let mut guard = self.inner.liquid.lock().await;
@@ -445,6 +480,24 @@ mod tests {
         let err = block_on(app.bitcoin_balance()).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidState);
         assert_eq!(err.message, "bitcoin wallet not connected");
+    }
+
+    // A draft id the wallet did not build (another wallet, an earlier run)
+    // signs nothing, and says why with its own tag.
+    #[test]
+    fn confirming_a_draft_the_wallet_did_not_build_is_stale() {
+        let (app, plat) = open_test_app();
+        plat.secure_insert(mooze_core::store::MNEMONIC_KEY, ABANDON);
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+
+        for err in [
+            block_on(app.bitcoin_confirm_send("not-a-draft".into())).unwrap_err(),
+            block_on(app.liquid_confirm_send("not-a-draft".into())).unwrap_err(),
+        ] {
+            assert_eq!((err.code, err.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")), "{err}");
+        }
+        assert!(block_on(app.bitcoin_transactions()).unwrap().is_empty());
     }
 
     #[test]

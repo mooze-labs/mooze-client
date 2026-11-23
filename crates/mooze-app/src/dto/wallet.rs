@@ -365,6 +365,41 @@ impl From<&d::BroadcastResult> for BroadcastResultDto {
     }
 }
 
+/// A send built for review. Confirming `draft_id` signs exactly this
+/// transaction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SendDraftDto {
+    pub draft_id: String,
+    pub chain: ChainDto,
+    pub destination: String,
+    /// The Liquid asset sent; `None` on Bitcoin.
+    pub asset_id: Option<String>,
+    /// What reaches the destination; for a drain, fixed at review.
+    pub amount_sat: u64,
+    pub fee_sat: u64,
+    pub drain: bool,
+    /// The coins it spends, as `txid:vout`.
+    pub inputs: Vec<String>,
+    pub expires_at_ms: u64,
+}
+
+impl From<&d::SendDraft> for SendDraftDto {
+    fn from(s: &d::SendDraft) -> Self {
+        Self {
+            draft_id: s.draft_id.clone(),
+            chain: s.chain.into(),
+            destination: s.destination.clone(),
+            asset_id: s.asset_id.clone(),
+            amount_sat: s.amount_sat,
+            fee_sat: s.fee_sat,
+            drain: s.drain,
+            inputs: s.inputs.clone(),
+            expires_at_ms: s.expires_at_ms,
+        }
+    }
+}
+
 /// Unsigned L-BTC send, ready for review and signing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
