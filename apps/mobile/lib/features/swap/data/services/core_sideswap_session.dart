@@ -1,12 +1,5 @@
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
-
-/// SideSwap API key of the app. Override it at build time with
-/// `--dart-define=SIDESWAP_API_KEY=...`.
-const String sideswapApiKey = String.fromEnvironment(
-  'SIDESWAP_API_KEY',
-  defaultValue:
-      '5c85504bf60e13e0d58614cb9ed86cb2c163cfa402fb3a9e63cf76c7a7af46a1',
-);
+import 'package:mooze_mobile/app/env.dart';
 
 /// The single SideSwap connection of mooze-core.
 ///
@@ -16,18 +9,23 @@ const String sideswapApiKey = String.fromEnvironment(
 class CoreSideswapSession {
   CoreSideswapSession({
     required Future<MoozeCore> core,
-    this.apiKey = sideswapApiKey,
-    this.url,
-  }) : _core = core {
+    String? apiKey,
+    String? url,
+  }) : _core = core,
+       apiKey = apiKey ?? Env.current.sideswapApiKey,
+       url = url ?? Env.current.sideswapUrl {
     // Stops an unhandled-error report when the core fails before the first
     // call. Each call still sees the error when it awaits.
     _core.ignore();
   }
 
   final Future<MoozeCore> _core;
+
+  /// SideSwap API key. Defaults to the key of [Env].
   final String apiKey;
 
-  /// SideSwap endpoint. Null uses the core default.
+  /// SideSwap endpoint. Defaults to the one of [Env]; null uses the core
+  /// default.
   final String? url;
 
   /// The core, after the connection is open.

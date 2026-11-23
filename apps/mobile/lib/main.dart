@@ -8,6 +8,8 @@ import 'package:safe_device/safe_device_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
+import 'package:mooze_mobile/app/env.dart';
+import 'package:mooze_mobile/app/env_guard.dart';
 import 'package:mooze_mobile/app/lifecycle/app_foreground_observer.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
@@ -43,6 +45,10 @@ void main() async {
   // From here on, an error nobody catches is kept, redacted, in the app
   // logger. It waits in memory until the logger is wired below.
   CrashCapture.install(AppLoggerService());
+  // A release build with a wrong server, network or debug define stops
+  // here, before it reaches any server. A fit one goes on at once.
+  final envRefused = EnvGuard(Env.current, AppLoggerService()).check();
+  if (envRefused != null) return envRefused;
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');
