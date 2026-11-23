@@ -142,12 +142,11 @@ class DeveloperActionGrid extends StatelessWidget {
               ),
               if (onForceCrash case final onForceCrash?) ...[
                 divider,
-                // Debug builds only, so the text is not translated.
                 _ActionRow(
                   icon: Icons.bug_report_outlined,
-                  label: 'Force a crash',
-                  subtitle: 'Debug only · lands in the export',
-                  tooltip: 'Throws an error nobody catches',
+                  label: t.developer_action_force_crash,
+                  subtitle: t.developer_action_force_crash_subtitle,
+                  tooltip: t.developer_action_force_crash_tooltip,
                   onPressed: onForceCrash,
                   enabled: !_busy,
                   iconColor: context.colors.negativeColor,

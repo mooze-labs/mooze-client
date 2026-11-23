@@ -1386,6 +1386,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get developer_action_clear_logs_tooltip => 'Limpar todos os logs';
 
   @override
+  String get developer_action_force_crash => 'Forçar uma falha';
+
+  @override
+  String get developer_action_force_crash_subtitle =>
+      'Só em debug · vai para a exportação';
+
+  @override
+  String get developer_action_force_crash_tooltip =>
+      'Lança um erro que ninguém trata';
+
+  @override
   String get developer_bitcoin_tip => 'Bloco Bitcoin atual';
 
   @override
