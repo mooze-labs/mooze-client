@@ -204,15 +204,18 @@ void main() {
     final s = await sheet(tester, execute: (_) => answer.future);
     await confirm(tester, s.app);
 
+    // Each attempt gets the time a closing sheet takes to leave.
     await tester.tapAt(const Offset(20, 20));
-    await s.app.settle(tester, frames: 3);
+    await s.app.settle(tester);
+    expect(find.byType(ConfirmSwapBottomSheet), findsOneWidget);
     await tester.dragFrom(
       tester.getCenter(find.text(t.swap_confirm_title)),
       const Offset(0, 900),
     );
-    await s.app.settle(tester, frames: 3);
+    await s.app.settle(tester);
+    expect(find.byType(ConfirmSwapBottomSheet), findsOneWidget);
     await tester.binding.handlePopRoute();
-    await s.app.settle(tester, frames: 3);
+    await s.app.settle(tester);
 
     expect(find.byType(ConfirmSwapBottomSheet), findsOneWidget);
     final close = tester.widget<IconButton>(
@@ -415,6 +418,35 @@ void main() {
       answer.complete(right('tx'));
       expect((await first).getRight().toNullable(), 'tx');
       expect(repository.signed, [1]);
+    });
+
+    test('an unknown outcome reaches the journal gate with no screen on '
+        'top', () async {
+      final wallet = await FakeWallet.connect();
+      addTearDown(wallet.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          ...wallet.overrides,
+          postSwapEffectsProvider.overrideWithValue(_Effects()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(outgoingOperationsProvider.future);
+      expect(container.read(blockingOperationProvider(ChainId.liquid)), isNull);
+      wallet.core.returns(#opsList, [_swapOp(OperationStateDto.unknown)]);
+      final repository = FakeSwapRepository(const [])
+        ..onExecute = (_) async =>
+            left(const SwapFailure('timeout', outcomeUnknown: true));
+
+      await container
+          .read(swapExecutionProvider.notifier)
+          .run(repository, const SwapTerms(quoteId: 1));
+      await pumpEventQueue();
+
+      expect(
+        container.read(blockingOperationProvider(ChainId.liquid))?.localId,
+        'swap-1',
+      );
     });
 
     test(
