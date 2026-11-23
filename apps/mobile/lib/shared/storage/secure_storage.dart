@@ -42,6 +42,27 @@ class SecureStorageProvider {
   static FlutterSecureStorage get instance => const AppSecureStorage();
 }
 
+/// A secure item that did not read back as it was written. It names what
+/// was read, never the value.
+class ReadBackMismatch implements Exception {
+  const ReadBackMismatch(this.what);
+
+  final String what;
+
+  @override
+  String toString() => 'the $what read back differs';
+}
+
+/// Writes that count only once the storage gives them back: the move of
+/// [KeychainMigration] and the saves of the recovery phrase.
+extension ReadBack on FlutterSecureStorage {
+  /// Reads [key] back. A copy that differs from [value] is not trusted:
+  /// throws [ReadBackMismatch] naming [what], the key by default.
+  Future<void> expectStored(String key, String value, {String? what}) async {
+    if (await read(key: key) != value) throw ReadBackMismatch(what ?? key);
+  }
+}
+
 /// The storage of the app's secure items: [SecureStorageProvider.platform]
 /// once [KeychainMigration] has settled.
 ///

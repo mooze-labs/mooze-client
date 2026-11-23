@@ -64,6 +64,9 @@ class KeyStoreImpl implements KeyStore {
       // reader sees the freshly-saved value (relevant on import).
       if (key == MnemonicPrefetch.key) {
         MnemonicPrefetch.clear();
+        // The phrase is the wallet: a new wallet goes on to its PIN only
+        // once the storage gives the phrase back.
+        await storage.expectStored(key, value);
       }
       return unit;
     }, (error, stackTrace) => "Erro ao salvar a frase de recuperação: $error");

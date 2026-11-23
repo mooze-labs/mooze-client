@@ -2,8 +2,11 @@ import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart' show Left;
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/di/v2_providers.dart' show loggerProvider;
 import 'package:mooze_mobile/features/setup/domain/seed_check.dart';
+import 'package:mooze_mobile/features/setup/presentation/widgets/phrase_save_failed.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/selected_words_row.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/title_and_subtitle_create_wallet.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_grid_selector.dart';
@@ -11,6 +14,7 @@ import 'package:mooze_mobile/features/wallet/data/storage/balance_snapshot_stora
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/log_redaction.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
 import 'package:mooze_mobile/shared/key_management/providers.dart';
 import 'package:mooze_mobile/shared/widgets/backdrop_page_scaffold.dart';
@@ -33,6 +37,9 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
   final Random random = Random();
   bool _isLoading = true;
   bool _hasValidData = false;
+
+  /// The phrase is being saved.
+  bool _saving = false;
 
   /// The word chosen for each asked position, as its index in the grid: a
   /// repeated word can show more than once there.
@@ -85,6 +92,7 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
         text: t.common_confirm,
         onPressed: _confirm,
         isEnabled: _canConfirm(),
+        isLoading: _saving,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -155,35 +163,62 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
   }
 
   void _confirm() async {
-    if (check.accepts(chosen)) {
-      // A PIN left by a previous wallet would block the first PIN of this
-      // one: the PIN store writes an initial PIN only while none is stored.
-      // The import flow drops it in its pre-import hooks; creating a wallet
-      // replaces the phrase the same way.
-      await ref.read(pinServiceProvider).deletePin().run();
-      await ref.read(mnemonicStoreProvider).saveMnemonic(words.join(" ")).run();
-      // The core reads the new mnemonic on the next auth call.
-      await ref.read(sessionManagerServiceProvider).resetIdentity().run();
-
-      // A brand-new wallet must start from an empty balance state. Wipe any
-      // persisted snapshot (defence-in-depth — the create flow is reachable
-      // after a delete) and force the walletId to regenerate so the cache-
-      // first balance provider re-binds to a fresh, empty namespace.
-      await SharedPreferencesBalanceSnapshotStore().clearAll();
-      ref.read(walletEpochProvider.notifier).bump();
-      ref.invalidate(walletIdProvider);
-      ref.invalidate(allBalancesProvider);
-
-      if (mounted) {
-        ref.read(analyticsSetupMethodProvider.notifier).state = 'create';
-        chosen.clear();
-        context.push("/setup/pin/new");
-      }
-    } else {
+    // A tap while the phrase is saved would save it twice and open the PIN
+    // twice.
+    if (_saving) return;
+    if (!check.accepts(chosen)) {
       AppSnackBar.error(
         context,
         AppLocalizations.of(context).setup_confirm_seed_error,
       );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _save();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _save() async {
+    final logger = ref.read(loggerProvider);
+    // A PIN left by a previous wallet would block the first PIN of this
+    // one: the PIN store writes an initial PIN only while none is stored.
+    // The import flow drops it in its pre-import hooks; creating a wallet
+    // replaces the phrase the same way.
+    await ref.read(pinServiceProvider).deletePin().run();
+    final saved = await ref
+        .read(mnemonicStoreProvider)
+        .saveMnemonic(words.join(" "))
+        .run();
+    if (saved case Left(value: final reason)) {
+      // A PIN set now would guard a wallet that is not stored. The chosen
+      // words stay, so the retry saves the same phrase.
+      logger.warn('wallet.create.save_failed', {
+        'reason': redactUntrustedText(reason),
+      });
+      if (mounted) showPhraseSaveFailed(context, onRetry: _confirm);
+      return;
+    }
+    // The core reads the new mnemonic on the next auth call.
+    await ref.read(sessionManagerServiceProvider).resetIdentity().run();
+
+    // A brand-new wallet must start from an empty balance state. Wipe any
+    // persisted snapshot (defence-in-depth — the create flow is reachable
+    // after a delete) and force the walletId to regenerate so the cache-
+    // first balance provider re-binds to a fresh, empty namespace.
+    await SharedPreferencesBalanceSnapshotStore().clearAll();
+    ref.read(walletEpochProvider.notifier).bump();
+    ref.invalidate(walletIdProvider);
+    ref.invalidate(allBalancesProvider);
+
+    if (mounted) {
+      ref.read(analyticsSetupMethodProvider.notifier).state = 'create';
+      chosen.clear();
+      // The error of a failed try must not stay over the PIN step.
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      context.push("/setup/pin/new");
     }
   }
 }
