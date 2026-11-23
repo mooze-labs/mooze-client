@@ -209,6 +209,7 @@ cd .. && fvm flutter test test/bridge_smoke_test.dart
 - Never share your mnemonic phrase or PIN with anyone.
 - The mnemonic stays in the platform secure storage (iOS Keychain, Android Keystore). The core reads it from there to sign.
 - Transactions are signed locally on your device. Private keys never leave your phone.
+- The root, jailbreak and emulator check (`safe_device`) is not a security control. A rooted device can hide from it, so the app only shows a warning and blocks nothing on it.
 - Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Contributing

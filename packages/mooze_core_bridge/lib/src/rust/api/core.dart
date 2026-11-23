@@ -65,8 +65,9 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// again. Call it after the wallet mnemonic changes or is deleted.
   Future<void> authReset();
 
-  /// Sets the device integrity result (Dart `SafeDevice.isSafeDevice`).
-  /// Unsafe devices cannot sign in and send API requests without a token.
+  /// Does nothing. The root, jailbreak and emulator check is advisory, not
+  /// a security control: Dart shows it to the user, and sign-in and API
+  /// requests never depend on it. Kept so the bridge API keeps its shape.
   Future<void> authSetDeviceSafe({required bool safe});
 
   /// Bitcoin balance from local state.

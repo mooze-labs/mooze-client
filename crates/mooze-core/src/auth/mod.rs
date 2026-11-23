@@ -19,7 +19,7 @@ pub use lock::{
 pub use manager::{
     challenge_request, refresh_request, sign_request, EnsureOutcome, SessionManager, AUTH_TIMEOUT_MS, JWT_KEY,
     JWT_NULL_IN_REFRESH_RESPONSE, REFRESH_TOKEN_KEY, REFRESH_TOKEN_NOT_FOUND, REFRESH_TOKEN_UNAUTHORIZED,
-    REMOTE_AUTH_NOT_CONFIGURED, UNSAFE_DEVICE,
+    REMOTE_AUTH_NOT_CONFIGURED,
 };
 pub use pin::{
     hash_pin, hash_pin_with, pin_hash_needs_upgrade, verify_pin, MIN_PIN_LENGTH, PIN_HASH_V2_PREFIX, PIN_KDF_LOG_N,
