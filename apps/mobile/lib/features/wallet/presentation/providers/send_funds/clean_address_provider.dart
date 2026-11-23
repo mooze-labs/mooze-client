@@ -1,14 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'address_provider.dart';
+import 'payment_input.dart';
 
 /// Provider that extracts just the address part from potentially complex URIs
 /// Used for transaction building where only the address is needed
 final cleanAddressProvider = Provider<String>((ref) {
-  final fullAddress = ref.watch(addressStateProvider);
+  final input = ref.watch(addressStateProvider);
 
-  if (fullAddress.isEmpty) {
+  if (input.isEmpty) {
     return '';
   }
+
+  // The destination in its canonical case: `BITCOIN:BC1Q…` pays `bc1q…`. A
+  // bech32 address in mixed case stays as entered; the network check
+  // refuses it.
+  final fullAddress = normalizePaymentInput(input).getOrElse((_) => input);
 
   // Handle BIP21 URIs with prefixes
   if (fullAddress.startsWith('bitcoin:') ||

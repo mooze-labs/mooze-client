@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:fpdart/fpdart.dart' show Left;
+import 'package:fpdart/fpdart.dart' show Left, Right;
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
+import 'payment_input.dart';
 import 'payment_request_query.dart';
 
 /// Stable error codes for QR validation failures, decoupled from user-facing copy
@@ -86,7 +87,17 @@ class QrValidationResult {
 
 class QrValidationService {
   /// Validates QR code data and returns a result with error codes for unsupported formats
-  static QrValidationResult validateQrData(String data) {
+  ///
+  /// The data is read in its canonical case ([normalizePaymentInput]), and
+  /// a valid result carries that form as `cleanedData`.
+  static QrValidationResult validateQrData(String raw) {
+    final String data;
+    switch (normalizePaymentInput(raw)) {
+      case Left(value: final code):
+        return QrValidationResult.invalid(code);
+      case Right(value: final canonical):
+        data = canonical;
+    }
     if (data.isEmpty) {
       return QrValidationResult.invalid(QrValidationErrorCode.empty);
     }
@@ -297,6 +308,9 @@ class QrValidationService {
   }
 
   /// Checks if data is a plain address (no URI scheme)
+  ///
+  /// The prefixes are case-sensitive: [data] is canonical, so a bech32
+  /// address is in lowercase and a base58 one is as its owner wrote it.
   static bool _isPlainAddress(String data) {
     // Bitcoin addresses
     if (data.startsWith('bc1') ||
