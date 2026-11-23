@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
@@ -103,6 +105,134 @@ void main() {
       await controller.disable(); // extra
       await controller.disable(); // extra
 
+      expect(controller.activeCount, 0);
+    });
+  });
+
+  group('ScreenSecurityController confirmation', () {
+    /// Answers each `screenshotOff` with the next of [answers]; true once
+    /// they run out.
+    late List<FutureOr<Object?> Function()> answers;
+
+    setUp(() {
+      answers = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'screenshotOff' && answers.isNotEmpty) {
+          return answers.removeAt(0)();
+        }
+        return true;
+      });
+    });
+
+    test('a claim completes only once the platform answered', () async {
+      final answer = Completer<bool>();
+      answers.add(() => answer.future);
+      var confirmed = false;
+      controller.enable().then((_) => confirmed = true);
+
+      await pumpEventQueue();
+      expect(calls, ['screenshotOff']);
+      expect(confirmed, false);
+
+      answer.complete(true);
+      await pumpEventQueue();
+      expect(confirmed, true);
+    });
+
+    test('a claim taken while the call is in flight waits for that call',
+        () async {
+      final answer = Completer<bool>();
+      answers.add(() => answer.future);
+      controller.enable();
+      await pumpEventQueue();
+
+      var second = false;
+      controller.enable().then((_) => second = true);
+      await pumpEventQueue();
+      expect(second, false);
+
+      answer.complete(true);
+      await pumpEventQueue();
+      expect(second, true);
+      expect(calls, ['screenshotOff']);
+    });
+
+    test('a refusal fails the claim, and the next claim asks again', () async {
+      answers.add(() => false);
+
+      await expectLater(
+        controller.enable(),
+        throwsA(isA<ScreenProtectionUnavailable>()),
+      );
+      await controller.enable();
+
+      expect(calls, ['screenshotOff', 'screenshotOff']);
+      expect(controller.activeCount, 2);
+    });
+
+    test('a claim taken with the failing call fails with it', () async {
+      final answer = Completer<bool>();
+      answers.add(() => answer.future);
+      final first = controller.enable();
+      final second = controller.enable();
+
+      answer.complete(false);
+
+      await expectLater(first, throwsA(isA<ScreenProtectionUnavailable>()));
+      await expectLater(second, throwsA(isA<ScreenProtectionUnavailable>()));
+      expect(calls, ['screenshotOff']);
+    });
+
+    test('a plugin error fails the claim and keeps the queue going', () async {
+      answers.add(() => throw PlatformException(code: 'no_window'));
+
+      await expectLater(
+        controller.enable(),
+        throwsA(
+          isA<ScreenProtectionUnavailable>().having(
+            (e) => e.cause,
+            'cause',
+            isA<PlatformException>(),
+          ),
+        ),
+      );
+      await controller.disable();
+
+      expect(calls, ['screenshotOff', 'screenshotOn']);
+      expect(controller.activeCount, 0);
+    });
+
+    test('a refusal nobody waits for is not an uncaught error', () async {
+      answers.add(() => false);
+
+      // Not awaited: an uncaught error would fail this test.
+      controller.enable();
+      await pumpEventQueue();
+
+      expect(calls, ['screenshotOff']);
+      expect(controller.activeCount, 1);
+    });
+
+    test('after the last release, a new claim asks the platform again',
+        () async {
+      await controller.enable();
+      await controller.disable();
+      await controller.enable();
+
+      expect(calls, ['screenshotOff', 'screenshotOn', 'screenshotOff']);
+    });
+
+    test('a reset does not wait for a call that never answers', () async {
+      answers.add(() => Completer<bool>().future);
+      controller.enable();
+      await pumpEventQueue();
+
+      controller.reset();
+      await pumpEventQueue();
+
+      expect(calls, ['screenshotOff', 'screenshotOn']);
       expect(controller.activeCount, 0);
     });
   });
