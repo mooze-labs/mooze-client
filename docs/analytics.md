@@ -37,7 +37,9 @@ fvm flutter build ipa --dart-define-from-file=config/posthog.production.json
 ```
 
 The existing Android CI builds include this configuration. Plain `fvm flutter run`
-has no analytics configuration and sends nothing. Use a separate development JSON
+has no analytics configuration and sends nothing. A mobile release build with a
+`POSTHOG_HOST` other than the US ingestion host refuses to start; a custom host
+also requires an update of the allowlist in `apps/mobile/lib/app/env.dart`. Use a separate development JSON
 file with `POSTHOG_TOKEN`, `POSTHOG_HOST`, and `ANALYTICS_ENVIRONMENT` for testing.
 Mobile supports this integration on iOS and Android. Native auto-initialization
 and push-notification tracking are explicitly disabled in the manifest/plist.
