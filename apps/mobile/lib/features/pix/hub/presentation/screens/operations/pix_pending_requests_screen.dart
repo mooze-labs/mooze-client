@@ -20,7 +20,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 ///
 /// The first section lists the real deposits still in progress. Mooze has no
 /// endpoint that cancels a deposit, so those rows only open the charge; they
-/// close by themselves when the charge expires.
+/// leave the list once the server says how the deposit ended.
 ///
 /// The second section lists the payment links that still take a payment. The
 /// owner can turn one off.
@@ -33,6 +33,8 @@ class PixPendingRequestsScreen extends ConsumerWidget {
     DepositStatus.underReview,
     DepositStatus.processing,
     DepositStatus.fundsPrepared,
+    // Past the payment window, but the server has not answered yet.
+    DepositStatus.expiredLocal,
   };
 
   @override
