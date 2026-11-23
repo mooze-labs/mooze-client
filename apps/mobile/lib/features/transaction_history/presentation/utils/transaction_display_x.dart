@@ -42,6 +42,8 @@ extension TransactionStatusDisplay on TransactionStatus {
         return Icons.check_circle_outline;
       case TransactionStatus.refundable:
         return Icons.warning_amber_rounded;
+      case TransactionStatus.replaced:
+        return Icons.swap_horiz_rounded;
     }
   }
 
@@ -55,6 +57,8 @@ extension TransactionStatusDisplay on TransactionStatus {
         return t.tx_status_failed_processed;
       case TransactionStatus.refundable:
         return t.tx_status_refundable_pending;
+      case TransactionStatus.replaced:
+        return t.tx_status_replaced_fem;
     }
   }
 
@@ -70,6 +74,8 @@ extension TransactionStatusDisplay on TransactionStatus {
         return Icons.warning_amber_rounded;
       case TransactionStatus.failed:
         return Icons.assignment_return_rounded;
+      case TransactionStatus.replaced:
+        return Icons.swap_horiz_rounded;
     }
   }
 
@@ -83,6 +89,8 @@ extension TransactionStatusDisplay on TransactionStatus {
         return t.tx_detail_swap_unfinished;
       case TransactionStatus.failed:
         return t.tx_detail_swap_refunded;
+      case TransactionStatus.replaced:
+        return t.tx_status_replaced_fem;
     }
   }
 }
@@ -146,6 +154,9 @@ extension TransactionStatusColor on Transaction {
         return colorScheme.error;
       case TransactionStatus.refundable:
         return colorScheme.primary;
+      // It moved no money: quiet, neither a success nor an error.
+      case TransactionStatus.replaced:
+        return colors.textSecondary;
     }
   }
 }

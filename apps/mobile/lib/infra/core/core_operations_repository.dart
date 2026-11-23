@@ -45,6 +45,7 @@ OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
     OperationKindDto.assetSwap => OperationKind.assetSwap,
     OperationKindDto.pegIn => OperationKind.pegIn,
     OperationKindDto.pegOut => OperationKind.pegOut,
+    OperationKindDto.btcFeeBump => OperationKind.btcFeeBump,
   },
   wallet: chainFromDto(d.wallet),
   state: switch (d.state) {
@@ -66,6 +67,7 @@ OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
   amountSat: d.amountSat.toInt(),
   feeSat: d.feeSat.toInt(),
   txid: d.txid,
+  replacesTxid: d.replacesTxid,
   lastCheckedAt: d.lastCheckedMs == null
       ? null
       : DateTime.fromMillisecondsSinceEpoch(d.lastCheckedMs!.toInt()),
