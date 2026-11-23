@@ -73,6 +73,15 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
   Stream<TransactionEvent> get transactions => _txController.stream;
 
   @override
+  Set<ChainId> get disconnectedChains => {
+        for (final s in _services)
+          if (!s.currentState.isOperational) s.chain,
+      };
+
+  @override
+  bool get isRunning => _started;
+
+  @override
   Future<void> start() async {
     if (_started) return;
     _started = true;
@@ -132,6 +141,13 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
 
   Future<Either<SyncFailure, SyncOutcome>> _runReconnect(
       WalletCredentials credentials) async {
+    // A stopped sync is a wallet being deleted or replaced. Checked under
+    // the mutex, after `stop()` drained it: its chains must stay down.
+    if (!_started) {
+      logger.info('sync.reconnect.skip', {'reason': 'stopped'});
+      return const Left(SyncFailure('reconnect: sync stopped',
+          chain: ChainId.aggregate));
+    }
     logger.info('sync.reconnect.begin', {});
     final t0 = clock.now();
 
@@ -148,13 +164,37 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
             {'chain': s.chain.name, 'reason': 'already operational'});
         continue;
       }
+      // One attempt per chain: a connect still running, from the boot or
+      // from an earlier reconnect that timed out, is left to finish. The
+      // disconnect below would cancel it.
+      final lifecycle = s.currentState.lifecycle;
+      if (lifecycle == ServiceLifecycle.connecting ||
+          lifecycle == ServiceLifecycle.disconnecting) {
+        failedCount++;
+        lastReconnectFailure =
+            ServiceFailure('connect in flight', chain: s.chain);
+        logger.info('sync.reconnect.skip',
+            {'chain': s.chain.name, 'reason': 'attempt in flight'});
+        continue;
+      }
       logger.info('sync.reconnect.attempt', {'chain': s.chain.name});
       try {
         // Disconnect is idempotent — see each service's impl. We call it
         // unconditionally to release any half-acquired FFI handle / workdir
         // lock from the previous failed connect, then proceed to connect.
-        await s.disconnect();
-        final r = await s.connect(credentials);
+        //
+        // Bounded like the boot's connect: a call that never answers would
+        // hold the mutex, and with it every refresh. The service finishes
+        // it on its own; the next reconnect skips the chain meanwhile.
+        final r = await () async {
+          await s.disconnect();
+          return s.connect(credentials);
+        }()
+            .timeout(
+          config.connectTimeout,
+          onTimeout: () =>
+              Left(ServiceFailure('reconnect timeout', chain: s.chain)),
+        );
         r.match(
           (f) {
             failedCount++;
@@ -340,10 +380,16 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
             ...currentState.perChain,
             entry.key: ServiceLifecycle.connected,
           };
+          final now = clock.now();
           _emit(currentState.copyWith(
             perChain: updatedPerChain,
-            lastSuccessAt: clock.now(),
+            lastSuccessAt: now,
             firstSyncedChains: firstSynced,
+            lastSuccessAtByChain: {
+              ...currentState.lastSuccessAtByChain,
+              entry.key: now,
+            },
+            failedChains: currentState.failedChains.difference({entry.key}),
             clearError: true,
           ));
         },
@@ -370,6 +416,14 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
       for (final s in _services) s.chain: s.currentState.lifecycle,
     };
 
+    // The successes already left the set as each chain returned. A chain
+    // that was not connected counts as failed: it did not sync either.
+    final failedChains = <ChainId>{
+      ...currentState.failedChains,
+      for (final e in outcomes.entries)
+        if (e.value.isLeft()) e.key,
+    };
+
     if (allFailed) {
       final firstFail = outcomes.values.firstWhere((r) => r.isLeft());
       final failure = firstFail.swap().getOrElse(
@@ -385,6 +439,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
         perChain: newPerChain,
         lastError: sf,
         lastDuration: duration,
+        failedChains: failedChains,
       ));
       return Left(sf);
     }
@@ -394,6 +449,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
       perChain: newPerChain,
       lastSuccessAt: clock.now(),
       lastDuration: duration,
+      failedChains: failedChains,
       clearError: true,
     ));
     return Right(aggregate);

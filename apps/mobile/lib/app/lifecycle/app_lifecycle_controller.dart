@@ -9,6 +9,10 @@ import 'app_state.dart';
 abstract interface class AppLifecycleController implements Disposable {
   Stream<AppState> get state;
   AppState get currentState;
+
+  /// Boots the wallet, then starts the sync. After a failed boot
+  /// ([AppPhase.error]) it boots again: the sync supervisor calls it to
+  /// retry. Concurrent calls join the one running.
   Future<Either<Failure, AppState>> start();
   Future<void> shutdown();
 

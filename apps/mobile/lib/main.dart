@@ -39,6 +39,7 @@ import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/peg_follow_up_provider.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 
@@ -169,6 +170,9 @@ class _MyAppState extends ConsumerState<MyApp> {
     ref.read(connectivityProvider);
     // Resumes the stored pegs once the wallet is open.
     ref.watch(pegFollowUpProvider);
+    // Reconnects a failed chain and retries a failed boot, in the
+    // foreground. A listener keeps it without rebuilding the app.
+    ref.listen(syncSupervisorProvider, (_, _) {});
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     return LevelChangeListener(

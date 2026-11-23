@@ -1,5 +1,6 @@
 import 'package:fpdart/fpdart.dart';
 
+import '../../../domain/entities/chain.dart';
 import '../../../domain/entities/wallet_credentials.dart';
 import '../../../domain/events/sync_outcome.dart';
 import '../../../domain/events/transaction_event.dart';
@@ -42,6 +43,14 @@ abstract interface class SyncOrchestrator implements Disposable {
   Future<Either<SyncFailure, SyncOutcome>> reconnect({
     required WalletCredentials credentials,
   });
+
+  /// Chains whose service is not connected now. No sync reaches them until
+  /// [reconnect] runs.
+  Set<ChainId> get disconnectedChains;
+
+  /// True between [start] and [stop]. A stopped sync is a wallet being
+  /// deleted or replaced: nothing may connect its chains again.
+  bool get isRunning;
 
   Future<void> stop();
 }
