@@ -109,6 +109,11 @@ class AppLoggerService {
   // path_provider channel cost on every write.
   File? _cachedLogFile;
 
+  // Until initialize() has resolved the sinks, entries wait in
+  // _pendingLogs: an error caught at boot, before the logger is wired,
+  // still reaches the database and the file.
+  bool _sinksReady = false;
+
   AppDatabase? _database;
 
   LogConfig _config = LogConfig.production;
@@ -149,6 +154,7 @@ class AppLoggerService {
       // null; flush gracefully no-ops the file sink until the next cold
       // boot, rather than write a file that a backup could carry away.
     }
+    _sinksReady = true;
 
     _cleanupTimer = Timer.periodic(const Duration(hours: 24), (_) {
       cleanOldLogs();
@@ -249,6 +255,10 @@ class AppLoggerService {
     // immediately so a crash can't lose them; everything else rides the
     // 200ms timer batch.
     _pendingLogs.add(entry);
+    if (_pendingLogs.length > maxLogsInMemory) {
+      // Only before initialize(), or in a logger never initialized.
+      _pendingLogs.removeRange(0, _pendingLogs.length - maxLogsInMemory);
+    }
     if (level == LogLevel.critical) {
       unawaited(_flushPendingLogs());
     }
@@ -262,7 +272,8 @@ class AppLoggerService {
   Future<void> _flushPendingLogs() {
     final inFlight = _flushInFlight;
     if (inFlight != null) return inFlight;
-    if (_pendingLogs.isEmpty) return Future.value();
+    // Not wired yet: initialize() flushes them.
+    if (!_sinksReady || _pendingLogs.isEmpty) return Future.value();
 
     final flush = _flush();
     _flushInFlight = flush;

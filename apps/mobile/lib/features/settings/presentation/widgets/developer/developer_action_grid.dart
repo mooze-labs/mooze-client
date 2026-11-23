@@ -19,6 +19,7 @@ class DeveloperActionGrid extends StatelessWidget {
     required this.onViewLogs,
     required this.onExportLogs,
     required this.onClearLogs,
+    this.onForceCrash,
   });
 
   final DeveloperOperation? activeOperation;
@@ -28,6 +29,10 @@ class DeveloperActionGrid extends StatelessWidget {
   final VoidCallback onViewLogs;
   final VoidCallback onExportLogs;
   final VoidCallback onClearLogs;
+
+  /// Throws an error nobody catches, to check that the export keeps it.
+  /// Debug builds only: the row is hidden when null.
+  final VoidCallback? onForceCrash;
 
   bool get _busy => activeOperation != null;
 
@@ -135,6 +140,19 @@ class DeveloperActionGrid extends StatelessWidget {
                 loading: activeOperation == DeveloperOperation.clearLogs,
                 iconColor: context.colors.negativeColor,
               ),
+              if (onForceCrash case final onForceCrash?) ...[
+                divider,
+                // Debug builds only, so the text is not translated.
+                _ActionRow(
+                  icon: Icons.bug_report_outlined,
+                  label: 'Force a crash',
+                  subtitle: 'Debug only · lands in the export',
+                  tooltip: 'Throws an error nobody catches',
+                  onPressed: onForceCrash,
+                  enabled: !_busy,
+                  iconColor: context.colors.negativeColor,
+                ),
+              ],
             ],
           ),
         ),

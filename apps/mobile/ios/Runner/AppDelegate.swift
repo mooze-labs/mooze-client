@@ -1,4 +1,5 @@
 import Flutter
+import MetricKit
 import UIKit
 
 @main
@@ -8,6 +9,7 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     PrivacyCover.shared.install()
+    CrashReports.shared.install()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -33,6 +35,8 @@ import UIKit
     )
 
     BackupExclusion.register(messenger: engineBridge.applicationRegistrar.messenger())
+
+    CrashReports.shared.register(messenger: engineBridge.applicationRegistrar.messenger())
 
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PaymentLinkBridge") {
       PaymentLinkBridge.shared.register(with: registrar)
@@ -76,6 +80,69 @@ enum BackupExclusion {
             code: "exclude_failed", message: error.localizedDescription, details: nil))
       }
     }
+  }
+}
+
+/// Hands Dart (`NativeCrashReports`) the crashes of earlier runs that Dart
+/// could not see: a signal in native code, a kill by the watchdog. MetricKit
+/// delivers them on a later launch, and they wait here, in memory, until
+/// Dart takes them with `previousCrashes`.
+///
+/// Only the time and the exception codes go to Dart, which redacts them and
+/// keeps them in its log. Nothing leaves the device.
+final class CrashReports: NSObject, MXMetricManagerSubscriber {
+  static let shared = CrashReports()
+
+  /// Longest description handed to Dart.
+  private static let maxDetail = 500
+
+  private var pending: [[String: Any]] = []
+  private var installed = false
+
+  private override init() {}
+
+  /// Subscribes to MetricKit, early in the launch so that a delivery at
+  /// launch is not missed.
+  func install() {
+    guard !installed else { return }
+    installed = true
+    MXMetricManager.shared.add(self)
+  }
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.mooze/crash_reports", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "previousCrashes", let self else {
+        return result(FlutterMethodNotImplemented)
+      }
+      result(self.pending)
+      self.pending.removeAll()
+    }
+  }
+
+  func didReceive(_ payloads: [MXDiagnosticPayload]) {
+    let crashes = payloads.flatMap { payload in
+      (payload.crashDiagnostics ?? []).map { crash -> [String: Any] in
+        [
+          "time": Int64(payload.timeStampEnd.timeIntervalSince1970 * 1000),
+          "kind": "native_crash",
+          "detail": CrashReports.describe(crash),
+        ]
+      }
+    }
+    guard !crashes.isEmpty else { return }
+    // MetricKit may call from its own queue; Dart reads on the main thread.
+    DispatchQueue.main.async { self.pending.append(contentsOf: crashes) }
+  }
+
+  private static func describe(_ crash: MXCrashDiagnostic) -> String {
+    var parts: [String] = []
+    if let type = crash.exceptionType { parts.append("exception type \(type)") }
+    if let code = crash.exceptionCode { parts.append("code \(code)") }
+    if let signal = crash.signal { parts.append("signal \(signal)") }
+    if let reason = crash.terminationReason { parts.append(reason) }
+    return String(parts.joined(separator: ", ").prefix(maxDetail))
   }
 }
 
