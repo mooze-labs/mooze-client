@@ -22,7 +22,11 @@ import 'package:mooze_mobile/shared/user/widgets/level_change_listener.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/deep_links/external_link_interceptor.dart';
 import 'package:mooze_mobile/shared/deep_links/payment_link_channel.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart'
+    show AppLoggerService;
+import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
+import 'package:mooze_mobile/shared/diagnostics/crash_capture.dart';
 import 'package:mooze_mobile/shared/logging/release_logging.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
@@ -34,6 +38,9 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_l
 
 void main() async {
   silenceDebugPrintInRelease();
+  // From here on, an error nobody catches is kept, redacted, in the app
+  // logger. It waits in memory until the logger is wired below.
+  CrashCapture.install(AppLoggerService());
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');
@@ -92,6 +99,13 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   bool _v2BootStarted = false;
 
+  /// Wires the app logger to its database and file, so that what was
+  /// caught at boot is kept even if no screen reads the logger.
+  void _keepCrashes() {
+    if (!mounted) return;
+    ref.read(appLoggerProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_v2BootStarted) {
@@ -108,6 +122,8 @@ class _MyAppState extends ConsumerState<MyApp> {
         await c.start();
         BootTracer.mark('app.controller.start_returned');
       });
+      // After the first frame: off the path to it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keepCrashes());
     }
     ref.read(connectivityProvider);
     final themeMode = ref.watch(themeModeProvider);
