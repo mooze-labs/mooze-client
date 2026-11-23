@@ -7243,8 +7243,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fees_screen_fixed_fee_breakdown.
   ///
   /// In pt, this message translates to:
-  /// **'R\$ 1,00 Mooze + R\$ 1,00 Processadora'**
-  String get pix_fees_screen_fixed_fee_breakdown;
+  /// **'R\$ {mooze} Mooze + R\$ {processor} Processadora'**
+  String pix_fees_screen_fixed_fee_breakdown(String mooze, String processor);
 
   /// No description provided for @pix_fees_screen_percentage_title.
   ///
