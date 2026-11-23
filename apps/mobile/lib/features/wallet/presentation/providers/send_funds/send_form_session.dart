@@ -122,7 +122,7 @@ const Set<String> notSendFormState = {
   'isDrainAvailableProvider',
   'isDrainTransactionProvider',
   'cleanAddressProvider',
-  'normalizedAddressForBreezProvider',
+  'paymentRequestProvider',
   'addressValidationProvider',
   'amountValidationProvider',
   // Pure functions of their argument.

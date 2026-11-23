@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_repository_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import 'amount_provider.dart';
@@ -37,19 +38,11 @@ final drainTransactionProvider =
       ) async {
         if (asset == Asset.btc) {
           switch (blockchain) {
-            case Blockchain.bitcoin:
+            case PaymentNetwork.bitcoin:
               return await repository
                   .buildDrainOnchainBitcoinTransaction(destination)
                   .run();
-            case Blockchain.lightning:
-              // Unreachable: Lightning is no longer an offered send network.
-              return left(
-                const WalletError(
-                  WalletErrorType.transactionFailed,
-                  'Lightning não é suportado para envio',
-                ),
-              );
-            case Blockchain.liquid:
+            case PaymentNetwork.liquid:
               return await repository
                   .buildDrainLiquidBitcoinTransaction(destination)
                   .run();

@@ -6,9 +6,9 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' as v2;
 import 'package:mooze_mobile/features/wallet/data/providers/wallet_backend_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
-import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
@@ -33,7 +33,7 @@ void main() {
 
   ProviderContainer container({
     Asset asset = Asset.btc,
-    Blockchain network = Blockchain.bitcoin,
+    PaymentNetwork network = PaymentNetwork.bitcoin,
     FeeProvider? source,
   }) {
     fees = FixedFeeProvider();
@@ -93,9 +93,9 @@ void main() {
 
   test('other sends leave the rate to the wallet', () async {
     for (final (asset, network) in [
-      (Asset.lbtc, Blockchain.liquid),
-      (Asset.btc, Blockchain.liquid),
-      (Asset.usdt, Blockchain.liquid),
+      (Asset.lbtc, PaymentNetwork.liquid),
+      (Asset.btc, PaymentNetwork.liquid),
+      (Asset.usdt, PaymentNetwork.liquid),
     ]) {
       final c = container(asset: asset, network: network);
       c.read(customFeeRateProvider.notifier).state = 14;
@@ -159,7 +159,7 @@ void main() {
       final c = ProviderContainer(
         overrides: [
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
-          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
             BitcoinFeeService(
               providers: [
@@ -246,7 +246,7 @@ void main() {
       final c = ProviderContainer(
         overrides: [
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
-          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
             BitcoinFeeService(
               providers: [

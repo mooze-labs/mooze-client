@@ -1,18 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/wallet/domain/entities.dart';
-import 'network_detection_provider.dart';
-import 'address_provider.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 
-final selectedNetworkProvider = Provider<Blockchain>((ref) {
-  final address = ref.watch(addressStateProvider);
-  final networkType = ref.watch(networkDetectionProvider(address));
+import 'payment_request_provider.dart';
 
-  switch (networkType) {
-    case NetworkType.bitcoin:
-      return Blockchain.bitcoin;
-    case NetworkType.liquid:
-      return Blockchain.liquid;
-    case NetworkType.unknown:
-      return Blockchain.liquid;
-  }
+/// The chain the send goes out on: the network of the payment request in
+/// the form, Liquid while there is none. Lightning is never one: the parser
+/// refuses it.
+final selectedNetworkProvider = Provider<PaymentNetwork>((ref) {
+  return switch (ref.watch(paymentRequestProvider)) {
+    ValidPaymentRequest(:final network) => network,
+    InvalidPaymentRequest() => PaymentNetwork.liquid,
+  };
 });

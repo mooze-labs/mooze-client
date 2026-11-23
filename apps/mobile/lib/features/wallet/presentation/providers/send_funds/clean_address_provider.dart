@@ -1,93 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'address_provider.dart';
-import 'payment_input.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 
-/// Provider that extracts just the address part from potentially complex URIs
-/// Used for transaction building where only the address is needed
+import 'payment_request_provider.dart';
+
+/// The address the send pays: the destination of the payment request in
+/// the form, without scheme or query, in its canonical case. `BITCOIN:BC1Q…`
+/// pays `bc1q…`, and so does `bc1q…?amount=1`.
+///
+/// An input that cannot be paid gives its destination as entered, so the
+/// form check says why rather than asking for an address.
 final cleanAddressProvider = Provider<String>((ref) {
-  final input = ref.watch(addressStateProvider);
-
-  if (input.isEmpty) {
-    return '';
-  }
-
-  // The destination in its canonical case: `BITCOIN:BC1Q…` pays `bc1q…`. A
-  // bech32 address in mixed case stays as entered; the network check
-  // refuses it.
-  final fullAddress = normalizePaymentInput(input).getOrElse((_) => input);
-
-  // Handle BIP21 URIs with prefixes
-  if (fullAddress.startsWith('bitcoin:') ||
-      fullAddress.startsWith('liquidnetwork:') ||
-      fullAddress.startsWith('liquid:')) {
-    try {
-      final uri = Uri.parse(fullAddress);
-      return uri.path;
-    } catch (e) {
-      // If parsing fails, return as is
-      return fullAddress;
-    }
-  }
-
-  // Handle lightning prefix
-  if (fullAddress.toLowerCase().startsWith('lightning:')) {
-    return fullAddress.replaceFirst(
-      RegExp(r'^lightning:', caseSensitive: false),
-      '',
-    );
-  }
-
-  // Handle Liquid addresses with query parameters but no prefix
-  if (_isLiquidAddressWithParams(fullAddress)) {
-    // Extract just the address part (before the ?)
-    return fullAddress.split('?').first;
-  }
-
-  // For plain addresses, return as is
-  return fullAddress;
+  return switch (ref.watch(paymentRequestProvider)) {
+    ValidPaymentRequest(:final address) => address,
+    InvalidPaymentRequest(:final entered) => entered,
+  };
 });
-
-/// Provider that normalizes addresses for Breez SDK
-/// Adds liquidnetwork: prefix to Liquid addresses with query parameters
-final normalizedAddressForBreezProvider = Provider<String>((ref) {
-  final fullAddress = ref.watch(addressStateProvider);
-
-  if (fullAddress.isEmpty) {
-    return '';
-  }
-
-  // Check if this is a Liquid address with query parameters but without prefix
-  if (_isLiquidAddressWithParams(fullAddress) &&
-      !fullAddress.startsWith('liquidnetwork:') &&
-      !fullAddress.startsWith('liquid:')) {
-    return 'liquidnetwork:$fullAddress';
-  }
-
-  return fullAddress;
-});
-
-/// Helper function to detect Liquid addresses with query parameters
-bool _isLiquidAddressWithParams(String address) {
-  // Check if it has query parameters
-  if (!address.contains('?')) {
-    return false;
-  }
-
-  // Extract the base address (before ?)
-  final baseAddress = address.split('?').first;
-
-  // Check if the base address starts with Liquid prefixes
-  final liquidPrefixes = [
-    'lq1', // Liquid bech32
-    'VJL', // Liquid P2SH
-    'VT', // Liquid P2SH
-    'VG', // Liquid P2SH
-    'H', // Liquid legacy
-    'G', // Liquid legacy
-    'Az', // Liquid confidential
-    'AzQ', // Liquid confidential
-    'ert1', // Liquid testnet
-  ];
-
-  return liquidPrefixes.any((prefix) => baseAddress.startsWith(prefix));
-}

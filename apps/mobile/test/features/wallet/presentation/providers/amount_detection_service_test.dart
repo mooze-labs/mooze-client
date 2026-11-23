@@ -4,72 +4,27 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 
 void main() {
   group('AmountDetectionService', () {
-    group('Lightning Invoice Amount Detection', () {
-      // Lightning payments go through a Liquid swap, so the asset is L-BTC.
-      test('should extract amount from invoice with milli-bitcoin (m)', () {
-        // 0.5 mBTC = 50000 sats
-        const invoice = 'lnbc500m1p0xlkhkpp5test';
+    group('Lightning', () {
+      // Mooze pays on-chain only. An invoice is refused, and its amount is
+      // never read as an L-BTC payment.
+      for (final invoice in [
+        'lnbc500m1p0xlkhkpp5test',
+        'lnbc500u1p0xlkhkpp5test',
+        'lnbc50000n1p0xlkhkpp5test',
+        'lnbc50000000p1p0xlkhkpp5test',
+        'lnbc25000001pxyz',
+        'lnbc1p0xlkhkpp5test',
+        'LIGHTNING:LNBC500U1P0XLKHKPP5TEST',
+        'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2',
+      ]) {
+        test('asks for nothing in $invoice', () {
+          final result = AmountDetectionService.detectAmount(invoice);
 
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, true);
-        expect(result.amountInSats, 50000000);
-        expect(result.asset, Asset.lbtc);
-      });
-
-      test('should extract amount from invoice with micro-bitcoin (u)', () {
-        // 500 uBTC = 50000 sats
-        const invoice = 'lnbc500u1p0xlkhkpp5test';
-
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, true);
-        expect(result.amountInSats, 50000);
-        expect(result.asset, Asset.lbtc);
-      });
-
-      test('should extract amount from invoice with nano-bitcoin (n)', () {
-        // 50000 nBTC = 5000 sats
-        const invoice = 'lnbc50000n1p0xlkhkpp5test';
-
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, true);
-        expect(result.amountInSats, 5000);
-        expect(result.asset, Asset.lbtc);
-      });
-
-      test('should extract amount from invoice with pico-bitcoin (p)', () {
-        // 50000000 pBTC = 5000 sats
-        const invoice = 'lnbc50000000p1p0xlkhkpp5test';
-
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, true);
-        expect(result.amountInSats, 5000);
-        expect(result.asset, Asset.lbtc);
-      });
-
-      test('should detect invoice without amount', () {
-        const invoice = 'lnbc1p0xlkhkpp5test';
-
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, false);
-        // Asset may be null or btc depending on implementation
-        // The key is that hasAmount is false
-      });
-
-      test('should handle real BOLTZ invoice with value', () {
-        const invoice =
-            'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2';
-
-        final result = AmountDetectionService.detectAmount(invoice);
-
-        expect(result.hasAmount, true);
-        expect(result.amountInSats, 50000); // 500 uBTC = 50000 sats
-        expect(result.asset, Asset.lbtc);
-      });
+          expect(result.hasAmount, false);
+          expect(result.amountInSats, isNull);
+          expect(result.asset, isNull);
+        });
+      }
     });
 
     group('Bitcoin BIP21 Amount Detection', () {

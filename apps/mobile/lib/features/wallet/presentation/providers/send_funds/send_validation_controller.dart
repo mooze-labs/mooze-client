@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -7,6 +8,8 @@ import 'selected_asset_provider.dart';
 import 'amount_provider.dart';
 import 'clean_address_provider.dart';
 import 'network_detection_provider.dart';
+import 'payment_request_provider.dart';
+import 'qr_validation_service.dart';
 import 'selected_asset_balance_provider.dart';
 import 'fee_estimation_provider.dart';
 import 'drain_provider.dart';
@@ -24,6 +27,11 @@ enum SendValidationErrorCategory {
 enum SendValidationErrorCode {
   addressRequired,
   addressInvalid,
+
+  /// The destination is a payment request the wallet cannot pay as asked
+  /// (Lightning, an unsupported asset or requirement, an invalid amount).
+  /// `params['reason']` holds its [QrValidationErrorCode].
+  paymentRequestRefused,
   assetLiquidOnly,
   liquidOnly,
   amountPositive,
@@ -65,6 +73,11 @@ class SendValidationError {
         return t.wallet_send_error_address_required;
       case SendValidationErrorCode.addressInvalid:
         return t.wallet_send_error_address_invalid;
+      case SendValidationErrorCode.paymentRequestRefused:
+        final reason = params['reason'];
+        return reason is QrValidationErrorCode
+            ? QrValidationResult.invalid(reason).localize(context)
+            : t.wallet_send_error_address_invalid;
       case SendValidationErrorCode.assetLiquidOnly:
         return t.wallet_send_error_asset_liquid_only(
           params['asset'] as String? ?? '',
@@ -128,11 +141,32 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
   SendValidationController(this.ref) : super(const SendValidationState());
 
+  /// The error of a destination the parser refused ([error]). A request
+  /// that cannot be paid as asked says why, as a scan or a paste of it does
+  /// (Lightning has its own message); anything else is an invalid address.
+  static SendValidationError _refusedDestination(QrValidationErrorCode error) {
+    return switch (error) {
+      QrValidationErrorCode.empty ||
+      QrValidationErrorCode.unrecognized ||
+      QrValidationErrorCode.bitcoinInvalid ||
+      QrValidationErrorCode.liquidInvalid => const SendValidationError(
+        code: SendValidationErrorCode.addressInvalid,
+        category: SendValidationErrorCategory.address,
+      ),
+      _ => SendValidationError(
+        code: SendValidationErrorCode.paymentRequestRefused,
+        category: SendValidationErrorCategory.address,
+        params: {'reason': error},
+      ),
+    };
+  }
+
   Future<void> validateTransaction() async {
     final asset = ref.read(selectedAssetProvider);
     final amount = ref.read(finalAmountProvider);
     final address = ref.read(cleanAddressProvider);
-    final networkType = ref.read(networkDetectionProvider(address));
+    final request = ref.read(paymentRequestProvider);
+    final networkType = networkTypeOf(request);
     final isDrainTransaction = ref.read(isDrainTransactionProvider);
 
     _log.debug(
@@ -143,8 +177,16 @@ class SendValidationController extends StateNotifier<SendValidationState> {
     );
 
     final errors = <SendValidationError>[];
+    final refusal = switch (request) {
+      InvalidPaymentRequest(:final error) => error,
+      ValidPaymentRequest() => null,
+    };
+    final refused = refusal == null ? null : _refusedDestination(refusal);
 
-    if (address.isEmpty) {
+    // A request refused for what it asks (`bitcoin:?lightning=…`) says so
+    // even with no address in it; otherwise no address is a missing input.
+    if (address.isEmpty &&
+        refused?.code != SendValidationErrorCode.paymentRequestRefused) {
       _log.warning(_tag, 'Validation failed: address is empty');
       errors.add(
         const SendValidationError(
@@ -152,17 +194,12 @@ class SendValidationController extends StateNotifier<SendValidationState> {
           category: SendValidationErrorCategory.address,
         ),
       );
-    } else if (networkType == NetworkType.unknown) {
+    } else if (refused != null) {
       _log.warning(
         _tag,
-        'Validation failed: unknown network type for address prefix',
+        'Validation failed: destination refused: ${refusal?.name}',
       );
-      errors.add(
-        const SendValidationError(
-          code: SendValidationErrorCode.addressInvalid,
-          category: SendValidationErrorCategory.address,
-        ),
-      );
+      errors.add(refused);
     }
 
     if (address.isNotEmpty && networkType != NetworkType.unknown) {

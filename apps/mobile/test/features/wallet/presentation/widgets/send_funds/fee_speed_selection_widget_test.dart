@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mooze_mobile/features/settings/presentation/providers/advanced_settings_provider.dart';
 import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
-import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
@@ -47,7 +47,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
-          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
             source == null
                 ? (fees ?? FixedFeeProvider()).service
@@ -147,7 +147,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
-          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
             BitcoinFeeService(providers: [_Pending(rates.future)]),
           ),
@@ -200,7 +200,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
-          selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+          selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
             BitcoinFeeService(providers: [source]),
           ),

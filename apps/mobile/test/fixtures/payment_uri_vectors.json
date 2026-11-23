@@ -3,10 +3,11 @@
     "Payment inputs (scanned, pasted, typed or opened as a link) and what the send flow makes of them.",
     "input: the text as it arrives.",
     "canonical: what normalizePaymentInput returns; null when it refuses the input.",
-    "valid / error: what QrValidationService.validateQrData says; error is a QrValidationErrorCode name.",
+    "valid / error: what QrValidationService.validateQrData says, for a wallet on mainnet; error is a QrValidationErrorCode name.",
     "send: the send form once the input is applied: the address paid, its network (bitcoin, liquid), the selected asset and the amount in base units (null for none).",
     "A vector checks only the fields it has.",
-    "The bech32 addresses have valid checksums (BIP173, BIP350, BIP86 and wallet samples); the VT address is base58-shaped only."
+    "The bech32 addresses have valid checksums (BIP173, BIP350, BIP86 and wallet samples). Not every base58 address does: the parser checks their shape and prefix, the wallet core their checksum.",
+    "Refusals other than unsupportedAsset hold for the desktop parser too (mooze-core payment_request.rs reads this file)."
   ],
   "vectors": [
     {
@@ -237,21 +238,18 @@
       }
     },
     {
-      "name": "Liquid unconfidential base58 address, never changed",
+      "name": "Liquid unconfidential base58 address, never changed, and not payable: a Liquid send needs a confidential address",
       "input": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
       "canonical": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
-      "valid": true,
-      "send": {
-        "address": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
-        "network": "liquid",
-        "asset": "lbtc",
-        "amount": null
-      }
+      "valid": false,
+      "error": "liquidInvalid"
     },
     {
-      "name": "Liquid testnet confidential (blech32) address in uppercase",
+      "name": "Liquid testnet confidential (blech32) address in uppercase: not a mainnet address",
       "input": "LIQUIDNETWORK:TLQ1QQWTKJL78RDJV7W3L6Y5NVGC4W45F0TXNX3KYTFQWNPT5PGVERUUH98J7X0YW77K2PFA3GGRZ6J6VKPZZ0GRS75ZC9KU97Z6P6",
-      "canonical": "liquidnetwork:tlq1qqwtkjl78rdjv7w3l6y5nvgc4w45f0txnx3kytfqwnpt5pgveruuh98j7x0yw77k2pfa3ggrz6j6vkpzz0grs75zc9ku97z6p6"
+      "canonical": "liquidnetwork:tlq1qqwtkjl78rdjv7w3l6y5nvgc4w45f0txnx3kytfqwnpt5pgveruuh98j7x0yw77k2pfa3ggrz6j6vkpzz0grs75zc9ku97z6p6",
+      "valid": false,
+      "error": "liquidInvalid"
     },
     {
       "name": "Liquid testnet confidential address in mixed case",
@@ -261,43 +259,206 @@
       "error": "liquidInvalid"
     },
     {
-      "name": "Liquid unconfidential segwit (ex) address in uppercase",
+      "name": "Liquid unconfidential segwit (ex) address in uppercase: mainnet, but not confidential",
       "input": "EX1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5R30D03",
-      "canonical": "ex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5r30d03"
+      "canonical": "ex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5r30d03",
+      "valid": false,
+      "error": "liquidInvalid"
     },
     {
       "name": "Liquid testnet unconfidential segwit (tex) address in uppercase",
       "input": "TEX1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5EHAYN6",
-      "canonical": "tex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5ehayn6"
+      "canonical": "tex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5ehayn6",
+      "valid": false,
+      "error": "liquidInvalid"
     },
     {
       "name": "Elements regtest unconfidential segwit (ert) address in uppercase",
       "input": "ERT1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5ER94ST",
-      "canonical": "ert1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5er94st"
+      "canonical": "ert1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5er94st",
+      "valid": false,
+      "error": "liquidInvalid"
     },
     {
-      "name": "Bitcoin regtest (bcrt) address in uppercase",
+      "name": "Bitcoin regtest (bcrt) address in uppercase: not a mainnet address",
       "input": "BCRT1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5PHSTWT",
-      "canonical": "bcrt1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5phstwt"
+      "canonical": "bcrt1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5phstwt",
+      "valid": false,
+      "error": "bitcoinInvalid"
     },
     {
-      "name": "Bitcoin testnet (tb) address in uppercase",
+      "name": "Bitcoin testnet (tb) address in uppercase: not a mainnet address",
       "input": "TB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KXPJZSX",
-      "canonical": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
+      "canonical": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+      "valid": false,
+      "error": "bitcoinInvalid"
     },
     {
-      "name": "a Lightning invoice is left to the validation",
+      "name": "a Lightning link in uppercase is refused as Lightning",
       "input": "LIGHTNING:LNBC10U1P0XLKHKPP5TEST123456789QWERTYUIOPASDFGHJKLZXCVBNM",
       "canonical": "LIGHTNING:LNBC10U1P0XLKHKPP5TEST123456789QWERTYUIOPASDFGHJKLZXCVBNM",
       "valid": false,
       "error": "lightningUnsupported"
     },
     {
-      "name": "a Lightning address is left to the validation",
+      "name": "a Lightning address is refused as Lightning",
       "input": "Satoshi@Example.com",
       "canonical": "Satoshi@Example.com",
       "valid": false,
-      "error": "lnurlUnsupported"
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "plain Bitcoin address with a query: the address alone is paid and shown",
+      "input": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "canonical": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "plain Bitcoin address with a query, in uppercase",
+      "input": "BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH?AMOUNT=0.001",
+      "canonical": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "a BIP21 request with a Lightning fallback is paid on-chain",
+      "input": "BITCOIN:BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH?AMOUNT=0.001&LIGHTNING=LNBC10U1P0XLKHKPP5TEST",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&lightning=LNBC10U1P0XLKHKPP5TEST",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "an unknown parameter that is not required is ignored (BIP21)",
+      "input": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&foo=bar",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&foo=bar",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "a Lightning invoice with an amount (Boltz) is refused as Lightning",
+      "input": "lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a testnet Lightning invoice is refused as Lightning",
+      "input": "lntb10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a lightning: link is refused as Lightning",
+      "input": "lightning:lnbc10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "an LNURL is refused as Lightning",
+      "input": "LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a BIP353 address is refused as Lightning",
+      "input": "₿satoshi@example.com",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "an e-mail in the crypto send flow is read as a Lightning address (Pix keys have their own flow)",
+      "input": "ana@exemplo.com.br",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a BIP21 request that offers only Lightning is refused as Lightning",
+      "input": "bitcoin:?amount=0.001&lightning=lnbc10u1p0xlkhkpp5test",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a required parameter Mooze does not know is refused (BIP21)",
+      "input": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&req-foo=1",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&req-foo=1",
+      "valid": false,
+      "error": "unsupportedRequirement"
+    },
+    {
+      "name": "a required parameter in uppercase is refused too",
+      "input": "LIQUIDNETWORK:LQ1QQW0J4K82LZ2EEK432QGM59V9RU4QZ436RRLKC7J0HD69NFUJHZ5Z2D4NV620UPES7U949HHW2R97VCSVP7E3KKVM9TX0EDQ6T?AMOUNT=1&REQ-FOO=1",
+      "canonical": "liquidnetwork:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?amount=1&req-foo=1",
+      "valid": false,
+      "error": "unsupportedRequirement"
+    },
+    {
+      "name": "a Bitcoin request for a Liquid address",
+      "input": "bitcoin:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t",
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "a Liquid request for a Bitcoin address",
+      "input": "liquidnetwork:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=1",
+      "valid": false,
+      "error": "liquidInvalid"
+    },
+    {
+      "name": "a Bitcoin request with no address in it",
+      "input": "bitcoin:hello?amount=1",
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "free text that starts like a Liquid address",
+      "input": "Hello world",
+      "valid": false,
+      "error": "unrecognized"
+    },
+    {
+      "name": "a Bitcoin testnet base58 address on mainnet",
+      "input": "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn",
+      "canonical": "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn",
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "a request for an asset Mooze does not support",
+      "input": "liquidnetwork:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?amount=1&assetid=1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "valid": false,
+      "error": "unsupportedAsset"
+    },
+    {
+      "name": "an amount with more decimals than the asset has",
+      "input": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.123456789",
+      "valid": false,
+      "error": "invalidAmount"
+    },
+    {
+      "name": "two amounts in one request",
+      "input": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=1&AMOUNT=2",
+      "valid": false,
+      "error": "bitcoinFormatError"
     }
   ]
 }

@@ -2877,21 +2877,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get qr_validation_unrecognized => 'Formato de QR code não reconhecido';
 
   @override
-  String get qr_validation_lightning_unsupported_symbols =>
-      'Lightning não é suportado. Use um endereço Bitcoin ou Liquid.';
-
-  @override
-  String get qr_validation_lnurl_bip353_unsupported =>
-      'Endereços Lightning e LNURL não são suportados. Use um endereço Bitcoin ou Liquid.';
-
-  @override
-  String get qr_validation_boltz_invalid => 'Invoice BOLTZ inválido';
-
-  @override
-  String get qr_validation_boltz_no_amount =>
-      'Invoice BOLTZ sem valor não é suportado. Por favor, gere um invoice com valor definido';
-
-  @override
   String get qr_validation_liquid_invalid =>
       'Endereço Liquid inválido no QR code';
 
@@ -2909,11 +2894,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Lightning não é suportado para envio. Use um endereço Bitcoin ou Liquid.';
-
-  @override
-  String get qr_validation_lnurl_unsupported =>
-      'LNURL não é suportado. Use um endereço Bitcoin ou Liquid.';
+      'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.';
 
   @override
   String get qr_validation_unsupported_asset =>
@@ -2922,6 +2903,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get qr_validation_invalid_amount =>
       'O valor deste pedido de pagamento não é válido.';
+
+  @override
+  String get qr_validation_unsupported_requirement =>
+      'Este pedido de pagamento exige uma condição que a Mooze não suporta.';
 
   @override
   String get qr_validation_invalid_default => 'QR code inválido';

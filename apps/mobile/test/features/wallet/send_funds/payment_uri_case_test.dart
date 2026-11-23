@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mooze_mobile/features/wallet/domain/entities.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_controller_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_detection_provider.dart';
@@ -12,8 +12,8 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/a
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/clean_address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/detected_amount_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_input.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_applier.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/qr_validation_service.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_network_provider.dart';
@@ -213,8 +213,8 @@ void main() {
         expect(
           container.read(selectedNetworkProvider),
           send.network == NetworkType.bitcoin
-              ? Blockchain.bitcoin
-              : Blockchain.liquid,
+              ? PaymentNetwork.bitcoin
+              : PaymentNetwork.liquid,
         );
         expect(
           container.read(detectedAmountProvider).amountInSats,
@@ -229,24 +229,22 @@ void main() {
         }
         expect(
           PaymentRequestApplier.displayAddress(vector.input),
-          anyOf(send.address, startsWith('${send.address}?')),
+          send.address,
         );
       });
     }
 
-    test('a bech32 address in mixed case has no network and asks for no '
-        'amount', () {
-      for (final vector in _vectors.where(
-        (v) => v.hasCanonical && v.canonical == null,
-      )) {
+    test('a refused input has no network, asks for no asset or amount, '
+        'and the form check says why', () async {
+      final refused = _vectors.where((v) => v.valid == false);
+      expect(refused, hasLength(greaterThan(20)));
+      for (final vector in refused) {
         final container = ProviderContainer();
         addTearDown(container.dispose);
         container.read(addressStateProvider.notifier).state = vector.input;
 
         expect(
-          NetworkDetectionService.detectNetworkType(
-            container.read(cleanAddressProvider),
-          ),
+          networkTypeOf(container.read(paymentRequestProvider)),
           NetworkType.unknown,
           reason: '$vector',
         );
@@ -260,6 +258,36 @@ void main() {
           isFalse,
           reason: '$vector',
         );
+        expect(
+          container.read(detectedAmountProvider).asset,
+          isNull,
+          reason: 'never L-BTC: $vector',
+        );
+
+        // The form check refuses it too, with the reason a scan gives.
+        await container
+            .read(sendValidationControllerProvider.notifier)
+            .validateTransaction();
+        final errors = container
+            .read(sendValidationControllerProvider)
+            .errors
+            .where((e) => e.category == SendValidationErrorCategory.address);
+        expect(errors, hasLength(1), reason: '$vector');
+        expect(errors.single.code, switch (vector.error) {
+          QrValidationErrorCode.empty ||
+          QrValidationErrorCode.unrecognized ||
+          QrValidationErrorCode.bitcoinInvalid ||
+          QrValidationErrorCode.liquidInvalid ||
+          null => SendValidationErrorCode.addressInvalid,
+          _ => SendValidationErrorCode.paymentRequestRefused,
+        }, reason: '$vector');
+      }
+    });
+
+    test('an address refused for its case is shown as entered', () {
+      for (final vector in _vectors.where(
+        (v) => v.hasCanonical && v.canonical == null,
+      )) {
         expect(
           PaymentRequestApplier.displayAddress(vector.input),
           vector.input.contains(':')
@@ -320,8 +348,8 @@ void main() {
       expect(
         container.read(selectedNetworkProvider),
         send.network == NetworkType.bitcoin
-            ? Blockchain.bitcoin
-            : Blockchain.liquid,
+            ? PaymentNetwork.bitcoin
+            : PaymentNetwork.liquid,
         reason: reason,
       );
       expect(container.read(selectedAssetProvider), send.asset, reason: reason);
@@ -330,11 +358,10 @@ void main() {
         send.amount ?? 0,
         reason: reason,
       );
-      // The field shows the address paid. An address with a query and no
-      // scheme still shows its query, whatever its case.
+      // The field shows the address paid, without a query, scheme or not.
       expect(
         container.read(addressControllerProvider).text,
-        anyOf(send.address, startsWith('${send.address}?')),
+        send.address,
         reason: reason,
       );
     }
@@ -362,20 +389,23 @@ void main() {
       }
     });
 
-    testWidgets('a request refused for its case applies nothing', (
-      tester,
-    ) async {
-      for (final vector in _vectors.where(
-        (v) => v.hasCanonical && v.canonical == null,
-      )) {
+    testWidgets('a refused request applies nothing', (tester) async {
+      for (final vector in _vectors.where((v) => v.valid == false)) {
         await form(tester);
+        container.read(selectedAssetProvider.notifier).state = Asset.usdt;
 
         final result = PaymentRequestApplier.apply(ref, vector.input);
         await tester.pump();
 
         expect(result.isValid, isFalse, reason: '$vector');
+        if (vector.error != null) {
+          expect(result.errorCode, vector.error, reason: '$vector');
+        }
+        expect(container.read(addressStateProvider), isEmpty);
         expect(container.read(cleanAddressProvider), isEmpty);
         expect(container.read(addressControllerProvider).text, isEmpty);
+        expect(container.read(selectedAssetProvider), Asset.usdt);
+        expect(container.read(finalAmountProvider), 0);
       }
     });
   });

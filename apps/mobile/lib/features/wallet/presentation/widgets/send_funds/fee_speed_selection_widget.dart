@@ -9,7 +9,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/s
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -46,7 +46,7 @@ class FeeSpeedSelectionWidget extends ConsumerWidget {
     final customRate = ref.watch(customFeeRateProvider);
     final customEnabled = ref.watch(sendCustomFeeEnabledProvider);
 
-    if (asset != Asset.btc || blockchain != Blockchain.bitcoin) {
+    if (asset != Asset.btc || blockchain != PaymentNetwork.bitcoin) {
       return none;
     }
 

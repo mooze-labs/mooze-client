@@ -4,11 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
-import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_network_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_validation_controller.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_conversion_widgets.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -292,7 +290,6 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     );
     ref.listen<Asset>(selectedAssetProvider, (_, _) => _scheduleResync());
 
-    final selectedNetwork = ref.watch(selectedNetworkProvider);
     final selectedAsset = ref.watch(selectedAssetProvider);
     final quote = ref.watch(conversionQuoteProvider(selectedAsset));
     final warming = ref.watch(priceQuotesProvider.select((q) => q.warming));
@@ -372,7 +369,6 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
                 child: showInfo
                     ? _InfoBlock(
                         key: const ValueKey('info'),
-                        network: selectedNetwork,
                         selectedAsset: selectedAsset,
                         units: amountInSats,
                       )
@@ -676,13 +672,11 @@ class _InlineError extends StatelessWidget {
 
 /// The amount in the other units, and a check when the amount is valid.
 class _InfoBlock extends StatelessWidget {
-  final Blockchain network;
   final Asset selectedAsset;
   final int units;
 
   const _InfoBlock({
     super.key,
-    required this.network,
     required this.selectedAsset,
     required this.units,
   });
@@ -694,15 +688,14 @@ class _InfoBlock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SendConversionPreview(selectedAsset: selectedAsset, units: units),
-        _ValidationChip(network: network),
+        const _ValidationChip(),
       ],
     );
   }
 }
 
 class _ValidationChip extends ConsumerWidget {
-  final Blockchain network;
-  const _ValidationChip({required this.network});
+  const _ValidationChip();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -717,31 +710,28 @@ class _ValidationChip extends ConsumerWidget {
     });
     if (hasAmountInvalidatingError) return const SizedBox.shrink();
 
-    if (network == Blockchain.liquid || network == Blockchain.bitcoin) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PixIcon(
-              PixIcons.success,
-              size: 14,
-              color: context.colors.positiveColor,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                t.wallet_send_amount_valid,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: context.colors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PixIcon(
+            PixIcons.success,
+            size: 14,
+            color: context.colors.positiveColor,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              t.wallet_send_amount_valid,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.colors.textSecondary,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
-        ),
-      );
-    }
-    return const SizedBox.shrink();
+          ),
+        ],
+      ),
+    );
   }
 }

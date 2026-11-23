@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_input.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_query.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class AmountDetectionResult {
@@ -24,220 +24,24 @@ class AmountDetectionResult {
 }
 
 class AmountDetectionService {
-  static AmountDetectionResult detectAmount(String input) {
-    if (input.isEmpty) return const AmountDetectionResult();
+  /// The asset and the amount the payment request in [input] asks for, read
+  /// by the one parser of payment requests ([parsePaymentRequest]).
+  static AmountDetectionResult detectAmount(String input) =>
+      resultOf(parseSendInput(input));
 
-    final cleanInput = input.trim();
-    if (cleanInput.toLowerCase().startsWith('lnbc')) {
-      return _extractLightningAmount(cleanInput);
-    }
-
-    // Read in the canonical case, as validation reads it: an uppercase
-    // request asks for the same asset and amount, and a bech32 address in
-    // mixed case asks for nothing.
-    final request = normalizePaymentInput(cleanInput).toNullable();
-    if (request == null) return const AmountDetectionResult();
-
-    if (request.contains('?')) {
-      return _extractQueryParameters(request);
-    }
-
-    return const AmountDetectionResult();
-  }
-
-  /// Extracts amount from Lightning Network invoices (BOLT11)
-  static AmountDetectionResult _extractLightningAmount(String invoice) {
-    try {
-      final lowerInvoice = invoice.toLowerCase();
-
-      if (!lowerInvoice.startsWith('lnbc')) {
-        return const AmountDetectionResult();
-      }
-
-      String remaining = lowerInvoice.substring(4);
-
-      // Find the '1' separator that marks the end of amount section
-      int separatorIndex = -1;
-
-      // Look for known multipliers followed by '1'
-      final multipliers = ['m', 'u', 'n', 'p'];
-      for (String mult in multipliers) {
-        String pattern = '${mult}1';
-        int index = remaining.indexOf(pattern);
-        if (index > 0) {
-          String beforeMult = remaining.substring(0, index);
-          if (RegExp(r'^\d+$').hasMatch(beforeMult)) {
-            separatorIndex = index + 1;
-            break;
-          }
-        }
-      }
-
-      // If no multiplier found, look for numbers followed by '1'
-      if (separatorIndex == -1) {
-        for (int i = 1; i < remaining.length; i++) {
-          if (remaining[i] == '1') {
-            String beforeOne = remaining.substring(0, i);
-            if (RegExp(r'^\d+$').hasMatch(beforeOne) && beforeOne.length > 1) {
-              separatorIndex = i;
-              break;
-            }
-          }
-        }
-      }
-
-      if (separatorIndex == -1) {
-        return const AmountDetectionResult();
-      }
-
-      String amountSection = remaining.substring(0, separatorIndex);
-
-      if (amountSection.isEmpty) {
-        return const AmountDetectionResult(asset: Asset.lbtc);
-      }
-
-      double? baseAmount;
-      int satoshis = 0;
-
-      if (amountSection.endsWith('m')) {
-        // milli-bitcoin (0.001 BTC)
-        baseAmount = double.tryParse(
-          amountSection.substring(0, amountSection.length - 1),
-        );
-        if (baseAmount != null) {
-          satoshis = (baseAmount * 100000).round();
-        }
-      } else if (amountSection.endsWith('u')) {
-        // micro-bitcoin (0.000001 BTC)
-        baseAmount = double.tryParse(
-          amountSection.substring(0, amountSection.length - 1),
-        );
-        if (baseAmount != null) {
-          satoshis = (baseAmount * 100).round();
-        }
-      } else if (amountSection.endsWith('n')) {
-        baseAmount = double.tryParse(
-          amountSection.substring(0, amountSection.length - 1),
-        );
-        if (baseAmount != null) {
-          satoshis = (baseAmount * 0.1).round();
-        }
-      } else if (amountSection.endsWith('p')) {
-        baseAmount = double.tryParse(
-          amountSection.substring(0, amountSection.length - 1),
-        );
-        if (baseAmount != null) {
-          satoshis = (baseAmount * 0.0001).round();
-        }
-      } else {
-        final millisats = int.tryParse(amountSection);
-        if (millisats != null) {
-          satoshis = (millisats / 1000).round();
-        }
-      }
-
-      if (satoshis > 0) {
-        return AmountDetectionResult(amountInSats: satoshis, asset: Asset.lbtc);
-      }
-    } catch (e) {
-      // Ignore parsing errors
-    }
-
-    return const AmountDetectionResult(asset: Asset.lbtc);
-  }
-
-  static AmountDetectionResult _extractBip21Amount(String uri) {
-    try {
-      final parsedUri = Uri.parse(uri);
-      final queryParams = parsedUri.queryParameters;
-
-      // Determine base asset from URI scheme
-      Asset asset = Asset.btc;
-      final lowerUri = uri.toLowerCase();
-
-      // Check for Liquid Network
-      bool isLiquid =
-          lowerUri.startsWith('liquidnetwork:') ||
-          lowerUri.startsWith('liquid:') ||
-          lowerUri.startsWith('lq1');
-
-      if (isLiquid) {
-        asset = Asset.lbtc; // Default to L-BTC for Liquid Network
-      }
-
-      // Parse asset ID if present (Liquid only)
-      final assetId = queryParams['assetid'];
-      if (assetId != null && assetId.isNotEmpty) {
-        if (assetId ==
-            'ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2') {
-          asset = Asset.usdt; // USDT on Liquid
-        } else if (assetId ==
-            '02f22f8d9c76ab41661a2729e4752e2c5d1a263012141b86ea98af5472df5189') {
-          asset = Asset.depix; // DEPIX on Liquid
-        } else if (assetId ==
-            '6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d') {
-          asset = Asset.lbtc; // L-BTC on Liquid
-        }
-        // For other asset IDs, keep the default L-BTC
-      }
-
-      // Parse amount if present
-      final amountStr = queryParams['amount'];
-      int? satoshis;
-
-      if (amountStr != null && amountStr.isNotEmpty) {
-        final amount = double.tryParse(amountStr);
-        if (amount != null && amount > 0) {
-          satoshis = (amount * 100000000).round();
-        }
-      }
-
-      return AmountDetectionResult(
-        amountInSats: satoshis,
-        asset: asset,
-        label: queryParams['label'],
-        message: queryParams['message'],
-      );
-    } catch (e) {
-      // Ignore parsing errors and return empty result
-    }
-
-    return const AmountDetectionResult();
-  }
-
-  /// Extracts the asset and the amount of a payment request.
-  ///
-  /// The query is read as validation reads it ([parsePaymentQuery]): a
-  /// request that names an asset Mooze does not support, or an amount that
-  /// is not valid, yields no asset and no amount, never L-BTC.
-  static AmountDetectionResult _extractQueryParameters(String address) {
-    final query = address.indexOf('?');
-    final baseAddress = address.substring(0, query);
-
-    // Determine the network from the URI scheme or the address format.
-    // Strip the BIP21 scheme first, because a scheme hides the address
-    // prefix that identifies the network.
-    final lowerBase = baseAddress.toLowerCase();
-    final schemeIndex = baseAddress.indexOf(':');
-    final bareAddress =
-        schemeIndex >= 0 ? baseAddress.substring(schemeIndex + 1) : baseAddress;
-    final liquid = lowerBase.startsWith('liquidnetwork:') ||
-        lowerBase.startsWith('liquid:') ||
-        bareAddress.startsWith('lq1') ||
-        bareAddress.startsWith('VJL') ||
-        bareAddress.startsWith('VT') ||
-        bareAddress.startsWith('VG');
-
-    return parsePaymentQuery(address.substring(query + 1), liquid: liquid)
-        .match(
-      (_) => const AmountDetectionResult(),
-      (request) => AmountDetectionResult(
+  /// What [request] asks for. A request the send flow cannot pay
+  /// (Lightning, an unsupported asset, an invalid amount, a bech32 address
+  /// in mixed case) asks for nothing: no asset, never L-BTC, and no amount.
+  static AmountDetectionResult resultOf(ParsedPaymentRequest request) {
+    return switch (request) {
+      ValidPaymentRequest() => AmountDetectionResult(
         amountInSats: request.amount?.toInt(),
-        asset: request.asset ?? (liquid ? Asset.lbtc : Asset.btc),
+        asset: request.requestedAsset,
         label: request.label,
         message: request.message,
       ),
-    );
+      InvalidPaymentRequest() => const AmountDetectionResult(),
+    };
   }
 }
 

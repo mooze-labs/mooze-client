@@ -5,6 +5,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class WalletController {
@@ -16,7 +17,7 @@ class WalletController {
   TaskEither<String, PartiallySignedTransaction> beginNewTransaction({
     required String destination,
     required Asset asset,
-    required Blockchain blockchain,
+    required PaymentNetwork blockchain,
     required BigInt amount,
     double? feeRateSatPerVByte,
     bool drain = false,
@@ -43,16 +44,14 @@ class WalletController {
     }
 
     switch (blockchain) {
-      case Blockchain.bitcoin:
+      case PaymentNetwork.bitcoin:
         return _buildOnchainPsbt(
           destination,
           amount,
           feeRateSatPerVByte,
           asset,
         );
-      case Blockchain.lightning:
-        return TaskEither.left('Lightning não é suportado para envio');
-      case Blockchain.liquid:
+      case PaymentNetwork.liquid:
         return _walletRepository
             .buildLiquidBitcoinPaymentTransaction(destination, amount)
             .mapLeft((err) => err.description);
@@ -62,7 +61,7 @@ class WalletController {
   TaskEither<String, PartiallySignedTransaction> beginDrainTransaction({
     required String destination,
     required Asset asset,
-    required Blockchain blockchain,
+    required PaymentNetwork blockchain,
     required BigInt amount,
     double? feeRateSatPerVByte,
   }) {
@@ -73,7 +72,7 @@ class WalletController {
     }
 
     switch (blockchain) {
-      case Blockchain.bitcoin:
+      case PaymentNetwork.bitcoin:
         return _walletRepository
             .buildDrainOnchainBitcoinTransaction(
               destination,
@@ -83,10 +82,7 @@ class WalletController {
             .mapLeft((err) {
               return err.description;
             });
-      case Blockchain.lightning:
-        // Unreachable — see beginNewTransaction.
-        return TaskEither.left('Lightning não é suportado para envio');
-      case Blockchain.liquid:
+      case PaymentNetwork.liquid:
         return _walletRepository
             .buildDrainLiquidBitcoinTransaction(destination)
             .mapLeft((err) => err.description);
