@@ -2617,6 +2617,23 @@ mod tests {
             );
         }
 
+        // A scan may have seen the send in a mempool later than the clock
+        // reads now: the bump still reads newer, or the wallet would keep
+        // the send as the live one.
+        #[test]
+        fn a_bump_reads_newer_than_its_send_whatever_the_clock() {
+            let mut s = setup();
+            let txid = sent_at_two_sat_per_vbyte(&mut s);
+            let original = sent(&s.electrum, 0);
+            s.w.wallet.apply_unconfirmed_txs([(original, 50)]);
+            let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
+
+            let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+
+            assert_eq!(row(&s.w, &txid).status, TransactionStatus::Replaced);
+            assert_eq!(row(&s.w, &bump).status, TransactionStatus::Pending);
+        }
+
         // Once the bump confirms, the send it replaced reads replaced in
         // the journal too, though it had already reached the network.
         #[test]
@@ -2625,6 +2642,9 @@ mod tests {
             let txid = sent_at_two_sat_per_vbyte(&mut s);
             let draft = block_on(s.w.prepare_fee_bump(&txid, 5.0)).unwrap();
             let bump = block_on(s.w.send_fee_bump(&draft.draft_id)).unwrap().tx_id;
+            // A scan that finds nothing new: the bump is still unconfirmed,
+            // and the send could still win.
+            block_on(s.w.apply_chain_update(bdk_wallet::Update::default())).unwrap();
             assert_eq!(op_of(&s.kv, &txid).state, OperationState::Succeeded, "not before the bump confirms");
 
             confirm(&mut s.w, &bump, 1);
@@ -2718,16 +2738,17 @@ mod tests {
                 );
             }
 
-            // A deposit from another wallet, even one that signals.
+            // A deposit from another wallet, even one that signals, and
+            // whose fee the wallet can read.
             let to = s.w.wallet.peek_address(KeychainKind::External, 1).address;
+            let theirs =
+                OutPoint::new("4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b".parse().unwrap(), 7);
+            s.w.wallet.insert_txout(theirs, TxOut { value: Amount::from_sat(80_000), script_pubkey: payee() });
             let deposit = bdk_wallet::bitcoin::Transaction {
                 version: transaction::Version::TWO,
                 lock_time: absolute::LockTime::ZERO,
                 input: vec![TxIn {
-                    previous_output: OutPoint::new(
-                        "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b".parse().unwrap(),
-                        7,
-                    ),
+                    previous_output: theirs,
                     sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
                     ..Default::default()
                 }],
