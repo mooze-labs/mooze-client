@@ -2827,8 +2827,10 @@ mod tests {
         fn a_bump_takes_its_fee_from_the_change_and_never_from_another_coin() {
             let mut s = setup();
             let small = block_on(s.w.send_onchain(&pay(99_000))).unwrap().tx_id;
-            // A coin that could pay any fee.
+            // A coin that could pay any fee, confirmed: BDK would add it to
+            // a bump on its own.
             let other = fund_from(&mut s.w, 500_000, 1);
+            confirm(&mut s.w, &other.txid.to_string(), 1);
             let quote = block_on(s.w.fee_bump_quote(&small)).unwrap();
             assert!(quote.change_sat > 0 && quote.change_sat < 1_000, "{}", quote.change_sat);
             let max = quote.max_fee_rate_sat_per_vb.unwrap();
