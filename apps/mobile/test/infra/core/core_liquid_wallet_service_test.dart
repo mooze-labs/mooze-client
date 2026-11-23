@@ -12,15 +12,12 @@ import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/entities/wallet_credentials.dart';
 import 'package:mooze_mobile/domain/events/transaction_event.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
-import 'package:mooze_mobile/domain/repositories/secure_credential_store.dart';
 import 'package:mooze_mobile/domain/services/service_state.dart';
 import 'package:mooze_mobile/infra/core/core_liquid_wallet_service.dart';
 
 import 'core_test_fixtures.dart';
 
 class _MockCore extends Mock implements MoozeCore {}
-
-class _MockCredentialStore extends Mock implements SecureCredentialStore {}
 
 const _mnemonic = 'abandon abandon abandon abandon abandon abandon '
     'abandon abandon abandon abandon abandon about';
@@ -48,25 +45,21 @@ void main() {
   });
 
   late _MockCore core;
-  late _MockCredentialStore store;
   late MemoryLogger logger;
   late CoreLiquidWalletService service;
 
   setUp(() {
     core = _MockCore();
-    store = _MockCredentialStore();
     logger = MemoryLogger();
     service = CoreLiquidWalletService(
       core: core,
       logger: logger,
       clock: FixedClock(),
-      credentialStore: store,
     );
     when(() => core.liquidConnect(mnemonic: any(named: 'mnemonic')))
         .thenAnswer((_) async {});
     when(() => core.liquidDisconnect()).thenAnswer((_) async {});
     when(() => core.liquidTakeEvents()).thenAnswer((_) async => []);
-    when(() => store.load()).thenAnswer((_) async => const Right(_creds));
   });
 
   tearDown(() async {
@@ -149,7 +142,8 @@ void main() {
         await service.buildLbtcSend(destination: 'lq1', amountSat: BigInt.one),
         await service.estimateFee(req),
         await service.nextReceiveAddress(),
-        await service.sendOnchain(req),
+        await service.prepareSendDraft(req),
+        await service.sendDraft('lq-draft'),
         await service.refreshBalance(),
         await service.applyOptimisticBalanceDelta(deltas: {'a': 1}),
       ];
@@ -235,20 +229,16 @@ void main() {
       await sub.cancel();
     });
 
-    test('sendOnchain passes the stored mnemonic and emits the event',
-        () async {
-      when(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: any(named: 'mnemonic'),
-          )).thenAnswer((_) async => _broadcast('txid1'));
+    test('sendDraft emits the event of the new transaction', () async {
+      when(() => core.liquidConfirmSend(draftId: any(named: 'draftId')))
+          .thenAnswer((_) async => _broadcast('txid1'));
       when(() => core.liquidTakeEvents()).thenAnswer((_) async => [
             createdEvent(_broadcast('txid1').transaction),
           ]);
       final events = <TransactionEvent>[];
       final sub = service.transactions.listen(events.add);
 
-      final r = await service.sendOnchain(const SendRequest(
-          chain: ChainId.liquid, destination: 'lq1', amountSat: 1000));
+      final r = await service.sendDraft('lq-draft');
       await Future<void>.delayed(Duration.zero);
 
       final res = r.getOrElse((_) => throw StateError('left'));
@@ -256,46 +246,18 @@ void main() {
       expect(res.chain, ChainId.liquid);
       expect(res.feePaidSat, 26);
       expect(events.single.kind, TransactionEventKind.created);
-      verify(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: _mnemonic,
-          )).called(1);
       await sub.cancel();
     });
 
-    test('sendOnchain without a stored mnemonic sends an empty one', () async {
-      when(() => store.load()).thenAnswer(
-          (_) async => const Left(CredentialFailure('missing')));
-      when(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: any(named: 'mnemonic'),
-          )).thenThrow(const CoreError(
-        kind: CoreErrorKind.service,
-        message: 'wallet service failed on Liquid: mnemonic not available',
-      ));
-
-      final r = await service.sendOnchain(const SendRequest(
-          chain: ChainId.liquid, destination: 'lq1', amountSat: 1000));
-
-      expect(r.getLeft().toNullable()!.message, 'mnemonic not available');
-      verify(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: '',
-          )).called(1);
-    });
-
-    test('sendOnchain rejects bad requests before the core', () async {
-      final wrongChain = await service.sendOnchain(const SendRequest(
+    test('a draft of a bad request is refused before the core', () async {
+      final wrongChain = await service.prepareSendDraft(const SendRequest(
           chain: ChainId.bitcoin, destination: 'bc1', amountSat: 1));
       expect(wrongChain.getLeft().toNullable()!.message,
           'liquid service only handles Liquid sends (got: bitcoin)');
-      final empty = await service.estimateFee(const SendRequest(
+      final empty = await service.prepareSendDraft(const SendRequest(
           chain: ChainId.liquid, destination: '  ', amountSat: 1));
       expect(empty.getLeft().toNullable()!.message, 'destination is empty');
-      verifyNever(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: any(named: 'mnemonic'),
-          ));
+      verifyNever(() => core.liquidPrepareSend(request: any(named: 'request')));
     });
 
     test('a send is built once as a draft, and confirmed by its id',
@@ -325,26 +287,12 @@ void main() {
       expect(draft.feeSat, BigInt.from(26));
       expect(r.getOrElse((_) => throw StateError('left')).txId, 'txid1');
       verify(() => core.liquidConfirmSend(draftId: 'lq-draft')).called(1);
-      verifyNever(() => core.liquidSend(
-            request: any(named: 'request'),
-            mnemonic: any(named: 'mnemonic'),
-          ));
       final wrongChain = await service.prepareSendDraft(const SendRequest(
           chain: ChainId.bitcoin, destination: 'bc1', amountSat: 1));
       expect(wrongChain.getLeft().toNullable()!.message,
           'liquid service only handles Liquid sends (got: bitcoin)');
       verify(() => core.liquidPrepareSend(request: any(named: 'request')))
           .called(1);
-    });
-
-    test('sendOnchain without a credential store fails', () async {
-      final s = CoreLiquidWalletService(
-          core: core, logger: logger, clock: FixedClock());
-      await s.connect(_creds);
-      final r = await s.sendOnchain(const SendRequest(
-          chain: ChainId.liquid, destination: 'lq1', amountSat: 1));
-      expect(r.getLeft().toNullable()!.message, 'no credential store');
-      await s.dispose();
     });
 
     test('swap surface goes through the core', () async {

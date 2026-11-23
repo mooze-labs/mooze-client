@@ -700,7 +700,6 @@ void main() {
       expect(req.assetId, isNull);
       expect(req.amountSat, 1000);
       verify(() => liquid.sendDraft('lq-1')).called(1);
-      verifyNever(() => liquid.sendOnchain(any()));
     });
 
     test('L-BTC drain reads amount and fee from its draft', () async {
@@ -841,6 +840,50 @@ void main() {
       verify(() => liquid.sendDraft(any())).called(1);
     });
 
+    test('an L-BTC send of the on-chain flow waits for the spend lock, and '
+        'one that timed out on it signs nothing', () async {
+      final coordinator = LiquidSpendCoordinator(
+        acquireTimeout: const Duration(milliseconds: 20),
+      );
+      final lockedRepo = ServiceBackedWalletRepository(
+        liquid: liquid,
+        bitcoin: bitcoin,
+        spendCoordinator: coordinator,
+      );
+      final holders = <String?>[];
+      when(() => liquid.sendDraft(any())).thenAnswer((_) async {
+        holders.add(coordinator.currentHolder);
+        return Right(_broadcast(ChainId.liquid, 'lq-tx', 1000));
+      });
+      final psbt = PreparedOnchainBitcoinTransaction(
+        draftId: 'lq-1',
+        destination: _lqAddr,
+        amount: BigInt.from(1000),
+        networkFees: BigInt.from(26),
+        drain: false,
+      );
+
+      final gate = Completer<void>();
+      final swap = coordinator.protect('asset-swap', () => gate.future);
+      await Future<void>.delayed(Duration.zero);
+
+      final first = await lockedRepo.sendOnchainBitcoinPayment(psbt).run();
+      expect(
+        first.getLeft().toNullable()!.customDescription,
+        contains('Nada foi enviado'),
+      );
+
+      gate.complete();
+      await swap;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      verifyNever(() => liquid.sendDraft(any()));
+
+      final retry = await lockedRepo.sendOnchainBitcoinPayment(psbt).run();
+      expect(retry.toNullable()!.id, 'lq-tx');
+      expect(holders, ['lwk:sendOnchainLiquid']);
+      verify(() => liquid.sendDraft('lq-1')).called(1);
+    });
+
     test('a transaction with no draft is never signed', () async {
       final err = (await repo
               .sendL2BitcoinPayment(
@@ -857,7 +900,6 @@ void main() {
           .toNullable()!;
       expect(err.type, WalletErrorType.draftStale);
       verifyNever(() => liquid.sendDraft(any()));
-      verifyNever(() => liquid.sendOnchain(any()));
     });
 
     test('send failure maps to transactionFailed', () async {

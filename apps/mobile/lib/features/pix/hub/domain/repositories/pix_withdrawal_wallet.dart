@@ -31,6 +31,30 @@ class PixFundingUncertain extends PixFundingResult {
   const PixFundingUncertain({this.rawMessage});
 }
 
+/// The DePix deposit of a withdrawal, built for review.
+///
+/// The wallet keeps the unsigned transaction. Confirming the draft signs that
+/// transaction and no other, so the fee on the review is the fee paid.
+class PixFundingDraft {
+  /// The wallet's id of the built transaction.
+  final String id;
+
+  final String address;
+
+  /// DePix the transaction pays to [address], in base units.
+  final int amountSats;
+
+  /// Liquid network fee in L-BTC satoshis.
+  final int networkFeeSats;
+
+  const PixFundingDraft({
+    required this.id,
+    required this.address,
+    required this.amountSats,
+    required this.networkFeeSats,
+  });
+}
+
 /// The wallet operations that a Pix withdrawal needs.
 abstract class PixWithdrawalWallet {
   /// A bare Liquid address of the wallet, for the refund of a withdrawal.
@@ -51,10 +75,15 @@ abstract class PixWithdrawalWallet {
     required int amountSats,
   });
 
-  /// Builds, signs and broadcasts a transfer of [amountSats] DePix to
-  /// [address].
-  Future<PixFundingResult> send({
+  /// Builds a transfer of [amountSats] DePix to [address] for review. The
+  /// wallet keeps it unsigned until [send] signs it.
+  Future<Either<PixHubFailure, PixFundingDraft>> prepareFunding({
     required String address,
     required int amountSats,
   });
+
+  /// Signs and broadcasts [draft] exactly as it was built: same coins, same
+  /// amount, same fee. A draft the wallet can no longer sign as built is not
+  /// sent ([PixHubErrorCode.reviewChanged]).
+  Future<PixFundingResult> send(PixFundingDraft draft);
 }

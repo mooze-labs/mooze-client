@@ -3330,6 +3330,8 @@
   "pix_hub_failure_insufficient_funds": "Seu saldo de DePix não cobre este envio e a taxa.",
   "pix_hub_failure_insufficient_fee_asset": "Você precisa de L-BTC para pagar a taxa da rede Liquid.",
   "pix_hub_failure_funding_failed": "A carteira não conseguiu montar a transferência de DePix. Nenhum valor saiu da sua carteira.",
+  "pix_hub_failure_review_changed": "A transferência foi montada de novo. Nenhum valor saiu da sua carteira. Confira a taxa da rede Liquid e confirme outra vez.",
+  "pix_hub_failure_wallet_busy": "Outra operação da carteira está em andamento. Nenhum valor saiu da sua carteira. Tente de novo em instantes.",
   "pix_hub_failure_unsupported_code": "Este código não tem chave Pix. O Mooze paga apenas códigos com chave.",
   "pix_hub_tax_id_label": "CPF ou CNPJ do dono da chave",
   "pix_hub_tax_id_hint": "000.000.000-00",

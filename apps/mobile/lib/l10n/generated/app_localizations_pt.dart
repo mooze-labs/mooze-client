@@ -7123,6 +7123,14 @@ class AppLocalizationsPt extends AppLocalizations {
       'A carteira não conseguiu montar a transferência de DePix. Nenhum valor saiu da sua carteira.';
 
   @override
+  String get pix_hub_failure_review_changed =>
+      'A transferência foi montada de novo. Nenhum valor saiu da sua carteira. Confira a taxa da rede Liquid e confirme outra vez.';
+
+  @override
+  String get pix_hub_failure_wallet_busy =>
+      'Outra operação da carteira está em andamento. Nenhum valor saiu da sua carteira. Tente de novo em instantes.';
+
+  @override
   String get pix_hub_failure_unsupported_code =>
       'Este código não tem chave Pix. O Mooze paga apenas códigos com chave.';
 
