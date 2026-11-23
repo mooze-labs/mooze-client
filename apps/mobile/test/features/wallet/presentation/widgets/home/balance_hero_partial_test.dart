@@ -94,7 +94,7 @@ Future<void> pumpHero(
 }
 
 void main() {
-  testWidgets('without the USDT price, the fiat total is the BTC alone, '
+  testWidgets('without the USDt price, the fiat total is the BTC alone, '
       'marked and explained', (tester) async {
     await pumpHero(
       tester,
@@ -104,7 +104,7 @@ void main() {
 
     expect(find.text(approximateMark), findsOneWidget);
     expect(find.text('500.000,00'), findsOneWidget);
-    expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
+    expect(find.text('Sem USDt: preço indisponível'), findsOneWidget);
   });
 
   testWidgets('without the BTC price, the BTC total still shows the BTC, '
@@ -119,7 +119,7 @@ void main() {
     expect(find.text('1.00000000'), findsOneWidget);
     expect(find.text('0.00000000'), findsNothing);
     expect(find.text(approximateMark), findsOneWidget);
-    expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
+    expect(find.text('Sem USDt: preço indisponível'), findsOneWidget);
   });
 
   testWidgets('without the BTC price, the sats total still shows the BTC '
@@ -133,7 +133,7 @@ void main() {
 
     expect(find.text('100.000.000'), findsOneWidget);
     expect(find.text(approximateMark), findsOneWidget);
-    expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
+    expect(find.text('Sem USDt: preço indisponível'), findsOneWidget);
   });
 
   testWidgets('without the BTC price, the fiat total names BTC instead of '
@@ -185,12 +185,12 @@ void main() {
     expect(find.text(balanceMask), findsOneWidget);
     expect(find.text('500.000,00'), findsNothing);
     expect(find.text(approximateMark), findsNothing);
-    expect(find.textContaining('USDT'), findsNothing);
+    expect(find.textContaining('USDt'), findsNothing);
 
     await tester.tap(find.byTooltip('Mostrar saldo'));
     await tester.pumpAndSettle();
     expect(find.text('500.000,00'), findsOneWidget);
     expect(find.text(approximateMark), findsOneWidget);
-    expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
+    expect(find.text('Sem USDt: preço indisponível'), findsOneWidget);
   });
 }
