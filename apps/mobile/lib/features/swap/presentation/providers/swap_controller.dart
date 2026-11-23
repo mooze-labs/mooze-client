@@ -436,7 +436,7 @@ class SwapController extends StateNotifier<SwapState> {
     _log.info(
       _tag,
       'Starting quote (token=$myToken) — send: $sendAsset, '
-      'receive: $receiveAsset, amount: $amount sats, '
+      'receive: $receiveAsset, '
       'preserveDisplayed: $preserveDisplayedQuote, '
       'autoRetry: $isAutomaticRetry',
     );
@@ -762,8 +762,8 @@ class SwapController extends StateNotifier<SwapState> {
         _tag,
         'Dropped stale stream emission: pair='
         '${quote.baseAssetId}/${quote.quoteAssetId}, '
-        'amount=${quote.requestedAmount} '
-        '(intent: $sendAsset→$receiveAsset, ${amount.toInt()})',
+        'pairMatches=$pairMatches '
+        '(intent: $sendAsset→$receiveAsset)',
       );
       return;
     }
@@ -952,8 +952,6 @@ class SwapController extends StateNotifier<SwapState> {
       _log.debug(
         _tag,
         'Quote update — id: ${newQuote.quoteId}, '
-        'baseAmount: ${newQuote.baseAmount} sats, '
-        'quoteAmount: ${newQuote.quoteAmount} sats, '
         'ttl: ${ttlMs}ms',
       );
     }
@@ -1263,7 +1261,7 @@ class SwapController extends StateNotifier<SwapState> {
     final result = await _execute(repository, terms);
     result.match(
       (err) => _log.error(_tag, 'Swap confirmation failed: ${err.rawMessage}'),
-      (txid) => _log.info(_tag, 'Swap completed successfully — txid: $txid'),
+      (_) => _log.info(_tag, 'Swap completed successfully'),
     );
     // Gone meanwhile: the outcome still goes back to the caller, and the
     // execution provider keeps it.

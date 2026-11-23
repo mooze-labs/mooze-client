@@ -232,8 +232,8 @@ void main() {
     expect(logs, hasLength(2));
     expect(
       logs.first,
-      'request POST https://pay.test/payment-links amount=4590 asset=depix '
-      'usage=single_use destination=lq1qqf8e…6rzpx6 idempotency_key=key-1',
+      'request POST https://pay.test/payment-links asset=depix '
+      'usage=single_use idempotency_key=key-1',
     );
     expect(logs.last, startsWith('response http 403 attempt=1 json=false '));
     expect(logs.last, contains('content-type=text/html; charset=UTF-8'));

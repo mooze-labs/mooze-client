@@ -130,7 +130,7 @@ class SwapAuditRepositoryImpl implements SwapAuditRepository {
         if (exists) {
           _logger.info(
             _logTag,
-            'recordCompleted skipped (idempotent) provider=$provider txId=$txId',
+            'recordCompleted skipped (idempotent) provider=$provider',
           );
           // Find the row to return its id; getSwapsPaginated with the txId
           // search returns the same row swapExistsForTxId hit on.
@@ -167,7 +167,7 @@ class SwapAuditRepositoryImpl implements SwapAuditRepository {
       );
       _logger.info(
         _logTag,
-        'recordCompleted id=$id provider=$provider direction=$direction txId=$txId',
+        'recordCompleted id=$id provider=$provider direction=$direction',
       );
       return Right(id);
     } catch (e, st) {

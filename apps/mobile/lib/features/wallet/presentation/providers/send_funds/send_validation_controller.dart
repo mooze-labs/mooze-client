@@ -137,9 +137,9 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
     _log.debug(
       _tag,
-      'Starting transaction validation — asset: ${asset.ticker}, amount: $amount, '
+      'Starting transaction validation — asset: ${asset.ticker}, '
       'network: ${networkType.name}, isDrain: $isDrainTransaction, '
-      'address: ${address.isEmpty ? "(empty)" : "${address.substring(0, address.length.clamp(0, 12))}..."}',
+      'address entered: ${address.isNotEmpty}',
     );
 
     final errors = <SendValidationError>[];
@@ -195,7 +195,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
     }
 
     if (amount <= 0) {
-      _log.warning(_tag, 'Validation failed: amount is $amount (must be > 0)');
+      _log.warning(_tag, 'Validation failed: amount must be > 0');
       errors.add(
         const SendValidationError(
           code: SendValidationErrorCode.amountPositive,
@@ -247,7 +247,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
             );
           },
           (balance) {
-            _log.debug(_tag, 'Balance for drain: $balance sats');
+            _log.debug(_tag, 'Balance for drain fetched');
             if (balance <= BigInt.zero) {
               _log.warning(
                 _tag,
@@ -299,7 +299,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
             );
           }
         } else {
-          _log.debug(_tag, 'Drain fee estimation: ${feeEstimation.fees} sats');
+          _log.debug(_tag, 'Drain fee estimated');
         }
       } catch (e, stackTrace) {
         _log.critical(
@@ -320,7 +320,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
     if (errors.isEmpty) {
       _log.info(
         _tag,
-        'Validation passed — asset: ${asset.ticker}, amount: $amount sats, '
+        'Validation passed — asset: ${asset.ticker}, '
         'network: ${networkType.name}',
       );
     } else {
@@ -349,10 +349,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         );
         balanceResult.fold((_) {}, (balance) {
           if (BigInt.from(amount) > balance) {
-            _log.warning(
-              _tag,
-              'BTC validation: amount $amount sats exceeds raw balance $balance sats',
-            );
+            _log.warning(_tag, 'BTC validation: amount exceeds raw balance');
             errors.add(
               const SendValidationError(
                 code: SendValidationErrorCode.amountExceedsBalance,
@@ -372,10 +369,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
       return;
     }
     try {
-      _log.debug(
-        _tag,
-        'Validating balance with fees — asset: ${asset.ticker}, amount: $amount sats',
-      );
+      _log.debug(_tag, 'Validating balance with fees — asset: ${asset.ticker}');
       final balanceResult = await ref.read(
         selectedAssetBalanceRawProvider.future,
       );
@@ -396,14 +390,11 @@ class SendValidationController extends StateNotifier<SendValidationState> {
           );
         },
         (balance) {
-          _log.debug(
-            _tag,
-            '${asset.ticker} balance: $balance sats, requested: $amount sats',
-          );
+          _log.debug(_tag, '${asset.ticker} balance fetched');
           if (amount > balance.toInt()) {
             _log.warning(
               _tag,
-              'Insufficient balance: requested $amount sats but only $balance sats available',
+              'Insufficient ${asset.ticker} balance for the requested amount',
             );
             errors.add(
               const SendValidationError(
@@ -416,10 +407,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
           if (feeEstimation.isValid) {
             final totalNeeded = BigInt.from(amount) + feeEstimation.fees;
-            _log.debug(
-              _tag,
-              'Fee estimation: ${feeEstimation.fees} sats — total needed: $totalNeeded sats',
-            );
+            _log.debug(_tag, 'Fee estimated');
 
             if (totalNeeded > balance) {
               final feesInSats = feeEstimation.fees.toInt();
@@ -427,8 +415,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
               _log.warning(
                 _tag,
-                'Insufficient balance after fees: need $totalNeeded sats '
-                '($amount + $feesInSats $satText fee), have $balance sats',
+                'Insufficient ${asset.ticker} balance after fees',
               );
               errors.add(
                 SendValidationError(
@@ -512,7 +499,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
     _log.debug(
       _tag,
-      'Validating amount limits — asset: ${asset.ticker}, amount: $amount, network: ${networkType.name}',
+      'Validating amount limits — asset: ${asset.ticker}, network: ${networkType.name}',
     );
 
     try {
@@ -530,10 +517,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
       if (asset == Asset.usdt) {
         const minUsdt = 50000000; // 0.5 USDT
         if (amount < minUsdt) {
-          _log.warning(
-            _tag,
-            'USDT amount $amount is below minimum $minUsdt (0.5 USDT)',
-          );
+          _log.warning(_tag, 'USDT amount is below the 0.5 USDT minimum');
           errors.add(
             const SendValidationError(
               code: SendValidationErrorCode.minUsdt,
@@ -547,10 +531,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
       if (asset == Asset.depix) {
         const minDepix = 100000000; // 1 Depix
         if (amount < minDepix) {
-          _log.warning(
-            _tag,
-            'Depix amount $amount is below minimum $minDepix (1.0 Depix)',
-          );
+          _log.warning(_tag, 'Depix amount is below the 1.0 Depix minimum');
           errors.add(
             const SendValidationError(
               code: SendValidationErrorCode.minDepix,

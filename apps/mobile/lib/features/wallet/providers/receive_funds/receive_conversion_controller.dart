@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_providers.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_validation_controller.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
@@ -263,7 +264,10 @@ class ReceiveConversionController extends StateNotifier<void> {
 
       priceResult.fold(
         (error) {
-          print('Error fetching price for reverse conversion: $error');
+          AppLoggerService().warning(
+            'ReceiveConversion',
+            'Price unavailable for the reverse conversion: $error',
+          );
         },
         (price) {
           if (price <= 0) return;
@@ -275,7 +279,11 @@ class ReceiveConversionController extends StateNotifier<void> {
         },
       );
     } catch (e) {
-      print('Error in reverse conversion: $e');
+      AppLoggerService().warning(
+        'ReceiveConversion',
+        'Reverse conversion failed',
+        error: e,
+      );
     }
   }
 

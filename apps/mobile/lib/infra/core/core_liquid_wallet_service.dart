@@ -280,7 +280,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
       final draft = liquidSendDraftFromDto(dto);
       logger.info('liquid.build_send.ok', {
         'drain': drain,
-        'amount_sat': draft.amountSat.toString(),
         'fee_sat': draft.feeSat.toString(),
         'fee_rate_sat_per_kvb': draft.feeRateSatPerKvb,
       });

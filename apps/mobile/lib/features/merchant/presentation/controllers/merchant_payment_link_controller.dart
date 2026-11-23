@@ -67,8 +67,7 @@ class MerchantPaymentLinkController
     if (state.isBusy || state.link != null) return;
     state = const MerchantPaymentLinkState(isBusy: true);
     _log(
-      'create start amount=${request.amountInCents} '
-      'asset=${EnumName(request.asset).name} '
+      'create start asset=${EnumName(request.asset).name} '
       'retry=${_idempotencyKey != null}',
     );
 

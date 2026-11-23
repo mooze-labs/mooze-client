@@ -744,7 +744,7 @@ bool _evidenceRejectsPair(
   );
   if (check.isRejected) {
     debugPrint(
-      '[unifier.evidence] rejected ${send.id} + ${receive.id}: ${check.reason}',
+      '[unifier.evidence] rejected a pair: ${check.reason}',
     );
   }
   return check.isRejected;
@@ -756,17 +756,17 @@ bool _evidenceRejectsRefund(PegEvidence ev, Transaction send) {
     final isFunding = byId.legFor(send.id) == PegLeg.funding;
     if (isFunding) {
       debugPrint(
-        '[unifier.evidence] rejected refund for ${send.id}: funding leg of '
+        '[unifier.evidence] rejected refund: funding leg of '
         '${byId.orderId}',
       );
     }
     return isFunding;
   }
-  final byAddress = ev.recordForDepositAddress(send.destination);
-  if (byAddress == null) return false;
+  final byDeposit = ev.recordForDepositAddress(send.destination);
+  if (byDeposit == null) return false;
   debugPrint(
-    '[unifier.evidence] rejected refund for ${send.id}: pays deposit address '
-    'of ${byAddress.orderId}',
+    '[unifier.evidence] rejected refund: pays the deposit address '
+    'of ${byDeposit.orderId}',
   );
   return true;
 }

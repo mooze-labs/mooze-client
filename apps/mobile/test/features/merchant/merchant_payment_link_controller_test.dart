@@ -195,7 +195,7 @@ void main() {
 
       await controller.create();
 
-      expect(logs.first, 'create start amount=4590 asset=lbtc retry=false');
+      expect(logs.first, 'create start asset=lbtc retry=false');
       expect(
         logs.last,
         'create failed code=serviceUnavailable cause="http 403 <!DOCTYPE html>"',

@@ -181,7 +181,7 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
     log.info(
       'qrGenerationController',
       'generateQRCode network=${network.name} asset=${asset.ticker} '
-          'amount=${amount?.toString() ?? "null"} '
+          'amountPresent=${amount != null} '
           'descriptionPresent=${description != null} '
           'origin=legacy(walletRepositoryProvider in features/wallet/di) '
           'targetRepo=WalletRepositoryImpl(legacy)',
@@ -193,7 +193,7 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
         if (validationError != null) {
           log.warning(
             'qrGenerationController',
-            'amount-limit-rejected network=${network.name} amount=$amount '
+            'amount-limit-rejected network=${network.name} '
                 'reason=${validationError.description}',
           );
           state = AsyncValue.data(
