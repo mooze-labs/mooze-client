@@ -76,7 +76,12 @@ abstract final class AssetActivityCalculator {
         lastActivity = created;
       }
 
-      if (tx.status == TransactionStatus.failed) continue;
+      // Neither moved money: a replaced send lost to another spend of its
+      // coins.
+      if (tx.status == TransactionStatus.failed ||
+          tx.status == TransactionStatus.replaced) {
+        continue;
+      }
 
       if (_isSwapShaped(tx)) {
         // A swap can touch this asset on one or both legs (a same-asset

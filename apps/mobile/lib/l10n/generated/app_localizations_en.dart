@@ -7313,4 +7313,107 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get human_verification_payment_label => 'Verification payment';
+
+  @override
+  String get tx_status_replaced => 'Replaced';
+
+  @override
+  String get tx_status_replaced_fem => 'Replaced';
+
+  @override
+  String get tx_detail_replaced_note =>
+      'Another transaction that spends the same coins replaced this one, such as a speed-up. This one moved no money: the payment goes out once.';
+
+  @override
+  String get tx_speed_up_action => 'Speed up';
+
+  @override
+  String get tx_speed_up_subtitle => 'Pay a higher fee';
+
+  @override
+  String get tx_speed_up_blocked => 'Another payment is being checked';
+
+  @override
+  String get speed_up_title => 'Speed up transaction';
+
+  @override
+  String get speed_up_intro =>
+      'Pay a higher fee so the network confirms this payment sooner. The recipient and the amount stay the same; the extra fee comes out of your change.';
+
+  @override
+  String get speed_up_current_fee => 'Current fee';
+
+  @override
+  String get speed_up_new_fee => 'New fee';
+
+  @override
+  String get speed_up_extra_fee => 'Extra fee';
+
+  @override
+  String get speed_up_fee_rate => 'Fee rate';
+
+  @override
+  String get speed_up_recipient_gets => 'The recipient gets';
+
+  @override
+  String speed_up_min_rate(String rate) {
+    return 'Speeding up takes at least $rate sat/vB';
+  }
+
+  @override
+  String speed_up_rate_too_low(String rate) {
+    return 'The new rate must be at least $rate sat/vB to replace this transaction.';
+  }
+
+  @override
+  String speed_up_use_rate(String rate) {
+    return 'Use $rate sat/vB';
+  }
+
+  @override
+  String speed_up_change_too_small(String rate) {
+    return 'The change of this transaction can\'t pay that rate. It pays up to $rate sat/vB.';
+  }
+
+  @override
+  String get speed_up_no_change =>
+      'This transaction has no change to pay the extra fee from, so it can\'t be sped up.';
+
+  @override
+  String get speed_up_unavailable =>
+      'This transaction can no longer be sped up: it was confirmed or replaced.';
+
+  @override
+  String get speed_up_pending_operation =>
+      'Another payment of this wallet is unconfirmed. Speed this one up once it is checked.';
+
+  @override
+  String get speed_up_has_descendants =>
+      'Another send of this wallet already spends this transaction\'s change. Speeding this one up would cancel it.';
+
+  @override
+  String get speed_up_review_again =>
+      'The review expired or the wallet changed. Review the speed-up again.';
+
+  @override
+  String get speed_up_review => 'Review speed-up';
+
+  @override
+  String get speed_up_change_rate => 'Change rate';
+
+  @override
+  String get speed_up_extra_from_change =>
+      'The extra fee comes out of this transaction\'s change. No other coin is used.';
+
+  @override
+  String get speed_up_sent_title => 'Transaction sped up';
+
+  @override
+  String get speed_up_sent_body =>
+      'The new fee is on the network. In the history, the earlier transaction reads as replaced.';
+
+  @override
+  String speed_up_failed(String error) {
+    return 'Couldn\'t speed up: $error';
+  }
 }

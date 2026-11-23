@@ -289,7 +289,9 @@ pub fn summarize_activity(asset: Asset, transactions: &[Transaction]) -> AssetAc
         let t = tx.timestamp_ms;
         s.first_activity_ms = Some(s.first_activity_ms.map_or(t, |f| f.min(t)));
         s.last_activity_ms = Some(s.last_activity_ms.map_or(t, |l| l.max(t)));
-        if tx.status == TransactionStatus::Failed {
+        // Neither moved money: a replaced send lost to another spend of
+        // its coins.
+        if matches!(tx.status, TransactionStatus::Failed | TransactionStatus::Replaced) {
             continue;
         }
         let receive = |v: u64, s: &mut AssetActivitySummary| {
@@ -416,6 +418,8 @@ mod tests {
     fn activity_summary() {
         let mut fail = tx("f", ChainId::Bitcoin, TransactionDirection::Incoming, 1_000_000, 50);
         fail.status = TransactionStatus::Failed;
+        let mut replaced = tx("r", ChainId::Bitcoin, TransactionDirection::Outgoing, 700_000, 45);
+        replaced.status = TransactionStatus::Replaced;
         let mut swap = tx("w", ChainId::Liquid, TransactionDirection::Swap, 300, 40);
         swap.from_asset_id = Some(BTC_ASSET_ID.into());
         swap.to_asset_id = Some(LBTC_ASSET_ID.into());
@@ -427,10 +431,11 @@ mod tests {
             tx("c", ChainId::Bitcoin, TransactionDirection::SelfTransfer, 10, 30),
             swap,
             fail,
+            replaced,
             tx("l", ChainId::Liquid, TransactionDirection::Incoming, 9, 60),
         ];
         let s = summarize_activity(Asset::Btc, &txs);
-        assert_eq!(s.transaction_count, 5);
+        assert_eq!(s.transaction_count, 6);
         assert_eq!((s.total_received, s.total_sent, s.total_volume), (500, 500, 1_000));
         assert_eq!((s.largest_receive, s.largest_send), (500, 300));
         assert_eq!((s.first_activity_ms, s.last_activity_ms), (Some(10), Some(50)));

@@ -197,6 +197,35 @@ void main() {
       expect(s.lastActivity, DateTime(2024, 6, 5));
     });
 
+    // A send that a fee bump replaced moved no money: only the bump did.
+    test('excludes replaced sends from monetary totals', () {
+      final txs = [
+        _tx(
+          id: 'replaced',
+          amount: 30000,
+          asset: Asset.btc,
+          type: TransactionType.send,
+          status: TransactionStatus.replaced,
+          createdAt: DateTime(2024, 6, 1),
+        ),
+        _tx(
+          id: 'bump',
+          amount: 30000,
+          asset: Asset.btc,
+          type: TransactionType.send,
+          createdAt: DateTime(2024, 6, 2),
+        ),
+      ];
+
+      final s = AssetActivityCalculator.summarize(
+        asset: Asset.btc,
+        transactions: txs,
+      );
+
+      expect(s.transactionCount, 2);
+      expect(s.totalSent, BigInt.from(30000));
+    });
+
     test('ignores redeposit and unknown rows in value aggregates', () {
       final txs = [
         _tx(

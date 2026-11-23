@@ -12951,6 +12951,174 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Pagamento de verificação'**
   String get human_verification_payment_label;
+
+  /// No description provided for @tx_status_replaced.
+  ///
+  /// In pt, this message translates to:
+  /// **'Substituído'**
+  String get tx_status_replaced;
+
+  /// No description provided for @tx_status_replaced_fem.
+  ///
+  /// In pt, this message translates to:
+  /// **'Substituída'**
+  String get tx_status_replaced_fem;
+
+  /// No description provided for @tx_detail_replaced_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outra transação que gasta as mesmas moedas substituiu esta, como uma aceleração. Esta não moveu dinheiro: o pagamento sai uma vez só.'**
+  String get tx_detail_replaced_note;
+
+  /// No description provided for @tx_speed_up_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acelerar'**
+  String get tx_speed_up_action;
+
+  /// No description provided for @tx_speed_up_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pagar uma taxa maior'**
+  String get tx_speed_up_subtitle;
+
+  /// No description provided for @tx_speed_up_blocked.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outro pagamento está em verificação'**
+  String get tx_speed_up_blocked;
+
+  /// No description provided for @speed_up_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acelerar transação'**
+  String get speed_up_title;
+
+  /// No description provided for @speed_up_intro.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pague uma taxa maior para a rede confirmar este pagamento antes. O destinatário e o valor continuam os mesmos; a taxa extra sai do seu troco.'**
+  String get speed_up_intro;
+
+  /// No description provided for @speed_up_current_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa atual'**
+  String get speed_up_current_fee;
+
+  /// No description provided for @speed_up_new_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nova taxa'**
+  String get speed_up_new_fee;
+
+  /// No description provided for @speed_up_extra_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa extra'**
+  String get speed_up_extra_fee;
+
+  /// No description provided for @speed_up_fee_rate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa por vbyte'**
+  String get speed_up_fee_rate;
+
+  /// No description provided for @speed_up_recipient_gets.
+  ///
+  /// In pt, this message translates to:
+  /// **'O destinatário recebe'**
+  String get speed_up_recipient_gets;
+
+  /// No description provided for @speed_up_min_rate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mínimo para acelerar: {rate} sat/vB'**
+  String speed_up_min_rate(String rate);
+
+  /// No description provided for @speed_up_rate_too_low.
+  ///
+  /// In pt, this message translates to:
+  /// **'A nova taxa precisa ser de pelo menos {rate} sat/vB para substituir esta transação.'**
+  String speed_up_rate_too_low(String rate);
+
+  /// No description provided for @speed_up_use_rate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar {rate} sat/vB'**
+  String speed_up_use_rate(String rate);
+
+  /// No description provided for @speed_up_change_too_small.
+  ///
+  /// In pt, this message translates to:
+  /// **'O troco desta transação não paga essa taxa. O máximo é {rate} sat/vB.'**
+  String speed_up_change_too_small(String rate);
+
+  /// No description provided for @speed_up_no_change.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta transação não tem troco para pagar a taxa extra, então não pode ser acelerada.'**
+  String get speed_up_no_change;
+
+  /// No description provided for @speed_up_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta transação não pode mais ser acelerada: ela já foi confirmada ou substituída.'**
+  String get speed_up_unavailable;
+
+  /// No description provided for @speed_up_pending_operation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outro pagamento desta carteira está sem confirmação. Acelere depois que ele for verificado.'**
+  String get speed_up_pending_operation;
+
+  /// No description provided for @speed_up_has_descendants.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outro envio desta carteira já usa o troco desta transação. Acelerá-la cancelaria esse envio.'**
+  String get speed_up_has_descendants;
+
+  /// No description provided for @speed_up_review_again.
+  ///
+  /// In pt, this message translates to:
+  /// **'A revisão expirou ou a carteira mudou. Revise a aceleração de novo.'**
+  String get speed_up_review_again;
+
+  /// No description provided for @speed_up_review.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisar aceleração'**
+  String get speed_up_review;
+
+  /// No description provided for @speed_up_change_rate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alterar taxa'**
+  String get speed_up_change_rate;
+
+  /// No description provided for @speed_up_extra_from_change.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa extra sai do troco desta transação. Nenhuma outra moeda é usada.'**
+  String get speed_up_extra_from_change;
+
+  /// No description provided for @speed_up_sent_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transação acelerada'**
+  String get speed_up_sent_title;
+
+  /// No description provided for @speed_up_sent_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.'**
+  String get speed_up_sent_body;
+
+  /// No description provided for @speed_up_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível acelerar: {error}'**
+  String speed_up_failed(String error);
 }
 
 class _AppLocalizationsDelegate

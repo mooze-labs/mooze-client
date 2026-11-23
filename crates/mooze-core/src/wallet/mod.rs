@@ -16,6 +16,7 @@ pub mod descriptors;
 pub mod drafts;
 pub mod endpoints;
 pub mod explorer;
+pub mod fee_bump;
 pub mod fees;
 pub mod history;
 pub mod lifecycle;

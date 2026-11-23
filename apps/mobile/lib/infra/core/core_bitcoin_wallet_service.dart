@@ -7,6 +7,7 @@ import '../../domain/entities/balance.dart' as domain;
 import '../../domain/entities/bitcoin_fee_rates.dart';
 import '../../domain/entities/broadcast_result.dart' as domain;
 import '../../domain/entities/chain.dart';
+import '../../domain/entities/fee_bump.dart';
 import '../../domain/entities/fee_estimate.dart' as domain;
 import '../../domain/entities/receive_address.dart' as domain;
 import '../../domain/entities/send_draft.dart' as domain;
@@ -271,6 +272,47 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
       final dto = await core.bitcoinConfirmSend(draftId: draftId);
       // The core queued a `created` event for the new transaction. Emit it
       // now, so the orchestrator persists the row before the UI sees it.
+      await _drainEvents(core);
+      return broadcastResultFromDto(dto);
+    });
+  }
+
+  @override
+  Future<Either<ServiceFailure, FeeBumpQuote>> feeBumpQuote(String txid) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard(
+      'bdk feeBumpQuote',
+      (core) async =>
+          feeBumpQuoteFromDto(await core.bitcoinFeeBumpQuote(txid: txid)),
+    );
+  }
+
+  @override
+  Future<Either<ServiceFailure, FeeBumpDraft>> prepareFeeBump(
+      String txid, double feeRateSatPerVByte) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard(
+      'bdk prepareFeeBump',
+      (core) async => feeBumpDraftFromDto(await core.bitcoinPrepareFeeBump(
+          txid: txid, feeRateSatPerVbyte: feeRateSatPerVByte)),
+    );
+  }
+
+  @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> confirmFeeBump(
+      String draftId) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard('bdk confirmFeeBump', (core) async {
+      final dto = await core.bitcoinConfirmFeeBump(draftId: draftId);
+      // The core queued the new transaction and the replaced one. Emit
+      // them now, so the orchestrator persists both rows before the UI
+      // reads the history.
       await _drainEvents(core);
       return broadcastResultFromDto(dto);
     });

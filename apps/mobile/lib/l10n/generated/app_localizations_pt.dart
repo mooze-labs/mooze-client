@@ -7364,4 +7364,107 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get human_verification_payment_label => 'Pagamento de verificação';
+
+  @override
+  String get tx_status_replaced => 'Substituído';
+
+  @override
+  String get tx_status_replaced_fem => 'Substituída';
+
+  @override
+  String get tx_detail_replaced_note =>
+      'Outra transação que gasta as mesmas moedas substituiu esta, como uma aceleração. Esta não moveu dinheiro: o pagamento sai uma vez só.';
+
+  @override
+  String get tx_speed_up_action => 'Acelerar';
+
+  @override
+  String get tx_speed_up_subtitle => 'Pagar uma taxa maior';
+
+  @override
+  String get tx_speed_up_blocked => 'Outro pagamento está em verificação';
+
+  @override
+  String get speed_up_title => 'Acelerar transação';
+
+  @override
+  String get speed_up_intro =>
+      'Pague uma taxa maior para a rede confirmar este pagamento antes. O destinatário e o valor continuam os mesmos; a taxa extra sai do seu troco.';
+
+  @override
+  String get speed_up_current_fee => 'Taxa atual';
+
+  @override
+  String get speed_up_new_fee => 'Nova taxa';
+
+  @override
+  String get speed_up_extra_fee => 'Taxa extra';
+
+  @override
+  String get speed_up_fee_rate => 'Taxa por vbyte';
+
+  @override
+  String get speed_up_recipient_gets => 'O destinatário recebe';
+
+  @override
+  String speed_up_min_rate(String rate) {
+    return 'Mínimo para acelerar: $rate sat/vB';
+  }
+
+  @override
+  String speed_up_rate_too_low(String rate) {
+    return 'A nova taxa precisa ser de pelo menos $rate sat/vB para substituir esta transação.';
+  }
+
+  @override
+  String speed_up_use_rate(String rate) {
+    return 'Usar $rate sat/vB';
+  }
+
+  @override
+  String speed_up_change_too_small(String rate) {
+    return 'O troco desta transação não paga essa taxa. O máximo é $rate sat/vB.';
+  }
+
+  @override
+  String get speed_up_no_change =>
+      'Esta transação não tem troco para pagar a taxa extra, então não pode ser acelerada.';
+
+  @override
+  String get speed_up_unavailable =>
+      'Esta transação não pode mais ser acelerada: ela já foi confirmada ou substituída.';
+
+  @override
+  String get speed_up_pending_operation =>
+      'Outro pagamento desta carteira está sem confirmação. Acelere depois que ele for verificado.';
+
+  @override
+  String get speed_up_has_descendants =>
+      'Outro envio desta carteira já usa o troco desta transação. Acelerá-la cancelaria esse envio.';
+
+  @override
+  String get speed_up_review_again =>
+      'A revisão expirou ou a carteira mudou. Revise a aceleração de novo.';
+
+  @override
+  String get speed_up_review => 'Revisar aceleração';
+
+  @override
+  String get speed_up_change_rate => 'Alterar taxa';
+
+  @override
+  String get speed_up_extra_from_change =>
+      'A taxa extra sai do troco desta transação. Nenhuma outra moeda é usada.';
+
+  @override
+  String get speed_up_sent_title => 'Transação acelerada';
+
+  @override
+  String get speed_up_sent_body =>
+      'A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.';
+
+  @override
+  String speed_up_failed(String error) {
+    return 'Não foi possível acelerar: $error';
+  }
 }

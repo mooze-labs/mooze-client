@@ -36,6 +36,11 @@ const _typed = {
   ),
 };
 
+/// Typed for the speed-up screen only: a send reads it as a plain failure.
+const _feeBumpOnly = {
+  CoreErrorKind.feeBumpRefused: ServiceFailureKind.feeBumpRefused,
+};
+
 void main() {
   group('the bridge error kind of a failed call', () {
     for (final kind in CoreErrorKind.values) {
@@ -45,7 +50,10 @@ void main() {
           ChainId.bitcoin,
           operation: 'bdk sendOnchain',
         );
-        expect(f.kind, _typed[kind]?.$1 ?? ServiceFailureKind.general);
+        expect(
+          f.kind,
+          _typed[kind]?.$1 ?? _feeBumpOnly[kind] ?? ServiceFailureKind.general,
+        );
       });
     }
   });

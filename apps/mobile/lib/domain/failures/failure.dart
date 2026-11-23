@@ -1,4 +1,5 @@
 import '../entities/chain.dart';
+import '../entities/fee_bump.dart';
 
 /// Sealed root of all domain-level failures. No exceptions cross layer
 /// boundaries — every async API returns `Either<Failure, T>`.
@@ -42,16 +43,24 @@ enum ServiceFailureKind {
   /// The reviewed send can no longer be signed as reviewed (expired, the
   /// wallet changed, a coin is spent or reserved); nothing was signed.
   draftStale,
+
+  /// The wallet does not bump the fee of this transaction, or not at this
+  /// rate; nothing was signed. [ServiceFailure.feeBumpRefusal] says why.
+  feeBumpRefused,
 }
 
 class ServiceFailure extends Failure {
   const ServiceFailure(super.message,
       {required this.chain,
       this.kind = ServiceFailureKind.general,
+      this.feeBumpRefusal,
       super.cause,
       super.stackTrace});
   final ChainId chain;
   final ServiceFailureKind kind;
+
+  /// Why a fee bump was refused, for [ServiceFailureKind.feeBumpRefused].
+  final FeeBumpRefusal? feeBumpRefusal;
 }
 
 class StorageFailure extends Failure {
