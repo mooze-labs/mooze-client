@@ -701,11 +701,14 @@ pub(crate) mod tests {
     // then fail at its funding.
     #[test]
     fn a_peg_at_an_invalid_fee_rate_creates_no_order() {
-        for direction in [PegDirection::PegIn, PegDirection::PegOut] {
+        // The funding chain's rule decides, and the message names that chain.
+        for (direction, rule) in
+            [(PegDirection::PegIn, "invalid Bitcoin fee rate"), (PegDirection::PegOut, "invalid Liquid fee rate")]
+        {
             for rate in [0, 10_001, u32::MAX] {
                 let (mut o, log) = orch(false, false, false);
                 let quoted = block_on(o.quote(direction, 100_000, Some(rate), false)).unwrap_err();
-                assert!(matches!(&quoted, PegError::WalletFailure(m) if m.contains("fee rate")), "{quoted:?}");
+                assert!(matches!(&quoted, PegError::WalletFailure(m) if m.contains(rule)), "{quoted:?}");
                 let executed = block_on(o.execute(direction, 100_000, Some(rate), false, None)).unwrap_err();
                 assert_eq!(executed, quoted);
                 assert!(log.lock().unwrap().is_empty(), "{direction:?} {rate}: {:?}", log.lock().unwrap());
