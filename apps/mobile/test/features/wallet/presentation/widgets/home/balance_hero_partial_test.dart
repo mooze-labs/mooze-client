@@ -118,6 +118,21 @@ void main() {
 
     expect(find.text('1.00000000'), findsOneWidget);
     expect(find.text('0.00000000'), findsNothing);
+    expect(find.text(approximateMark), findsOneWidget);
+    expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
+  });
+
+  testWidgets('without the BTC price, the sats total still shows the BTC '
+      'and names the rest', (tester) async {
+    await pumpHero(
+      tester,
+      balances: {Asset.btc: oneBtc, Asset.usdt: thousandUsdt},
+      prices: {Asset.usdt: 5},
+      mode: WalletDisplayMode.satoshis,
+    );
+
+    expect(find.text('100.000.000'), findsOneWidget);
+    expect(find.text(approximateMark), findsOneWidget);
     expect(find.text('Sem USDT: preço indisponível'), findsOneWidget);
   });
 
