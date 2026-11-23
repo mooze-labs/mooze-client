@@ -63,6 +63,17 @@ class PegWalletFailure extends PegError {
   String get message => 'Erro na carteira: $detail';
 }
 
+/// No Bitcoin fee rate to fund a peg-in: no fee source answered. Nothing
+/// was quoted or built; the wallet never picks a rate on its own.
+class PegFeeUnavailable extends PegError {
+  const PegFeeUnavailable();
+
+  @override
+  String get message =>
+      'Não foi possível estimar a taxa da rede agora. Tente novamente em '
+      'instantes.';
+}
+
 /// Another Liquid spend is holding the shared UTXO lock.
 class PegWalletBusy extends PegError {
   const PegWalletBusy(this.detail);

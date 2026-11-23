@@ -67,8 +67,8 @@ class PegQuoteState {
   final PegQuoteRequest? request;
   final PegQuote? quote;
 
-  /// The Bitcoin fee rates a peg-in was priced with. Null for a peg-out, or
-  /// when no rate could be fetched and the wallet chose the rate.
+  /// The Bitcoin fee rates a peg-in was priced with. Null for a peg-out. A
+  /// peg-in without rates is not quoted ([PegFeeUnavailable]).
   final BitcoinFeeEstimate? feeEstimate;
 
   /// The speed of [feeEstimate] the peg-in was priced at, from
@@ -138,6 +138,16 @@ class PegQuoteController extends AutoDisposeNotifier<PegQuoteState> {
     state = PegQuoteState._(PegQuoteStatus.loading, request: request);
     final feeEstimate = request.direction.isPegIn ? await _bitcoinFees() : null;
     if (number != _latest) return;
+    // A peg-in funding is a Bitcoin send: without a rate it is not quoted,
+    // and the next request asks for the rates again.
+    if (request.direction.isPegIn && feeEstimate == null) {
+      state = PegQuoteState._(
+        PegQuoteStatus.failed,
+        request: request,
+        error: const PegFeeUnavailable(),
+      );
+      return;
+    }
     final feeSpeed = pegDefaultFeeSpeed(
       lowFeeEnabled: ref.read(pegLowFeeEnabledProvider),
     );
