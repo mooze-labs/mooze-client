@@ -1113,6 +1113,27 @@ void main() {
       expect(rows(), isEmpty);
     });
 
+    // A credit of the same amount can be anything: SideSwap paid nothing.
+    test('a row that needs attention is not taken by a credit of its amount',
+        () {
+      notifier.state = [
+        row('attention', orderId: 'o2', phase: PendingSwapPhase.needsAttention),
+      ];
+
+      notifier.reconcileWith([
+        _tx(
+          id: 'credit',
+          amount: 30000,
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.receive,
+          createdAt: DateTime.now(),
+        ),
+      ]);
+
+      expect(rows().keys, ['attention']);
+    });
+
     test('settles against the stored orders', () {
       notifier.state = [
         row('completed', orderId: 'completed'),
