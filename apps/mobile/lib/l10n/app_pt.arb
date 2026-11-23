@@ -2340,6 +2340,15 @@
   "wallet_balance_hide": "Ocultar saldo",
   "wallet_balance_hidden": "Saldo oculto",
   "wallet_balance_change_unit_hint": "Alterar unidade",
+  "wallet_balance_partial": "Sem {assets}: preço indisponível",
+  "@wallet_balance_partial": {
+    "description": "Under a wallet total that leaves out held assets whose price is unavailable. assets lists their tickers, for example \"USDT, Depix\".",
+    "placeholders": {
+      "assets": {
+        "type": "String"
+      }
+    }
+  },
   "wallet_amount_hidden": "Valor oculto",
   "wallet_tx_sent": "Enviou {ticker}",
   "@wallet_tx_sent": {

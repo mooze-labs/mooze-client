@@ -34,8 +34,14 @@ Widget _home() => wrapForTest(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           BalanceHeroView(
+            // A partial total adds the mark and the longest note.
             amount: const AsyncData(
-              BalanceAmount(prefix: 'R\$', digits: '128.908,47', value: 1),
+              BalanceAmount(
+                prefix: 'R\$',
+                digits: '128.908,47',
+                value: 1,
+                missingAssets: [Asset.btc, Asset.usdt, Asset.depix],
+              ),
             ),
             mode: 'fiat',
             isHidden: false,

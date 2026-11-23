@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/percentage_variation_display.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/themes/app_extra_colors.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -207,6 +208,152 @@ void main() {
       expect(fade.opacity.value, inExclusiveRange(0, 1));
 
       await tester.pump(Motion.durationBase);
+    });
+  });
+
+  group('Partial total', () {
+    const partial = BalanceAmount(
+      prefix: 'R\$',
+      digits: '8.908,47',
+      value: 8908.47,
+      missingAssets: [Asset.usdt],
+    );
+    const note = 'Sem USDT: preço indisponível';
+
+    testWidgets('marks the figure as approximate and names what it leaves '
+        'out', (tester) async {
+      await tester.pumpWidget(
+        _hero(hidden: false, amount: const AsyncData(partial)),
+      );
+
+      expect(find.text(approximateMark), findsOneWidget);
+      expect(find.text('8.908,47'), findsOneWidget);
+      expect(find.text(note), findsOneWidget);
+    });
+
+    testWidgets('names every asset it leaves out', (tester) async {
+      await tester.pumpWidget(
+        _hero(
+          hidden: false,
+          amount: const AsyncData(
+            BalanceAmount(
+              prefix: 'R\$',
+              digits: '8.908,47',
+              value: 8908.47,
+              missingAssets: [Asset.usdt, Asset.depix],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Sem USDT, Depix: preço indisponível'), findsOneWidget);
+    });
+
+    testWidgets('a complete total has no mark and no note', (tester) async {
+      await tester.pumpWidget(_hero(hidden: false));
+
+      expect(find.text(approximateMark), findsNothing);
+      expect(find.textContaining('indisponível'), findsNothing);
+    });
+
+    testWidgets('screen readers hear the figure and what it leaves out', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _hero(hidden: false, amount: const AsyncData(partial)),
+      );
+
+      expect(
+        find.bySemanticsLabel('Minha Carteira, R\$ 8.908,47, $note'),
+        findsOneWidget,
+      );
+      // The note is read once, with the figure.
+      expect(find.bySemanticsLabel(note), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a hidden balance does not tell that it is partial', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _hero(hidden: true, amount: const AsyncData(partial)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(balanceMask), findsOneWidget);
+      expect(find.text(approximateMark), findsNothing);
+      expect(find.textContaining('USDT'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('USDT')), findsNothing);
+      expect(find.bySemanticsLabel('Minha Carteira, Saldo oculto'), findsOne);
+      semantics.dispose();
+    });
+
+    testWidgets('hiding the balance removes the mark and the note', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _hero(hidden: false, amount: const AsyncData(partial)),
+      );
+      expect(find.text(note), findsOneWidget);
+
+      await tester.pumpWidget(
+        _hero(hidden: true, amount: const AsyncData(partial)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(approximateMark), findsNothing);
+      expect(find.text(note), findsNothing);
+    });
+
+    testWidgets('a total with no figure shows a dash and the note, never '
+        'zero', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _hero(
+          hidden: false,
+          amount: const AsyncData(
+            BalanceAmount.unavailable(
+              prefix: 'R\$',
+              missingAssets: [Asset.btc],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text(unavailableDigits), findsOneWidget);
+      expect(find.text('R\$'), findsOneWidget);
+      expect(find.textContaining('0,00'), findsNothing);
+      // A dash is not an approximate figure.
+      expect(find.text(approximateMark), findsNothing);
+      expect(find.text('Sem BTC: preço indisponível'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Minha Carteira, Sem BTC: preço indisponível'),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a hidden total with no figure shows only the mask', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _hero(
+          hidden: true,
+          amount: const AsyncData(
+            BalanceAmount.unavailable(
+              suffix: 'BTC',
+              missingAssets: [Asset.usdt],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(balanceMask), findsOneWidget);
+      expect(find.text(unavailableDigits), findsNothing);
+      expect(find.textContaining('USDT'), findsNothing);
     });
   });
 

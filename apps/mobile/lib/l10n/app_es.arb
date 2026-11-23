@@ -1744,6 +1744,7 @@
   "wallet_balance_hide": "Ocultar saldo",
   "wallet_balance_hidden": "Saldo oculto",
   "wallet_balance_change_unit_hint": "Cambiar unidad",
+  "wallet_balance_partial": "Sin {assets}: precio no disponible",
   "wallet_amount_hidden": "Monto oculto",
   "wallet_tx_sent": "Enviaste {ticker}",
   "wallet_tx_received": "Recibiste {ticker}",

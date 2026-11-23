@@ -5080,6 +5080,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_balance_change_unit_hint => 'Change unit';
 
   @override
+  String wallet_balance_partial(String assets) {
+    return 'Excluding $assets: price unavailable';
+  }
+
+  @override
   String get wallet_amount_hidden => 'Amount hidden';
 
   @override

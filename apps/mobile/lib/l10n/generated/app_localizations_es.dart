@@ -5121,6 +5121,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wallet_balance_change_unit_hint => 'Cambiar unidad';
 
   @override
+  String wallet_balance_partial(String assets) {
+    return 'Sin $assets: precio no disponible';
+  }
+
+  @override
   String get wallet_amount_hidden => 'Monto oculto';
 
   @override
