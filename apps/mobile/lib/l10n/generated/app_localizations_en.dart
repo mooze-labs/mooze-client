@@ -4618,6 +4618,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get status_banner_hint => 'Tap for details';
 
   @override
+  String get device_integrity_title => 'Device security warning';
+
+  @override
+  String get device_integrity_rooted =>
+      'This device appears to be rooted or jailbroken.';
+
+  @override
+  String get device_integrity_emulator => 'The app is running on an emulator.';
+
+  @override
+  String get device_integrity_external_storage =>
+      'The app is installed on external storage.';
+
+  @override
+  String get device_integrity_check_failed =>
+      'The security of this device could not be checked.';
+
+  @override
+  String get device_integrity_body =>
+      'On a device like this, other apps may be able to read the wallet\'s data or change what shows on the screen. You can keep using the app, but keep your recovery phrase off this device and hold only everyday amounts here.';
+
+  @override
+  String get device_integrity_advisory =>
+      'This check is only a warning: it can be wrong, and it does not protect the wallet.';
+
+  @override
   String get status_island_sync => 'Sync';
 
   @override

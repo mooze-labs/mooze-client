@@ -4656,6 +4656,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get status_banner_hint => 'Toca para ver detalles';
 
   @override
+  String get device_integrity_title => 'Aviso de seguridad del dispositivo';
+
+  @override
+  String get device_integrity_rooted =>
+      'Este dispositivo parece tener root o jailbreak.';
+
+  @override
+  String get device_integrity_emulator =>
+      'La app se está ejecutando en un emulador.';
+
+  @override
+  String get device_integrity_external_storage =>
+      'La app está instalada en el almacenamiento externo.';
+
+  @override
+  String get device_integrity_check_failed =>
+      'No se pudo verificar la seguridad de este dispositivo.';
+
+  @override
+  String get device_integrity_body =>
+      'En un dispositivo así, otras apps podrían leer los datos de la billetera o cambiar lo que aparece en la pantalla. Puedes seguir usando la app, pero guarda tu frase de recuperación fuera de este dispositivo y mantén aquí solo montos del día a día.';
+
+  @override
+  String get device_integrity_advisory =>
+      'Esta verificación es solo un aviso: puede equivocarse y no protege la billetera.';
+
+  @override
   String get status_island_sync => 'Sync';
 
   @override
