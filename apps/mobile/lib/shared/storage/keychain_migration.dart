@@ -93,13 +93,16 @@ class KeychainMigration {
 
   static bool isBackupKey(String key) => key.endsWith(_backupSuffix);
 
-  static Future<KeychainMigrationResult> _settled = Future.value(
-    KeychainMigrationResult.done,
-  );
+  /// What the move of this launch left, once it settled. Kept as a value,
+  /// not as a completed future: a future keeps the zone it was made in.
+  static KeychainMigrationResult? _result = KeychainMigrationResult.done;
+
+  /// The move while it runs.
+  static Future<KeychainMigrationResult>? _running;
 
   /// The move of this launch. [AppSecureStorage] waits for it before any
   /// call. It never fails.
-  static Future<KeychainMigrationResult> get settled => _settled;
+  static FutureOr<KeychainMigrationResult> get settled => _result ?? _running!;
 
   /// Starts the move, before any read of a secure item.
   static void start(
@@ -107,7 +110,12 @@ class KeychainMigration {
     required AppLoggerService logger,
   }) {
     if (!Platform.isIOS) return;
-    _settled = _runOnce(preferences, logger);
+    _wait(_runOnce(preferences, logger));
+  }
+
+  static void _wait(Future<KeychainMigrationResult> move) {
+    _result = null;
+    _running = move.then((result) => _result = result);
   }
 
   static Future<KeychainMigrationResult> _runOnce(
@@ -129,7 +137,9 @@ class KeychainMigration {
   /// Sets what [settled] tells, as a launch whose move left [result].
   @visibleForTesting
   static void debugSettle(FutureOr<KeychainMigrationResult> result) {
-    _settled = Future.value(result);
+    if (result is Future<KeychainMigrationResult>) return _wait(result);
+    _result = result;
+    _running = null;
   }
 
   /// Runs the move once. Each item moves on its own: one that fails does
