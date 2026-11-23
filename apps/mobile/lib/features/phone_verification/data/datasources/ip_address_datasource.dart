@@ -1,17 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
-
-const String _ipAddressApiUrl = 'https://api.ipify.org?format=json';
+import 'package:mooze_mobile/app/env.dart';
 
 class IpAddressDatasource {
-  final Dio dio = Dio(
-    BaseOptions(
-      baseUrl: String.fromEnvironment(
-        'IP_ADDRESS_API_URL',
-        defaultValue: _ipAddressApiUrl,
-      ),
-    ),
-  );
+  final Dio dio = Dio(BaseOptions(baseUrl: Env.current.ipAddressApiUrl));
 
   TaskEither<String, String> getIpAddress() {
     return TaskEither.tryCatch(() async {

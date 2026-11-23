@@ -5,14 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
-/// Default Mooze backend URL. The core uses the same default.
-const String moozeApiDefaultBaseUrl = 'https://api.mooze.app';
-
-/// The Mooze backend URL of this build (`BACKEND_API_URL`).
-const String moozeApiBaseUrl = String.fromEnvironment(
-  'BACKEND_API_URL',
-  defaultValue: moozeApiDefaultBaseUrl,
-);
+import '../../app/env.dart';
 
 /// Sends Mooze backend requests through `MoozeCore.apiRequest`.
 ///
@@ -39,10 +32,12 @@ class MoozeApiClient {
 
   /// A [Dio] for the Mooze backend that sends every request through this
   /// client. Callers keep their Dio code: paths, bodies, JSON parsing and
-  /// [DioException]s on non-2xx statuses do not change.
-  Dio dio({String baseUrl = moozeApiBaseUrl}) {
-    return Dio(BaseOptions(baseUrl: baseUrl))
-      ..httpClientAdapter = MoozeApiHttpAdapter(this, baseUrl: baseUrl);
+  /// [DioException]s on non-2xx statuses do not change. [baseUrl] defaults
+  /// to the backend of [Env].
+  Dio dio({String? baseUrl}) {
+    final url = baseUrl ?? Env.current.backendApiUrl;
+    return Dio(BaseOptions(baseUrl: url))
+      ..httpClientAdapter = MoozeApiHttpAdapter(this, baseUrl: url);
   }
 }
 

@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:eventflux/eventflux.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/app/env.dart';
 
+/// No route reaches the phone verification today. It keeps the `/v1/` base
+/// it had, under the backend of [Env].
 class VerificationStatusDatasource {
-  final String _baseUrl = String.fromEnvironment(
-    'BACKEND_API_URL',
-    defaultValue: 'https://api.mooze.app/v1/',
-  );
+  final String _baseUrl = '${Env.current.backendApiUrl}/v1/';
 
   Stream<Either<String, String>> listen(String phoneNumber) {
     final controller = StreamController<Either<String, String>>();

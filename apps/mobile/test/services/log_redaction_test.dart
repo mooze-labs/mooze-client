@@ -56,6 +56,111 @@ void main() {
     });
   });
 
+  group('redactUntrustedText', () {
+    const phrase =
+        'abandon ability able about above absent absorb abstract absurd abuse '
+        'access accident';
+
+    test('hides txids and other long hex', () {
+      expect(
+        redactUntrustedText(
+          'tx 4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b '
+          'script 0x0014751e76e8199196d454941c45d1b3a323f1433bd6, done',
+        ),
+        'tx [hex hidden] script 0x[hex hidden], done',
+      );
+    });
+
+    test('leaves short hex and stack frames alone', () {
+      const text =
+          'order 9f2c1e7a at #3 SendController._submit '
+          '(package:mooze_mobile/send.dart:120:7)';
+
+      expect(redactUntrustedText(text), text);
+    });
+
+    test('hides extended keys and WIF keys', () {
+      expect(
+        redactUntrustedText(
+          'xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJ'
+          'xWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi and '
+          'KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn',
+        ),
+        '[key hidden] and [key hidden]',
+      );
+      expect(
+        redactUntrustedText(
+          'tpubD6NzVbkrYhZ4XgiXtGrdW5XDAPFCL9h7we1vwNCpn8tGbBcgfVYjXyhWo4E1xkh56h'
+          'jod1RhGjxbaTLV3X4FyWuejifB9jusQ46QzG87VKp',
+        ),
+        '[key hidden]',
+      );
+    });
+
+    test('hides a recovery phrase, in a sentence, a list or numbered', () {
+      expect(
+        redactUntrustedText('Invalid mnemonic: "$phrase".'),
+        'Invalid mnemonic: "[words hidden]".',
+      );
+      expect(
+        redactUntrustedText('words [abandon, ability, able, about, above]'),
+        'words [[words hidden]]',
+      );
+      expect(
+        redactUntrustedText('1. abandon 2. ability 3. able 4. about 5. above'),
+        '1. [words hidden]',
+      );
+      expect(
+        redactUntrustedText('ABANDON ABILITY ABLE ABOUT ABOVE'),
+        '[words hidden]',
+      );
+    });
+
+    test('leaves English error texts alone', () {
+      const texts = [
+        'Exception: invalid address for this network, please check and try '
+            'again',
+        'Swap expired: the price moved, please request a new quote and try '
+            'again',
+        'setState called after dispose: this error happens if you call '
+            'setState on a State object for a widget that no longer appears '
+            'in the widget tree',
+      ];
+      for (final text in texts) {
+        expect(redactUntrustedText(text), text);
+      }
+    });
+
+    test('does not chain phrase words across sentences', () {
+      // Six words of the list in a row, three on each side of a full stop.
+      const text = 'Please try again. Check network access.';
+
+      expect(redactUntrustedText(text), text);
+    });
+
+    test('hides amounts in every form an error prints them', () {
+      expect(
+        redactUntrustedText(
+          'paid 0.0015 BTC, 12.5 L-BTC and 10 usdt, R\$ 1.234,56, 5000 sats; '
+          '{"amount": 1500, fee_sat: 120, totalSats=9}',
+        ),
+        'paid [amount hidden], [amount hidden] and [amount hidden], '
+        '[amount hidden], [amount hidden]; '
+        '{"amount": [hidden], fee_sat: [hidden], totalSats=[hidden]}',
+      );
+    });
+
+    test('shortens addresses as the export does', () {
+      expect(
+        redactUntrustedText(
+          'to bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh and '
+          'VJLCbLBTCdxhWyjVLdjcSmGAksVMtabYg15maSi93zknQD2ihC38R7CUd8KbDFnV8A4hiykxnRB3Uv6d',
+        ),
+        'to bc1qxy…0wlh and VJLCbL…Uv6d',
+      );
+    });
+  });
+
   group('redactMetadata', () {
     test('shortens the address fields and drops the amount fields', () {
       final metadata = jsonEncode({

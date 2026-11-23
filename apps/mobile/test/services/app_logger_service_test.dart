@@ -107,6 +107,42 @@ void main() {
       expect(device.filesIn(device.documents), isEmpty);
     });
 
+    test('lines logged before initialize reach the file and the database '
+        'once it runs, a critical one too', () async {
+      logger.warning('T', 'at boot');
+      logger.critical('T', 'crashed at boot');
+      await logger.flushForTesting();
+      expect(device.logFile.existsSync(), isFalse);
+
+      await logger.initialize(db, config: LogConfig.production);
+      await logger.flushForTesting();
+
+      final text = device.logFile.readAsStringSync();
+      expect(text, contains('[WARNING] [T] at boot'));
+      expect(text, contains('[CRITICAL] [T] crashed at boot'));
+      final rows = await db.getAllLogs();
+      expect(
+        rows.map((r) => r.level),
+        unorderedEquals(['warning', 'critical']),
+      );
+    });
+
+    test('a logger never initialized keeps at most maxLogsInMemory lines '
+        'waiting', () async {
+      for (var i = 0; i < AppLoggerService.maxLogsInMemory + 10; i++) {
+        logger.warning('T', 'line $i');
+      }
+
+      await logger.initialize(db, config: LogConfig.production);
+      await logger.flushForTesting();
+
+      final rows = await db.getAllLogs();
+      expect(rows, hasLength(AppLoggerService.maxLogsInMemory));
+      // The oldest went first.
+      expect(rows.map((r) => r.message), isNot(contains('line 0')));
+      expect(rows.map((r) => r.message), contains('line 1009'));
+    });
+
     test('is not written when iOS refuses the backup exclusion', () async {
       device.refuseExclusion = true;
       await logger.initialize(db, config: LogConfig.production);

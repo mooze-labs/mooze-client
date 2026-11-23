@@ -280,7 +280,8 @@ export type PixFeeDto = {
  */
 fee_rate_percent: number, 
 /**
- * Fee in BRL.
+ * Fee in BRL: both fixed fees up to R$ 55,00, the Mooze percent fee
+ * above.
  */
 fee_amount: number, 
 /**
@@ -298,7 +299,25 @@ active_tier: number | null,
 /**
  * The deposit amount in cents, as given.
  */
-amount_in_cents: number, };
+amount_in_cents: number, 
+/**
+ * True when both fees are fixed (up to R$ 55,00).
+ */
+fixed_fee: boolean, 
+/**
+ * The Mooze fee in cents, as the deposit shows it: fixed, or the
+ * percent fee to the nearest cent, half a cent up.
+ */
+mooze_fee_cents: number, 
+/**
+ * The payment processor fee in cents.
+ */
+processor_fee_cents: number, 
+/**
+ * What the referral discount saves on the Mooze fee, in cents. 0
+ * without a referral and on the fixed fees.
+ */
+referral_savings_cents: number, };
 
 export type PixFlagDto = "LbtcWarningShown" | "MainFirstTimeDialogShown" | "MerchantFirstTimeDialogShown" | "TutorialShown";
 

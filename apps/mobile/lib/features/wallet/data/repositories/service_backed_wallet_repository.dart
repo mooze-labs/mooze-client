@@ -407,14 +407,11 @@ class ServiceBackedWalletRepository extends WalletRepository {
           blockchain: 'bitcoin',
         ),
       );
-      _logger?.info(
-        'BitcoinWallet',
-        'Outgoing BTC tx persisted: txid=$txid amount=$amountSats',
-      );
+      _logger?.info('BitcoinWallet', 'Outgoing BTC tx persisted');
     } catch (e, st) {
       _logger?.error(
         'BitcoinWallet',
-        'Failed to persist outgoing BTC tx $txid (broadcast already succeeded)',
+        'Failed to persist outgoing BTC tx (broadcast already succeeded)',
         error: e,
         stackTrace: st,
       );

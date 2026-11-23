@@ -1,0 +1,303 @@
+{
+  "about": [
+    "Payment inputs (scanned, pasted, typed or opened as a link) and what the send flow makes of them.",
+    "input: the text as it arrives.",
+    "canonical: what normalizePaymentInput returns; null when it refuses the input.",
+    "valid / error: what QrValidationService.validateQrData says; error is a QrValidationErrorCode name.",
+    "send: the send form once the input is applied: the address paid, its network (bitcoin, liquid), the selected asset and the amount in base units (null for none).",
+    "A vector checks only the fields it has.",
+    "The bech32 addresses have valid checksums (BIP173, BIP350, BIP86 and wallet samples); the VT address is base58-shaped only."
+  ],
+  "vectors": [
+    {
+      "name": "Bitcoin request in uppercase, as an alphanumeric QR code holds it",
+      "input": "BITCOIN:BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH?AMOUNT=0.001",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "Liquid USDt request in uppercase",
+      "input": "LIQUIDNETWORK:LQ1QQW0J4K82LZ2EEK432QGM59V9RU4QZ436RRLKC7J0HD69NFUJHZ5Z2D4NV620UPES7U949HHW2R97VCSVP7E3KKVM9TX0EDQ6T?ASSETID=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&AMOUNT=10",
+      "canonical": "liquidnetwork:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?assetid=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&amount=10",
+      "valid": true,
+      "send": {
+        "address": "lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t",
+        "network": "liquid",
+        "asset": "usdt",
+        "amount": 1000000000
+      }
+    },
+    {
+      "name": "liquid: scheme in uppercase, L-BTC",
+      "input": "LIQUID:LQ1QQW0J4K82LZ2EEK432QGM59V9RU4QZ436RRLKC7J0HD69NFUJHZ5Z2D4NV620UPES7U949HHW2R97VCSVP7E3KKVM9TX0EDQ6T?AMOUNT=0.0001",
+      "canonical": "liquid:lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?amount=0.0001",
+      "valid": true,
+      "send": {
+        "address": "lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t",
+        "network": "liquid",
+        "asset": "lbtc",
+        "amount": 10000
+      }
+    },
+    {
+      "name": "Taproot (bech32m) request in uppercase",
+      "input": "BITCOIN:BC1P5CYXNUXMEUWUVKWFEM96LQZSZD02N6XDCJRS20CAC6YQJJWUDPXQKEDRCR",
+      "canonical": "bitcoin:bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+      "valid": true,
+      "send": {
+        "address": "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": null
+      }
+    },
+    {
+      "name": "plain Bitcoin address in uppercase",
+      "input": "BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH",
+      "canonical": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": null
+      }
+    },
+    {
+      "name": "the uppercase example address of BIP173",
+      "input": "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",
+      "canonical": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "valid": true,
+      "send": {
+        "address": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": null
+      }
+    },
+    {
+      "name": "plain Liquid address in uppercase with a query",
+      "input": "LQ1QQW0J4K82LZ2EEK432QGM59V9RU4QZ436RRLKC7J0HD69NFUJHZ5Z2D4NV620UPES7U949HHW2R97VCSVP7E3KKVM9TX0EDQ6T?ASSETID=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&AMOUNT=10",
+      "canonical": "lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?assetid=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&amount=10",
+      "valid": true,
+      "send": {
+        "address": "lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t",
+        "network": "liquid",
+        "asset": "usdt",
+        "amount": 1000000000
+      }
+    },
+    {
+      "name": "scheme and keys in mixed case; the label keeps its case",
+      "input": "BitCoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?Amount=0.001&Label=Caf%C3%A9%20Mooze",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&label=Caf%C3%A9%20Mooze",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "surrounding whitespace of a scanned code",
+      "input": "  BITCOIN:BC1QXY2KGDYGJRSQTZQ2N0YRF2493P83KKFJHX0WLH\n",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": null
+      }
+    },
+    {
+      "name": "a lowercase request is already canonical",
+      "input": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "canonical": "bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001",
+      "valid": true,
+      "send": {
+        "address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 100000
+      }
+    },
+    {
+      "name": "Bitcoin address in mixed case (BIP173)",
+      "input": "bc1qXY2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      "canonical": null,
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "the mixed-case test vector of BIP173",
+      "input": "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sL5k7",
+      "canonical": null,
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "Bitcoin request whose address is in mixed case",
+      "input": "BITCOIN:BC1Qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?AMOUNT=0.001",
+      "canonical": null,
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "Taproot address in mixed case",
+      "input": "bc1P5CYXNUXMEUWUVKWFEM96LQZSZD02N6XDCJRS20CAC6YQJJWUDPXQKEDRCR",
+      "canonical": null,
+      "valid": false,
+      "error": "bitcoinInvalid"
+    },
+    {
+      "name": "Liquid request whose address is in mixed case",
+      "input": "liquidnetwork:LQ1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6t?amount=1",
+      "canonical": null,
+      "valid": false,
+      "error": "liquidInvalid"
+    },
+    {
+      "name": "plain Liquid address in mixed case",
+      "input": "lq1qqw0j4k82lz2eek432qgm59v9ru4qz436rrlkc7j0hd69nfujhz5z2d4nv620upes7u949hhw2r97vcsvp7e3kkvm9tx0edq6T",
+      "canonical": null,
+      "valid": false,
+      "error": "liquidInvalid"
+    },
+    {
+      "name": "base58 Bitcoin address, never changed",
+      "input": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+      "canonical": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+      "valid": true,
+      "send": {
+        "address": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": null
+      }
+    },
+    {
+      "name": "base58 address in an uppercase request: only the scheme and keys change",
+      "input": "BITCOIN:3J98t1WpEZ73CNmYviecrnyiWrnqRhWNLy?AMOUNT=0.5",
+      "canonical": "bitcoin:3J98t1WpEZ73CNmYviecrnyiWrnqRhWNLy?amount=0.5",
+      "valid": true,
+      "send": {
+        "address": "3J98t1WpEZ73CNmYviecrnyiWrnqRhWNLy",
+        "network": "bitcoin",
+        "asset": "btc",
+        "amount": 50000000
+      }
+    },
+    {
+      "name": "base58 text in uppercase is not lowercased",
+      "input": "3J98T1WPEZ73CNMYVIECRNYIWRNQRHWNLY",
+      "canonical": "3J98T1WPEZ73CNMYVIECRNYIWRNQRHWNLY"
+    },
+    {
+      "name": "Liquid confidential base58 (VJL) address, never changed",
+      "input": "VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS",
+      "canonical": "VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS",
+      "valid": true,
+      "send": {
+        "address": "VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS",
+        "network": "liquid",
+        "asset": "lbtc",
+        "amount": null
+      }
+    },
+    {
+      "name": "Liquid confidential base58 address in an uppercase USDt request",
+      "input": "LIQUIDNETWORK:VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS?ASSETID=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&AMOUNT=10",
+      "canonical": "liquidnetwork:VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS?assetid=CE091C998B83C78BB71A632313BA3760F1763D9CFCFFAE02258FFA9865A37BD2&amount=10",
+      "valid": true,
+      "send": {
+        "address": "VJLCUu2hpcjPaTGMnAnTZXTTjc3ALaKNNq3Jo2wSGyuqNNmhJ9Qx4PWAYWzKNN6VcwoUmMX6MC9TaDVS",
+        "network": "liquid",
+        "asset": "usdt",
+        "amount": 1000000000
+      }
+    },
+    {
+      "name": "Liquid confidential base58 (VT) address, never changed",
+      "input": "VTpvKKc1SNmLG4H8CnR1fGJdHdyWGEQEvdP9gfeneJR7n81S5kiwNtgF7vrZjC8mp63HvwxM81nEbTxU",
+      "canonical": "VTpvKKc1SNmLG4H8CnR1fGJdHdyWGEQEvdP9gfeneJR7n81S5kiwNtgF7vrZjC8mp63HvwxM81nEbTxU",
+      "valid": true,
+      "send": {
+        "address": "VTpvKKc1SNmLG4H8CnR1fGJdHdyWGEQEvdP9gfeneJR7n81S5kiwNtgF7vrZjC8mp63HvwxM81nEbTxU",
+        "network": "liquid",
+        "asset": "lbtc",
+        "amount": null
+      }
+    },
+    {
+      "name": "Liquid unconfidential base58 address, never changed",
+      "input": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
+      "canonical": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
+      "valid": true,
+      "send": {
+        "address": "GswWrNwJpKdBaVLuHAeBzJwSxSuEYnHUvw",
+        "network": "liquid",
+        "asset": "lbtc",
+        "amount": null
+      }
+    },
+    {
+      "name": "Liquid testnet confidential (blech32) address in uppercase",
+      "input": "LIQUIDNETWORK:TLQ1QQWTKJL78RDJV7W3L6Y5NVGC4W45F0TXNX3KYTFQWNPT5PGVERUUH98J7X0YW77K2PFA3GGRZ6J6VKPZZ0GRS75ZC9KU97Z6P6",
+      "canonical": "liquidnetwork:tlq1qqwtkjl78rdjv7w3l6y5nvgc4w45f0txnx3kytfqwnpt5pgveruuh98j7x0yw77k2pfa3ggrz6j6vkpzz0grs75zc9ku97z6p6"
+    },
+    {
+      "name": "Liquid testnet confidential address in mixed case",
+      "input": "TLQ1qqwtkjl78rdjv7w3l6y5nvgc4w45f0txnx3kytfqwnpt5pgveruuh98j7x0yw77k2pfa3ggrz6j6vkpzz0grs75zc9ku97z6p6",
+      "canonical": null,
+      "valid": false,
+      "error": "liquidInvalid"
+    },
+    {
+      "name": "Liquid unconfidential segwit (ex) address in uppercase",
+      "input": "EX1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5R30D03",
+      "canonical": "ex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5r30d03"
+    },
+    {
+      "name": "Liquid testnet unconfidential segwit (tex) address in uppercase",
+      "input": "TEX1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5EHAYN6",
+      "canonical": "tex1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5ehayn6"
+    },
+    {
+      "name": "Elements regtest unconfidential segwit (ert) address in uppercase",
+      "input": "ERT1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5ER94ST",
+      "canonical": "ert1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5er94st"
+    },
+    {
+      "name": "Bitcoin regtest (bcrt) address in uppercase",
+      "input": "BCRT1QQYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5PHSTWT",
+      "canonical": "bcrt1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5phstwt"
+    },
+    {
+      "name": "Bitcoin testnet (tb) address in uppercase",
+      "input": "TB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KXPJZSX",
+      "canonical": "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
+    },
+    {
+      "name": "a Lightning invoice is left to the validation",
+      "input": "LIGHTNING:LNBC10U1P0XLKHKPP5TEST123456789QWERTYUIOPASDFGHJKLZXCVBNM",
+      "canonical": "LIGHTNING:LNBC10U1P0XLKHKPP5TEST123456789QWERTYUIOPASDFGHJKLZXCVBNM",
+      "valid": false,
+      "error": "lightningUnsupported"
+    },
+    {
+      "name": "a Lightning address is left to the validation",
+      "input": "Satoshi@Example.com",
+      "canonical": "Satoshi@Example.com",
+      "valid": false,
+      "error": "lnurlUnsupported"
+    }
+  ]
+}

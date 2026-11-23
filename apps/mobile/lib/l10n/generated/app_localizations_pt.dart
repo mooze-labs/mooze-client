@@ -1386,6 +1386,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get developer_action_clear_logs_tooltip => 'Limpar todos os logs';
 
   @override
+  String get developer_action_force_crash => 'Forçar uma falha';
+
+  @override
+  String get developer_action_force_crash_subtitle =>
+      'Só em debug · vai para a exportação';
+
+  @override
+  String get developer_action_force_crash_tooltip =>
+      'Lança um erro que ninguém trata';
+
+  @override
   String get developer_bitcoin_tip => 'Bloco Bitcoin atual';
 
   @override
@@ -5110,6 +5121,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get wallet_balance_change_unit_hint => 'Alterar unidade';
+
+  @override
+  String wallet_balance_partial(String assets) {
+    return 'Sem $assets: preço indisponível';
+  }
 
   @override
   String get wallet_amount_hidden => 'Valor oculto';

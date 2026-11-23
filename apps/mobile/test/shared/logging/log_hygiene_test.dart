@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// A call that writes a log line: the app logger, the structured logger,
-/// the log sinks of the Pix calls, `debugPrint` and the boot tracer.
+/// A call that writes a log line: the app logger, the structured logger
+/// (also read from its provider, or through `?.`), the log sinks of the Pix
+/// calls, `debugPrint` and the boot tracer. The structured records reach
+/// the app logger's file and database too.
 final _logCall = RegExp(
-  r'(?<![\w.$])(?:(?:_?log|_?logger|AppLoggerService\(\))\s*\.\s*'
+  r'(?<![\w.$])(?:(?:_?log|_?logger|AppLoggerService\(\)|'
+  r'ref\s*\.\s*read\(\s*(?:appLoggerProvider|loggerProvider)\s*\))\s*\??\.\s*'
   r'(?:debug|info|warning|warn|error|critical)|_?log|debugPrint|'
   r'BootTracer\.mark)\s*\(',
 );
@@ -216,6 +219,24 @@ void main() {
         isNotEmpty,
       );
       expect(leaks("_logger.debug('drop', {'id': tx.id});"), isNotEmpty);
+    });
+
+    test('reads a logger called through ?. or read from its provider', () {
+      expect(
+        leaks("logger?.warn('import.failed', {'address': a});"),
+        isNotEmpty,
+      );
+      expect(
+        leaks("ref.read(loggerProvider).warn('delete.partial', {'txid': t});"),
+        isNotEmpty,
+      );
+      expect(
+        leaks(
+          "ref\n  .read(appLoggerProvider)\n"
+          r"  .info('Home', 'sent ${tx.amount}');",
+        ),
+        isNotEmpty,
+      );
     });
 
     test('flags a value labelled as an amount', () {

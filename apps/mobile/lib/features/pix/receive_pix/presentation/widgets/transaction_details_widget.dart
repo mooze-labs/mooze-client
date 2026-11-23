@@ -2,11 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFeeDto;
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_empty_state.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_surface_card.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee_rate_provider.dart';
-import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_amount_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
@@ -179,75 +179,51 @@ class TransactionDisplayWidget extends ConsumerWidget {
     return '${s.replaceAll('.', ',')}%';
   }
 
-  static String _reais(double amount) =>
-      'R\$ ${amount.toStringAsFixed(2).replaceAll('.', ',')}';
+  /// [cents] in reais, in the Brazilian format whatever the app language,
+  /// like the amount above.
+  static String _reais(BigInt cents) =>
+      'R\$ ${MoneyParser.formatCents(cents.toInt(), locale: MoneyLocale.ptBr)}';
 
+  /// The fees as mooze-core computed them, in cents: the payment screen
+  /// shows the same ones.
   Widget _buildFeeBreakdown(
     BuildContext context,
     WidgetRef ref,
     int depositAmount,
   ) {
     final t = AppLocalizations.of(context);
-    final feeAmount = ref.watch(feeAmountProvider(depositAmount));
-    final feeRate = ref.watch(feeRateProvider(depositAmount));
-    final hasReferral = ref.watch(hasReferralProvider);
-    final isFixedFee = depositAmount <= fixedFeeRateThresholdCents;
+    final fee = ref.watch(pixFeeProvider(depositAmount));
+    final value = fee.valueOrNull;
 
-    // Derive the percent label from the live fee rate (already includes the
-    // 15% referral discount when applicable).
-    final percentLabel = feeRate.maybeWhen(
-      data: _formatPercent,
-      orElse: () => '...%',
-    );
+    // The value of a fee, its placeholder, or the error.
+    Widget feeValue(BigInt Function(PixFeeDto fee) cents) {
+      if (value != null) return _FeeValue(_reais(cents(value)));
+      if (fee.hasError) return _FeeValue(t.common_error, muted: true);
+      return const _FeeValueSkeleton();
+    }
 
     // The row of the Mooze fee and, with a referral, the amount saved.
     final Widget moozeFeeRow;
     String? savings;
-    if (isFixedFee) {
+    if (value != null && value.fixedFee) {
       moozeFeeRow = _FeeRow(
         title: t.pix_fee_fixed_mooze,
         subtitle: t.pix_fee_fixed_for_small_subtitle,
-        value: const _FeeValue('R\$ 1,00'),
+        value: feeValue((f) => f.moozeFeeCents),
       );
     } else {
-      final loadingRow = _FeeRow(
+      final saved = value?.referralSavingsCents ?? BigInt.zero;
+      if (saved > BigInt.zero) {
+        savings = t.pix_fee_savings(
+          MoneyParser.formatCents(saved.toInt(), locale: MoneyLocale.ptBr),
+        );
+      }
+      moozeFeeRow = _FeeRow(
         title: t.pix_fee_mooze,
-        value: const _FeeValueSkeleton(),
-      );
-      moozeFeeRow = feeAmount.when(
-        data: (amount) => hasReferral.when(
-          data: (hasRef) {
-            if (hasRef) {
-              final originalAmount = amount / 0.85;
-              final savedAmount = originalAmount - amount;
-              savings = t.pix_fee_savings(
-                savedAmount.toStringAsFixed(2).replaceAll('.', ','),
-              );
-              return _FeeRow(
-                title: t.pix_fee_mooze,
-                subtitle: t.pix_fee_referral_discount,
-                value: _FeeValue(_reais(amount)),
-                percent: percentLabel,
-              );
-            }
-            return _FeeRow(
-              title: t.pix_fee_mooze,
-              value: _FeeValue(_reais(amount)),
-              percent: percentLabel,
-            );
-          },
-          error: (_, _) => _FeeRow(
-            title: t.pix_fee_mooze,
-            value: _FeeValue(_reais(amount)),
-            percent: percentLabel,
-          ),
-          loading: () => loadingRow,
-        ),
-        error: (_, _) => _FeeRow(
-          title: t.pix_fee_mooze,
-          value: _FeeValue(t.common_error, muted: true),
-        ),
-        loading: () => loadingRow,
+        subtitle: savings != null ? t.pix_fee_referral_discount : null,
+        value: feeValue((f) => f.moozeFeeCents),
+        // The rate already includes the referral discount.
+        percent: value == null ? null : _formatPercent(value.feeRatePercent),
       );
     }
 
@@ -274,14 +250,14 @@ class TransactionDisplayWidget extends ConsumerWidget {
               ),
               _FeeRow(
                 title: t.pix_fee_processor,
-                value: const _FeeValue('R\$ 1,00'),
+                value: feeValue((f) => f.processorFeeCents),
               ),
             ],
           ),
         ),
         if (savings != null) ...[
           const SizedBox(height: 12),
-          _SavingsNote(text: savings!),
+          _SavingsNote(text: savings),
         ],
       ],
     );

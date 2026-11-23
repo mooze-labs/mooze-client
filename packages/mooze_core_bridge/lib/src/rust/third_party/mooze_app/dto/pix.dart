@@ -200,7 +200,8 @@ class PixFeeDto {
   /// Percent rate, after the referral discount.
   final double feeRatePercent;
 
-  /// Fee in BRL.
+  /// Fee in BRL: both fixed fees up to R$ 55,00, the Mooze percent fee
+  /// above.
   final double feeAmount;
 
   /// BRL left after fees. The asset amount is computed from it.
@@ -215,6 +216,20 @@ class PixFeeDto {
   /// The deposit amount in cents, as given.
   final BigInt amountInCents;
 
+  /// True when both fees are fixed (up to R$ 55,00).
+  final bool fixedFee;
+
+  /// The Mooze fee in cents, as the deposit shows it: fixed, or the
+  /// percent fee to the nearest cent, half a cent up.
+  final BigInt moozeFeeCents;
+
+  /// The payment processor fee in cents.
+  final BigInt processorFeeCents;
+
+  /// What the referral discount saves on the Mooze fee, in cents. 0
+  /// without a referral and on the fixed fees.
+  final BigInt referralSavingsCents;
+
   const PixFeeDto({
     required this.feeRatePercent,
     required this.feeAmount,
@@ -222,6 +237,10 @@ class PixFeeDto {
     this.estimatedAssetUnits,
     this.activeTier,
     required this.amountInCents,
+    required this.fixedFee,
+    required this.moozeFeeCents,
+    required this.processorFeeCents,
+    required this.referralSavingsCents,
   });
 
   @override
@@ -231,7 +250,11 @@ class PixFeeDto {
       discountedAmount.hashCode ^
       estimatedAssetUnits.hashCode ^
       activeTier.hashCode ^
-      amountInCents.hashCode;
+      amountInCents.hashCode ^
+      fixedFee.hashCode ^
+      moozeFeeCents.hashCode ^
+      processorFeeCents.hashCode ^
+      referralSavingsCents.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -243,7 +266,11 @@ class PixFeeDto {
           discountedAmount == other.discountedAmount &&
           estimatedAssetUnits == other.estimatedAssetUnits &&
           activeTier == other.activeTier &&
-          amountInCents == other.amountInCents;
+          amountInCents == other.amountInCents &&
+          fixedFee == other.fixedFee &&
+          moozeFeeCents == other.moozeFeeCents &&
+          processorFeeCents == other.processorFeeCents &&
+          referralSavingsCents == other.referralSavingsCents;
 }
 
 /// One-time PIX flags, formerly in `SharedPreferences`.

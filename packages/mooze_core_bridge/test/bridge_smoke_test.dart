@@ -310,6 +310,32 @@ void main() {
     skip: library == null ? 'native library not built' : false,
   );
 
+  // The deposit screens show these fee lines as they are.
+  test(
+    'gives the Pix fee lines in cents around R\$ 55,00',
+    () {
+      (bool, int, int, int) lines(int cents, {bool referral = false}) {
+        final fee = pixFee(
+          amountCents: BigInt.from(cents),
+          hasReferral: referral,
+        );
+        return (
+          fee.fixedFee,
+          fee.moozeFeeCents.toInt(),
+          fee.processorFeeCents.toInt(),
+          fee.referralSavingsCents.toInt(),
+        );
+      }
+
+      expect(lines(5499), (true, 100, 100, 0));
+      expect(lines(5500), (true, 100, 100, 0));
+      expect(lines(5500, referral: true), (true, 100, 100, 0));
+      expect(lines(5501), (false, 193, 100, 0));
+      expect(lines(5501, referral: true), (false, 164, 100, 29));
+    },
+    skip: library == null ? 'native library not built' : false,
+  );
+
   test(
     'sideswap calls before connect throw invalidState',
     () async {

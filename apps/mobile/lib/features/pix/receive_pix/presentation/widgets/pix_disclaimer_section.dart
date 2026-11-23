@@ -64,32 +64,6 @@ class PixDisclaimerSection extends StatelessWidget {
 // Private helpers
 // ---------------------------------------------------------------------------
 
-class _FeeTableRow extends StatelessWidget {
-  final String range;
-  final String fee;
-  final TextStyle? style;
-  final TextStyle? feeStyle;
-
-  const _FeeTableRow({
-    required this.range,
-    required this.fee,
-    required this.style,
-    required this.feeStyle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(range, style: style)),
-        Text('·', style: style),
-        const SizedBox(width: 6),
-        Text(fee, style: feeStyle),
-      ],
-    );
-  }
-}
-
 class _BulletItem extends StatelessWidget {
   final String text;
   final TextStyle? style;

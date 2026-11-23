@@ -20,6 +20,7 @@ pub fn pix_fee(amount_cents: u64, has_referral: bool, quote_brl: Option<f64>) ->
     // The fee rules take reais. `cents / 100` is the `f64` of the typed
     // decimal, the value they received before amounts moved to cents.
     let amount_brl = amount_cents as f64 / 100.0;
+    let fees = rules::deposit_fees_cents(amount_cents, has_referral);
     PixFeeDto {
         fee_rate_percent: rules::fee_rate_percent(amount_brl, has_referral),
         fee_amount: rules::fee_amount(amount_brl, has_referral),
@@ -29,6 +30,10 @@ pub fn pix_fee(amount_cents: u64, has_referral: bool, quote_brl: Option<f64>) ->
             .map(|q| rules::estimated_asset_units(amount_brl, has_referral, q)),
         active_tier: rules::active_fee_tier(amount_brl).map(|i| i as u32),
         amount_in_cents: amount_cents,
+        fixed_fee: fees.fixed,
+        mooze_fee_cents: fees.mooze_cents,
+        processor_fee_cents: fees.processor_cents,
+        referral_savings_cents: fees.referral_savings_cents,
     }
 }
 
@@ -168,6 +173,23 @@ mod tests {
         assert_eq!(pix_fee(5500, false, None).fee_amount, 2.0);
         assert_eq!(pix_fee(49_999, false, None).active_tier, Some(1));
         assert_eq!(pix_fee(50_000, false, None).active_tier, Some(2));
+    }
+
+    /// The fee lines of the deposit screens, in cents, around R$ 55,00:
+    /// fixed up to and at it, the percent fee from the next cent.
+    #[test]
+    fn pix_fee_lines_in_cents_at_the_fixed_fee_boundary() {
+        let lines = |cents, has_referral| {
+            let f = pix_fee(cents, has_referral, None);
+            (f.fixed_fee, f.mooze_fee_cents, f.processor_fee_cents, f.referral_savings_cents)
+        };
+        for has_referral in [false, true] {
+            assert_eq!(lines(5499, has_referral), (true, 100, 100, 0));
+            assert_eq!(lines(5500, has_referral), (true, 100, 100, 0));
+        }
+        assert_eq!(lines(5501, false), (false, 193, 100, 0));
+        assert_eq!(lines(5501, true), (false, 164, 100, 29));
+        assert_eq!(lines(5700, false), (false, 200, 100, 0));
     }
 
     #[test]

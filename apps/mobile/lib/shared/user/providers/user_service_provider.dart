@@ -8,11 +8,6 @@ import '../services/wallet_levels_cache_service.dart';
 import '../services/user_level_storage_service.dart';
 import '../services/mock_user_service.dart';
 
-const String baseUrl = String.fromEnvironment(
-  'BACKEND_API_URL',
-  defaultValue: 'https://api.mooze.app',
-);
-
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('sharedPreferencesProvider must be overridden');
 });

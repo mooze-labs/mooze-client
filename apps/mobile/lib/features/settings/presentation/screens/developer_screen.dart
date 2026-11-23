@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -526,6 +527,16 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
     _logger.info('DeveloperScreen', 'Debug info copied to clipboard');
   }
 
+  /// Throws an error that no zone catches: the crash capture keeps it, and
+  /// the next export shows it. Debug builds only.
+  void _forceCrash() {
+    unawaited(
+      Future<void>.microtask(
+        () => throw StateError('Crash forced from the developer screen'),
+      ),
+    );
+  }
+
   void _setOperation(DeveloperOperation? op) {
     if (mounted) setState(() => _activeOperation = op);
   }
@@ -602,6 +613,7 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
                   onViewLogs: _viewLogs,
                   onExportLogs: _exportLogs,
                   onClearLogs: _clearLogs,
+                  onForceCrash: kDebugMode ? _forceCrash : null,
                 ),
               ],
             ),

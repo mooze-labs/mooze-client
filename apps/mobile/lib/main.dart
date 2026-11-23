@@ -8,6 +8,8 @@ import 'package:safe_device/safe_device_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
+import 'package:mooze_mobile/app/env.dart';
+import 'package:mooze_mobile/app/env_guard.dart';
 import 'package:mooze_mobile/app/lifecycle/app_foreground_observer.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
@@ -22,7 +24,12 @@ import 'package:mooze_mobile/shared/user/widgets/level_change_listener.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/deep_links/external_link_interceptor.dart';
 import 'package:mooze_mobile/shared/deep_links/payment_link_channel.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart'
+    show AppLoggerService;
+import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
+import 'package:mooze_mobile/shared/diagnostics/crash_capture.dart';
+import 'package:mooze_mobile/shared/diagnostics/native_crash_reports.dart';
 import 'package:mooze_mobile/shared/logging/release_logging.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
@@ -35,6 +42,13 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_l
 
 void main() async {
   silenceDebugPrintInRelease();
+  // From here on, an error nobody catches is kept, redacted, in the app
+  // logger. It waits in memory until the logger is wired below.
+  CrashCapture.install(AppLoggerService());
+  // A release build with a wrong server, network or debug define stops
+  // here, before it reaches any server. A fit one goes on at once.
+  final envRefused = EnvGuard(Env.current, AppLoggerService()).check();
+  if (envRefused != null) return envRefused;
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');
@@ -93,6 +107,35 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   bool _v2BootStarted = false;
 
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // iOS may hand over the crashes of earlier runs a while after the
+    // launch.
+    _lifecycle = AppLifecycleListener(onResume: _keepCrashes);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Wires the app logger to its database and file, so that what was
+  /// caught at boot is kept even if no screen reads the logger, and keeps
+  /// the crashes of earlier runs that only the platform saw.
+  void _keepCrashes() {
+    if (!mounted) return;
+    unawaited(
+      NativeCrashReports(
+        logger: ref.read(appLoggerProvider),
+        preferences: ref.read(sharedPreferencesProvider),
+      ).collect(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_v2BootStarted) {
@@ -109,6 +152,8 @@ class _MyAppState extends ConsumerState<MyApp> {
         await c.start();
         BootTracer.mark('app.controller.start_returned');
       });
+      // After the first frame: off the path to it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _keepCrashes());
     }
     ref.read(connectivityProvider);
     // Resumes the stored pegs once the wallet is open.

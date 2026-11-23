@@ -116,7 +116,7 @@ The first build compiles the Rust core from source. Expect several minutes and a
    fvm flutter run --dart-define=SIDESWAP_API_KEY=<key>
    ```
 
-   To use another backend, add `--dart-define=BACKEND_API_URL=<url>`.
+   To use another backend in a debug build, add `--dart-define=BACKEND_API_URL=<url>`.
 
 ### Build for production
 
@@ -124,6 +124,8 @@ The first build compiles the Rust core from source. Expect several minutes and a
 fvm flutter build apk --release --dart-define=SIDESWAP_API_KEY=<key>
 fvm flutter build ios --release --dart-define=SIDESWAP_API_KEY=<key>
 ```
+
+Every define is read in `apps/mobile/lib/app/env.dart`. A release build checks them when it starts: a URL that is not HTTPS, a host off the allowlist there, a network other than mainnet or a debug-only define makes it log the reason and exit. A debug run prints what a release would refuse.
 
 Debug Android builds also compile the core for the x86 emulators, so they take longer than release builds.
 
