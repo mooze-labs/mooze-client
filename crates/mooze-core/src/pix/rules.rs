@@ -601,10 +601,12 @@ mod tests {
         assert_eq!(deposit_fees_cents(50_000, true), fees(false, 1275, 225));
     }
 
-    /// Half a cent goes up, also where the `f64` fee falls just below it.
+    /// Half a cent goes up, also where the `f64` fee rounds down: 3,5% of
+    /// R$ 61,00 is R$ 2,135, which the `f64` fee rounds to R$ 2,13.
     #[test]
     fn half_a_cent_of_fee_goes_up() {
-        assert!(fee_amount(57.0, false) < 1.995);
+        assert_eq!(amount_in_cents(fee_amount(61.0, false)), 213);
+        assert_eq!(deposit_fees_cents(6100, false).mooze_cents, 214);
         assert_eq!(deposit_fees_cents(5700, false).mooze_cents, 200);
         // R$ 300,00 with a referral: 2,975% is R$ 8,925, R$ 1,57 less than
         // the R$ 10,50 without it.
@@ -623,6 +625,15 @@ mod tests {
             assert_eq!((rate * 1000.0).round(), thousandths as f64);
             assert!((rate * 1000.0 - thousandths as f64).abs() < 1e-9, "{rate}");
         }
+    }
+
+    /// A rate a hair off a thousandth, as `f64` math can give, still counts
+    /// as that thousandth.
+    #[test]
+    fn percent_fee_reads_the_rate_to_the_nearest_thousandth() {
+        assert_eq!(percent_of_cents(30_000, 2.975), 893);
+        assert_eq!(percent_of_cents(30_000, 2.975 - 1e-12), 893);
+        assert_eq!(percent_of_cents(30_000, 2.975 + 1e-12), 893);
     }
 
     /// The fees in cents of every deposit from R$ 0,01 to R$ 5.000,00 follow
