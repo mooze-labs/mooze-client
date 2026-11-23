@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use super::{pegged_price, Currency, KlineInterval, PriceService};
+use super::{inverse_price, is_valid_price, pegged_price, Currency, KlineInterval, PriceService};
 use crate::domain::Asset;
 use crate::format::parse_double;
 use crate::ports::{Clock, HttpClient, HttpRequest, MaybeSend};
@@ -87,6 +87,7 @@ impl<H: HttpClient, C: Clock> BinanceClient<H, C> {
         Ok(data)
     }
 
+    /// A numeric string field of `symbol`'s ticker. `NaN` and infinities count as missing.
     async fn ticker_field(&self, symbol: &str, field: &str) -> Result<Option<f64>> {
         let tickers = self.tickers().await?;
         Ok(tickers
@@ -94,34 +95,48 @@ impl<H: HttpClient, C: Clock> BinanceClient<H, C> {
             .find(|t| t.get("symbol").and_then(Value::as_str) == Some(symbol))
             .and_then(|t| t.get(field))
             .and_then(Value::as_str)
-            .and_then(parse_double))
+            .and_then(parse_double)
+            .filter(|v| v.is_finite()))
     }
 
-    /// `bidPrice` of `symbol`. `None` if the symbol or the field is missing.
+    /// `bidPrice` of `symbol`. `None` if the symbol or the field is missing, or the price is not
+    /// usable (zero, negative, NaN or infinite).
     pub async fn bid_price(&self, symbol: &str) -> Result<Option<f64>> {
-        self.ticker_field(symbol, "bidPrice").await
+        Ok(self.ticker_field(symbol, "bidPrice").await?.filter(|p| is_valid_price(*p)))
     }
 
-    /// `priceChangePercent` of `symbol`. Missing data gives `0.0`.
+    /// `priceChangePercent` of `symbol`. Missing or non-finite data gives `0.0`.
     pub async fn price_change_percent(&self, symbol: &str) -> Result<f64> {
         Ok(self.ticker_field(symbol, "priceChangePercent").await?.unwrap_or(0.0))
     }
 
     /// Close prices of the klines between `now - period_ms` and now.
-    /// Unparsable closes get the average of the valid ones.
+    /// Unparsable or unusable closes get the average of the usable ones; klines without any
+    /// usable close are an error.
     async fn closes(&self, symbol: &str, interval: &str, period_ms: i64) -> Result<Vec<f64>> {
         let now = self.clock.now_ms() as i64;
         let klines = self.klines(symbol, interval, now - period_ms, now).await?;
         let close = |k: &Vec<Value>| -> Result<Option<f64>> {
             let v = k.get(4).ok_or_else(|| Error::protocol("binance kline has fewer than 5 fields"))?;
-            Ok(match v {
+            let parsed = match v {
                 Value::String(s) => parse_double(s),
                 other => parse_double(&other.to_string()),
-            })
+            };
+            Ok(parsed.filter(|p| is_valid_price(*p)))
         };
         let parsed = klines.iter().map(close).collect::<Result<Vec<_>>>()?;
         let valid: Vec<f64> = parsed.iter().flatten().copied().collect();
-        let avg = if valid.is_empty() { 0.0 } else { valid.iter().sum::<f64>() / valid.len() as f64 };
+        if valid.is_empty() {
+            return if parsed.is_empty() {
+                Ok(Vec::new())
+            } else {
+                Err(Error::protocol("binance klines: no usable close"))
+            };
+        }
+        let avg = valid.iter().sum::<f64>() / valid.len() as f64;
+        if !is_valid_price(avg) {
+            return Err(Error::protocol("binance klines: average close out of range"));
+        }
         Ok(parsed.into_iter().map(|p| p.unwrap_or(avg)).collect())
     }
 }
@@ -172,7 +187,7 @@ impl<H: HttpClient, C: Clock> PriceService for BinancePriceService<H, C> {
                 return Err(Error::invalid(UNSUPPORTED));
             };
             let bid = self.client.bid_price(symbol).await?;
-            Ok(if invert { bid.map(|f| 1.0 / f) } else { bid })
+            Ok(if invert { bid.and_then(inverse_price) } else { bid })
         }
     }
 }
@@ -233,7 +248,13 @@ impl<H: HttpClient, C: Clock> BinanceDailyPriceVariationService<H, C> {
         }
         let (symbol, invert) = symbol_for(asset, currency, false).ok_or_else(|| Error::invalid(UNSUPPORTED))?;
         let closes = self.client.closes(symbol, interval, period_ms).await?;
-        Ok(if invert { closes.into_iter().map(|p| 1.0 / p).collect() } else { closes })
+        if !invert {
+            return Ok(closes);
+        }
+        closes
+            .into_iter()
+            .map(|p| inverse_price(p).ok_or_else(|| Error::protocol("binance klines: close out of range")))
+            .collect()
     }
 }
 
@@ -339,5 +360,78 @@ mod tests {
             );
         });
         assert!(http.requests().iter().any(|r| r.url == url));
+    }
+
+    #[test]
+    fn unusable_bid_prices_give_no_price() {
+        let http = MockHttp::new();
+        let clock = Arc::new(FixedClock::new(0));
+        http.on_json(
+            HttpMethod::Get,
+            TICKER_URL,
+            200,
+            json!([
+                {"symbol":"BTCBRL","bidPrice":"0.00000000","priceChangePercent":"NaN"},
+                {"symbol":"BTCUSDT","bidPrice":"NaN","priceChangePercent":"-Infinity"},
+                {"symbol":"USDTBRL","bidPrice":"-5.4","priceChangePercent":"Infinity"}
+            ]),
+        );
+        let client = Arc::new(BinanceClient::new(http.clone(), clock.clone()));
+        let svc = BinancePriceService::new(client.clone(), Currency::Brl);
+        let variation = BinanceDailyPriceVariationService::new(client.clone(), Currency::Brl);
+        block_on(async {
+            assert_eq!(svc.get_coin_price(Asset::Btc, None).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Btc, Some(Currency::Usd)).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Usdt, None).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Depix, Some(Currency::Usd)).await.unwrap(), None);
+            // A non-finite change counts as missing.
+            assert_eq!(variation.get_percentage_variation(Asset::Btc, None).await.unwrap(), 0.0);
+            assert_eq!(variation.get_percentage_variation(Asset::Btc, Some(Currency::Usd)).await.unwrap(), 0.0);
+            assert_eq!(variation.get_percentage_variation(Asset::Depix, Some(Currency::Usd)).await.unwrap(), 0.0);
+        });
+        clock.advance(BINANCE_CACHE_TTL_MS + 1);
+        http.on_json(
+            HttpMethod::Get,
+            TICKER_URL,
+            200,
+            json!([
+                {"symbol":"BTCBRL","bidPrice":"Infinity"},
+                {"symbol":"BTCUSDT","bidPrice":"-Infinity"},
+                {"symbol":"USDTBRL","bidPrice":"1e-320"}
+            ]),
+        );
+        block_on(async {
+            assert_eq!(svc.get_coin_price(Asset::Btc, None).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Btc, Some(Currency::Usd)).await.unwrap(), None);
+            // A tiny price is usable, but its inverse is infinite: no DePix/USD price.
+            assert_eq!(svc.get_coin_price(Asset::Usdt, None).await.unwrap(), Some(1e-320));
+            assert_eq!(svc.get_coin_price(Asset::Depix, Some(Currency::Usd)).await.unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn unusable_closes_are_filled_or_refused() {
+        let kline = |close: Value| json!([1, "5.0", "5.5", "4.9", close, "100", 2, "500", 10, "50", "250", "0"]);
+        let run = |closes: Vec<Value>, asset: Asset, currency: Currency| {
+            let (http, clock, client) = setup();
+            let now = clock.now_ms() as i64;
+            let start = now - 24 * 3_600_000;
+            let url = format!("{BINANCE_API_URL}klines?symbol=USDTBRL&interval=1h&startTime={start}&endTime={now}");
+            http.on_json(HttpMethod::Get, &url, 200, Value::Array(closes.into_iter().map(kline).collect()));
+            block_on(
+                BinanceDailyPriceVariationService::new(client, Currency::Brl).get_24hr_klines(asset, Some(currency)),
+            )
+        };
+        let unusable = || vec![json!("0"), json!("NaN"), json!("-1"), json!("Infinity"), json!(0)];
+        let mixed = [vec![json!("5.0")], unusable(), vec![json!(4.0)]].concat();
+        assert_eq!(run(mixed, Asset::Usdt, Currency::Brl).unwrap(), vec![5.0, 4.5, 4.5, 4.5, 4.5, 4.5, 4.0]);
+        assert!(matches!(run(unusable(), Asset::Usdt, Currency::Brl), Err(Error::Protocol(_))));
+        assert_eq!(run(vec![], Asset::Usdt, Currency::Brl).unwrap(), Vec::<f64>::new());
+        // Two huge closes overflow the average.
+        let huge = vec![json!("1e308"), json!("1e308"), json!("bad")];
+        assert!(matches!(run(huge, Asset::Usdt, Currency::Brl), Err(Error::Protocol(_))));
+        // 1 / 1e-320 is infinite: the inverted series is refused.
+        let tiny = vec![json!("2.0"), json!("1e-320")];
+        assert!(matches!(run(tiny, Asset::Depix, Currency::Usd), Err(Error::Protocol(_))));
     }
 }
