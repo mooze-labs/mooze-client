@@ -5507,6 +5507,10 @@ const _: fn() = || {
         let _: Option<f64> = PixFeeDto.estimated_asset_units;
         let _: Option<u32> = PixFeeDto.active_tier;
         let _: u64 = PixFeeDto.amount_in_cents;
+        let _: bool = PixFeeDto.fixed_fee;
+        let _: u64 = PixFeeDto.mooze_fee_cents;
+        let _: u64 = PixFeeDto.processor_fee_cents;
+        let _: u64 = PixFeeDto.referral_savings_cents;
     }
     {
         let PixStatusEventDto = None::<mooze_app::dto::pix::PixStatusEventDto>.unwrap();
@@ -7096,6 +7100,10 @@ impl SseDecode for mooze_app::dto::pix::PixFeeDto {
         let mut var_estimatedAssetUnits = <Option<f64>>::sse_decode(deserializer);
         let mut var_activeTier = <Option<u32>>::sse_decode(deserializer);
         let mut var_amountInCents = <u64>::sse_decode(deserializer);
+        let mut var_fixedFee = <bool>::sse_decode(deserializer);
+        let mut var_moozeFeeCents = <u64>::sse_decode(deserializer);
+        let mut var_processorFeeCents = <u64>::sse_decode(deserializer);
+        let mut var_referralSavingsCents = <u64>::sse_decode(deserializer);
         return mooze_app::dto::pix::PixFeeDto {
             fee_rate_percent: var_feeRatePercent,
             fee_amount: var_feeAmount,
@@ -7103,6 +7111,10 @@ impl SseDecode for mooze_app::dto::pix::PixFeeDto {
             estimated_asset_units: var_estimatedAssetUnits,
             active_tier: var_activeTier,
             amount_in_cents: var_amountInCents,
+            fixed_fee: var_fixedFee,
+            mooze_fee_cents: var_moozeFeeCents,
+            processor_fee_cents: var_processorFeeCents,
+            referral_savings_cents: var_referralSavingsCents,
         };
     }
 }
@@ -8772,6 +8784,10 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::pix::PixFeeDto
             self.0.estimated_asset_units.into_into_dart().into_dart(),
             self.0.active_tier.into_into_dart().into_dart(),
             self.0.amount_in_cents.into_into_dart().into_dart(),
+            self.0.fixed_fee.into_into_dart().into_dart(),
+            self.0.mooze_fee_cents.into_into_dart().into_dart(),
+            self.0.processor_fee_cents.into_into_dart().into_dart(),
+            self.0.referral_savings_cents.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -10437,6 +10453,10 @@ impl SseEncode for mooze_app::dto::pix::PixFeeDto {
         <Option<f64>>::sse_encode(self.estimated_asset_units, serializer);
         <Option<u32>>::sse_encode(self.active_tier, serializer);
         <u64>::sse_encode(self.amount_in_cents, serializer);
+        <bool>::sse_encode(self.fixed_fee, serializer);
+        <u64>::sse_encode(self.mooze_fee_cents, serializer);
+        <u64>::sse_encode(self.processor_fee_cents, serializer);
+        <u64>::sse_encode(self.referral_savings_cents, serializer);
     }
 }
 

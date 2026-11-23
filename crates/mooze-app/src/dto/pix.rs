@@ -121,7 +121,8 @@ impl From<PixStatusEvent> for PixStatusEventDto {
 pub struct PixFeeDto {
     /// Percent rate, after the referral discount.
     pub fee_rate_percent: f64,
-    /// Fee in BRL.
+    /// Fee in BRL: both fixed fees up to R$ 55,00, the Mooze percent fee
+    /// above.
     pub fee_amount: f64,
     /// BRL left after fees. The asset amount is computed from it.
     pub discounted_amount: f64,
@@ -131,6 +132,16 @@ pub struct PixFeeDto {
     pub active_tier: Option<u32>,
     /// The deposit amount in cents, as given.
     pub amount_in_cents: u64,
+    /// True when both fees are fixed (up to R$ 55,00).
+    pub fixed_fee: bool,
+    /// The Mooze fee in cents, as the deposit shows it: fixed, or the
+    /// percent fee to the nearest cent, half a cent up.
+    pub mooze_fee_cents: u64,
+    /// The payment processor fee in cents.
+    pub processor_fee_cents: u64,
+    /// What the referral discount saves on the Mooze fee, in cents. 0
+    /// without a referral and on the fixed fees.
+    pub referral_savings_cents: u64,
 }
 
 /// User level limits in BRL (Dart `levelsProvider`).
