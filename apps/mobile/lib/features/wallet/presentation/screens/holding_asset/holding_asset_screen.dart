@@ -21,8 +21,8 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_p
 import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/offline_price_info_overlay.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' hide balanceProvider;
-import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -49,11 +49,7 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appState = ref.watch(appStateProvider).valueOrNull;
-    final hasBootedOnce = appState?.readyAt != null;
-    final syncPhase = ref.watch(syncStateProvider).valueOrNull?.phase;
-    final isSyncing = syncPhase == SyncPhase.running;
-    final isLoadingData = !hasBootedOnce || isSyncing;
+    final isLoadingData = ref.watch(walletLoadingProvider);
 
     final t = AppLocalizations.of(context);
     // The app bar and the body share the backdrop of the main screens. The

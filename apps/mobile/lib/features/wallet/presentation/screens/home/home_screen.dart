@@ -14,8 +14,8 @@ import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/staggered_entrance.dart';
 import 'package:mooze_mobile/shared/providers/update_provider.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' hide balanceProvider;
-import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/authentication/widgets/auth_initializer_widget.dart';
 import 'package:mooze_mobile/shared/widgets/background_sync_indicator.dart';
@@ -140,11 +140,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // re-entering the screen renders cached holdings/transactions
     // immediately because the underlying providers are no longer
     // `.autoDispose` and consumers use `skipLoadingOnRefresh: true`.
-    final appState = ref.watch(appStateProvider).valueOrNull;
-    final hasBootedOnce = appState?.readyAt != null;
-    final syncPhase = ref.watch(syncStateProvider).valueOrNull?.phase;
-    final isSyncing = syncPhase == SyncPhase.running;
-    final isLoadingData = !hasBootedOnce || isSyncing;
+    // A failed boot ends the bar: the balance shows the error instead.
+    final isLoadingData = ref.watch(walletLoadingProvider);
 
     // Payment links opened from outside open the send flow from here.
     return PendingPaymentLinkConsumer(

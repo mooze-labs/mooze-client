@@ -7,7 +7,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/portfolio_total.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/data_refresh_trigger.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_period.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/portfolio_history_provider.dart';
@@ -161,6 +164,7 @@ class BalanceHero extends ConsumerWidget {
     }
 
     final variation = ref.watch(totalWalletVariationProvider);
+    final freshness = ref.watch(balanceFreshnessProvider);
 
     // The change chip opens the history of the portfolio. A listener keeps
     // its 1D chart computed, as the market sheets keep theirs in a cache.
@@ -181,6 +185,8 @@ class BalanceHero extends ConsumerWidget {
           ref.read(walletDisplayModeProvider.notifier).state = displayMode.next,
       onPendingPixTap: () => context.go('/asset'),
       onVariationTap: onVariationTap,
+      freshness: freshness,
+      onRetrySync: () => ref.read(syncSupervisorProvider)?.retryNow(),
     );
   }
 
@@ -237,6 +243,7 @@ class BalanceHero extends ConsumerWidget {
 /// - Visibility: cross-fade between digits and mask over
 ///   [Motion.durationFast].
 /// - Note of a partial total: grows and shrinks over [Motion.durationFast].
+/// - Note of stale or failed data: the same.
 ///
 /// Reduced motion removes all of these animations.
 class BalanceHeroView extends StatefulWidget {
@@ -251,6 +258,8 @@ class BalanceHeroView extends StatefulWidget {
     this.showPendingPix = false,
     this.onPendingPixTap,
     this.onVariationTap,
+    this.freshness = SyncFreshness.pending,
+    this.onRetrySync,
   });
 
   /// The balance. Null data means that the balance is not available.
@@ -271,6 +280,14 @@ class BalanceHeroView extends StatefulWidget {
 
   /// Runs on a tap on the change chip (see [BalanceHero.onVariationTap]).
   final void Function(BuildContext origin)? onVariationTap;
+
+  /// How current the balance is. Stale data tells its age; failed data
+  /// offers [onRetrySync]. Either way the last known balance stays, masked
+  /// when hidden.
+  final SyncFreshness freshness;
+
+  /// Tries to reconnect and sync again, from the note of failed data.
+  final VoidCallback? onRetrySync;
 
   @override
   State<BalanceHeroView> createState() => _BalanceHeroViewState();
@@ -354,6 +371,7 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
         ),
         _buildAmount(context, t),
         _buildPartialNote(context, t),
+        _buildFreshnessNote(context, t),
         const SizedBox(height: 8),
         _buildVariation(context),
       ],
@@ -519,6 +537,90 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
         Asset.lbtc => 'L-BTC',
         Asset.btc => 'BTC',
       };
+
+  /// Tells the age of stale data, or that the update failed with a way to
+  /// try again. It names no amount, so a hidden balance shows it too: the
+  /// user still learns that what is masked is old.
+  Widget _buildFreshnessNote(BuildContext context, AppLocalizations t) {
+    final freshness = widget.freshness;
+    final style = context.textTheme.bodySmall?.copyWith(
+      color: context.colors.textSecondary,
+    );
+    final age = freshness.age;
+    final ageText = age == null ? null : _updatedAgo(t, age);
+    final Widget note;
+    switch (freshness.level) {
+      case SyncFreshnessLevel.stale when ageText != null:
+        note = Padding(
+          key: const ValueKey('stale'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            children: [
+              Icon(
+                Icons.schedule_rounded,
+                size: 14,
+                color: context.colors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: Text(ageText, style: style)),
+            ],
+          ),
+        );
+      case SyncFreshnessLevel.failed:
+        note = Padding(
+          key: const ValueKey('failed'),
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            children: [
+              Icon(
+                Icons.sync_problem_rounded,
+                size: 14,
+                color: context.appColors.warning,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.wallet_balance_sync_failed, style: style),
+                    if (ageText != null) Text(ageText, style: style),
+                  ],
+                ),
+              ),
+              if (widget.onRetrySync != null)
+                TextButton(
+                  onPressed: widget.onRetrySync,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(t.wallet_balance_sync_retry),
+                ),
+            ],
+          ),
+        );
+      case SyncFreshnessLevel.stale:
+      case SyncFreshnessLevel.pending:
+      case SyncFreshnessLevel.fresh:
+        note = const SizedBox.shrink();
+    }
+
+    // `AnimatedSize` with a zero duration changes its own layout during
+    // layout and asserts, so reduced motion skips it.
+    if (Motion.isReduced(context)) return note;
+    return AnimatedSize(
+      duration: Motion.durationFast,
+      curve: Motion.curveMove,
+      alignment: AlignmentDirectional.topStart,
+      child: note,
+    );
+  }
+
+  /// "Updated 3 min ago", in hours from one hour on.
+  static String _updatedAgo(AppLocalizations t, Duration age) =>
+      age.inHours >= 1
+          ? t.wallet_balance_updated_hours(age.inHours)
+          : t.wallet_balance_updated_minutes(age.inMinutes);
 
   Widget _buildVariation(BuildContext context) {
     final Widget chip;
