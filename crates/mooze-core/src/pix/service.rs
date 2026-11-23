@@ -420,18 +420,16 @@ mod tests {
             assert_eq!(h.len(), 2);
             assert_eq!(h[0].status, DepositStatus::Pending);
 
-            // `a` is refreshed too: an older app may have expired it alone.
             http.on_json(
                 HttpMethod::Get,
-                "https://test/transactions/status?ids=b&ids=a",
+                "https://test/transactions/status?ids=b",
                 200,
-                json!({"data": [{"id": "b", "status": "finished", "amount_in_cents": 200},
-                                {"id": "a", "status": "depix_sent", "amount_in_cents": 100}]}),
+                json!({"data": [{"id": "b", "status": "finished", "amount_in_cents": 200}]}),
             );
             let h = s.get_pix_history(Some(50), Some(0), 30).await.unwrap();
             assert_eq!(h[0].status, DepositStatus::Finished);
             assert_eq!(h[0].asset_amount, Some(0));
-            assert_eq!(h[1].status, DepositStatus::DepixSent);
+            assert_eq!(h[1].status, DepositStatus::Expired);
 
             s.clear_all_deposits().await.unwrap();
             assert!(s.get_deposits(None, None).await.unwrap().is_empty());

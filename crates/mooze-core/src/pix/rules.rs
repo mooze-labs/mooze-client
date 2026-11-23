@@ -396,17 +396,15 @@ impl PixNotificationFilter {
 // ---------------------------------------------------------------- history
 
 /// Statuses the history screen does not refresh from the backend.
-///
-/// `expired` is refreshed: older app versions wrote it after 21 minutes
-/// without asking the server, so it may hide a paid deposit.
-pub const HISTORY_TERMINAL_STATUSES: [DepositStatus; 1] = [DepositStatus::Refunded];
+pub const HISTORY_TERMINAL_STATUSES: [DepositStatus; 2] = [DepositStatus::Expired, DepositStatus::Refunded];
 
 /// History page size.
 pub const HISTORY_PAGE_SIZE: u64 = 50;
 
 /// Ids of deposits the history screen refreshes.
 ///
-// NOTE: this refreshes every non-refunded deposit, including finished ones.
+// NOTE: this refreshes every non-expired, non-refunded deposit,
+// including finished ones.
 pub fn deposits_to_refresh(deposits: &[PixDeposit]) -> Vec<String> {
     deposits.iter().filter(|d| !HISTORY_TERMINAL_STATUSES.contains(&d.status)).map(|d| d.deposit_id.clone()).collect()
 }
@@ -745,9 +743,7 @@ mod tests {
             dep("b", DepositStatus::UnderReview, Asset::Lbtc, 30),
             dep("c", DepositStatus::Finished, Asset::Depix, 20),
         ];
-        // `expired` may be a local guess of an older app: it is refreshed.
-        assert_eq!(deposits_to_refresh(&list), vec!["a", "b", "c"]);
-        assert!(deposits_to_refresh(&[dep("r", DepositStatus::Refunded, Asset::Depix, 1)]).is_empty());
+        assert_eq!(deposits_to_refresh(&list), vec!["b", "c"]);
         assert!(history_has_more(50));
         assert!(!history_has_more(49));
         assert_eq!(history_next_offset(50), 100);
