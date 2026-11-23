@@ -5350,6 +5350,18 @@ abstract class AppLocalizations {
   /// **'Uma ou mais palavras estão incorretas. Tente novamente.'**
   String get setup_confirm_seed_error;
 
+  /// No description provided for @setup_phrase_save_error.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a frase de recuperação neste aparelho.'**
+  String get setup_phrase_save_error;
+
+  /// No description provided for @setup_phrase_save_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get setup_phrase_save_retry;
+
   /// No description provided for @setup_seed_word_label.
   ///
   /// In pt, this message translates to:
@@ -12561,6 +12573,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'A carteira não conseguiu montar a transferência de DePix. Nenhum valor saiu da sua carteira.'**
   String get pix_hub_failure_funding_failed;
+
+  /// No description provided for @pix_hub_failure_review_changed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A transferência foi montada de novo. Nenhum valor saiu da sua carteira. Confira a taxa da rede Liquid e confirme outra vez.'**
+  String get pix_hub_failure_review_changed;
+
+  /// No description provided for @pix_hub_failure_wallet_busy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outra operação da carteira está em andamento. Nenhum valor saiu da sua carteira. Tente de novo em instantes.'**
+  String get pix_hub_failure_wallet_busy;
 
   /// No description provided for @pix_hub_failure_unsupported_code.
   ///

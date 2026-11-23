@@ -63,7 +63,6 @@ class FakeWallet {
       core: fake,
       logger: logger,
       clock: time,
-      credentialStore: MemoryCredentialStore(credentials),
     );
     for (final service in [bitcoin, liquid]) {
       final connected = await service.connect(credentials);

@@ -6,6 +6,7 @@ import '../../../../domain/repositories/notified_tx_registry.dart';
 import '../../../../domain/repositories/secure_credential_store.dart';
 import '../../../../domain/repositories/transaction_store.dart';
 import '../../../../domain/repositories/wallet_directory_guard.dart';
+import '../../../../services/log_redaction.dart';
 import '../../../../shared/diagnostics/boot_tracer.dart';
 import '../../../../shared/logging/structured_logger.dart';
 
@@ -146,8 +147,11 @@ class ImportWalletUseCase {
     BootTracer.mark('import.creds_save.begin');
     final saveResult = await _store.save(creds);
     BootTracer.mark('import.creds_save.end', {'ok': saveResult.isRight()});
+    // The reason carries the storage's error text, which the app does not
+    // write itself: redacted as any such text, it never holds the phrase.
     saveResult.match(
-      (f) => logger?.error('wallet.import.save_failed', {'reason': f.message}),
+      (f) => logger?.error('wallet.import.save_failed',
+          {'reason': redactUntrustedText(f.message)}),
       (_) => logger?.info('wallet.import.end', {}),
     );
     BootTracer.mark('import.usecase.end', {'ok': saveResult.isRight()});

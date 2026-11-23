@@ -21,9 +21,6 @@ use crate::secure_store::{DartSecureStore, LateSecureStore};
 /// Subdirectory of `data_dir` that holds the key-value files.
 const KV_DIR: &str = "core_kv";
 
-/// Secure-store key of the wallet mnemonic.
-const MNEMONIC_KEY: &str = mooze_core::store::MNEMONIC_KEY;
-
 /// Handle to one opened core. Dart keeps one for the app's lifetime.
 #[frb(opaque)]
 pub struct MoozeCore {
@@ -61,35 +58,6 @@ impl MoozeCore {
         let platform = NativePlatform { kv, secure: secure.clone() };
         let app = on_runtime(App::open(app_config, platform)).await?;
         Ok(MoozeCore { app, secure, events: StdMutex::new(None) })
-    }
-
-    /// Runs a Liquid signing call whose Dart signature still carries the
-    /// mnemonic. The facade signs with the stored mnemonic; this helper
-    /// keeps the parameter honest:
-    ///
-    /// - A stored mnemonic must equal the parameter, else `invalidInput`.
-    /// - With no stored mnemonic the call runs first, so a missing wallet
-    ///   reports `invalidState` without writing anything. Only a
-    ///   `credential` failure seeds the store from the parameter and retries.
-    async fn with_mnemonic<T, F, Fut>(&self, mnemonic: String, call: F) -> Result<T, CoreError>
-    where
-        F: Fn() -> Fut,
-        Fut: std::future::Future<Output = Result<T, CoreError>>,
-    {
-        match delegate!(self.secure_get(MNEMONIC_KEY.to_owned()))? {
-            Some(stored) if stored != mnemonic => Err(CoreError {
-                kind: CoreErrorKind::InvalidInput,
-                message: "mnemonic parameter does not match the stored wallet".into(),
-            }),
-            Some(_) => call().await,
-            None => match call().await {
-                Err(e) if e.kind == CoreErrorKind::Credential => {
-                    delegate!(self.secure_put(MNEMONIC_KEY.to_owned(), mnemonic))?;
-                    call().await
-                }
-                r => r,
-            },
-        }
     }
 
     // ───────────────────────────── one-time import
@@ -520,23 +488,6 @@ impl MoozeCore {
     pub async fn liquid_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
         delegate!(self.liquid_confirm_send(draft_id))
     }
-
-    /// Builds, signs and broadcasts a send. Signing reads the stored
-    /// mnemonic; see `with_mnemonic` for the parameter rule.
-    ///
-    /// NOTE: unbounded. Only the Pix withdrawal still calls it; the send
-    /// screens confirm drafts.
-    pub async fn liquid_send(
-        &self,
-        request: SendRequestDto,
-        mnemonic: String,
-    ) -> Result<BroadcastResultDto, CoreError> {
-        self.with_mnemonic(mnemonic, || {
-            let request = request.clone();
-            async move { delegate!(self.liquid_send(request)) }
-        })
-        .await
-    }
 }
 
 #[cfg(test)]
@@ -656,53 +607,6 @@ pub(crate) mod tests {
         // Sign-in goes to the server, which is not there.
         let err = runtime().block_on(core.auth_access_token()).unwrap_err();
         assert_eq!(err.kind, CoreErrorKind::Network, "{}", err.message);
-    }
-
-    /// A send that fails once the mnemonic is settled: no destination.
-    fn bad_send() -> SendRequestDto {
-        SendRequestDto {
-            destination: String::new(),
-            amount_sat: 1,
-            asset_id: None,
-            fee_priority: FeePriorityDto::Low,
-            label: None,
-            subtract_fee_from_amount: false,
-            fee_rate_override_sat_per_vbyte: None,
-            drain: false,
-        }
-    }
-
-    #[test]
-    fn liquid_signing_parameter_must_match_a_stored_mnemonic() {
-        let core = open_core("mismatch-mnemonic");
-        let map = with_memory_store(&core);
-        map.lock().unwrap().insert("mnemonic_mainWallet".into(), ABANDON.into());
-        runtime().block_on(core.liquid_connect(ABANDON.into())).unwrap();
-        let err = runtime().block_on(core.liquid_send(bad_send(), "other words".into())).unwrap_err();
-        assert_eq!(err.kind, CoreErrorKind::InvalidInput);
-        assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
-    }
-
-    #[test]
-    fn liquid_signing_without_a_wallet_writes_nothing() {
-        let core = open_core("no-wallet-no-write");
-        let map = with_memory_store(&core);
-        let err = runtime().block_on(core.liquid_send(bad_send(), ABANDON.into())).unwrap_err();
-        assert_eq!(err.kind, CoreErrorKind::InvalidState);
-        assert!(!map.lock().unwrap().contains_key("mnemonic_mainWallet"));
-    }
-
-    #[test]
-    fn liquid_signing_parameter_seeds_an_empty_secure_store() {
-        let core = open_core("seed-mnemonic");
-        let map = with_memory_store(&core);
-        runtime().block_on(core.liquid_connect(ABANDON.into())).unwrap();
-        // The request is invalid: the call fails after the mnemonic is in place.
-        let _ = runtime().block_on(core.liquid_send(bad_send(), ABANDON.into()));
-        assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
-        // A stored mnemonic wins over the parameter.
-        let _ = runtime().block_on(core.liquid_send(bad_send(), "other words".into()));
-        assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
     }
 
     // Dart reads a draft that can no longer be signed as reviewed by its

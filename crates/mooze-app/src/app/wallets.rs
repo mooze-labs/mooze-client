@@ -472,14 +472,6 @@ impl<P: Platform> App<P> {
         let mnemonic = load_mnemonic(&self.inner).await?;
         Ok((&w.send_draft(&draft_id, &mnemonic).await?).into())
     }
-
-    /// Builds, signs and broadcasts a send. Signs with the stored mnemonic.
-    pub async fn liquid_send(&self, request: SendRequestDto) -> Result<BroadcastResultDto> {
-        let mut guard = self.inner.liquid.lock().await;
-        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        let mnemonic = load_mnemonic(&self.inner).await?;
-        Ok((&w.send_onchain(&send_request(&request, ChainId::Liquid), &mnemonic).await?).into())
-    }
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 //! The module covers the locales the app ships (en, pt_BR, es) without a locale crate.
 
 use crate::domain::{Asset, SATS_PER_UNIT};
+use crate::prices::is_valid_price;
 
 /// Locale for number grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -158,9 +159,14 @@ pub fn from_satoshis(asset: Asset, sats: u64) -> f64 {
     }
 }
 
-/// Fiat value: `"<symbol> <value with 2 decimals>"`.
-pub fn format_as_fiat(asset: Asset, sats: u64, price: f64, currency_symbol: &str) -> String {
-    format!("{currency_symbol} {}", to_fixed(asset.to_units(sats) * price, 2))
+/// Fiat value: `"<symbol> <value with 2 decimals>"`. `None` for a price that is not usable (zero,
+/// negative, NaN or infinite), as with no price, or for a value too large to print.
+pub fn format_as_fiat(asset: Asset, sats: u64, price: f64, currency_symbol: &str) -> Option<String> {
+    if !is_valid_price(price) {
+        return None;
+    }
+    let value = asset.to_units(sats) * price;
+    value.is_finite().then(|| format!("{currency_symbol} {}", to_fixed(value, 2)))
 }
 
 /// Amount with 8 decimals plus the ticker (`BTC` for on-chain bitcoin).
@@ -430,7 +436,8 @@ mod tests {
         assert_eq!(format_as_satoshis(Asset::Btc, 1), "1 sat");
         assert_eq!(format_as_satoshis(Asset::Lbtc, 21), "21 sats");
         assert_eq!(format_as_satoshis(Asset::Depix, 100_000_000), "1.00000000 Depix");
-        assert_eq!(format_as_fiat(Asset::Btc, 100_000, 600_000.0, "R$"), "R$ 600.00");
+        assert_eq!(format_as_fiat(Asset::Btc, 100_000, 600_000.0, "R$").as_deref(), Some("R$ 600.00"));
+        assert_eq!(format_as_fiat(Asset::Usdt, 0, 5.4, "R$").as_deref(), Some("R$ 0.00"));
         assert_eq!(display_name(Asset::Usdt), "USDT");
         assert_eq!(display_name(Asset::Lbtc), "Liquid Bitcoin");
     }
@@ -500,5 +507,14 @@ mod tests {
         assert_eq!(parse_double("inf"), None);
         assert!(parse_double("Infinity").unwrap().is_infinite());
         assert_eq!(parse_double("abc"), None);
+    }
+
+    #[test]
+    fn fiat_needs_a_usable_price() {
+        for bad in [0.0, -0.0, -600_000.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(format_as_fiat(Asset::Btc, 100_000, bad, "R$"), None, "{bad}");
+        }
+        // A usable price whose value overflows prints nothing either.
+        assert_eq!(format_as_fiat(Asset::Btc, u64::MAX, f64::MAX, "$"), None);
     }
 }

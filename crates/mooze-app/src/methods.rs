@@ -73,7 +73,6 @@ macro_rules! for_each_app_method {
             liquid_build_lbtc_send(destination: String, amount_sat: u64, fee_rate_sat_per_vb: Option<f64>, drain: bool) -> LiquidSendDraftDto;
             liquid_prepare_send(request: SendRequestDto) -> SendDraftDto;
             liquid_confirm_send(draft_id: String) -> BroadcastResultDto;
-            liquid_send(request: SendRequestDto) -> BroadcastResultDto;
             pix_create_deposit(amount_in_cents: u64, asset_id: String, tax_id_number: Option<String>, address: Option<String>) -> PixDepositDto;
             pix_poll_tick() -> Vec<PixStatusEventDto>;
             pix_resume_polls() -> u32;

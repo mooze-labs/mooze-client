@@ -18,7 +18,6 @@ import '../../domain/entities/wallet_credentials.dart';
 import '../../domain/events/sync_outcome.dart';
 import '../../domain/events/transaction_event.dart';
 import '../../domain/failures/failure.dart';
-import '../../domain/repositories/secure_credential_store.dart';
 import '../../domain/services/liquid_wallet_service.dart';
 import '../../domain/services/service_state.dart';
 import '../../shared/clock/clock.dart';
@@ -32,8 +31,8 @@ import 'core_dto_mapper.dart';
 ///
 /// Mirrors `LiquidWalletServiceImpl`. The Rust wallet owns the LWK store,
 /// the transaction cache, the balance cache and the change tracker. This
-/// class owns the lifecycle state, the timeouts, the event stream and the
-/// mnemonic lookup for sends. The core never stores the mnemonic.
+/// class owns the lifecycle state, the timeouts and the event stream. The
+/// core signs with the mnemonic of the secure store.
 ///
 /// NOTE(core): the LWK store lives in the core key-value store, not in the
 /// `lwk-db` directory. The service does not use `WalletDirectoryGuard`.
@@ -48,12 +47,10 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required MoozeCore core,
     required StructuredLogger logger,
     required Clock clock,
-    SecureCredentialStore? credentialStore,
   }) : this.deferred(
           core: Future.value(core),
           logger: logger,
           clock: clock,
-          credentialStore: credentialStore,
         );
 
   /// Creates the service before the core is open. Every call awaits [core].
@@ -62,7 +59,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required Future<MoozeCore> core,
     required this.logger,
     required this.clock,
-    this.credentialStore,
   }) : _core = core {
     // Stops an unhandled-error report when the core fails before the
     // first call. Each call still sees the error when it awaits.
@@ -72,10 +68,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
   final Future<MoozeCore> _core;
   final StructuredLogger logger;
   final Clock clock;
-
-  /// Source of the mnemonic for [sendOnchain]. Read once per send and never
-  /// cached, which keeps V2's "no in-memory mnemonic" rule.
-  final SecureCredentialStore? credentialStore;
 
   /// Default sync budget, as in the old service.
   static const Duration defaultSyncTimeout = Duration(seconds: 60);
@@ -320,35 +312,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
       (core) async => receiveAddressFromDto(
           await core.liquidReceiveAddress(assetId: assetId, label: label)),
     );
-  }
-
-  @override
-  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchain(
-    domain.SendRequest request,
-  ) async {
-    final store = credentialStore;
-    if (store == null) {
-      return Left(ServiceFailure('no credential store', chain: chain));
-    }
-    final invalid = _validateSend(request);
-    if (invalid != null) return Left(invalid);
-
-    // The old service loaded the mnemonic after the build. The core builds
-    // first and then rejects an empty mnemonic with `mnemonic not
-    // available`, so the failure order stays the same.
-    final credentials = await store.load();
-    final mnemonic = credentials.toNullable()?.mnemonic ?? '';
-
-    return _guard('lwk sendOnchain', (core) async {
-      final dto = await core.liquidSend(
-        request: sendRequestToDto(request),
-        mnemonic: mnemonic,
-      );
-      // The core queued the `created` event for the new transaction, plus
-      // any change the pre-sync and post-sync found.
-      await _drainEvents(core);
-      return broadcastResultFromDto(dto);
-    });
   }
 
   @override

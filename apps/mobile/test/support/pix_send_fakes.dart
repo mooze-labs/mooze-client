@@ -81,10 +81,31 @@ class FakeWithdrawalWallet implements PixWithdrawalWallet {
   int balance = 10000 * 100 * PixWithdrawal.depixUnitsPerCent;
 
   final List<(String, int)> estimates = [];
+
+  /// The deposits built for review, as address and amount.
+  final List<(String, int)> builds = [];
+
+  /// The deposits signed, as address and amount, and their draft ids.
   final List<(String, int)> sends = [];
+  final List<String> sentDrafts = [];
 
   Either<PixHubFailure, int> Function(String address, int amount) onEstimate =
       (_, _) => const Right(152);
+
+  /// Answer of `prepareFunding`. The default builds draft `draft-N`, at a
+  /// fee of 152 sats.
+  late Either<PixHubFailure, PixFundingDraft> Function(
+    String address,
+    int amount,
+  )
+  onPrepare = (address, amount) => Right(
+    PixFundingDraft(
+      id: 'draft-${builds.length}',
+      address: address,
+      amountSats: amount,
+      networkFeeSats: 152,
+    ),
+  );
 
   /// Answer of `send`. Set [sendGate] to hold the answer until the test
   /// completes it.
@@ -111,11 +132,18 @@ class FakeWithdrawalWallet implements PixWithdrawalWallet {
   }
 
   @override
-  Future<PixFundingResult> send({
+  Future<Either<PixHubFailure, PixFundingDraft>> prepareFunding({
     required String address,
     required int amountSats,
   }) async {
-    sends.add((address, amountSats));
+    builds.add((address, amountSats));
+    return onPrepare(address, amountSats);
+  }
+
+  @override
+  Future<PixFundingResult> send(PixFundingDraft draft) async {
+    sends.add((draft.address, draft.amountSats));
+    sentDrafts.add(draft.id);
     onSend?.call();
     final gate = sendGate;
     return gate == null ? sendResult : gate.future;

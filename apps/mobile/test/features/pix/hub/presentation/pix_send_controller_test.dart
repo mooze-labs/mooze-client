@@ -173,13 +173,16 @@ void main() {
         'refund_address': 'lq1qqrefund',
       });
       // The preflight builds to the wallet's own address before the backend
-      // opens a withdrawal. The second build uses the deposit instructions.
+      // opens a withdrawal. The deposit is then built for review.
       expect(wallet.estimates, [
         ('lq1qqrefund', 4590 * PixWithdrawal.depixUnitsPerCent),
+      ]);
+      expect(wallet.builds, [
         ('lq1qqdepositw-1', 4689 * PixWithdrawal.depixUnitsPerCent),
       ]);
       final state = controller.state;
       expect(state.phase, PixSendPhase.readyForReview);
+      expect(state.quote!.funding!.id, 'draft-1');
       expect(state.quote!.networkFeeSats, 152);
       expect(state.quote!.canFund, isTrue);
       expect(state.quote!.withdrawal.feeInCents, 99);
@@ -266,6 +269,8 @@ void main() {
 
       expect(await controller.requestQuote(), isTrue);
       expect(repository.creates, hasLength(1));
+      expect(wallet.builds, hasLength(1));
+      expect(controller.state.quote!.funding!.id, 'draft-1');
     });
 
     test('a new amount drops the quote', () async {
@@ -316,6 +321,8 @@ void main() {
         'lq1qqdepositw-1',
         4689 * PixWithdrawal.depixUnitsPerCent,
       ));
+      // The transaction signed is the one built for the review.
+      expect(wallet.sentDrafts, ['draft-1']);
 
       final stored = store.load().single;
       expect(stored.fundingStatus, PixFundingStatus.sent);
@@ -386,6 +393,8 @@ void main() {
       expect(await controller.confirmAndFund(), isTrue);
       expect(wallet.sends, hasLength(2));
       expect(store.load().single.fundingTxid, 'txid-2');
+      // The retry signs the build that the review showed after the failure.
+      expect(wallet.sentDrafts, ['draft-1', 'draft-2']);
     });
 
     test('a reset before the broadcast sends nothing', () async {
@@ -415,6 +424,111 @@ void main() {
       expect(controller.state.record, isNull);
       expect(store.load().single.fundingStatus, PixFundingStatus.sent);
       expect(repository.statusReads, isEmpty);
+    });
+  });
+
+  group('funding draft', () {
+    /// A build of the deposit of `w-1`, at [fee] sats.
+    PixFundingDraft build(String id, {int fee = 152, int? amount}) =>
+        PixFundingDraft(
+          id: id,
+          address: 'lq1qqdepositw-1',
+          amountSats: amount ?? 4689 * PixWithdrawal.depixUnitsPerCent,
+          networkFeeSats: fee,
+        );
+
+    test(
+      'the review shows the fee of the build that the confirm signs',
+      () async {
+        wallet.onPrepare = (_, _) => Right(build('built', fee: 777));
+        await quoted();
+
+        expect(controller.state.quote!.networkFeeSats, 777);
+        expect(await controller.confirmAndFund(), isTrue);
+        expect(wallet.sentDrafts, ['built']);
+      },
+    );
+
+    test('a build the wallet no longer signs as reviewed goes back to the '
+        'review, with a new build and its fee', () async {
+      await quoted();
+      wallet.onPrepare = (_, _) => Right(build('rebuilt', fee: 300));
+      wallet.sendResult = const PixFundingNotSent(
+        PixHubFailure(PixHubErrorCode.reviewChanged),
+      );
+
+      expect(await controller.confirmAndFund(), isFalse);
+
+      final state = controller.state;
+      expect(state.phase, PixSendPhase.readyForReview);
+      expect(state.failure?.code, PixHubErrorCode.reviewChanged);
+      expect(state.quote!.networkFeeSats, 300);
+      expect(state.quote!.canFund, isTrue);
+      expect(wallet.sentDrafts, ['draft-1']);
+      expect(store.load().single.fundingStatus, PixFundingStatus.notSent);
+
+      // Nothing more is signed until the user confirms the new fee.
+      wallet.sendResult = const PixFundingSent(txid: 'txid-2');
+      expect(await controller.confirmAndFund(), isTrue);
+      expect(wallet.sentDrafts, ['draft-1', 'rebuilt']);
+      expect(repository.creates, hasLength(1));
+    });
+
+    for (final (what, wrong) in [
+      (
+        'amount',
+        build('wrong', amount: 4689 * PixWithdrawal.depixUnitsPerCent + 1),
+      ),
+      (
+        'address',
+        const PixFundingDraft(
+          id: 'wrong',
+          address: 'lq1qqsomewhereelse',
+          amountSats: 4689 * PixWithdrawal.depixUnitsPerCent,
+          networkFeeSats: 152,
+        ),
+      ),
+    ]) {
+      test('a build that pays another $what is never signed', () async {
+        wallet.onPrepare = (_, _) => Right(wrong);
+        await quoted();
+
+        final quote = controller.state.quote!;
+        expect(quote.canFund, isFalse);
+        expect(quote.networkFeeSats, isNull);
+        expect(quote.fundingBlocker?.code, PixHubErrorCode.fundingFailed);
+        expect(await controller.confirmAndFund(), isFalse);
+        expect(wallet.sends, isEmpty);
+      });
+    }
+
+    test('a failed new build blocks the confirm, and the next quote request '
+        'builds again on the same withdrawal', () async {
+      await quoted();
+      wallet.sendResult = const PixFundingNotSent(
+        PixHubFailure(PixHubErrorCode.walletBusy),
+      );
+      wallet.onPrepare = (_, _) =>
+          const Left(PixHubFailure(PixHubErrorCode.walletUnavailable));
+
+      expect(await controller.confirmAndFund(), isFalse);
+      expect(controller.state.failure?.code, PixHubErrorCode.walletBusy);
+      expect(controller.state.quote!.canFund, isFalse);
+      expect(
+        controller.state.quote!.fundingBlocker?.code,
+        PixHubErrorCode.walletUnavailable,
+      );
+      expect(await controller.confirmAndFund(), isFalse);
+      expect(wallet.sends, hasLength(1));
+
+      wallet.onPrepare = (_, _) => Right(build('again'));
+      expect(await controller.requestQuote(), isTrue);
+      expect(repository.creates, hasLength(1));
+      expect(controller.state.quote!.funding!.id, 'again');
+
+      wallet.sendResult = const PixFundingSent(txid: 'txid-2');
+      expect(await controller.confirmAndFund(), isTrue);
+      expect(wallet.sentDrafts.last, 'again');
     });
   });
 

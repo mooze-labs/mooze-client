@@ -1022,6 +1022,8 @@
   "setup_confirm_seed_highlight": "Confirmation",
   "setup_confirm_seed_subtitle": "Select the words in the correct order to confirm your recovery phrase.",
   "setup_confirm_seed_error": "One or more words are incorrect. Try again.",
+  "setup_phrase_save_error": "The recovery phrase could not be saved on this device.",
+  "setup_phrase_save_retry": "Try again",
   "setup_seed_word_label": "Word #{position}: ",
   "@setup_seed_word_label": {
     "placeholders": {
@@ -2360,6 +2362,8 @@
   "pix_hub_failure_insufficient_funds": "Your DePix balance does not cover this transfer and its fee.",
   "pix_hub_failure_insufficient_fee_asset": "You need L-BTC to pay the Liquid network fee.",
   "pix_hub_failure_funding_failed": "The wallet could not build the DePix transfer. No funds left your wallet.",
+  "pix_hub_failure_review_changed": "The transfer was built again. No funds left your wallet. Check the Liquid network fee and confirm again.",
+  "pix_hub_failure_wallet_busy": "Another wallet operation is in progress. No funds left your wallet. Try again in a moment.",
   "pix_hub_failure_unsupported_code": "This code has no Pix key. Mooze pays codes that carry a key only.",
   "pix_hub_tax_id_label": "CPF or CNPJ of the key owner",
   "pix_hub_tax_id_hint": "000.000.000-00",

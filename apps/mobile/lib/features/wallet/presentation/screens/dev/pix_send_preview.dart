@@ -234,10 +234,20 @@ class _PreviewWallet implements PixWithdrawalWallet {
   }) async => const Right(26);
 
   @override
-  Future<PixFundingResult> send({
+  Future<Either<PixHubFailure, PixFundingDraft>> prepareFunding({
     required String address,
     required int amountSats,
-  }) async => uncertain
+  }) async => Right(
+    PixFundingDraft(
+      id: 'preview',
+      address: address,
+      amountSats: amountSats,
+      networkFeeSats: 26,
+    ),
+  );
+
+  @override
+  Future<PixFundingResult> send(PixFundingDraft draft) async => uncertain
       ? const PixFundingUncertain(rawMessage: 'preview')
       : PixFundingSent(txid: 'f${'0' * 62}1');
 }

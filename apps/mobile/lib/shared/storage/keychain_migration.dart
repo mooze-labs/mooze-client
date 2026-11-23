@@ -201,7 +201,7 @@ class KeychainMigration {
     if (listed != null) {
       progress.step = 'read';
       final value = await _storage.read(key: key);
-      if (value != listed) throw const _Unverified('item');
+      if (value != listed) throw const ReadBackMismatch('item');
       progress.step = 'backup';
       await _storage.write(
         key: backup,
@@ -225,7 +225,7 @@ class KeychainMigration {
     } else if (currentItems.containsKey(backup)) {
       progress.step = 'restore';
       final saved = await _storage.read(key: backup);
-      if (saved == null) throw const _Unverified('backup');
+      if (saved == null) throw const ReadBackMismatch('backup');
       if (await _storage.read(key: key) == null) {
         await _storage.write(
           key: key,
@@ -246,11 +246,11 @@ class KeychainMigration {
 
   /// Reads [key] back. A copy that differs from [value] is not trusted,
   /// and nothing after it runs.
-  Future<void> _expect(String key, String value) async {
-    if (await _storage.read(key: key) != value) {
-      throw _Unverified(isBackupKey(key) ? 'backup' : 'copy');
-    }
-  }
+  Future<void> _expect(String key, String value) => _storage.expectStored(
+    key,
+    value,
+    what: isBackupKey(key) ? 'backup' : 'copy',
+  );
 
   /// Logs the failure with the item's name, never its value.
   void _warn(String step, String? key, Object error) {
@@ -265,15 +265,4 @@ class _Progress {
 
   /// The legacy item is gone: the item is current or missing.
   bool legacyDeleted = false;
-}
-
-/// A read that did not give back what was written. It names what was read,
-/// never the value.
-class _Unverified implements Exception {
-  const _Unverified(this.what);
-
-  final String what;
-
-  @override
-  String toString() => 'the $what read back differs';
 }

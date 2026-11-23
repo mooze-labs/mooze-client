@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/pix/hub/data/datasources/pix_withdrawal_record_store.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_key.dart';
@@ -24,7 +25,7 @@ enum PixSendPhase {
   /// The withdrawal exists and waits for the review.
   readyForReview,
 
-  /// The wallet builds, signs and broadcasts the DePix deposit.
+  /// The wallet signs and broadcasts the reviewed DePix deposit.
   funding,
 
   /// The deposit left the wallet. The provider has not paid the Pix yet.
@@ -44,8 +45,9 @@ enum PixSendPhase {
 class PixSendQuote {
   final PixWithdrawal withdrawal;
 
-  /// Liquid network fee in L-BTC satoshis, or null when the build failed.
-  final int? networkFeeSats;
+  /// The deposit built for review, or null when the build failed. The
+  /// confirm signs this transaction and no other.
+  final PixFundingDraft? funding;
 
   /// Why the wallet cannot fund the withdrawal, or null when it can.
   final PixHubFailure? fundingBlocker;
@@ -56,11 +58,25 @@ class PixSendQuote {
   const PixSendQuote({
     required this.withdrawal,
     required this.fundingCutoff,
-    this.networkFeeSats,
+    this.funding,
     this.fundingBlocker,
   });
 
-  bool get canFund => networkFeeSats != null && fundingBlocker == null;
+  /// Liquid network fee in L-BTC satoshis that the confirm pays, or null
+  /// when the build failed.
+  int? get networkFeeSats => funding?.networkFeeSats;
+
+  bool get canFund => funding != null && fundingBlocker == null;
+
+  /// This quote with a new build of its deposit.
+  PixSendQuote withFunding(Either<PixHubFailure, PixFundingDraft> built) {
+    return PixSendQuote(
+      withdrawal: withdrawal,
+      fundingCutoff: fundingCutoff,
+      funding: built.toNullable(),
+      fundingBlocker: built.getLeft().toNullable(),
+    );
+  }
 }
 
 /// State of the send flow, shared by its screens.
@@ -290,13 +306,12 @@ class PixSendController extends StateNotifier<PixSendState> {
     );
   }
 
-  /// Creates the withdrawal of the draft and checks that the wallet can fund
-  /// it.
+  /// Creates the withdrawal of the draft and builds its deposit for review.
   ///
   /// The wallet checks run first, so a wallet without DePix or L-BTC does not
   /// open a withdrawal. A quote that still fits the draft and the cutoff is
   /// reused: a second withdrawal only counts against the open-withdrawal
-  /// limit.
+  /// limit. A reused quote that the wallet could not fund gets a new build.
   ///
   /// Returns true when the quote is ready for review.
   Future<bool> requestQuote() async {
@@ -307,8 +322,17 @@ class PixSendController extends StateNotifier<PixSendState> {
     if (current != null &&
         current.withdrawal.payoutAmountInCents == draft.amountInCents &&
         _now().isBefore(current.fundingCutoff)) {
+      var quote = current;
+      if (!current.canFund) {
+        final generation = _generation;
+        state = state.copyWith(phase: PixSendPhase.quoting, clearFailure: true);
+        final built = await _buildFunding(current.withdrawal);
+        if (_isStale(generation)) return false;
+        quote = current.withFunding(built);
+      }
       state = state.copyWith(
         phase: PixSendPhase.readyForReview,
+        quote: quote,
         clearFailure: true,
       );
       return true;
@@ -384,30 +408,52 @@ class PixSendController extends StateNotifier<PixSendState> {
       return _quoteFailed(const PixHubFailure(PixHubErrorCode.quoteExpired));
     }
 
-    final fee = await _wallet.estimateNetworkFeeSats(
-      address: withdrawal.depositAddress,
-      amountSats: withdrawal.depositAmountSats,
-    );
+    final funding = await _buildFunding(withdrawal);
     if (_isStale(generation)) return false;
 
     // The quote stays visible when the wallet cannot fund it, so the user
     // sees the provider fee and the reason.
     final blocker = balance < withdrawal.depositAmountSats
         ? const PixHubFailure(PixHubErrorCode.insufficientFunds)
-        : fee.getLeft().toNullable();
+        : funding.getLeft().toNullable();
     state = state.copyWith(
       phase: PixSendPhase.readyForReview,
       quote: PixSendQuote(
         withdrawal: withdrawal,
         fundingCutoff: cutoff,
-        networkFeeSats: blocker == null ? fee.toNullable() : null,
+        funding: blocker == null ? funding.toNullable() : null,
         fundingBlocker: blocker,
       ),
     );
     return true;
   }
 
-  /// Sends the DePix deposit of the reviewed withdrawal.
+  /// Builds the deposit of [withdrawal] for review. The confirm signs this
+  /// build, so the fee on the review is the fee paid.
+  Future<Either<PixHubFailure, PixFundingDraft>> _buildFunding(
+    PixWithdrawal withdrawal,
+  ) async {
+    final built = await _wallet.prepareFunding(
+      address: withdrawal.depositAddress,
+      amountSats: withdrawal.depositAmountSats,
+    );
+    return built.flatMap((funding) {
+      // The review shows the deposit of the withdrawal. A build that pays
+      // anything else is never offered for signing.
+      if (funding.address != withdrawal.depositAddress ||
+          funding.amountSats != withdrawal.depositAmountSats) {
+        return const Left(
+          PixHubFailure(
+            PixHubErrorCode.fundingFailed,
+            rawMessage: 'the build does not pay the deposit',
+          ),
+        );
+      }
+      return Right(funding);
+    });
+  }
+
+  /// Signs and sends the reviewed DePix deposit of the withdrawal.
   ///
   /// Returns true when the flow moves to the result: the broadcast succeeded,
   /// or its outcome is uncertain. Returns false when nothing was sent.
@@ -420,7 +466,8 @@ class PixSendController extends StateNotifier<PixSendState> {
         state.record != null) {
       return false;
     }
-    if (!quote.canFund) {
+    final funding = quote.funding;
+    if (!quote.canFund || funding == null) {
       state = state.copyWith(
         failure:
             quote.fundingBlocker ??
@@ -479,11 +526,8 @@ class PixSendController extends StateNotifier<PixSendState> {
         return false;
       }
 
-      final result = await _wallet.send(
-        address: withdrawal.depositAddress,
-        amountSats: withdrawal.depositAmountSats,
-      );
-      return await _recordFunding(result, record, generation);
+      final result = await _wallet.send(funding);
+      return await _recordFunding(result, record, quote, generation);
     } finally {
       _fundingInFlight = false;
     }
@@ -493,6 +537,7 @@ class PixSendController extends StateNotifier<PixSendState> {
   Future<bool> _recordFunding(
     PixFundingResult result,
     PixWithdrawalRecord attempt,
+    PixSendQuote quote,
     int generation,
   ) async {
     var record = attempt;
@@ -531,9 +576,14 @@ class PixSendController extends StateNotifier<PixSendState> {
         );
         if (_isStale(generation)) return false;
         // Nothing left the wallet, so the same withdrawal can be funded again
-        // before the cutoff.
+        // before the cutoff. The wallet may have used up the reviewed build,
+        // so a new one goes on the review: the next confirm signs a deposit
+        // whose fee the user saw.
+        final rebuilt = await _buildFunding(quote.withdrawal);
+        if (_isStale(generation)) return false;
         state = state.copyWith(
           phase: PixSendPhase.readyForReview,
+          quote: quote.withFunding(rebuilt),
           failure: failure,
           clearRecord: true,
         );

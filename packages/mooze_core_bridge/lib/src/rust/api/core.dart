@@ -12,8 +12,6 @@ import '../third_party/mooze_app/dto/wallet.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `with_mnemonic`
-
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>
 abstract class MoozeCore implements RustOpaqueInterface {
   /// Sends one request to the Mooze backend with the session
@@ -264,16 +262,6 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Re-reads balances from the local wallet, no network.
   Future<BalanceDto> liquidRefreshBalance();
-
-  /// Builds, signs and broadcasts a send. Signing reads the stored
-  /// mnemonic; see `with_mnemonic` for the parameter rule.
-  ///
-  /// NOTE: unbounded. Only the Pix withdrawal still calls it; the send
-  /// screens confirm drafts.
-  Future<BroadcastResultDto> liquidSend({
-    required SendRequestDto request,
-    required String mnemonic,
-  });
 
   /// A Liquid send that refuses, before signing, a fee above
   /// `max_fee_sat`. Reads the mnemonic from the secure store. A broadcast

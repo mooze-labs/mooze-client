@@ -2965,6 +2965,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'One or more words are incorrect. Try again.';
 
   @override
+  String get setup_phrase_save_error =>
+      'The recovery phrase could not be saved on this device.';
+
+  @override
+  String get setup_phrase_save_retry => 'Try again';
+
+  @override
   String setup_seed_word_label(int position) {
     return 'Word #$position: ';
   }
@@ -7096,6 +7103,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pix_hub_failure_funding_failed =>
       'The wallet could not build the DePix transfer. No funds left your wallet.';
+
+  @override
+  String get pix_hub_failure_review_changed =>
+      'The transfer was built again. No funds left your wallet. Check the Liquid network fee and confirm again.';
+
+  @override
+  String get pix_hub_failure_wallet_busy =>
+      'Another wallet operation is in progress. No funds left your wallet. Try again in a moment.';
 
   @override
   String get pix_hub_failure_unsupported_code =>

@@ -2989,6 +2989,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'Una o más palabras son incorrectas. Intenta de nuevo.';
 
   @override
+  String get setup_phrase_save_error =>
+      'No se pudo guardar la frase de recuperación en este dispositivo.';
+
+  @override
+  String get setup_phrase_save_retry => 'Intentar de nuevo';
+
+  @override
   String setup_seed_word_label(int position) {
     return 'Palabra #$position: ';
   }
@@ -7155,6 +7162,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get pix_hub_failure_funding_failed =>
       'La billetera no pudo armar la transferencia de DePix. Ningún valor salió de su billetera.';
+
+  @override
+  String get pix_hub_failure_review_changed =>
+      'La transferencia se armó de nuevo. Ningún valor salió de su billetera. Revise la tarifa de la red Liquid y confirme otra vez.';
+
+  @override
+  String get pix_hub_failure_wallet_busy =>
+      'Otra operación de la billetera está en curso. Ningún valor salió de su billetera. Intente de nuevo en unos instantes.';
 
   @override
   String get pix_hub_failure_unsupported_code =>
