@@ -145,6 +145,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get error_no_internet => 'Sin conexión a internet. Verifica tu red.';
 
   @override
+  String get error_server_timeout =>
+      'El servidor tardó demasiado en responder.';
+
+  @override
   String get error_server_unavailable =>
       'Servidor temporalmente no disponible. Inténtalo de nuevo.';
 
@@ -2317,6 +2321,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pix_generating_qr => 'Generando código QR...';
+
+  @override
+  String get pix_deposit_timeout =>
+      'El servidor tardó demasiado en responder. Inténtalo de nuevo.';
+
+  @override
+  String get pix_deposit_unknown_title => 'El servidor tardó demasiado';
+
+  @override
+  String get pix_deposit_unknown_body =>
+      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Revisa tu historial de Pix y espera unos minutos antes de intentarlo de nuevo.';
 
   @override
   String get pix_processing_unavailable =>

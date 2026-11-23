@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:mooze_mobile/app/env.dart';
+import 'package:mooze_mobile/shared/network/http_timeouts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 class UpdateData {
@@ -18,9 +19,10 @@ class UpdateService {
   final http.Client client = http.Client();
 
   Future<UpdateData> getUpdateData() async {
-    final response = await client.get(
-      Uri.https(Env.current.updateDataHost, "/app_version.json"),
-    );
+    // `http` has no limit of its own: a stalled host would hold the check.
+    final response = await client
+        .get(Uri.https(Env.current.updateDataHost, "/app_version.json"))
+        .timeout(httpRequestTimeout);
 
     if (response.statusCode != 200) {
       throw Exception(

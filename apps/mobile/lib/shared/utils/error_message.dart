@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/exceptions/user_friendly_exception.dart';
@@ -31,12 +32,19 @@ String humanizeError(BuildContext context, Object? error) {
     };
   }
 
+  // The server was reached but did not answer in time: not a lost
+  // connection, and no "try again", since the call may have gone through.
+  if (error is CoreError && error.kind == CoreErrorKind.timeout) {
+    return t.error_server_timeout;
+  }
+
   if (error is DioException) {
     switch (error.type) {
+      case DioExceptionType.receiveTimeout:
+        return t.error_server_timeout;
       case DioExceptionType.connectionError:
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
         return t.error_no_internet;
       case DioExceptionType.badResponse:
         final status = error.response?.statusCode ?? 0;

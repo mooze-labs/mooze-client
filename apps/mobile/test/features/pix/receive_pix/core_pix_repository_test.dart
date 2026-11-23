@@ -7,6 +7,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/data/models/pix_status_event.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/data/repositories/core_pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class _MockCore extends Mock implements MoozeCore {}
@@ -109,10 +110,64 @@ void main() {
 
       final result = await repo.newDeposit(5000).run();
 
-      expect(
-        result.getLeft().toNullable(),
-        'Não foi possível conectar ao servidor.',
+      final failure = result.getLeft().toNullable()!;
+      expect(failure.code, PixDepositErrorCode.failed);
+      expect(failure.message, 'Não foi possível conectar ao servidor.');
+      expect(repo.isPolling, isFalse);
+    });
+
+    void stubCreateError(CoreError error) => when(
+          () => core.pixCreateDeposit(
+            amountInCents: any(named: 'amountInCents'),
+            assetId: any(named: 'assetId'),
+            taxIdNumber: any(named: 'taxIdNumber'),
+            address: any(named: 'address'),
+          ),
+        ).thenThrow(error);
+
+    test(
+        'a deposit request that timed out after it left is an unknown '
+        'outcome: one call, no event, no polling', () async {
+      stubCreateError(
+        const CoreError(
+          kind: CoreErrorKind.submissionUnknown,
+          message: 'O servidor demorou muito para responder. '
+              'O depósito pode ter sido criado.',
+        ),
       );
+      final events = <PixStatusEvent>[];
+      repo.statusUpdates.listen(events.add);
+
+      final result = await repo.newDeposit(5000).run();
+
+      expect(
+        result.getLeft().toNullable()!.code,
+        PixDepositErrorCode.outcomeUnknown,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      verify(
+        () => core.pixCreateDeposit(
+          amountInCents: any(named: 'amountInCents'),
+          assetId: any(named: 'assetId'),
+          taxIdNumber: any(named: 'taxIdNumber'),
+          address: any(named: 'address'),
+        ),
+      ).called(1);
+      expect(events, isEmpty);
+      expect(repo.isPolling, isFalse);
+    });
+
+    test('a timeout before the request left is a plain timeout', () async {
+      stubCreateError(
+        const CoreError(
+          kind: CoreErrorKind.timeout,
+          message: 'O servidor demorou muito para responder. Tente novamente.',
+        ),
+      );
+
+      final result = await repo.newDeposit(5000).run();
+
+      expect(result.getLeft().toNullable()!.code, PixDepositErrorCode.timeout);
       expect(repo.isPolling, isFalse);
     });
   });

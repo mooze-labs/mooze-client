@@ -25,7 +25,9 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/sel
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee_rate_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/pix_deposit_controller_provider.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/asset_selector_widget.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/pix_deposit_failure_feedback.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/transaction_details_widget.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/first_time_pix_sheet.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_qr_loading_overlay.dart';
@@ -291,14 +293,22 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
       await minAnimationTime;
 
       result.fold(
-        (err) {
+        (failure) {
           if (mounted) {
             setState(() => _isLoading = false);
             loading.fail();
 
+            // The charge may exist: no snack bar that invites a new try.
+            if (failure.code == PixDepositErrorCode.outcomeUnknown) {
+              PixDepositUnknownDialog.show(context);
+              return;
+            }
             AppSnackBar.show(
               context,
-              message: err,
+              message: pixDepositFailureText(
+                AppLocalizations.of(context),
+                failure,
+              ),
               type: SnackBarType.error,
               action: SnackBarAction(label: 'OK', onPressed: () {}),
             );

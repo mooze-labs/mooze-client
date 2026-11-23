@@ -37,6 +37,11 @@ impl<P: Platform> App<P> {
     /// Pays to `address`, or to a new address of the connected Liquid wallet
     /// when `None`. Stores the deposit and starts polling its status. A
     /// backend failure fails with the Portuguese text the Dart UI showed.
+    ///
+    /// A deposit request that timed out may have created the deposit, and
+    /// nothing in the app can find it: it fails with code `timeout` and the
+    /// `submission_unknown` details tag, so the host tells the user and
+    /// offers no retry. This call never sends the request twice.
     pub async fn pix_create_deposit(
         &self,
         amount_in_cents: u64,
@@ -63,6 +68,11 @@ impl<P: Platform> App<P> {
             }
             Err(e @ mooze_core::Error::Timeout(_)) => {
                 Err(AppError::new(ErrorCode::Timeout, create_deposit_error_message(&e)))
+            }
+            Err(e @ mooze_core::Error::SubmissionUnknown { .. }) => {
+                // The tag of every unknown submission, with the deposit's own text.
+                let message = create_deposit_error_message(&e);
+                Err(AppError { code: ErrorCode::Timeout, message, ..AppError::from(e) })
             }
             Err(e) => Err(e.into()),
         }
@@ -328,6 +338,30 @@ mod tests {
 
         block_on(app.pix_clear_deposits()).unwrap();
         assert!(block_on(app.pix_list_deposits(None, None)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deposit_request_that_timed_out_is_unknown_never_retried_and_never_stored() {
+        let (app, plat) = open_test_app();
+        ready_session(&plat);
+        let url = format!("{}/v2/transactions", mooze_core::api::DEFAULT_BASE_URL);
+        plat.http.on_error(HttpMethod::Post, &url, mooze_core::Error::Timeout("operation timed out".into()));
+
+        let err =
+            block_on(app.pix_create_deposit(1000, DEPIX_ASSET_ID.into(), None, Some("lq1test".into()))).unwrap_err();
+        assert_eq!((err.code, err.details.as_deref()), (ErrorCode::Timeout, Some("submission_unknown")));
+        assert!(err.message.contains("pode ter sido criado"), "{}", err.message);
+        let posts = plat.http.requests().iter().filter(|r| r.method == HttpMethod::Post).count();
+        assert_eq!(posts, 1, "one request, no retry");
+        assert_eq!(plat.http.last_request().unwrap().timeout_ms, Some(30_000));
+        assert!(block_on(app.pix_list_deposits(None, None)).unwrap().is_empty());
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0);
+
+        // A transport failure stays a plain network error: no tag.
+        plat.http.on_error(HttpMethod::Post, &url, mooze_core::Error::Network("connection refused".into()));
+        let err =
+            block_on(app.pix_create_deposit(1000, DEPIX_ASSET_ID.into(), None, Some("lq1test".into()))).unwrap_err();
+        assert_eq!((err.code, err.details), (ErrorCode::Network, None));
     }
 
     #[test]
