@@ -335,8 +335,12 @@ class ServiceBackedWalletRepository extends WalletRepository {
     PreparedOnchainBitcoinTransaction psbt,
   ) {
     if (isLiquidDestination(psbt.destination)) {
-      return _withLiquidSpend(
-        (liquid) => liquid.sendOnchainBitcoinPayment(psbt),
+      // An L-BTC send like any other: it takes the Liquid spend lock.
+      return _withLiquidSpendLock(
+        'lwk:sendOnchainLiquid',
+        () => _withLiquidSpend(
+          (liquid) => liquid.sendOnchainBitcoinPayment(psbt),
+        ),
       );
     }
 
