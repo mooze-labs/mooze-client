@@ -13,7 +13,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/p
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_execution_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/custom_fee_rate_option.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
@@ -46,79 +46,60 @@ class _ReviewOnchainTransactionScreenState
 
   Future<void> _handleConfirm() async {
     if (_isConfirming) return;
+    final psbt = ref.read(preparedPsbtProvider);
+    if (psbt == null) {
+      AppSnackBar.error(
+        context,
+        AppLocalizations.of(context).wallet_tx_not_found_error,
+      );
+      return;
+    }
 
     setState(() => _isConfirming = true);
-
+    final execution = ref.read(sendExecutionProvider.notifier);
     try {
-      final walletController = await ref.read(walletControllerProvider.future);
-      final psbt = ref.read(preparedPsbtProvider);
+      // The broadcast runs in a provider: its outcome survives this screen.
+      final result = await execution.run(psbt);
+      // Gone meanwhile: the root listener shows the outcome.
+      if (!mounted) return;
+      execution.markHandled();
 
-      if (psbt == null) {
-        if (mounted) {
+      await result.match(
+        (error) async {
+          // The broadcast may have reached the network: never "try
+          // again", only check or rebroadcast the same transaction.
+          if (error.type == WalletErrorType.submissionUnknown) {
+            await SendOutcomeUnknownScreen.show(
+              context,
+              wallet: ChainId.bitcoin,
+              asset: psbt.asset,
+              amount: psbt.satoshi,
+              destination: psbt.destination,
+            );
+            return;
+          }
           AppSnackBar.error(
             context,
-            AppLocalizations.of(context).wallet_tx_not_found_error,
-          );
-        }
-        return;
-      }
-
-      await walletController.match(
-        (error) async {
-          if (mounted) {
-            AppSnackBar.error(
+            AppLocalizations.of(
               context,
-              AppLocalizations.of(context).error_generic(error.toString()),
-            );
-          }
+            ).wallet_send_tx_error(error.localize(context)),
+          );
         },
-        (controller) async {
-          final txResult = await controller
-              .confirmTransaction(psbt: psbt)
-              .run();
-
-          await txResult.match(
-            (error) async {
-              if (!mounted) return;
-              // The broadcast may have reached the network: never "try
-              // again", only check or rebroadcast the same transaction.
-              if (error.type == WalletErrorType.submissionUnknown) {
-                await SendOutcomeUnknownScreen.show(
-                  context,
-                  wallet: ChainId.bitcoin,
-                  asset: psbt.asset,
-                  amount: psbt.satoshi,
-                  destination: psbt.destination,
-                );
-                return;
-              }
-              AppSnackBar.error(
-                context,
-                AppLocalizations.of(
-                  context,
-                ).wallet_send_tx_error(error.localize(context)),
-              );
-            },
-            (transaction) async {
-              Future<void>.microtask(() async {
-                try {
-                  final useCase = await ref.read(refreshWalletProvider.future);
-                  await useCase(strategy: SyncStrategy.light);
-                } catch (_) {
-                  // Swallowed by design.
-                }
-              });
-
-              if (mounted) {
-                TransactionSentScreen.show(
-                  context,
-                  asset: psbt.asset,
-                  amount: psbt.satoshi,
-                  destinationAddress: psbt.destination,
-                  transactionId: transaction.id,
-                );
-              }
-            },
+        (transaction) async {
+          Future<void>.microtask(() async {
+            try {
+              final useCase = await ref.read(refreshWalletProvider.future);
+              await useCase(strategy: SyncStrategy.light);
+            } catch (_) {
+              // Swallowed by design.
+            }
+          });
+          TransactionSentScreen.show(
+            context,
+            asset: psbt.asset,
+            amount: psbt.satoshi,
+            destinationAddress: psbt.destination,
+            transactionId: transaction.id,
           );
         },
       );
@@ -149,19 +130,24 @@ class _ReviewOnchainTransactionScreenState
       );
     }
 
-    return _ReviewBody(
-      asset: psbt.asset,
-      amountInSats: psbt.satoshi.toInt(),
-      isDrain: psbt.drain,
-      destination: psbt.destination,
-      networkFeeSats: psbt.networkFees,
-      bitcoinPrice: bitcoinPrice,
-      currencySymbol: currencySymbol,
-      isConfirming: _isConfirming,
-      // A send of this wallet with an unknown outcome could be spent a
-      // second time: the slide stays off until the core settles it.
-      blocked: ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null,
-      onConfirm: _handleConfirm,
+    // No leaving while the broadcast runs: the system back, the swipe and
+    // the app bar back all stay on this screen until the outcome is known.
+    return PopScope(
+      canPop: !_isConfirming,
+      child: _ReviewBody(
+        asset: psbt.asset,
+        amountInSats: psbt.satoshi.toInt(),
+        isDrain: psbt.drain,
+        destination: psbt.destination,
+        networkFeeSats: psbt.networkFees,
+        bitcoinPrice: bitcoinPrice,
+        currencySymbol: currencySymbol,
+        isConfirming: _isConfirming,
+        // A send of this wallet with an unknown outcome could be spent a
+        // second time: the slide stays off until the core settles it.
+        blocked: ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null,
+        onConfirm: _handleConfirm,
+      ),
     );
   }
 }
@@ -198,6 +184,7 @@ class _ReviewBody extends StatelessWidget {
     final totalSats = amountInSats + feeSats;
 
     return SendFlowScaffold(
+      canLeave: !isConfirming,
       title: t.wallet_send_title,
       bottomAction: SlideToConfirmButton(
         text: isConfirming ? t.common_sending : t.wallet_slide_to_confirm,

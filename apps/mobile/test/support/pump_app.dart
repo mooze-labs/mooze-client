@@ -77,7 +77,8 @@ class TestApp {
 /// its providers and clock; without one, the providers get [clock], or a new
 /// [FakeClock]. Pass the same clock to a second app to restart on it.
 /// [before] runs on the container before the first frame, to set the state
-/// a screen reads as it builds.
+/// a screen reads as it builds. [around] wraps the app, as `main.dart`
+/// wraps it in its listeners; [navigatorKey] is the router's.
 Future<TestApp> pumpApp(
   WidgetTester tester, {
   Widget? home,
@@ -91,6 +92,8 @@ Future<TestApp> pumpApp(
   Size size = const Size(390, 844),
   Locale locale = const Locale('pt'),
   void Function(ProviderContainer container)? before,
+  GlobalKey<NavigatorState>? navigatorKey,
+  Widget Function(Widget app)? around,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -113,6 +116,7 @@ Future<TestApp> pumpApp(
 
   final stubRoutes = StubRoutes();
   final router = GoRouter(
+    navigatorKey: navigatorKey,
     initialLocation: initialLocation,
     routes: [
       if (home != null) GoRoute(path: '/', builder: (_, _) => home),
@@ -122,17 +126,18 @@ Future<TestApp> pumpApp(
   );
   addTearDown(router.dispose);
 
+  final app = MaterialApp.router(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, child) =>
+        Theme(data: AppTheme.darkTheme(context), child: child!),
+    routerConfig: router,
+  );
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(
-        locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) =>
-            Theme(data: AppTheme.darkTheme(context), child: child!),
-        routerConfig: router,
-      ),
+      child: around?.call(app) ?? app,
     ),
   );
   await tester.pump();
