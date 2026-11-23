@@ -133,6 +133,8 @@ String pixHubFailureMessage(AppLocalizations t, PixHubFailure failure) {
     PixHubErrorCode.insufficientFeeAsset =>
       t.pix_hub_failure_insufficient_fee_asset,
     PixHubErrorCode.fundingFailed => t.pix_hub_failure_funding_failed,
+    PixHubErrorCode.reviewChanged => t.pix_hub_failure_review_changed,
+    PixHubErrorCode.walletBusy => t.pix_hub_failure_wallet_busy,
     PixHubErrorCode.unsupportedCode => t.pix_hub_failure_unsupported_code,
     PixHubErrorCode.unknown => t.pix_hub_failure_unknown,
   };

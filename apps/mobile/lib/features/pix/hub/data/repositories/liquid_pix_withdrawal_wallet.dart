@@ -6,15 +6,21 @@ import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_wallet.dart';
+import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' show depixAssetId;
 
 /// [PixWithdrawalWallet] over the LWK-backed Liquid service of mooze-core.
 ///
 /// The Liquid service pays the network fee in L-BTC for every asset transfer.
+/// The deposit is built for review as a draft of the core, and the confirm
+/// signs that draft under the Liquid spend lock that every other Liquid
+/// spend takes.
 class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
-  LiquidPixWithdrawalWallet(this._liquid);
+  LiquidPixWithdrawalWallet(this._liquid, {LiquidSpendCoordinator? coordinator})
+    : _coordinator = coordinator ?? LiquidSpendCoordinator.instance;
 
   final LiquidWalletService _liquid;
+  final LiquidSpendCoordinator _coordinator;
 
   @override
   Future<Either<PixHubFailure, String>> refundAddress() async {
@@ -57,20 +63,46 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
   }
 
   @override
-  Future<PixFundingResult> send({
+  Future<Either<PixHubFailure, PixFundingDraft>> prepareFunding({
     required String address,
     required int amountSats,
   }) async {
+    final result = await _liquid.prepareSendDraft(
+      _request(address, amountSats),
+    );
+    return result.bimap(
+      (f) => buildFailure(f.message),
+      (draft) => PixFundingDraft(
+        id: draft.draftId,
+        address: draft.destination,
+        amountSats: draft.amountSat.toInt(),
+        networkFeeSats: draft.feeSat.toInt(),
+      ),
+    );
+  }
+
+  @override
+  Future<PixFundingResult> send(PixFundingDraft draft) async {
     final Either<ServiceFailure, BroadcastResult> result;
     try {
-      result = await _liquid.sendOnchain(_request(address, amountSats));
+      // A send, swap or peg-out that runs meanwhile could spend the coins
+      // of this draft: one Liquid spend at a time.
+      result = await _coordinator.protect(
+        'pix:withdrawalFunding',
+        () => _liquid.sendDraft(draft.id),
+      );
+    } on LiquidSpendLockTimeout catch (e) {
+      // The lock was never taken, so nothing was signed.
+      return PixFundingNotSent(
+        PixHubFailure(PixHubErrorCode.walletBusy, rawMessage: e.diagnostic),
+      );
     } catch (e) {
       // The service returns failures as values. A throw here gives no proof
       // about the broadcast.
       return PixFundingUncertain(rawMessage: '$e');
     }
     return result.fold(
-      (f) => classifySendFailure(f.message),
+      classifyDraftFailure,
       (broadcast) => PixFundingSent(
         txid: broadcast.txId,
         networkFeeSats: broadcast.feePaidSat,
@@ -114,6 +146,28 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
     return PixHubFailure(PixHubErrorCode.fundingFailed, rawMessage: message);
   }
 
+  /// Sorts a failed confirm of a draft into "not sent" and "uncertain".
+  ///
+  /// The core types the outcomes it knows: an unknown broadcast, and a
+  /// draft it refused to sign as reviewed. Other failures go by their text.
+  static PixFundingResult classifyDraftFailure(ServiceFailure failure) {
+    return switch (failure.kind) {
+      ServiceFailureKind.submissionUnknown => PixFundingUncertain(
+        rawMessage: failure.message,
+      ),
+      ServiceFailureKind.draftStale ||
+      ServiceFailureKind.feeLimitExceeded ||
+      ServiceFailureKind.amountChanged => PixFundingNotSent(
+        PixHubFailure(
+          PixHubErrorCode.reviewChanged,
+          rawMessage: failure.message,
+        ),
+      ),
+      ServiceFailureKind.general ||
+      ServiceFailureKind.feeBumpRefused => classifySendFailure(failure.message),
+    };
+  }
+
   /// Sorts a failed send into "not sent" and "uncertain".
   ///
   /// The mobile bridge returns a broadcast error as a plain error, like a
@@ -137,6 +191,7 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
     'destination is empty',
     'mnemonic not available',
     'mnemonic is empty',
+    'no mnemonic in the secure store',
     'lwk buildassettx failed',
     'insufficient l-btc',
     'asset balance is zero',

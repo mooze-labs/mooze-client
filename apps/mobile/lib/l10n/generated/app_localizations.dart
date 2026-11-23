@@ -12544,6 +12544,18 @@ abstract class AppLocalizations {
   /// **'A carteira não conseguiu montar a transferência de DePix. Nenhum valor saiu da sua carteira.'**
   String get pix_hub_failure_funding_failed;
 
+  /// No description provided for @pix_hub_failure_review_changed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A transferência foi montada de novo. Nenhum valor saiu da sua carteira. Confira a taxa da rede Liquid e confirme outra vez.'**
+  String get pix_hub_failure_review_changed;
+
+  /// No description provided for @pix_hub_failure_wallet_busy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outra operação da carteira está em andamento. Nenhum valor saiu da sua carteira. Tente de novo em instantes.'**
+  String get pix_hub_failure_wallet_busy;
+
   /// No description provided for @pix_hub_failure_unsupported_code.
   ///
   /// In pt, this message translates to:

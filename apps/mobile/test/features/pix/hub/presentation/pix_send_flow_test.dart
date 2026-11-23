@@ -578,6 +578,49 @@ void main() {
       expect(find.text('Waiting for the deposit'), findsNothing);
     });
 
+    testWidgets('a deposit the wallet no longer signs as reviewed stays on the '
+        'review, with the fee of a new build and why', (tester) async {
+      useTallView(tester);
+      await quoted();
+      wallet.onPrepare = (address, amount) => Right(
+        PixFundingDraft(
+          id: 'rebuilt',
+          address: address,
+          amountSats: amount,
+          networkFeeSats: 300,
+        ),
+      );
+      wallet.sendResult = const PixFundingNotSent(
+        PixHubFailure(PixHubErrorCode.reviewChanged),
+      );
+      await tester.pumpWidget(host(initial: '/pix/send/review'));
+      await settle(tester);
+      expect(find.text('152 sats (L-BTC)'), findsOneWidget);
+
+      await slideToPay(tester);
+      await settle(tester);
+
+      expect(find.text('300 sats (L-BTC)'), findsOneWidget);
+      expect(
+        find.text(
+          'The transfer was built again. No funds left your wallet. Check '
+          'the Liquid network fee and confirm again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Pix in progress'), findsNothing);
+
+      // The error toast covers the slide until it leaves.
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+      wallet.sendResult = const PixFundingSent(txid: 'txid-2');
+      await slideToPay(tester);
+      await settle(tester);
+
+      expect(wallet.sentDrafts, ['draft-1', 'rebuilt']);
+      expect(find.text('Pix in progress'), findsOneWidget);
+    });
+
     testWidgets('during the broadcast the slide waits at its end, and the '
         'screen cannot pay twice', (tester) async {
       useTallView(tester);

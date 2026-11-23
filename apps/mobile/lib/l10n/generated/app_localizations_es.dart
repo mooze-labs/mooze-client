@@ -7144,6 +7144,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'La billetera no pudo armar la transferencia de DePix. Ningún valor salió de su billetera.';
 
   @override
+  String get pix_hub_failure_review_changed =>
+      'La transferencia se armó de nuevo. Ningún valor salió de su billetera. Revise la tarifa de la red Liquid y confirme otra vez.';
+
+  @override
+  String get pix_hub_failure_wallet_busy =>
+      'Otra operación de la billetera está en curso. Ningún valor salió de su billetera. Intente de nuevo en unos instantes.';
+
+  @override
   String get pix_hub_failure_unsupported_code =>
       'Este código no tiene clave Pix. Mooze solo paga códigos con clave.';
 

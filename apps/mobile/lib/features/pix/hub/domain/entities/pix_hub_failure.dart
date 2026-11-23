@@ -67,6 +67,15 @@ enum PixHubErrorCode {
   /// The wallet could not build or sign the transfer. No funds left it.
   fundingFailed,
 
+  /// The reviewed transfer could no longer be signed as built, for example
+  /// because it expired or a coin it spends was used meanwhile. No funds
+  /// left the wallet. The review shows a new build and its fee.
+  reviewChanged,
+
+  /// Another send, swap or peg-out of the wallet held the Liquid coins for
+  /// too long. No funds left the wallet.
+  walletBusy,
+
   /// The Pix code has no Pix key. Withdrawals accept a key only.
   unsupportedCode,
 
