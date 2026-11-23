@@ -32,6 +32,8 @@ import UIKit
       messenger: engineBridge.applicationRegistrar.messenger()
     )
 
+    BackupExclusion.register(messenger: engineBridge.applicationRegistrar.messenger())
+
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PaymentLinkBridge") {
       PaymentLinkBridge.shared.register(with: registrar)
     }
@@ -45,6 +47,35 @@ import UIKit
 
     // Returns in milliseconds
     return Int64(bootTime * 1000)
+  }
+}
+
+/// Keeps the paths that Dart names out of iCloud and computer backups
+/// (`BackupExclusion` on the Dart side). iOS backs up Application Support
+/// unless a path says otherwise, and the logs of the app must stay on this
+/// device. The flag on a directory covers everything inside it.
+enum BackupExclusion {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.mooze/backup_exclusion", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "exclude" else { return result(FlutterMethodNotImplemented) }
+      guard let path = call.arguments as? String else {
+        return result(
+          FlutterError(code: "bad_arguments", message: "a path is required", details: nil))
+      }
+      var url = URL(fileURLWithPath: path)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      do {
+        try url.setResourceValues(values)
+        result(nil)
+      } catch {
+        result(
+          FlutterError(
+            code: "exclude_failed", message: error.localizedDescription, details: nil))
+      }
+    }
   }
 }
 

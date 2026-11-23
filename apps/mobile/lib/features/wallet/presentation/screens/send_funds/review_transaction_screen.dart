@@ -76,7 +76,7 @@ class _ReviewTransactionScreenState
           _log.debug(
             _tag,
             'PSBT ready for review — asset: ${psbt.asset.ticker}, '
-            'amount: ${psbt.satoshi} sats, fees: ${psbt.networkFees} sats',
+            'network: ${psbt.blockchain.name}',
           );
           return _buildSuccessScreen(
             context,
@@ -262,8 +262,7 @@ class _ReviewTransactionScreenState
     _log.info(
       _tag,
       'User confirmed transaction — asset: ${psbt.asset.ticker}, '
-      'amount: ${psbt.satoshi} sats, network: ${psbt.blockchain.name}, '
-      'destination: ${psbt.destination.substring(0, psbt.destination.length.clamp(0, 14))}...',
+      'network: ${psbt.blockchain.name}',
     );
 
     setState(() => _isConfirming = true);
@@ -318,7 +317,7 @@ class _ReviewTransactionScreenState
           _log.info(
             _tag,
             'Transaction broadcast successful — asset: ${psbt.asset.ticker}, '
-            'amount: ${psbt.satoshi} sats, network: ${psbt.blockchain.name}',
+            'network: ${psbt.blockchain.name}',
           );
           // Phase 2.3.3: routes through V2 `RefreshWalletUseCase(light)`.
           // Fire-and-forget — failure to refresh is not a send failure

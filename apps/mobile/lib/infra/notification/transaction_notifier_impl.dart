@@ -298,7 +298,6 @@ class V2TransactionNotifier implements TransactionNotifier {
     if (importedAt != null &&
         tx.timestamp.millisecondsSinceEpoch < importedAt) {
       _logger.info('tx_notifier.pre_import_drop', {
-        'tx_id': tx.id,
         'chain': tx.chain.name,
         'tx_ts_ms': tx.timestamp.millisecondsSinceEpoch,
         'imported_at_ms': importedAt,
@@ -322,9 +321,9 @@ class V2TransactionNotifier implements TransactionNotifier {
       final receivedSat = tx.receivedAmountSat;
       if (toAssetId == null || receivedSat == null || receivedSat <= 0) {
         _logger.debug('tx_notifier.swap_missing_credit_drop', {
-          'tx_id': tx.id,
+          'chain': tx.chain.name,
           'to_asset_id': toAssetId,
-          'received_amount_sat': receivedSat,
+          'has_credit': receivedSat != null && receivedSat > 0,
         });
         return;
       }
@@ -334,7 +333,7 @@ class V2TransactionNotifier implements TransactionNotifier {
       assetId = tx.assetId ?? _defaultAssetIdForChain(tx);
       if (assetId == null) {
         _logger.debug('tx_notifier.no_asset_id_drop',
-            {'tx_id': tx.id, 'chain': tx.chain.name});
+            {'chain': tx.chain.name});
         return;
       }
       amount = BigInt.from(tx.amountSat);
@@ -344,7 +343,7 @@ class V2TransactionNotifier implements TransactionNotifier {
     // notification, no ticker or amount of another asset.
     final ticker = announcedTicker(assetId);
     if (ticker == null) {
-      _logger.debug('tx_notifier.unknown_asset_drop', {'tx_id': tx.id});
+      _logger.debug('tx_notifier.unknown_asset_drop', {'chain': tx.chain.name});
       return;
     }
 
@@ -359,9 +358,7 @@ class V2TransactionNotifier implements TransactionNotifier {
     final correlationKey = tx.swapClaimTxId ?? tx.id;
     if (_emittedTxIds.contains(correlationKey)) {
       _logger.debug('tx_notifier.cross_chain_duplicate_drop', {
-        'tx_id': tx.id,
         'chain': tx.chain.name,
-        'correlation_key': correlationKey,
       });
       return;
     }
@@ -381,7 +378,7 @@ class V2TransactionNotifier implements TransactionNotifier {
       _emit(statusEvent);
     } else {
       _logger.debug('tx_notifier.gated_pending',
-          {'tx_id': tx.id, 'home': _homeReached, 'fg': _foregrounded});
+          {'chain': tx.chain.name, 'home': _homeReached, 'fg': _foregrounded});
       _pendingEmissions.add(statusEvent);
     }
   }

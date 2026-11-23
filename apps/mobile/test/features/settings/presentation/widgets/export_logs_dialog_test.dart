@@ -62,7 +62,7 @@ void main() {
 
     testWidgets('should return email when email button is tapped',
         (tester) async {
-      ExportMethod? result;
+      ExportLogsChoice? result;
 
       await tester.pumpWidget(
         wrapForTest(Builder(
@@ -84,12 +84,13 @@ void main() {
       await tester.tap(find.text('Enviar por E-mail'));
       await tester.pumpAndSettle();
 
-      expect(result, ExportMethod.email);
+      expect(result?.method, ExportMethod.email);
+      expect(result?.includeAmounts, isFalse);
     });
 
     testWidgets('should return share when share button is tapped',
         (tester) async {
-      ExportMethod? result;
+      ExportLogsChoice? result;
 
       await tester.pumpWidget(
         wrapForTest(Builder(
@@ -111,7 +112,44 @@ void main() {
       await tester.tap(find.text('Salvar/Compartilhar'));
       await tester.pumpAndSettle();
 
-      expect(result, ExportMethod.share);
+      expect(result?.method, ExportMethod.share);
+      expect(result?.includeAmounts, isFalse);
+    });
+
+    testWidgets('amounts stay out unless the user turns them on',
+        (tester) async {
+      ExportLogsChoice? result;
+
+      await tester.pumpWidget(
+        wrapForTest(Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await ExportLogsDialog.show(context);
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incluir valores'), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+
+      await tester.tap(find.text('Incluir valores'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salvar/Compartilhar'));
+      await tester.pumpAndSettle();
+
+      expect(result?.method, ExportMethod.share);
+      expect(result?.includeAmounts, isTrue);
     });
   });
 }

@@ -42,8 +42,7 @@ class LbtcZeroBalanceBanner extends ConsumerWidget {
         try {
           AppLoggerService().info(
             'LbtcZeroBalanceBanner',
-            'rendering banner asset=${selectedAsset.ticker} '
-                'lbtcBalanceSats=$balance',
+            'rendering banner asset=${selectedAsset.ticker}',
           );
         } catch (_) {}
         return _LbtcZeroBalanceBannerContent();

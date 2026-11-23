@@ -1437,6 +1437,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get export_logs_share => 'Salvar/Compartilhar';
 
   @override
+  String get export_logs_include_amounts => 'Incluir valores';
+
+  @override
+  String get export_logs_include_amounts_hint =>
+      'Desligado, o arquivo não leva saldos nem valores. Os endereços sempre saem encurtados.';
+
+  @override
   String get clear_logs_title => 'Limpar Logs';
 
   @override

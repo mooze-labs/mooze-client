@@ -22,11 +22,11 @@ class BitcoinFeeService {
         }
 
         if (i < _providers.length - 1 && kDebugMode) {
-          print('[BitcoinFeeService] Trying next provider...');
+          debugPrint('[BitcoinFeeService] Trying next provider...');
         }
       } catch (e) {
         if (kDebugMode) {
-          print(
+          debugPrint(
             '[BitcoinFeeService] Provider ${provider.providerName} error: $e',
           );
         }
@@ -34,7 +34,7 @@ class BitcoinFeeService {
     }
 
     if (kDebugMode) {
-      print('[BitcoinFeeService] All providers failed, returning null');
+      debugPrint('[BitcoinFeeService] All providers failed, returning null');
     }
 
     return null;

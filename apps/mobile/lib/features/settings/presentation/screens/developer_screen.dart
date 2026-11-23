@@ -288,8 +288,8 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
   }
 
   Future<void> _exportLogs() async {
-    final exportMethod = await ExportLogsDialog.show(context);
-    if (exportMethod == null) return;
+    final choice = await ExportLogsDialog.show(context);
+    if (choice == null) return;
 
     _setOperation(DeveloperOperation.exportLogs);
     _logger.info('DeveloperScreen', 'Exporting logs…');
@@ -307,19 +307,22 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
         return const <Transaction>[];
       }, (list) => list);
 
-      final zipPath = await _logger.exportLogs(
+      // The export is deleted once the email or share sheet is done.
+      await _logger.shareExport(
         walletId: walletId,
         v2Transactions: v2Txs,
         debugHeader: _buildDebugHeader(userId: userId, walletId: walletId),
+        includeAmounts: choice.includeAmounts,
+        share: (zipPath) async {
+          if (!mounted) return;
+          if (choice.method == ExportMethod.email) {
+            await _sendLogsViaEmail(zipPath);
+          } else {
+            await _shareLogsFile(zipPath);
+          }
+        },
       );
-
-      if (!mounted) return;
-      if (exportMethod == ExportMethod.email) {
-        await _sendLogsViaEmail(zipPath);
-      } else {
-        await _shareLogsFile(zipPath);
-      }
-      _logger.info('DeveloperScreen', 'Logs exported successfully: $zipPath');
+      _logger.info('DeveloperScreen', 'Logs exported successfully');
     } catch (e, stackTrace) {
       _logger.error(
         'DeveloperScreen',

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 enum LogLevel { debug, info, warn, error }
 
 class LogRecord {
@@ -108,6 +110,13 @@ class ConsoleStructuredLogger extends _BaseStructuredLogger {
   ConsoleStructuredLogger({this.minLevel = LogLevel.debug}) {
     records.listen(_print);
   }
+
+  /// The sink of the app. In release, stdout reaches logcat and the device
+  /// console, where other tools read it, so only warnings and errors go
+  /// there.
+  factory ConsoleStructuredLogger.forBuild({bool release = kReleaseMode}) =>
+      ConsoleStructuredLogger(
+          minLevel: release ? LogLevel.warn : LogLevel.debug);
   final LogLevel minLevel;
 
   void _print(LogRecord r) {

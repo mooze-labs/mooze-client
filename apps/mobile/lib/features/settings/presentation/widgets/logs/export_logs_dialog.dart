@@ -5,17 +5,29 @@ import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-/// Dialog for choosing how to export logs (email or share)
-class ExportLogsDialog extends StatelessWidget {
+/// Dialog for choosing how to export logs (email or share), and whether the
+/// export may carry amounts. It never does unless the user turns it on.
+class ExportLogsDialog extends StatefulWidget {
   const ExportLogsDialog({super.key});
 
-  static Future<ExportMethod?> show(BuildContext context) {
-    return showDialog<ExportMethod>(
+  static Future<ExportLogsChoice?> show(BuildContext context) {
+    return showDialog<ExportLogsChoice>(
       context: context,
       barrierDismissible: true,
       builder: (context) => const ExportLogsDialog(),
     );
   }
+
+  @override
+  State<ExportLogsDialog> createState() => _ExportLogsDialogState();
+}
+
+class _ExportLogsDialogState extends State<ExportLogsDialog> {
+  bool _includeAmounts = false;
+
+  void _choose(ExportMethod method) => Navigator.of(
+    context,
+  ).pop(ExportLogsChoice(method, includeAmounts: _includeAmounts));
 
   @override
   Widget build(BuildContext context) {
@@ -52,11 +64,36 @@ class ExportLogsDialog extends StatelessWidget {
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _includeAmounts,
+                onChanged: (value) => setState(() => _includeAmounts = value),
+                title: Text(
+                  t.export_logs_include_amounts,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    t.export_logs_include_amounts_hint,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Navigator.of(context).pop(ExportMethod.email),
+                onPressed: () => _choose(ExportMethod.email),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
                   shape: const StadiumBorder(),
@@ -68,7 +105,7 @@ class ExportLogsDialog extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(ExportMethod.share),
+                onPressed: () => _choose(ExportMethod.share),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
                   foregroundColor: colors.textPrimary,

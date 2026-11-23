@@ -474,6 +474,8 @@
   "export_logs_description": "Los logs de la aplicación ayudan a nuestro equipo a resolver problemas. ¿Cómo desea compartirlos?",
   "export_logs_by_email": "Enviar por correo electrónico",
   "export_logs_share": "Guardar/Compartir",
+  "export_logs_include_amounts": "Incluir montos",
+  "export_logs_include_amounts_hint": "Si está desactivado, el archivo omite saldos y montos. Las direcciones siempre salen acortadas.",
   "clear_logs_title": "Limpiar Logs",
   "clear_logs_description": "Elija qué desea limpiar:",
   "clear_logs_option_memory": "Memoria",

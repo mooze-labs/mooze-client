@@ -23,6 +23,7 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/deep_links/external_link_interceptor.dart';
 import 'package:mooze_mobile/shared/deep_links/payment_link_channel.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
+import 'package:mooze_mobile/shared/logging/release_logging.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
@@ -32,6 +33,7 @@ import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_lis
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 
 void main() async {
+  silenceDebugPrintInRelease();
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');

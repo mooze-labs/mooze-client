@@ -67,7 +67,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
     log.debug(
       _tag,
       'Skipping fee estimation: destination empty or amount zero '
-      '(destination empty: ${destination.isEmpty}, amount: $amount)',
+      '(destination empty: ${destination.isEmpty})',
     );
     return FeeEstimation.initial();
   }
@@ -89,7 +89,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
 
   log.debug(
     _tag,
-    'Estimating fees — asset: ${asset.ticker}, amount: $amount sats, '
+    'Estimating fees — asset: ${asset.ticker}, '
     'blockchain: ${blockchain.name}, isDrain: $isDrainTransaction',
   );
 
@@ -182,8 +182,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
           (psbt) {
             log.info(
               _tag,
-              'Fee estimation successful — fees: ${psbt.networkFees} sats, '
-              'asset: ${asset.ticker}, amount: $amount sats',
+              'Fee estimation successful — asset: ${asset.ticker}',
             );
             return FeeEstimation(fees: psbt.networkFees);
           },

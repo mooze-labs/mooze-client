@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/routes.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/user/providers/level_change_provider.dart';
 
 class LevelChangeListener extends ConsumerStatefulWidget {
@@ -63,8 +64,13 @@ class _LevelChangeListenerState extends ConsumerState<LevelChangeListener> {
             }
           });
         },
-        loading: () => print('[LISTENER] Loading...'),
-        error: (error, stack) => print('[LISTENER] : Error - $error'),
+        loading: () {},
+        error: (error, stack) => AppLoggerService().warning(
+          'LevelChangeListener',
+          'Level change failed',
+          error: error,
+          stackTrace: stack,
+        ),
       );
     });
 

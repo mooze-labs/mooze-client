@@ -1429,6 +1429,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get export_logs_share => 'Save/Share';
 
   @override
+  String get export_logs_include_amounts => 'Include amounts';
+
+  @override
+  String get export_logs_include_amounts_hint =>
+      'When off, the file leaves out balances and amounts. Addresses are always shortened.';
+
+  @override
   String get clear_logs_title => 'Clear Logs';
 
   @override

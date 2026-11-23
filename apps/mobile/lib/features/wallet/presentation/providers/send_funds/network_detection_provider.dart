@@ -27,11 +27,7 @@ class NetworkDetectionService {
     }
 
     if (isLightningAddress(address)) {
-      log.debug(
-        _tag,
-        'Rejected: Lightning is not a supported destination — prefix: '
-        '${address.substring(0, address.length.clamp(0, 10))}',
-      );
+      log.debug(_tag, 'Rejected: Lightning is not a supported destination');
       return NetworkType.unknown;
     }
 
@@ -47,10 +43,7 @@ class NetworkDetectionService {
         address.startsWith('ert1') ||
         address.startsWith('liquid:') ||
         address.startsWith('liquidnetwork:')) {
-      log.debug(
-        _tag,
-        'Detected: Liquid — prefix: ${address.substring(0, address.length.clamp(0, 10))}',
-      );
+      log.debug(_tag, 'Detected: Liquid');
       return NetworkType.liquid;
     }
 
@@ -64,16 +57,13 @@ class NetworkDetectionService {
         address.startsWith('n') ||
         address.startsWith('bitcoin:')) {
       // Testnet legacy
-      log.debug(
-        _tag,
-        'Detected: Bitcoin — prefix: ${address.substring(0, address.length.clamp(0, 10))}',
-      );
+      log.debug(_tag, 'Detected: Bitcoin');
       return NetworkType.bitcoin;
     }
 
     log.warning(
       _tag,
-      'Unknown network type for address prefix: ${address.substring(0, address.length.clamp(0, 10))}...',
+      'Unknown network type for an address of ${address.length} characters',
     );
     return NetworkType.unknown;
   }

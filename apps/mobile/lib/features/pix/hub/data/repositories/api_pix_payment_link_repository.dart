@@ -106,10 +106,8 @@ class ApiPixPaymentLinkRepository implements PixPaymentLinkRepository {
 
       _log(
         'request POST ${_dio.options.baseUrl}$_path '
-        'amount=$amountInCents '
         'asset=${EnumName(asset).name} '
         'usage=${singleUse ? 'single_use' : 'reusable'} '
-        'destination=${shortAddress(destinationAddress)} '
         'idempotency_key=$idempotencyKey',
       );
 

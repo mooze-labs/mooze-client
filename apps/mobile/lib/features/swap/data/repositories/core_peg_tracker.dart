@@ -123,17 +123,16 @@ class CorePegTracker implements PegTracker {
   /// return address that the core registered before the deposit.
   void _logBelowMinimum(TrackedPeg peg) {
     final id = peg.orderId;
-    final amount = peg.amountSat;
     if (peg.direction == PegDirection.pegIn) {
       _log.error(
         _tag,
-        'Peg-in $id ended below the SideSwap minimum ($amount sats): '
+        'Peg-in $id ended below the SideSwap minimum: '
         'SideSwap has no return for BTC, the deposit is lost',
       );
     } else {
       _log.warning(
         _tag,
-        'Peg-out $id ended below the SideSwap minimum ($amount sats): '
+        'Peg-out $id ended below the SideSwap minimum: '
         'SideSwap returns the L-BTC to the return address of the order',
       );
     }
