@@ -12,6 +12,8 @@ pub struct SendRequest {
     pub asset_id: Option<String>,
     pub fee_priority: FeePriority,
     pub label: Option<String>,
+    /// Not supported: both wallets refuse a request with it set, before
+    /// anything is built. To send the whole balance, use `drain`.
     pub subtract_fee_from_amount: bool,
     pub fee_rate_override_sat_per_vbyte: Option<f64>,
     /// Send the whole balance of the asset.

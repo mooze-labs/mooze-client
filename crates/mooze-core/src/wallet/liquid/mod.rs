@@ -652,13 +652,20 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
 
     /// Builds (does not sign) the PSET for a request.
     ///
-    /// L-BTC (or no asset): [`Self::build_lbtc_send`]; `drain` or
-    /// `subtract_fee_from_amount` drains. Other assets: the amount is in the
-    /// asset's base units, `drain` sends the whole asset balance, and the
-    /// fee is paid in L-BTC.
+    /// L-BTC (or no asset): [`Self::build_lbtc_send`]; `drain` drains.
+    /// Other assets: the amount is in the asset's base units, `drain` sends
+    /// the whole asset balance, and the fee is paid in L-BTC.
+    ///
+    /// `subtract_fee_from_amount` fails with [`Error::InvalidInput`] before
+    /// anything is built: LWK cannot take the fee out of one recipient's
+    /// amount, and building it as a drain sent the whole L-BTC balance
+    /// instead of the amount asked.
     pub async fn build_send(&mut self, request: &SendRequest) -> Result<BuiltLiquidSend> {
         if request.chain != CHAIN {
             return Err(svc(format!("liquid service only handles Liquid sends (got: {})", request.chain.as_str())));
+        }
+        if request.subtract_fee_from_amount {
+            return Err(Error::invalid("subtract_fee_from_amount is not supported; drain sends the whole balance"));
         }
         let destination = request.destination.trim().to_owned();
         if destination.is_empty() {
@@ -668,9 +675,13 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let asset_id = match &request.asset_id {
             Some(a) if a != policy => a.clone(),
             _ => {
-                let drain = request.drain || request.subtract_fee_from_amount;
                 let d = self
-                    .build_lbtc_send(&destination, request.amount_sat, request.fee_rate_override_sat_per_vbyte, drain)
+                    .build_lbtc_send(
+                        &destination,
+                        request.amount_sat,
+                        request.fee_rate_override_sat_per_vbyte,
+                        request.drain,
+                    )
                     .await?;
                 // Preserve the actual network policy asset in outgoing records.
                 return Ok(BuiltLiquidSend {
@@ -961,7 +972,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             asset_id: Some(built.asset_id),
             amount_sat,
             fee_sat: built.fee_sat,
-            drain: request.drain || request.subtract_fee_from_amount,
+            drain: request.drain,
             inputs,
             expires_at_ms,
         })
@@ -1536,6 +1547,36 @@ mod tests {
         let again = block_on(w.send_onchain(&request, ABANDON));
         assert!(again.is_err());
         assert!(!matches!(again, Err(Error::SubmissionUnknown { .. })), "nothing was broadcast: {again:?}");
+    }
+
+    // Taking the fee out of an amount is refused on every path, for L-BTC
+    // and for other assets, before anything is built or journaled. Before,
+    // an L-BTC send of 10 000 with it drained the whole 100 000.
+    #[test]
+    fn a_send_that_subtracts_its_fee_is_refused_and_never_drains() {
+        let kv = MemoryKv::new();
+        let mut w = funded_testnet(kv.clone(), EndpointResolver::new(Default::default(), 1));
+        let mut request = SendRequest::new(CHAIN, w.wollet.address(Some(1)).unwrap().address().to_string(), 10_000);
+        request.fee_rate_override_sat_per_vbyte = Some(0.1);
+        request.subtract_fee_from_amount = true;
+        let mut drain = request.clone();
+        drain.drain = true;
+        let mut asset = request.clone();
+        asset.asset_id = Some(crate::domain::USDT_ASSET_ID.into());
+        let refused = |e: Error| matches!(&e, Error::InvalidInput(m) if m.contains("subtract_fee_from_amount"));
+
+        for r in [&request, &drain, &asset] {
+            assert!(refused(block_on(w.build_send(r)).unwrap_err()));
+            assert!(refused(block_on(w.estimate_fee(r)).unwrap_err()));
+            assert!(refused(block_on(w.prepare_draft(r)).unwrap_err()));
+            assert!(refused(block_on(w.send_onchain(r, ABANDON)).unwrap_err()));
+        }
+
+        assert!(block_on(OperationJournal::new(kv, At(1_000)).list()).unwrap().is_empty());
+        // The same amount without the flag: exactly that amount.
+        request.subtract_fee_from_amount = false;
+        let draft = block_on(w.prepare_draft(&request)).unwrap();
+        assert_eq!((draft.amount_sat, draft.drain), (10_000, false));
     }
 
     #[test]
