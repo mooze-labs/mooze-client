@@ -8,6 +8,7 @@ import 'amount_detection_provider.dart';
 import 'amount_provider.dart';
 import 'detected_amount_provider.dart';
 import 'network_detection_provider.dart';
+import 'payment_input.dart';
 import 'qr_validation_service.dart';
 import 'selected_asset_provider.dart';
 import 'send_form_session.dart';
@@ -18,9 +19,10 @@ import 'send_validation_controller.dart';
 ///
 /// One entry point for every source so the QR scanner, the clipboard paste
 /// button, the clipboard suggestion banner and incoming deep links all behave
-/// the same: validate, keep the full URI in [addressStateProvider] (so the
-/// amount and asset detection keep working), show only the bare address in
-/// the text field, and switch the selected asset to the detected network.
+/// the same: validate, keep the full URI in its canonical case
+/// ([normalizePaymentInput]) in [addressStateProvider] (so the amount and
+/// asset detection keep working), show only the bare address in the text
+/// field, and switch the selected asset to the detected network.
 class PaymentRequestApplier {
   PaymentRequestApplier._();
 
@@ -54,7 +56,11 @@ class PaymentRequestApplier {
   }
 
   /// Strips a BIP21-style scheme and query so only the address is shown.
-  static String displayAddress(String data) {
+  ///
+  /// The address is shown in its canonical case, the one that is paid. A
+  /// bech32 address in mixed case is shown as entered.
+  static String displayAddress(String input) {
+    final data = normalizePaymentInput(input).getOrElse((_) => input);
     final lower = data.toLowerCase();
     if (!_uriPrefixes.any(lower.startsWith)) return data;
     try {

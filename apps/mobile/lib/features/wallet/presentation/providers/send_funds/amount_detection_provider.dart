@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_input.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_query.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
@@ -31,8 +32,14 @@ class AmountDetectionService {
       return _extractLightningAmount(cleanInput);
     }
 
-    if (cleanInput.contains('?')) {
-      return _extractQueryParameters(cleanInput);
+    // Read in the canonical case, as validation reads it: an uppercase
+    // request asks for the same asset and amount, and a bech32 address in
+    // mixed case asks for nothing.
+    final request = normalizePaymentInput(cleanInput).toNullable();
+    if (request == null) return const AmountDetectionResult();
+
+    if (request.contains('?')) {
+      return _extractQueryParameters(request);
     }
 
     return const AmountDetectionResult();
