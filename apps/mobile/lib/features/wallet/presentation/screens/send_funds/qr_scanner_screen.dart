@@ -13,7 +13,11 @@ import 'package:mooze_mobile/shared/widgets.dart';
 /// [QrScannerView] draws the camera and its chrome. This screen checks the
 /// code, applies a valid payment request to the send flow, and closes.
 class QRCodeScannerScreen extends ConsumerStatefulWidget {
-  const QRCodeScannerScreen({super.key});
+  const QRCodeScannerScreen({super.key, this.debugPreview});
+
+  /// Stands in for the camera preview, which needs a device.
+  @visibleForTesting
+  final Widget? debugPreview;
 
   @override
   ConsumerState<QRCodeScannerScreen> createState() =>
@@ -69,6 +73,7 @@ class _QRCodeScannerScreenState extends ConsumerState<QRCodeScannerScreen> {
       detail: t.qr_scanner_supported_networks,
       found: !isScanning,
       onCode: _onCode,
+      debugPreview: widget.debugPreview,
     );
   }
 }

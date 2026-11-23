@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 
+import 'payment_input.dart';
+
 enum NetworkType { bitcoin, liquid, unknown }
 
 class NetworkDetectionService {
@@ -18,16 +20,24 @@ class NetworkDetectionService {
         RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(a);
   }
 
-  static NetworkType detectNetworkType(String address) {
+  static NetworkType detectNetworkType(String input) {
     final log = AppLoggerService();
 
-    if (address.isEmpty) {
+    if (input.isEmpty) {
       log.debug(_tag, 'detectNetworkType called with empty address');
       return NetworkType.unknown;
     }
 
-    if (isLightningAddress(address)) {
+    if (isLightningAddress(input)) {
       log.debug(_tag, 'Rejected: Lightning is not a supported destination');
+      return NetworkType.unknown;
+    }
+
+    // The prefixes below are matched on the canonical form: an uppercase
+    // bech32 address or scheme is in lowercase there, base58 is untouched.
+    final address = normalizePaymentInput(input).toNullable();
+    if (address == null) {
+      log.debug(_tag, 'Rejected: a bech32 address in mixed case');
       return NetworkType.unknown;
     }
 

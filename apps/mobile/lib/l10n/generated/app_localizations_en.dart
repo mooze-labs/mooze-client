@@ -1410,6 +1410,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get developer_action_clear_logs_tooltip => 'Clear all logs';
 
   @override
+  String get developer_action_force_crash => 'Force a crash';
+
+  @override
+  String get developer_action_force_crash_subtitle =>
+      'Debug only · lands in the export';
+
+  @override
+  String get developer_action_force_crash_tooltip =>
+      'Throws an error nobody catches';
+
+  @override
   String get developer_bitcoin_tip => 'Bitcoin tip';
 
   @override
@@ -5110,6 +5121,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_balance_change_unit_hint => 'Change unit';
+
+  @override
+  String wallet_balance_partial(String assets) {
+    return 'Excluding $assets: price unavailable';
+  }
 
   @override
   String get wallet_amount_hidden => 'Amount hidden';
