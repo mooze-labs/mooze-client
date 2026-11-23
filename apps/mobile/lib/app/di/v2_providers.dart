@@ -43,8 +43,10 @@ import '../../infra/storage/asset_catalog_impl.dart';
 import '../../infra/storage/notified_tx_registry_impl.dart';
 import '../../infra/storage/secure_credential_store_impl.dart';
 import '../../infra/storage/transaction_store_impl.dart';
+import '../../services/app_logger_service.dart' show AppLoggerService;
 import '../../shared/clock/clock.dart';
 import '../../shared/infra/db/providers/app_database_provider.dart';
+import '../../shared/logging/app_logger_bridge.dart';
 import '../../shared/logging/structured_logger.dart';
 import '../lifecycle/app_lifecycle_controller.dart';
 import '../lifecycle/app_lifecycle_controller_impl.dart';
@@ -55,8 +57,12 @@ import 'wallet_cleanup_hooks.dart';
 
 final clockProvider = Provider<Clock>((_) => const SystemClock());
 
-final loggerProvider = Provider<StructuredLogger>((_) {
-  return ConsoleStructuredLogger.forBuild();
+final loggerProvider = Provider<StructuredLogger>((ref) {
+  final logger = ConsoleStructuredLogger.forBuild();
+  // The records also reach the app logger, which the support export reads.
+  final bridge = bridgeToAppLogger(logger, AppLoggerService());
+  ref.onDispose(bridge.cancel);
+  return logger;
 });
 
 final platformInitializerProvider = Provider<PlatformInitializer>(
