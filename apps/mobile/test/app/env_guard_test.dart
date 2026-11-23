@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Batch;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/app/env_guard.dart';
@@ -46,6 +48,18 @@ class _HangingLogger implements AppLoggerService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// A database whose batches land a while after they are sent: the logger's
+/// wiring returns before its first write is done.
+class _SlowBatchDatabase extends AppDatabase {
+  _SlowBatchDatabase() : super(NativeDatabase.memory());
+
+  @override
+  Future<void> batch(FutureOr<void> Function(Batch batch) runInBatch) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return super.batch(runInBatch);
+  }
 }
 
 void main() {
@@ -180,6 +194,21 @@ void main() {
         });
       },
     );
+
+    test('a slow database: it waits for the write before it exits', () async {
+      final slow = _SlowBatchDatabase();
+      await expectLater(
+        guard({
+          'BACKEND_API_URL': 'http://api.mooze.app',
+        }, database: () => slow).check(),
+        exited,
+      );
+
+      expect(fileAtExit, contains('[CRITICAL] [Env]'));
+      expect((await slow.getAllLogs()).single.tag, EnvGuard.tag);
+      logger.dispose();
+      await slow.close();
+    });
 
     test('a host off the allowlist', () async {
       await expectLater(
