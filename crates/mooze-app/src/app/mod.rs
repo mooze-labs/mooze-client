@@ -9,6 +9,7 @@ mod pix;
 mod swap;
 pub(crate) mod wallets;
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -86,6 +87,9 @@ impl<P: Platform> Inner<P> {
 pub(crate) struct PixPolls {
     pub(crate) polls: Vec<DepositPoll>,
     pub(crate) generation: u64,
+    /// Deposits that a running tick took. `pix_resume_polls` leaves them to
+    /// it, so a deposit is never polled twice.
+    pub(crate) in_flight: BTreeSet<String>,
 }
 
 /// Session provider that runs one token operation at a time.

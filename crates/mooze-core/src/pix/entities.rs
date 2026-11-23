@@ -29,12 +29,15 @@ pub enum DepositStatus {
     BroadcastedRefund,
     FinishedRefund,
     Timeout,
+    /// Local only: the payment window passed and the server still said
+    /// `pending`, or did not answer. Not terminal: the app keeps checking.
+    ExpiredLocal,
     Unknown,
 }
 
 impl DepositStatus {
     /// Every status, in declaration order.
-    pub const ALL: [DepositStatus; 18] = [
+    pub const ALL: [DepositStatus; 19] = [
         DepositStatus::Pending,
         DepositStatus::UnderReview,
         DepositStatus::Processing,
@@ -52,6 +55,7 @@ impl DepositStatus {
         DepositStatus::BroadcastedRefund,
         DepositStatus::FinishedRefund,
         DepositStatus::Timeout,
+        DepositStatus::ExpiredLocal,
         DepositStatus::Unknown,
     ];
 
@@ -75,6 +79,7 @@ impl DepositStatus {
             "broadcasted_refund" => Self::BroadcastedRefund,
             "finished_refund" => Self::FinishedRefund,
             "timeout" => Self::Timeout,
+            "expired_local" => Self::ExpiredLocal,
             _ => Self::Unknown,
         }
     }
@@ -99,6 +104,7 @@ impl DepositStatus {
             Self::BroadcastedRefund => "broadcasted_refund",
             Self::FinishedRefund => "finished_refund",
             Self::Timeout => "timeout",
+            Self::ExpiredLocal => "expired_local",
             Self::Unknown => "unknown",
         }
     }
@@ -123,6 +129,7 @@ impl DepositStatus {
             Self::BroadcastedRefund => "broadcastedRefund",
             Self::FinishedRefund => "finishedRefund",
             Self::Timeout => "timeout",
+            Self::ExpiredLocal => "expiredLocal",
             Self::Unknown => "unknown",
         }
     }
@@ -358,6 +365,7 @@ mod tests {
         assert_eq!(s, DepositStatus::ProcessingRefund);
         assert_eq!(serde_json::to_value(DepositStatus::UnderReview).unwrap(), json!("under_review"));
         assert_eq!(DepositStatus::FundsPrepared.camel_name(), "fundsPrepared");
+        assert_eq!(DepositStatus::from_api_str("expired_local").camel_name(), "expiredLocal");
     }
 
     #[test]

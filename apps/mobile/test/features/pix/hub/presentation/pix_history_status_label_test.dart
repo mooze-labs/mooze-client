@@ -87,6 +87,25 @@ void main() {
     expect(find.text('Em processamento'), findsNothing);
   });
 
+  testWidgets('a deposit past its payment window that the server has not '
+      'confirmed waits for confirmation, never reads "Expirado"', (
+    tester,
+  ) async {
+    final transaction = pixTransactionFromDeposit(
+      _deposit(DepositStatus.expiredLocal),
+    );
+    await _pump(tester, transaction);
+
+    expect(transaction.status, PixTransactionStatus.pending);
+    expect(_chipText(tester), 'Aguardando confirmação');
+    expect(find.text('Expirado'), findsNothing);
+    expect(
+      DepositStatus.fromString('expired_local'),
+      DepositStatus.expiredLocal,
+    );
+    expect(DepositStatus.expiredLocal.toApiString, 'expired_local');
+  });
+
   testWidgets('a deposit under bank review reads "Revisão bancária"', (
     tester,
   ) async {

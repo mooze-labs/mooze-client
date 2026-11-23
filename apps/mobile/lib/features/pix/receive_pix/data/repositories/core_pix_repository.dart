@@ -16,7 +16,9 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 /// The core stores the deposits, calls the backend with the session token
 /// and tracks the deposit statuses. This class owns the poll timer: while
 /// the core polls at least one deposit, a `Timer.periodic` calls
-/// `pixPollTick` and forwards the changes to [statusUpdates].
+/// `pixPollTick` and forwards the changes to [statusUpdates]. The core
+/// keeps its polls in memory: [resumePolling] brings back the stored
+/// deposits that still wait for the server.
 class CorePixRepository implements PixRepository {
   /// Creates the repository before the core is open. Every call awaits
   /// [core]. [pollInterval] defaults to the core `pixPollIntervalMs`.
@@ -70,6 +72,23 @@ class CorePixRepository implements PixRepository {
       _startPolling();
       return deposit;
     });
+  }
+
+  @override
+  Future<void> resumePolling() async {
+    if (_disposed) return;
+    try {
+      final core = await _core;
+      final polled = await core.pixResumePolls();
+      if (_disposed || polled == 0) return;
+      _startPolling();
+      // A deposit paid while the app was away shows up now, not one
+      // interval later.
+      await _tick();
+    } catch (e) {
+      // The next resume tries again.
+      if (kDebugMode) debugPrint('[CorePixRepository] resume failed: $e');
+    }
   }
 
   @override

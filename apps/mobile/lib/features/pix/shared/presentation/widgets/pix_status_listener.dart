@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:mooze_mobile/app/di/v2_providers.dart';
+import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,12 @@ import 'package:mooze_mobile/features/pix/shared/presentation/screens/pix_error_
 import 'package:mooze_mobile/routes.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 
+/// Shows the outcome of a Pix deposit, and keeps the deposits polled.
+///
+/// The core keeps its polls in memory, so a restart loses them. Once the
+/// app is ready, and each time it comes back from the background (the
+/// payer often pays in the bank app), the deposits that still wait for the
+/// server are polled again.
 class PixStatusListener extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -20,14 +28,24 @@ class PixStatusListener extends ConsumerStatefulWidget {
   ConsumerState<PixStatusListener> createState() => _PixStatusListenerState();
 }
 
-class _PixStatusListenerState extends ConsumerState<PixStatusListener> {
+class _PixStatusListenerState extends ConsumerState<PixStatusListener>
+    with WidgetsBindingObserver {
   StreamSubscription<PixStatusEvent>? _subscription;
   ProviderSubscription<PixRepository>? _repositorySubscription;
+  ProviderSubscription<AsyncValue<AppState>>? _appStateSubscription;
   final Set<String> _processedDeposits = {};
+
+  /// The wallet is open: the core can read the deposits and the session.
+  bool _appReady = false;
+
+  /// The app left the foreground since the last resume. A Face ID prompt
+  /// or a system sheet only makes it inactive, which does not count.
+  bool _wasInBackground = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _subscribeToRepository(ref.read(pixRepositoryProvider));
     _repositorySubscription = ref.listenManual(pixRepositoryProvider, (
       previous,
@@ -35,7 +53,43 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener> {
     ) {
       _subscription?.cancel();
       _subscribeToRepository(next);
+      // A new repository polls nothing yet.
+      _resumePolling();
     });
+    _appStateSubscription = ref.listenManual<AsyncValue<AppState>>(
+      appStateProvider,
+      (previous, next) {
+        final ready = next.valueOrNull?.phase == AppPhase.ready;
+        if (ready == _appReady) return;
+        _appReady = ready;
+        _resumePolling();
+      },
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        _wasInBackground = true;
+        break;
+      case AppLifecycleState.resumed:
+        if (_wasInBackground) {
+          _wasInBackground = false;
+          _resumePolling();
+        }
+        break;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  void _resumePolling() {
+    if (!_appReady || !mounted) return;
+    unawaited(ref.read(pixRepositoryProvider).resumePolling());
   }
 
   void _subscribeToRepository(PixRepository repository) {
@@ -154,8 +208,10 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
     _repositorySubscription?.close();
+    _appStateSubscription?.close();
     super.dispose();
   }
 

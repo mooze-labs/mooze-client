@@ -5,9 +5,14 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/data/models/pix_status_event.dart';
 
 abstract class PixRepository {
-  /// Status changes of the deposits created in this session, plus one
-  /// `pending` event for each new deposit.
+  /// Status changes of the polled deposits, plus one `pending` event for
+  /// each new deposit.
   Stream<PixStatusEvent> get statusUpdates;
+
+  /// Polls again the stored deposits that still wait for the server, and
+  /// checks them now. Polls live in memory, so call it when the app is
+  /// ready and when it comes back to the foreground. Never throws.
+  Future<void> resumePolling();
 
   /// Creates a deposit. A null [address] pays to a new address of the
   /// Liquid wallet.

@@ -68,19 +68,22 @@ impl<P: Platform> App<P> {
         }
     }
 
-    /// Runs one poll tick for every deposit created in this session and
-    /// returns the status changes. Expired and changed deposits stop polling.
+    /// Runs one poll tick for every polled deposit and returns the status
+    /// changes. A deposit stops polling when the server moves it past
+    /// `pending`. Past the local timeout it becomes `expired_local` and is
+    /// checked less often; only the server makes it `expired`.
     pub async fn pix_poll_tick(&self) -> Result<Vec<PixStatusEventDto>> {
         let inner = &self.inner;
         let (mut polls, generation) = self.pix_take_polls();
         if polls.is_empty() {
             return Ok(Vec::new());
         }
+        let taken: Vec<String> = polls.iter().map(|p| p.deposit_id.clone()).collect();
         let service = match pix_service(inner).await {
             Ok(s) => s,
             Err(e) => {
                 // Keep the polls for the next tick.
-                self.pix_restore_polls(polls, generation);
+                self.pix_restore_polls(&taken, polls, generation);
                 return Err(e);
             }
         };
@@ -89,20 +92,52 @@ impl<P: Platform> App<P> {
             events.extend(service.poll_tick(poll, inner.platform.clock().now_ms()).await);
         }
         polls.retain(|p| !p.is_finished());
-        self.pix_restore_polls(polls, generation);
+        self.pix_restore_polls(&taken, polls, generation);
         Ok(events.into_iter().map(Into::into).collect())
+    }
+
+    /// Polls again the stored deposits that wait for the server (`pending`
+    /// or `expired_local`, within the re-check window), and makes every
+    /// poll fetch at the next tick. Call it when the app is ready and when
+    /// it comes back to the foreground: polls live in memory only, so a
+    /// restart loses them. Returns the number of polled deposits.
+    pub async fn pix_resume_polls(&self) -> Result<u32> {
+        let now = self.inner.platform.clock().now_ms();
+        let generation = self.inner.pix_polls.lock().unwrap_or_else(|e| e.into_inner()).generation;
+        let stored = DepositStore::new(self.inner.platform.kv()).get_deposits(None, None).await?;
+        let mut state = self.inner.pix_polls.lock().unwrap_or_else(|e| e.into_inner());
+        for poll in &mut state.polls {
+            poll.fetch_now();
+        }
+        // A cancel during the read (wallet delete or import) wins.
+        let stored = if state.generation == generation { stored } else { Vec::new() };
+        for rec in &stored {
+            let Some(poll) = DepositPoll::resume(&rec.to_deposit(), now) else { continue };
+            let id = &poll.deposit_id;
+            if state.in_flight.contains(id) || state.polls.iter().any(|p| &p.deposit_id == id) {
+                continue;
+            }
+            state.polls.push(poll);
+        }
+        Ok((state.polls.len() + state.in_flight.len()) as u32)
     }
 
     /// Takes every active poll with the current cancel generation.
     pub(crate) fn pix_take_polls(&self) -> (Vec<DepositPoll>, u64) {
         let mut state = self.inner.pix_polls.lock().unwrap_or_else(|e| e.into_inner());
-        (std::mem::take(&mut state.polls), state.generation)
+        let polls = std::mem::take(&mut state.polls);
+        state.in_flight.extend(polls.iter().map(|p| p.deposit_id.clone()));
+        (polls, state.generation)
     }
 
     /// Puts polls back unless `pix_cancel_polls` ran since they were taken.
-    pub(crate) fn pix_restore_polls(&self, polls: Vec<DepositPoll>, generation: u64) {
+    /// `taken` are the ids of every poll the tick took, finished or not.
+    pub(crate) fn pix_restore_polls(&self, taken: &[String], polls: Vec<DepositPoll>, generation: u64) {
         let mut state = self.inner.pix_polls.lock().unwrap_or_else(|e| e.into_inner());
         if state.generation == generation {
+            for id in taken {
+                state.in_flight.remove(id);
+            }
             state.polls.extend(polls);
         }
     }
@@ -116,6 +151,7 @@ impl<P: Platform> App<P> {
     pub async fn pix_cancel_polls(&self) -> Result<()> {
         let mut state = self.inner.pix_polls.lock().unwrap_or_else(|e| e.into_inner());
         state.polls.clear();
+        state.in_flight.clear();
         state.generation += 1;
         Ok(())
     }
@@ -137,7 +173,8 @@ impl<P: Platform> App<P> {
     /// Refreshes deposits from the backend and returns the stored ones with
     /// these ids (Dart `updateDepositDetails`).
     pub async fn pix_update_deposit_details(&self, deposit_ids: Vec<String>) -> Result<Vec<PixDepositDto>> {
-        let list = pix_service(&self.inner).await?.update_deposit_details(&deposit_ids).await?;
+        let now = self.inner.platform.clock().now_ms();
+        let list = pix_service(&self.inner).await?.update_deposit_details(&deposit_ids, now).await?;
         Ok(list.into_iter().map(Into::into).collect())
     }
 
@@ -145,8 +182,9 @@ impl<P: Platform> App<P> {
     /// non-terminal ones. A failed refresh returns the local data.
     pub async fn pix_history(&self, limit: Option<u32>, offset: Option<u32>) -> Result<Vec<PixDepositDto>> {
         let (limit, offset) = (limit.map(|l| l as usize), offset.map(|o| o as usize));
+        let now = self.inner.platform.clock().now_ms();
         let list = match pix_service(&self.inner).await {
-            Ok(service) => service.get_pix_history(limit, offset).await?,
+            Ok(service) => service.get_pix_history(limit, offset, now).await?,
             // Without a session, show what is stored.
             Err(_) => DepositStore::new(self.inner.platform.kv())
                 .get_deposits(limit, offset)
@@ -308,8 +346,143 @@ mod tests {
         let (polls, generation) = app.pix_take_polls();
         assert_eq!(polls.len(), 1);
         block_on(app.pix_cancel_polls()).unwrap();
-        app.pix_restore_polls(polls, generation);
+        app.pix_restore_polls(&["dep-2".into()], polls, generation);
         assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0, "the cancel must not be undone");
+    }
+
+    const MIN: u64 = 60_000;
+
+    fn status_url(id: &str) -> String {
+        format!("{}/transactions/status?ids={id}", mooze_core::api::DEFAULT_BASE_URL)
+    }
+
+    fn answer_status(plat: &crate::testing::TestPlatform, id: &str, status: &str) {
+        plat.http.on_json(
+            HttpMethod::Get,
+            &status_url(id),
+            200,
+            json!({"data": [{"id": id, "status": status, "amount_in_cents": 1000, "asset_amount": 970000}]}),
+        );
+    }
+
+    fn status_requests(plat: &crate::testing::TestPlatform, id: &str) -> usize {
+        plat.http.requests().iter().filter(|r| r.url == status_url(id)).count()
+    }
+
+    /// Stores a deposit as a previous run of the app left it.
+    fn stored(plat: &crate::testing::TestPlatform, id: &str, status: &str, age_ms: u64) {
+        let store = DepositStore::new(plat.kv.clone());
+        let created = plat.clock.now_ms() - age_ms;
+        block_on(store.add_new_deposit(id, "qr", DEPIX_ASSET_ID, 1000, created)).unwrap();
+        block_on(store.update_deposit_status(id, status)).unwrap();
+    }
+
+    #[test]
+    fn a_restart_resumes_the_deposits_that_wait_for_the_server() {
+        let (app, plat) = open_test_app();
+        ready_session(&plat);
+        stored(&plat, "paid-late", "pending", 25 * MIN);
+        stored(&plat, "waiting", "expired_local", 2 * 24 * 60 * MIN);
+        stored(&plat, "done", "depix_sent", 5 * MIN);
+        stored(&plat, "too-old", "pending", 8 * 24 * 60 * MIN);
+        answer_status(&plat, "paid-late", "depix_sent");
+        answer_status(&plat, "waiting", "pending");
+
+        // Polls live in memory: a new run polls nothing until it resumes.
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0);
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 2);
+
+        let events = block_on(app.pix_poll_tick()).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!((events[0].deposit_id.as_str(), events[0].status), ("paid-late", DepositStatusDto::DepixSent));
+        let status = |id: &str| block_on(app.pix_get_deposit(id.into())).unwrap().unwrap().status;
+        assert_eq!(status("paid-late"), DepositStatusDto::DepixSent);
+        assert_eq!(status("waiting"), DepositStatusDto::ExpiredLocal);
+        assert_eq!(status("too-old"), DepositStatusDto::Pending);
+        assert_eq!((status_requests(&plat, "done"), status_requests(&plat, "too-old")), (0, 0));
+
+        // The unconfirmed deposit is still checked, once.
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_new_deposit_past_the_local_timeout_waits_for_the_server() {
+        let (app, plat) = open_test_app();
+        ready_session(&plat);
+        plat.http.on_json(
+            HttpMethod::Post,
+            &format!("{}/v2/transactions", mooze_core::api::DEFAULT_BASE_URL),
+            200,
+            json!({"data": {"transaction_id": "dep-4", "qr_copy_paste": "qr", "qr_image_url": "https://img"}}),
+        );
+        let created = plat.clock.now_ms();
+        let id = block_on(app.pix_create_deposit(1000, DEPIX_ASSET_ID.into(), None, Some("lq1test".into())))
+            .unwrap()
+            .deposit_id;
+        answer_status(&plat, &id, "pending");
+
+        plat.clock.set(created + 21 * MIN + 1);
+        let events = block_on(app.pix_poll_tick()).unwrap();
+        assert_eq!(events[0].status, DepositStatusDto::ExpiredLocal);
+        assert_eq!(block_on(app.pix_get_deposit(id.clone())).unwrap().unwrap().status, DepositStatusDto::ExpiredLocal);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1, "not terminal");
+
+        // The next check backs off; coming back to the foreground checks now.
+        plat.clock.set(created + 21 * MIN + 2);
+        assert!(block_on(app.pix_poll_tick()).unwrap().is_empty());
+        assert_eq!(status_requests(&plat, &id), 1);
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
+        answer_status(&plat, &id, "paid");
+        let events = block_on(app.pix_poll_tick()).unwrap();
+        assert_eq!(status_requests(&plat, &id), 2);
+        assert_eq!(events[0].status, DepositStatusDto::Paid);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_history_keeps_a_late_pending_as_expired_local() {
+        let (app, plat) = open_test_app();
+        ready_session(&plat);
+        stored(&plat, "late", "pending", 25 * MIN);
+        stored(&plat, "fresh", "pending", 5 * MIN);
+        answer_status(&plat, "late", "pending");
+        plat.http.on_json(
+            HttpMethod::Get,
+            &format!("{}/transactions/status?ids=fresh&ids=late", mooze_core::api::DEFAULT_BASE_URL),
+            200,
+            json!({"data": [{"id": "fresh", "status": "pending", "amount_in_cents": 1000},
+                            {"id": "late", "status": "pending", "amount_in_cents": 1000}]}),
+        );
+
+        let list = block_on(app.pix_update_deposit_details(vec!["late".into()])).unwrap();
+        assert_eq!(list[0].status, DepositStatusDto::ExpiredLocal);
+
+        stored(&plat, "late", "pending", 25 * MIN);
+        let list = block_on(app.pix_history(None, None)).unwrap();
+        let status = |id: &str| list.iter().find(|d| d.deposit_id == id).unwrap().status;
+        assert_eq!((status("late"), status("fresh")), (DepositStatusDto::ExpiredLocal, DepositStatusDto::Pending));
+    }
+
+    #[test]
+    fn a_resume_during_a_tick_leaves_the_deposit_to_the_tick() {
+        let (app, plat) = open_test_app();
+        stored(&plat, "dep-3", "pending", MIN);
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
+
+        let (polls, generation) = app.pix_take_polls();
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0, "the tick holds it");
+        app.pix_restore_polls(&["dep-3".into()], polls, generation);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
+
+        // A cancel drops what the tick holds: the next resume polls it anew.
+        let (polls, generation) = app.pix_take_polls();
+        block_on(app.pix_cancel_polls()).unwrap();
+        assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
+        app.pix_restore_polls(&["dep-3".into()], polls, generation);
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
     }
 
     #[test]

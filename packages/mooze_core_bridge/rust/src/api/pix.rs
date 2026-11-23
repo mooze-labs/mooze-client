@@ -3,7 +3,8 @@
 //! Thin wrappers over `mooze_app`. The pure helpers call `mooze_app::rules`
 //! synchronously; the `MoozeCore` methods delegate to the facade.
 //!
-//! The core runs no timers for Dart. After `pixCreateDeposit`, call
+//! The core runs no timers for Dart. After `pixCreateDeposit`, and after
+//! `pixResumePolls` when the app is ready or back in the foreground, call
 //! `pixPollTick` every `pixPollIntervalMs` and handle the events it returns.
 
 use flutter_rust_bridge::frb;
@@ -92,11 +93,21 @@ impl MoozeCore {
         delegate!(self.pix_create_deposit(amount_in_cents, asset_id, tax_id_number, address))
     }
 
-    /// Runs one poll tick for every deposit created in this session and
-    /// returns the status changes (Dart `statusUpdates` stream). Call it
-    /// every `pixPollIntervalMs`. Expired and changed deposits stop polling.
+    /// Runs one poll tick for every polled deposit and returns the status
+    /// changes (Dart `statusUpdates` stream). Call it every
+    /// `pixPollIntervalMs`. A deposit stops polling when the server moves it
+    /// past `pending`. Past the local timeout it is `expiredLocal`, checked
+    /// less often; only the server makes it `expired`.
     pub async fn pix_poll_tick(&self) -> Result<Vec<PixStatusEventDto>, CoreError> {
         delegate!(self.pix_poll_tick())
+    }
+
+    /// Polls again the stored deposits that wait for the server (`pending`
+    /// or `expiredLocal`, up to 7 days old), and makes every poll fetch at
+    /// the next tick. Call it when the app is ready and when it comes back
+    /// to the foreground. Returns the number of polled deposits.
+    pub async fn pix_resume_polls(&self) -> Result<u32, CoreError> {
+        delegate!(self.pix_resume_polls())
     }
 
     /// Number of deposits still polled.

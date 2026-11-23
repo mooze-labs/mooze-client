@@ -184,6 +184,68 @@ void main() {
     });
   });
 
+  group('resumePolling', () {
+    // A long interval: every tick seen is the one the resume runs at once.
+    late CorePixRepository resumed;
+
+    setUp(() {
+      resumed = CorePixRepository(
+        core: Future.value(core),
+        pollInterval: const Duration(hours: 1),
+      );
+    });
+
+    tearDown(() => resumed.dispose());
+
+    test('polls the deposits the core resumed and checks them now', () async {
+      when(() => core.pixResumePolls()).thenAnswer((_) async => 1);
+      when(() => core.pixPollTick()).thenAnswer(
+        (_) async => [
+          PixStatusEventDto(
+            depositId: 'dep-1',
+            status: DepositStatusDto.depixSent,
+          ),
+        ],
+      );
+      when(() => core.pixActivePolls()).thenAnswer((_) async => 1);
+      final events = <PixStatusEvent>[];
+      resumed.statusUpdates.listen(events.add);
+
+      await resumed.resumePolling();
+      await Future<void>.delayed(Duration.zero);
+
+      verify(() => core.pixPollTick()).called(1);
+      expect(events.single.depositId, 'dep-1');
+      expect(events.single.status, DepositStatus.depixSent);
+      expect(resumed.isPolling, isTrue);
+    });
+
+    test('does not poll when no deposit waits for the server', () async {
+      when(() => core.pixResumePolls()).thenAnswer((_) async => 0);
+
+      await resumed.resumePolling();
+
+      expect(resumed.isPolling, isFalse);
+      verifyNever(() => core.pixPollTick());
+    });
+
+    test('a failing core neither throws nor polls', () async {
+      when(() => core.pixResumePolls()).thenThrow(StateError('locked'));
+
+      await resumed.resumePolling();
+
+      expect(resumed.isPolling, isFalse);
+    });
+
+    test('does nothing after dispose', () async {
+      resumed.dispose();
+
+      await resumed.resumePolling();
+
+      verifyNever(() => core.pixResumePolls());
+    });
+  });
+
   group('reads', () {
     test('getDeposit maps a stored deposit, or none', () async {
       when(() => core.pixGetDeposit(depositId: 'dep-1')).thenAnswer(

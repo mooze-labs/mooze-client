@@ -20,6 +20,10 @@ enum DepositStatus {
   broadcastedRefund,
   finishedRefund,
   timeout,
+
+  /// The payment window passed and the server has not confirmed anything
+  /// yet. Not terminal: only the server makes a deposit expired.
+  expiredLocal,
   unknown;
 
   static DepositStatus fromString(String status) {
@@ -58,6 +62,8 @@ enum DepositStatus {
         return DepositStatus.finishedRefund;
       case 'timeout':
         return DepositStatus.timeout;
+      case 'expired_local':
+        return DepositStatus.expiredLocal;
       default:
         return DepositStatus.unknown;
     }
@@ -106,6 +112,8 @@ extension DepositStatusExtension on DepositStatus {
         return t.pix_deposit_status_completed_label;
       case DepositStatus.timeout:
         return t.pix_deposit_status_expired_label;
+      case DepositStatus.expiredLocal:
+        return t.pix_deposit_status_waiting_confirmation_label;
       case DepositStatus.unknown:
         return t.pix_deposit_status_unknown_label;
     }
@@ -148,6 +156,8 @@ extension DepositStatusExtension on DepositStatus {
         return t.pix_deposit_status_completed_plural;
       case DepositStatus.timeout:
         return t.pix_deposit_status_expired_plural;
+      case DepositStatus.expiredLocal:
+        return t.pix_deposit_status_waiting_confirmation_label;
       case DepositStatus.unknown:
         return t.pix_deposit_status_processing_plural;
     }
@@ -189,6 +199,8 @@ extension DepositStatusExtension on DepositStatus {
         return 'finished_refund';
       case DepositStatus.timeout:
         return 'timeout';
+      case DepositStatus.expiredLocal:
+        return 'expired_local';
       case DepositStatus.unknown:
         return 'unknown';
     }
@@ -230,6 +242,8 @@ extension DepositStatusExtension on DepositStatus {
         return Colors.green;
       case DepositStatus.timeout:
         return Colors.red;
+      case DepositStatus.expiredLocal:
+        return Colors.orange;
       case DepositStatus.unknown:
         return Colors.grey;
     }
