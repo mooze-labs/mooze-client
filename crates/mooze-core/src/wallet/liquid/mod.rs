@@ -292,15 +292,6 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         })
     }
 
-    /// Broadcasts through the configured backend. Returns the txid.
-    async fn broadcast_tx(&mut self, tx: lwk_wollet::elements::Transaction) -> Result<String> {
-        self.broadcast_classified(tx).await.map_err(|f| match f {
-            BroadcastFailure::Rejected(m) | BroadcastFailure::Unknown(m) => {
-                svc(format!("lwk broadcastSignedPset failed: {m}"))
-            }
-        })
-    }
-
     /// Broadcasts through the configured backend. A node answer that the
     /// transaction is already there counts as accepted. Returns the txid.
     async fn broadcast_classified(
@@ -734,22 +725,108 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         Ok(PartiallySignedTransaction::from_tx(tx).to_string())
     }
 
-    /// Extracts and broadcasts a finalized PSET, then syncs (best effort).
-    pub async fn broadcast_pset(&mut self, signed_pset: &str) -> Result<String> {
-        let tx = PartiallySignedTransaction::from_str(signed_pset.trim())
-            .map_err(|e| e.to_string())
-            .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
-            .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))?;
-        let txid = self.broadcast_tx(tx).await?;
+    /// Signs `pset` and writes it to the operation journal as a `kind`
+    /// operation in the `signed` state, before anything goes out. A
+    /// `peg_order_id` ties the record to its peg order.
+    ///
+    /// The coins it spends stay reserved from here on: hand the result to
+    /// [`Self::submit_journaled`], or to [`Self::abandon_journaled`] if it
+    /// will never be broadcast. A signing failure is journaled as failed
+    /// before submit and reserves nothing.
+    pub async fn sign_journaled(
+        &mut self,
+        pset: &str,
+        mnemonic: &str,
+        kind: OperationKind,
+        summary: OperationSummary,
+        peg_order_id: Option<&str>,
+    ) -> Result<SignedLiquidSend> {
+        if mnemonic.is_empty() {
+            return Err(svc("mnemonic not available"));
+        }
+        let amount_sat = summary.amount_sat;
+        let fee_sat = summary.fee_sat;
+        let op = self.ops().begin(kind, summary).await?;
+        if let Some(order_id) = peg_order_id {
+            self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
+        }
+        let signed = self.sign_pset(pset, mnemonic).and_then(|signed| {
+            PartiallySignedTransaction::from_str(signed.trim())
+                .map_err(|e| e.to_string())
+                .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
+                .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))
+        });
+        let tx = match signed {
+            Ok(tx) => tx,
+            Err(e) => {
+                let _ = self.ops().record_failed_before_submit(&op.local_id, &e.to_string()).await;
+                return Err(e);
+            }
+        };
+        let txid = tx.txid().to_string();
+        let inputs = tx.input.iter().map(|i| outpoint_text(&i.previous_output)).collect();
+        let raw = lwk_wollet::elements::encode::serialize_hex(&tx);
+        // Written before any network call: a kill from here on leaves a
+        // record the next start reads as unknown.
+        self.ops().record_signed(&op.local_id, &txid, inputs, raw).await?;
+        Ok(SignedLiquidSend { op_id: op.local_id, txid, amount_sat, fee_sat, tx })
+    }
+
+    /// Signs and journals the peg-out funding of order `order_id`: the
+    /// quoted transaction itself, never built again.
+    pub async fn sign_peg_funding(
+        &mut self,
+        draft: &LiquidSendDraft,
+        mnemonic: &str,
+        order_id: &str,
+    ) -> Result<SignedLiquidSend> {
+        let summary = OperationSummary {
+            destination: draft.destination.clone(),
+            asset_id: Some(self.policy_asset().to_owned()),
+            amount_sat: draft.amount_sat,
+            fee_sat: draft.fee_sat,
+        };
+        self.sign_journaled(&draft.pset, mnemonic, OperationKind::PegOut, summary, Some(order_id)).await
+    }
+
+    /// Broadcasts a send signed by [`Self::sign_journaled`]:
+    ///
+    /// - an accepted broadcast is applied to the wallet at once, so the
+    ///   next build cannot spend the same coins, and the wallet syncs (best
+    ///   effort);
+    /// - an explicit refusal is journaled as rejected;
+    /// - a broadcast that may have reached the network is journaled as
+    ///   unknown, keeps its inputs reserved and fails with
+    ///   [`Error::SubmissionUnknown`], never with a plain error.
+    pub async fn submit_journaled(&mut self, signed: SignedLiquidSend) -> Result<String> {
+        let SignedLiquidSend { op_id, txid, tx, .. } = signed;
+        self.ops().record_submitting(&op_id).await?;
+        match self.broadcast_classified(tx.clone()).await {
+            Ok(_) => {}
+            Err(BroadcastFailure::Rejected(message)) => {
+                let _ = self.ops().record_rejected(&op_id, &message).await;
+                return Err(svc(format!("lwk broadcastSignedPset failed: broadcast rejected: {message}")));
+            }
+            Err(BroadcastFailure::Unknown(message)) => {
+                let _ = self.ops().record_unknown(&op_id, &message).await;
+                return Err(Error::SubmissionUnknown { chain: CHAIN, message });
+            }
+        }
         self.endpoints.report_success(CHAIN);
+        // Best effort: the money already left, and the journal keeps the
+        // inputs reserved meanwhile.
+        let _ = self.wollet.apply_transaction(tx);
+        let _ = self.flush().await;
+        let _ = self.ops().record_submitted(&op_id).await;
         let _ = self.sync().await;
         Ok(txid)
     }
 
-    /// Signs, broadcasts and syncs.
-    pub async fn sign_and_broadcast_pset(&mut self, pset: &str, mnemonic: &str) -> Result<String> {
-        let signed = self.sign_pset(pset, mnemonic)?;
-        self.broadcast_pset(&signed).await
+    /// Drops a send signed by [`Self::sign_journaled`] that will never be
+    /// broadcast: the journal records it as failed before submit, and its
+    /// coins are free again.
+    pub async fn abandon_journaled(&self, signed: SignedLiquidSend, reason: &str) -> Result<()> {
+        self.ops().record_failed_before_submit(&signed.op_id, reason).await.map(|_| ())
     }
 
     /// Builds, signs and broadcasts a send. The caller passes the mnemonic
@@ -819,46 +896,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             amount_sat: send.amount_sat,
             fee_sat: send.fee_sat,
         };
-        let op = self.ops().begin(OperationKind::LiquidSend, summary).await?;
-        let signed = self.sign_pset(&send.pset, mnemonic).and_then(|signed| {
-            PartiallySignedTransaction::from_str(signed.trim())
-                .map_err(|e| e.to_string())
-                .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
-                .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))
-        });
-        let tx = match signed {
-            Ok(tx) => tx,
-            Err(e) => {
-                let _ = self.ops().record_failed_before_submit(&op.local_id, &e.to_string()).await;
-                return Err(e);
-            }
-        };
-        let txid = tx.txid().to_string();
-        let inputs = tx.input.iter().map(|i| outpoint_text(&i.previous_output)).collect();
-        let raw = lwk_wollet::elements::encode::serialize_hex(&tx);
-        // Written before any network call: a kill from here on leaves a
-        // record the next start reads as unknown.
-        self.ops().record_signed(&op.local_id, &txid, inputs, raw).await?;
-        self.ops().record_submitting(&op.local_id).await?;
-        match self.broadcast_classified(tx.clone()).await {
-            Ok(_) => {}
-            Err(BroadcastFailure::Rejected(message)) => {
-                let _ = self.ops().record_rejected(&op.local_id, &message).await;
-                return Err(svc(format!("lwk broadcastSignedPset failed: broadcast rejected: {message}")));
-            }
-            Err(BroadcastFailure::Unknown(message)) => {
-                let _ = self.ops().record_unknown(&op.local_id, &message).await;
-                return Err(Error::SubmissionUnknown { chain: CHAIN, message });
-            }
-        }
-        self.endpoints.report_success(CHAIN);
-        // The wallet sees its coins spent before any sync, so the next build
-        // cannot pick them again. Best effort: the money already left, and
-        // the journal keeps the inputs reserved meanwhile.
-        let _ = self.wollet.apply_transaction(tx);
-        let _ = self.flush().await;
-        let _ = self.ops().record_submitted(&op.local_id).await;
-        let _ = self.sync().await;
+        let signed = self.sign_journaled(&send.pset, mnemonic, OperationKind::LiquidSend, summary, None).await?;
+        let txid = self.submit_journaled(signed).await?;
         let now = self.clock.now_ms();
         let mut tx = Transaction::new(
             txid.clone(),
@@ -888,6 +927,19 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     pub fn has_transaction(&self, txid: &str) -> bool {
         Txid::from_str(txid).ok().and_then(|t| self.wollet.transaction(&t).ok().flatten()).is_some()
     }
+}
+
+/// A transaction signed and journaled by [`LiquidWallet::sign_journaled`],
+/// not broadcast yet.
+#[derive(Debug, Clone)]
+pub struct SignedLiquidSend {
+    /// The journal record.
+    pub op_id: String,
+    pub txid: String,
+    /// What the summary says reaches the destination.
+    pub amount_sat: u64,
+    pub fee_sat: u64,
+    tx: lwk_wollet::elements::Transaction,
 }
 
 /// `txid:vout`, as the journal and the Esplora API write an outpoint. The
@@ -1131,6 +1183,52 @@ mod tests {
             assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
             assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Rejected);
             assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
+        }
+
+        // The funding of a peg-out is the quoted transaction, journaled as a
+        // peg-out of its order before it goes out. Before, it went out with
+        // no journal record, and an unanswered broadcast read as failed.
+        #[test]
+        fn a_peg_out_funding_is_journaled_with_its_order_before_the_broadcast() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let draft = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap();
+
+            let signed = block_on(s.w.sign_peg_funding(&draft, ABANDON, "order-7")).unwrap();
+
+            assert!(s.electrum.broadcasts().is_empty(), "nothing goes out when signing");
+            assert_eq!((signed.amount_sat, signed.fee_sat), (30_000, draft.fee_sat));
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!((op.kind, op.state), (OperationKind::PegOut, OperationState::Signed));
+            assert_eq!(op.peg_order_id.as_deref(), Some("order-7"));
+            assert_eq!(op.txid.as_deref(), Some(signed.txid.as_str()));
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_some());
+
+            let txid = signed.txid.clone();
+            let err = block_on(s.w.submit_journaled(signed)).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Liquid, .. }), "{err:?}");
+            assert!(s.electrum.knows(&txid));
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Unknown);
+        }
+
+        // A signed funding that will never go out frees its coins and blocks
+        // nothing.
+        #[test]
+        fn an_abandoned_peg_out_funding_frees_its_coins() {
+            let mut s = setup();
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let draft = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&draft, ABANDON, "order-7")).unwrap();
+            assert!(block_on(s.w.build_send(&request(&s.w))).is_err(), "its coin is reserved");
+
+            block_on(s.w.abandon_journaled(signed, "store down")).unwrap();
+
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::FailedBeforeSubmit);
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
+            assert!(block_on(s.w.build_send(&request(&s.w))).is_ok());
+            assert!(s.electrum.broadcasts().is_empty());
         }
     }
 

@@ -269,6 +269,24 @@ impl PegError {
     }
 }
 
+impl PegError {
+    /// The peg error for an error of a wallet, by its kind.
+    ///
+    /// A broadcast whose outcome is unknown stays
+    /// [`PegError::UnknownOutcome`]: the funding may be on the network. Only
+    /// the text of the other errors is read, to tell a lack of funds apart
+    /// for the message.
+    pub fn from_wallet(e: Error) -> Self {
+        match e {
+            Error::SubmissionUnknown { message, .. } => {
+                PegError::UnknownOutcome { stage: "funding_broadcast".into(), detail: message, order_id: None }
+            }
+            Error::InsufficientFeeAsset { .. } => PegError::InsufficientFunds(e.to_string()),
+            other => classify_wallet_error(&other.to_string()),
+        }
+    }
+}
+
 impl std::fmt::Display for PegError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.message())

@@ -12,6 +12,7 @@ use super::entities::{PegDirection, PegOrder, PegPhase};
 use super::orchestrator::PegStore;
 use super::tracker::{PegRecoverySource, TrackedPeg};
 use crate::ports::{Clock, KvStore, MaybeSend, MaybeSync};
+use crate::store::operations::{At, OperationJournal, OperationState};
 use crate::{Error, Result};
 
 /// Status of an open peg.
@@ -228,6 +229,47 @@ impl<K: KvStore, T: Clock, A: SwapAudit> KvPegStore<K, T, A> {
     }
 }
 
+impl<K: KvStore + Clone, T: Clock, A: SwapAudit> KvPegStore<K, T, A> {
+    /// Fails every pending order whose funding the operation journal
+    /// proves never reached the network: not sent, replaced by another
+    /// spend of its coins, or dropped before the broadcast. Returns those
+    /// orders, failed.
+    ///
+    /// An order whose funding had no settling answer stays pending until
+    /// then: the reconciler of the journal decides it on proof.
+    pub async fn settle_unsent_fundings(&self) -> Result<Vec<TrackedPeg>> {
+        let journal = OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()));
+        let operations = journal.list().await?;
+        let mut settled = Vec::new();
+        for record in self.list().await? {
+            let Some(txid) = record.funding_tx_id.as_deref() else { continue };
+            if record.status != PEG_STATUS_PENDING {
+                continue;
+            }
+            let unsent = operations.iter().any(|op| {
+                op.peg_order_id.as_deref() == Some(record.order_id.as_str())
+                    && op.txid.as_deref() == Some(txid)
+                    && matches!(
+                        op.state,
+                        OperationState::NotSent | OperationState::Replaced | OperationState::FailedBeforeSubmit
+                    )
+            });
+            if !unsent {
+                continue;
+            }
+            self.record_terminal(&record.order_id, PegPhase::Failed, None, Some(UNSENT_FUNDING)).await?;
+            let mut failed = record.to_tracked();
+            failed.phase = PegPhase::Failed;
+            failed.error_message = Some(UNSENT_FUNDING.to_owned());
+            settled.push(failed);
+        }
+        Ok(settled)
+    }
+}
+
+/// Why an order whose funding never went out failed.
+pub const UNSENT_FUNDING: &str = "A transação de depósito não foi enviada. Nenhum valor saiu da carteira.";
+
 impl<K: KvStore, T: Clock, A: SwapAudit> PegStore for KvPegStore<K, T, A> {
     async fn record_created(&self, order: &PegOrder, amount_sat: u64) -> Result<()> {
         // Idempotent: a reconciled create must not write a second row.
@@ -348,6 +390,71 @@ mod tests {
         // Other wallets are isolated.
         let other = KvPegStore::new(kv, clock, "w2");
         assert!(block_on(other.list()).unwrap().is_empty());
+    }
+
+    // A peg whose funding the journal proves never left the wallet fails;
+    // one still unknown stays pending.
+    #[test]
+    fn an_order_whose_funding_never_went_out_fails() {
+        use crate::store::operations::{OperationKind, OperationSummary};
+
+        let kv = MemoryKv::new();
+        let clock = Arc::new(FixedClock::new(1_000));
+        let store = KvPegStore::new(kv.clone(), clock.clone(), "w1");
+        let journal = OperationJournal::new(kv.clone(), clock.clone());
+        let summary = OperationSummary { destination: "dep".into(), asset_id: None, amount_sat: 30_000, fee_sat: 150 };
+        // Order, its funding txid, the state the journal ends in, and the
+        // order the journal record names.
+        let cases = [
+            ("not-sent", "t1", OperationState::NotSent, "not-sent"),
+            ("replaced", "t2", OperationState::Replaced, "replaced"),
+            ("unknown", "t3", OperationState::Unknown, "unknown"),
+            ("submitted", "t4", OperationState::Submitted, "submitted"),
+            ("another-order", "t5", OperationState::NotSent, "someone-else"),
+            // The journal record names the order, but not its funding.
+            ("another-funding", "t7", OperationState::NotSent, "another-funding"),
+        ];
+        block_on(async {
+            for (order_id, txid, state, journaled_order) in cases {
+                clock.advance(1);
+                store.record_created(&order(order_id, PegDirection::PegIn), 30_000).await.unwrap();
+                store.record_funded(order_id, txid).await.unwrap();
+                let op = journal.begin(OperationKind::PegIn, summary.clone()).await.unwrap();
+                journal.attach(&op.local_id, None, Some(journaled_order.into())).await.unwrap();
+                let journaled_txid = if order_id == "another-funding" { "t8" } else { txid };
+                journal.record_signed(&op.local_id, journaled_txid, vec!["in:0".into()], "raw".into()).await.unwrap();
+                journal.record_submitting(&op.local_id).await.unwrap();
+                if state == OperationState::Submitted {
+                    journal.record_submitted(&op.local_id).await.unwrap();
+                    continue;
+                }
+                journal.record_unknown(&op.local_id, "timeout").await.unwrap();
+                if state != OperationState::Unknown {
+                    journal.record_outcome(&op.local_id, state).await.unwrap();
+                }
+            }
+            // Dropped before its broadcast.
+            clock.advance(1);
+            store.record_created(&order("dropped", PegDirection::PegOut), 30_000).await.unwrap();
+            store.record_funded("dropped", "t6").await.unwrap();
+            let op = journal.begin(OperationKind::PegOut, summary.clone()).await.unwrap();
+            journal.attach(&op.local_id, None, Some("dropped".into())).await.unwrap();
+            journal.record_signed(&op.local_id, "t6", vec!["in:1".into()], "raw".into()).await.unwrap();
+            journal.record_failed_before_submit(&op.local_id, "store down").await.unwrap();
+
+            let settled = store.settle_unsent_fundings().await.unwrap();
+
+            let ids: Vec<_> = settled.iter().map(|p| p.order_id.as_str()).collect();
+            assert_eq!(ids, ["not-sent", "replaced", "dropped"]);
+            assert!(settled.iter().all(|p| p.phase == PegPhase::Failed));
+            assert_eq!(settled[0].error_message.as_deref(), Some(UNSENT_FUNDING));
+            assert_eq!(store.get("not-sent").await.unwrap().unwrap().status, PEG_STATUS_FAILED);
+            let active = store.load_active_pegs().await.unwrap();
+            let ids: Vec<_> = active.iter().map(|p| p.order_id.as_str()).collect();
+            assert_eq!(ids, ["unknown", "submitted", "another-order", "another-funding"]);
+            // Once failed, never settled again.
+            assert!(store.settle_unsent_fundings().await.unwrap().is_empty());
+        });
     }
 
     #[test]

@@ -260,6 +260,16 @@ impl PegTracker {
         }
     }
 
+    /// Ends a tracked peg with the terminal state `peg` that storage
+    /// already holds. Does nothing for a peg that is not tracked, or
+    /// already ended.
+    pub fn settle(&mut self, peg: TrackedPeg) -> TrackerUpdate {
+        if !peg.is_terminal() || !self.get(&peg.order_id).is_some_and(|p| !p.is_terminal()) {
+            return TrackerUpdate::default();
+        }
+        self.finalise(peg)
+    }
+
     fn finalise(&mut self, peg: TrackedPeg) -> TrackerUpdate {
         self.next_poll_at.remove(&peg.order_id);
         self.upsert(peg.clone());
@@ -356,7 +366,35 @@ mod tests {
 
     fn setup() -> (PegTracker, FakeRepo, LogStore, Log) {
         let log: Log = Arc::default();
-        (PegTracker::new(), FakeRepo::new(log.clone(), None), LogStore { log: log.clone(), fail: false }, log)
+        (
+            PegTracker::new(),
+            FakeRepo::new(log.clone(), None),
+            LogStore { log: log.clone(), fail: false, fail_funded: false },
+            log,
+        )
+    }
+
+    // Storage decided the peg (its funding never went out): the tracker
+    // ends it once, and leaves other pegs alone.
+    #[test]
+    fn settle_ends_a_tracked_peg_once() {
+        let mut t = PegTracker::new();
+        t.restore(vec![pending("a"), pending("b")], 0);
+        let mut failed = pending("a");
+        failed.phase = PegPhase::Failed;
+
+        let update = t.settle(failed.clone());
+
+        assert_eq!(update, TrackerUpdate { changed: true, terminal: Some(failed.clone()) });
+        assert_eq!(t.get("a").unwrap().phase, PegPhase::Failed);
+        assert_eq!(t.due(u64::MAX), ["b"]);
+        assert_eq!(t.settle(failed), TrackerUpdate::default());
+        // Not tracked, or not terminal: nothing.
+        let mut other = pending("c");
+        other.phase = PegPhase::Failed;
+        assert_eq!(t.settle(other), TrackerUpdate::default());
+        assert_eq!(t.settle(pending("b")), TrackerUpdate::default());
+        assert_eq!(t.get("b").unwrap().phase, PegPhase::AwaitingDeposit);
     }
 
     #[test]
@@ -428,7 +466,7 @@ mod tests {
         // Store failure does not crash.
         let log: Log = Arc::default();
         let mut repo = FakeRepo::new(log.clone(), Some(Ok(progress("p", PegPhase::Completed, None, None))));
-        let store = LogStore { log, fail: true };
+        let store = LogStore { log, fail: true, fail_funded: false };
         t.track(pending("p"), 0);
         assert!(block_on(t.refresh(&mut repo, &store, "p", 0)).terminal.is_some());
     }

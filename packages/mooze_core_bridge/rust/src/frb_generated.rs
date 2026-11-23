@@ -5143,6 +5143,7 @@ const _: fn() = || {
         let PegExecutionDto = None::<mooze_app::dto::swap::PegExecutionDto>.unwrap();
         let _: mooze_app::dto::swap::PegOrderDto = PegExecutionDto.order;
         let _: String = PegExecutionDto.funding_tx_id;
+        let _: bool = PegExecutionDto.outcome_unknown;
     }
     {
         let PegOrderDto = None::<mooze_app::dto::swap::PegOrderDto>.unwrap();
@@ -6594,7 +6595,12 @@ impl SseDecode for mooze_app::dto::swap::PegExecutionDto {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_order = <mooze_app::dto::swap::PegOrderDto>::sse_decode(deserializer);
         let mut var_fundingTxId = <String>::sse_decode(deserializer);
-        return mooze_app::dto::swap::PegExecutionDto { order: var_order, funding_tx_id: var_fundingTxId };
+        let mut var_outcomeUnknown = <bool>::sse_decode(deserializer);
+        return mooze_app::dto::swap::PegExecutionDto {
+            order: var_order,
+            funding_tx_id: var_fundingTxId,
+            outcome_unknown: var_outcomeUnknown,
+        };
     }
 }
 
@@ -8186,7 +8192,12 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::swap::PegDirec
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::swap::PegExecutionDto> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [self.0.order.into_into_dart().into_dart(), self.0.funding_tx_id.into_into_dart().into_dart()].into_dart()
+        [
+            self.0.order.into_into_dart().into_dart(),
+            self.0.funding_tx_id.into_into_dart().into_dart(),
+            self.0.outcome_unknown.into_into_dart().into_dart(),
+        ]
+        .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<mooze_app::dto::swap::PegExecutionDto> {}
@@ -9898,6 +9909,7 @@ impl SseEncode for mooze_app::dto::swap::PegExecutionDto {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <mooze_app::dto::swap::PegOrderDto>::sse_encode(self.order, serializer);
         <String>::sse_encode(self.funding_tx_id, serializer);
+        <bool>::sse_encode(self.outcome_unknown, serializer);
     }
 }
 

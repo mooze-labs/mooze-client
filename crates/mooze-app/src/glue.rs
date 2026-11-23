@@ -19,10 +19,9 @@ use std::sync::{Arc, Mutex as StdMutex, Weak};
 use futures::future::{select, Either};
 use futures::pin_mut;
 use mooze_core::sideswap::AcceptedQuote;
-use mooze_core::adapters::PegFunding;
-use mooze_core::domain::{ChainId, LiquidUtxo, SendRequest};
-use mooze_core::peg::entities::classify_wallet_error;
-use mooze_core::peg::{PegError, PegFundingQuote, PegTracker, PegWallet};
+use mooze_core::adapters::{PegFunding, PegSigned};
+use mooze_core::domain::{ChainId, LiquidUtxo};
+use mooze_core::peg::{PegError, PegFundingQuote, PegTracker, PegWallet, SignedPegFunding};
 use mooze_core::pix::AddressProvider;
 use mooze_core::ports::{Clock, MaybeSend, Spawner, Timer};
 use mooze_core::sideswap::{Notification, ReconnectPolicy, SwapService, SwapSigner};
@@ -162,7 +161,7 @@ impl<P: Platform> SwapSigner for LiquidPort<P> {
 // ───────────────────────────── peg wallet port
 
 fn peg_error(e: Error) -> PegError {
-    classify_wallet_error(&e.to_string())
+    PegError::from_wallet(e)
 }
 
 /// Both wallets as the funding source of pegs. Port of `WalletPeg`.
@@ -182,6 +181,7 @@ impl<P: Platform> WalletPegPort<P> {
 
 impl<P: Platform> PegWallet for WalletPegPort<P> {
     type Handle = PegFunding;
+    type Signed = PegSigned;
 
     fn liquid_payout_address(&self) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
         async move {
@@ -252,28 +252,31 @@ impl<P: Platform> PegWallet for WalletPegPort<P> {
         }
     }
 
-    fn broadcast_bitcoin_funding(
+    fn sign_bitcoin_funding(
         &self,
+        order_id: &str,
         quote: PegFundingQuote<PegFunding>,
-    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<PegSigned>, PegError>> + MaybeSend {
+        let order_id = order_id.to_owned();
         async move {
             let PegFunding::Bitcoin(prepared) = quote.handle else {
                 return Err(PegError::WalletFailure("expected a Bitcoin funding handle".into()));
             };
-            let mut request = SendRequest::new(ChainId::Bitcoin, prepared.destination, prepared.amount_sat);
-            request.drain = prepared.drain;
-            request.fee_rate_override_sat_per_vbyte = prepared.fee_rate_sat_per_vbyte.map(|r| r as f64);
             let inner = self.inner()?;
             let mut guard = inner.bitcoin.lock().await;
             let wallet = guard.as_mut().ok_or_else(|| peg_error(not_connected(ChainId::Bitcoin)))?;
-            Ok(wallet.send_onchain(&request).await.map_err(peg_error)?.tx_id)
+            let signed = wallet.sign_peg_funding(&prepared, &order_id).await.map_err(peg_error)?;
+            let (txid, amount_sat, network_fee_sat) = (signed.txid.clone(), signed.amount_sat, signed.fee_sat);
+            Ok(SignedPegFunding { signed: PegSigned::Bitcoin(signed), txid, amount_sat, network_fee_sat })
         }
     }
 
-    fn broadcast_liquid_funding(
+    fn sign_liquid_funding(
         &self,
+        order_id: &str,
         quote: PegFundingQuote<PegFunding>,
-    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<PegSigned>, PegError>> + MaybeSend {
+        let order_id = order_id.to_owned();
         async move {
             let PegFunding::Liquid(draft) = quote.handle else {
                 return Err(PegError::WalletFailure("expected a Liquid funding handle".into()));
@@ -282,7 +285,55 @@ impl<P: Platform> PegWallet for WalletPegPort<P> {
             let mnemonic = mnemonic(&inner).await.map_err(peg_error)?;
             let mut guard = inner.liquid.lock().await;
             let wallet = guard.as_mut().ok_or_else(|| peg_error(not_connected(ChainId::Liquid)))?;
-            wallet.sign_and_broadcast_pset(&draft.pset, &mnemonic).await.map_err(peg_error)
+            let signed = wallet.sign_peg_funding(&draft, &mnemonic, &order_id).await.map_err(peg_error)?;
+            let (txid, amount_sat, network_fee_sat) = (signed.txid.clone(), signed.amount_sat, signed.fee_sat);
+            Ok(SignedPegFunding { signed: PegSigned::Liquid(signed), txid, amount_sat, network_fee_sat })
+        }
+    }
+
+    fn broadcast_funding(
+        &self,
+        signed: SignedPegFunding<PegSigned>,
+    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            match signed.signed {
+                PegSigned::Bitcoin(s) => {
+                    let mut guard = inner.bitcoin.lock().await;
+                    let wallet = guard.as_mut().ok_or_else(|| peg_error(not_connected(ChainId::Bitcoin)))?;
+                    Ok(wallet.submit_journaled(s).await.map_err(peg_error)?.tx_id)
+                }
+                PegSigned::Liquid(s) => {
+                    let mut guard = inner.liquid.lock().await;
+                    let wallet = guard.as_mut().ok_or_else(|| peg_error(not_connected(ChainId::Liquid)))?;
+                    wallet.submit_journaled(s).await.map_err(peg_error)
+                }
+            }
+        }
+    }
+
+    fn abandon_funding(
+        &self,
+        signed: SignedPegFunding<PegSigned>,
+        reason: &str,
+    ) -> impl Future<Output = ()> + MaybeSend {
+        let reason = reason.to_owned();
+        async move {
+            let Ok(inner) = self.inner() else { return };
+            // Best effort: a record left signed reads as unknown at the next
+            // start, and the reconciler frees its coins on proof.
+            match signed.signed {
+                PegSigned::Bitcoin(s) => {
+                    if let Some(wallet) = inner.bitcoin.lock().await.as_ref() {
+                        let _ = wallet.abandon_journaled(s, &reason).await;
+                    }
+                }
+                PegSigned::Liquid(s) => {
+                    if let Some(wallet) = inner.liquid.lock().await.as_ref() {
+                        let _ = wallet.abandon_journaled(s, &reason).await;
+                    }
+                }
+            }
         }
     }
 }
