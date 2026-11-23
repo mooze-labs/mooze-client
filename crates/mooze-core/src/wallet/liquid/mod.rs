@@ -1282,6 +1282,10 @@ mod tests {
             assert!(matches!(err, Error::InvalidFeeRate { .. }), "{err:?}");
             let peg = block_on(s.w.build_lbtc_send(&bad.destination, 30_000, Some(0.0), false)).unwrap_err();
             assert!(matches!(peg, Error::InvalidFeeRate { .. }), "{peg:?}");
+            let mut asset = bad.clone();
+            asset.asset_id = Some(crate::domain::USDT_ASSET_ID.into());
+            let err = block_on(s.w.build_send(&asset)).unwrap_err();
+            assert!(matches!(err, Error::InvalidFeeRate { .. }), "{err:?}");
 
             assert!(s.electrum.requests().is_empty(), "{:?}", s.electrum.methods());
             assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
