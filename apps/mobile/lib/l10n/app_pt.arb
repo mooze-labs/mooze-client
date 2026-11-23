@@ -556,6 +556,9 @@
   "developer_action_export_tooltip": "Exportar logs como ZIP",
   "developer_action_clear_logs": "Limpar Logs",
   "developer_action_clear_logs_tooltip": "Limpar todos os logs",
+  "developer_action_force_crash": "Forçar uma falha",
+  "developer_action_force_crash_subtitle": "Só em debug · vai para a exportação",
+  "developer_action_force_crash_tooltip": "Lança um erro que ninguém trata",
   "developer_bitcoin_tip": "Bloco Bitcoin atual",
   "developer_unavailable": "indisponível",
   "developer_liquid_balances": "Saldos Liquid",
@@ -2344,7 +2347,7 @@
   "wallet_balance_change_unit_hint": "Alterar unidade",
   "wallet_balance_partial": "Sem {assets}: preço indisponível",
   "@wallet_balance_partial": {
-    "description": "Under a wallet total that leaves out held assets whose price is unavailable. assets lists their tickers, for example \"USDT, Depix\".",
+    "description": "Under a wallet total that leaves out held assets whose price is unavailable. assets lists their names, for example \"USDt, DePix\".",
     "placeholders": {
       "assets": {
         "type": "String"

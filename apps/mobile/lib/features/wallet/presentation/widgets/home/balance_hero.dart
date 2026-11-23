@@ -508,8 +508,17 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
 
   static String _partialText(AppLocalizations t, BalanceAmount value) =>
       t.wallet_balance_partial(
-        value.missingAssets.map((asset) => asset.ticker).join(', '),
+        value.missingAssets.map(_assetLabel).join(', '),
       );
+
+  /// The names the app gives the assets elsewhere (onboarding, Pix):
+  /// USDt and DePix, not the tickers.
+  static String _assetLabel(Asset asset) => switch (asset) {
+        Asset.usdt => 'USDt',
+        Asset.depix => 'DePix',
+        Asset.lbtc => 'L-BTC',
+        Asset.btc => 'BTC',
+      };
 
   Widget _buildVariation(BuildContext context) {
     final Widget chip;

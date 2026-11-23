@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/session/session_lock_controller.dart';
 import 'package:mooze_mobile/app/session/session_lock_state.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/address_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/clean_address_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_validation_controller.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/deep_links/payment_link_channel.dart';
@@ -141,6 +143,29 @@ void main() {
 
     expect(find.text('send'), findsOneWidget);
     expect(container.read(addressStateProvider), contains(_address));
+  });
+
+  testWidgets('a link in uppercase pays the lowercase address', (tester) async {
+    final container = await pumpApp(tester, lock: SessionLockState.unlocked);
+
+    await platformSends(tester, _bip21.toUpperCase());
+
+    expect(find.text('send'), findsOneWidget);
+    expect(container.read(addressStateProvider), _bip21);
+    expect(container.read(cleanAddressProvider), _address);
+    expect(container.read(finalAmountProvider), 100000);
+  });
+
+  testWidgets('a link whose address is in mixed case stays on home', (
+    tester,
+  ) async {
+    final container = await pumpApp(tester, lock: SessionLockState.unlocked);
+
+    await platformSends(tester, 'BITCOIN:BC1Q${_address.substring(4)}');
+
+    expect(find.text('home'), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(container.read(addressStateProvider), isEmpty);
   });
 
   testWidgets('a link that is not a valid payment stays on home', (

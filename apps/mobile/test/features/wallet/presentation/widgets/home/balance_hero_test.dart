@@ -218,7 +218,7 @@ void main() {
       value: 8908.47,
       missingAssets: [Asset.usdt],
     );
-    const note = 'Sem USDT: preço indisponível';
+    const note = 'Sem USDt: preço indisponível';
 
     testWidgets('marks the figure as approximate and names what it leaves '
         'out', (tester) async {
@@ -246,7 +246,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Sem USDT, Depix: preço indisponível'), findsOneWidget);
+      expect(find.text('Sem USDt, DePix: preço indisponível'), findsOneWidget);
     });
 
     testWidgets('a complete total has no mark and no note', (tester) async {
@@ -284,8 +284,8 @@ void main() {
 
       expect(find.text(balanceMask), findsOneWidget);
       expect(find.text(approximateMark), findsNothing);
-      expect(find.textContaining('USDT'), findsNothing);
-      expect(find.bySemanticsLabel(RegExp('USDT')), findsNothing);
+      expect(find.textContaining('USDt'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('USDt')), findsNothing);
       expect(find.bySemanticsLabel('Minha Carteira, Saldo oculto'), findsOne);
       semantics.dispose();
     });
@@ -353,7 +353,7 @@ void main() {
 
       expect(find.text(balanceMask), findsOneWidget);
       expect(find.text(unavailableDigits), findsNothing);
-      expect(find.textContaining('USDT'), findsNothing);
+      expect(find.textContaining('USDt'), findsNothing);
     });
   });
 
