@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::de::DeserializeOwned;
@@ -88,14 +87,13 @@ pub struct MoozeApi<H: HttpClient, S: SessionProvider> {
     http: H,
     session: S,
     config: ApiConfig,
-    device_safe: AtomicBool,
     metrics: Mutex<Option<Value>>,
 }
 
 impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
     /// New client.
     pub fn new(http: H, session: S, config: ApiConfig) -> Self {
-        Self { http, session, config, device_safe: AtomicBool::new(true), metrics: Mutex::new(None) }
+        Self { http, session, config, metrics: Mutex::new(None) }
     }
 
     /// The configuration.
@@ -111,13 +109,6 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
     /// The session provider.
     pub fn session(&self) -> &S {
         &self.session
-    }
-
-    /// Sets the device integrity result. The platform runs the jailbreak/root
-    /// check in release builds. Unsafe devices
-    /// send requests without a token.
-    pub fn set_device_safe(&self, safe: bool) {
-        self.device_safe.store(safe, Ordering::SeqCst);
     }
 
     /// Sets the metrics object attached to request bodies (see
@@ -179,8 +170,10 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
     ///
     /// Flow:
     /// 1. Auth paths go out without a token.
-    /// 2. Safe devices attach the current JWT. A session error sends the
-    ///    request without a token.
+    /// 2. Other paths attach the current JWT. A session error sends the
+    ///    request without a token. The platform's root, jailbreak and
+    ///    emulator check plays no part: it is advisory, not a security
+    ///    control.
     /// 3. On 401/403: force a refresh. If it fails, return [`Error::Session`].
     ///    If it succeeds, retry once with the new JWT and return that response.
     pub async fn send(&self, method: HttpMethod, path: &str, body: Option<Value>) -> Result<HttpResponse> {
@@ -190,10 +183,8 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
         }
 
         let mut request = request;
-        if self.device_safe.load(Ordering::SeqCst) {
-            if let Ok(token) = self.session.access_token().await {
-                request.headers.insert(AUTHORIZATION_HEADER.to_owned(), bearer(&token));
-            }
+        if let Ok(token) = self.session.access_token().await {
+            request.headers.insert(AUTHORIZATION_HEADER.to_owned(), bearer(&token));
         }
 
         let response = self.http.send(request.clone()).await?;
@@ -237,7 +228,7 @@ mod tests {
     use super::*;
     use crate::testing::{block_on, MockHttp};
     use serde_json::json;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Default)]
     struct FakeSession {
@@ -366,14 +357,9 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_device_or_missing_session_sends_without_token() {
+    fn missing_session_sends_without_token() {
         let http = MockHttp::new();
         http.on_json(HttpMethod::Get, ME, 200, json!({}));
-        let api = MoozeApi::new(http.clone(), FakeSession::default(), ApiConfig::default());
-        api.set_device_safe(false);
-        block_on(api.get_json::<Value>("/users/me")).unwrap();
-        assert!(!http.last_request().unwrap().headers.contains_key(AUTHORIZATION_HEADER));
-
         let session = FakeSession { no_token: true, ..Default::default() };
         let api = MoozeApi::new(http.clone(), session, ApiConfig::default());
         block_on(api.get_json::<Value>("/users/me")).unwrap();

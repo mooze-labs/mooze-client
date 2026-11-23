@@ -12,7 +12,6 @@ pub(crate) mod wallets;
 
 use std::collections::BTreeSet;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use mooze_core::api::{ApiConfig, MoozeApi, SessionProvider, DEFAULT_BASE_URL};
@@ -50,7 +49,6 @@ pub(crate) struct Inner<P: Platform> {
     /// Session manager and API client. Built on first use, see [`auth`].
     auth: Mutex<Option<Arc<Auth<P>>>>,
     api_base_url: RwLock<String>,
-    device_safe: AtomicBool,
     metrics: RwLock<Option<Value>>,
     /// PIX deposits being polled, see `pix_poll_tick`.
     pub(crate) pix_polls: std::sync::Mutex<PixPolls>,
@@ -151,12 +149,9 @@ pub(crate) async fn auth<P: Platform>(inner: &Inner<P>) -> Result<Arc<Auth<P>>> 
     let http = inner.platform.http();
     let manager =
         SessionManager::for_credentials(http.clone(), store, inner.platform.clock(), &base_url, &credentials)?;
-    let safe = inner.device_safe.load(Ordering::SeqCst);
-    manager.set_device_safe(safe);
     let session = SerializedSession { manager: Arc::new(manager), lock: Arc::new(Mutex::new(())) };
     let api =
         MoozeApi::new(http, session.clone(), ApiConfig { base_url, timeout_ms: Some(DEFAULT_REQUEST_TIMEOUT_MS) });
-    api.set_device_safe(safe);
     api.set_metrics(inner.metrics.read().unwrap_or_else(|e| e.into_inner()).clone());
     let auth = Arc::new(Auth { session, api, has_signer: !credentials.is_absent() });
     *slot = Some(auth.clone());
@@ -216,7 +211,6 @@ impl<P: Platform> App<P> {
                 liquid: Mutex::new(None),
                 auth: Mutex::new(None),
                 api_base_url: RwLock::new(api_base_url),
-                device_safe: AtomicBool::new(true),
                 metrics: RwLock::new(None),
                 pix_polls: std::sync::Mutex::new(PixPolls::default()),
                 sideswap: Arc::new(SideSwapState::default()),
@@ -334,14 +328,12 @@ impl<P: Platform> App<P> {
         Ok(())
     }
 
-    /// Sets the device integrity result. Unsafe devices cannot sign in and
-    /// send API requests without a token.
-    pub async fn auth_set_device_safe(&self, safe: bool) -> Result<()> {
-        self.inner.device_safe.store(safe, Ordering::SeqCst);
-        if let Some(auth) = self.inner.auth.lock().await.as_ref() {
-            auth.session.manager.set_device_safe(safe);
-            auth.api.set_device_safe(safe);
-        }
+    /// Does nothing. The root, jailbreak and emulator check of the platform
+    /// is advisory, not a security control: the platform shows it to the
+    /// user, and sign-in and API requests never depend on it. The method
+    /// stays so the host APIs keep their shape; remove it with the next
+    /// change to them.
+    pub async fn auth_set_device_safe(&self, _safe: bool) -> Result<()> {
         Ok(())
     }
 
@@ -488,13 +480,37 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn unsafe_device_cannot_sign_in() {
+    fn an_unsafe_device_report_blocks_neither_sign_in_nor_the_token() {
         let (app, plat) = open_test_app();
         plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        let base = "https://api.test";
+        plat.http.on_json(
+            HttpMethod::Post,
+            &format!("{base}/auth/challenge"),
+            200,
+            json!({"data": {"id": "ch-1", "message": "SGVsbG8gV29ybGQ="}}),
+        );
+        plat.http.on_json(
+            HttpMethod::Post,
+            &format!("{base}/auth/sign"),
+            200,
+            json!({"data": {"jwt": JWT_1, "refresh_token": "rt-1"}}),
+        );
+        plat.http.on_json(HttpMethod::Get, &format!("{base}/users/me"), 200, json!({"id": "u1"}));
+        block_on(app.api_set_base_url(base.into())).unwrap();
+
+        // Before the session exists, and again once it does.
         block_on(app.auth_set_device_safe(false)).unwrap();
-        let err = block_on(app.auth_access_token()).unwrap_err();
-        assert_eq!(err.code, ErrorCode::Session);
-        assert!(err.message.contains("Unsafe device"), "{}", err.message);
+        let out = block_on(app.auth_ensure_session()).unwrap();
+        assert_eq!(out.kind, AuthEnsureKind::Ready, "{out:?}");
+        block_on(app.auth_set_device_safe(false)).unwrap();
+        assert_eq!(block_on(app.auth_access_token()).unwrap(), JWT_1);
+        let resp = block_on(app.api_request(HttpMethodDto::Get, "/users/me".into(), None)).unwrap();
+        assert_eq!(resp.status, 200);
+
+        let reqs = plat.http.requests();
+        let me = reqs.iter().find(|r| r.url == format!("{base}/users/me")).unwrap();
+        assert_eq!(me.headers.get("Authorization").map(String::as_str), Some(format!("Bearer {JWT_1}").as_str()));
     }
 
     #[test]

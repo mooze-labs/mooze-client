@@ -10339,8 +10339,9 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
   Future<void> authReset() =>
       MoozeCoreLib.instance.api.crateApiCoreMoozeCoreAuthReset(that: this);
 
-  /// Sets the device integrity result (Dart `SafeDevice.isSafeDevice`).
-  /// Unsafe devices cannot sign in and send API requests without a token.
+  /// Does nothing. The root, jailbreak and emulator check is advisory, not
+  /// a security control: Dart shows it to the user, and sign-in and API
+  /// requests never depend on it. Kept so the bridge API keeps its shape.
   Future<void> authSetDeviceSafe({required bool safe}) => MoozeCoreLib
       .instance
       .api

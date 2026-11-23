@@ -8,7 +8,7 @@
 //! The core has no executor to share futures. The platform must serialize calls. The generation counter is kept, so
 //! a write from a request that started before `delete_session` is dropped.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
@@ -37,8 +37,6 @@ pub const REFRESH_TOKEN_UNAUTHORIZED: &str = "REFRESH_TOKEN_UNAUTHORIZED";
 pub const JWT_NULL_IN_REFRESH_RESPONSE: &str = "JWT_NULL_IN_REFRESH_RESPONSE";
 /// No signer configured (no mnemonic).
 pub const REMOTE_AUTH_NOT_CONFIGURED: &str = "RemoteAuthService not configured to create new session";
-/// The device failed the integrity check.
-pub const UNSAFE_DEVICE: &str = "Unsafe device detected";
 
 /// Result of [`SessionManager::ensure`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +102,6 @@ pub struct SessionManager<H: HttpClient, S: SecureStore, C: Clock, G: ChallengeS
     clock: C,
     base_url: String,
     signer: Option<G>,
-    device_safe: AtomicBool,
     /// `None`: cache not loaded. `Some(x)`: last value read or written.
     cache: Mutex<Option<Option<Session>>>,
     generation: AtomicU64,
@@ -134,16 +131,9 @@ impl<H: HttpClient, S: SecureStore, C: Clock, G: ChallengeSigner> SessionManager
             clock,
             base_url: base_url.to_owned(),
             signer,
-            device_safe: AtomicBool::new(true),
             cache: Mutex::new(None),
             generation: AtomicU64::new(0),
         }
-    }
-
-    /// Sets the device integrity result.
-    /// Unsafe devices cannot request a login challenge.
-    pub fn set_device_safe(&self, safe: bool) {
-        self.device_safe.store(safe, Ordering::SeqCst);
     }
 
     /// Returns a valid session: stored and fresh, refreshed, or newly created.
@@ -228,10 +218,11 @@ impl<H: HttpClient, S: SecureStore, C: Clock, G: ChallengeSigner> SessionManager
     }
 
     /// Requests a login challenge for this signer's public key.
+    ///
+    /// The root, jailbreak and emulator check of the platform does not gate
+    /// sign-in: it is advisory, not a security control, and the platform
+    /// only warns the user about it.
     pub async fn request_login_challenge(&self) -> Result<AuthChallenge> {
-        if !self.device_safe.load(Ordering::SeqCst) {
-            return Err(Error::Session(UNSAFE_DEVICE.into()));
-        }
         let signer = self.signer.as_ref().ok_or_else(|| Error::Session(REMOTE_AUTH_NOT_CONFIGURED.into()))?;
         let request = challenge_request(&self.base_url, &signer.public_key_base64())?;
         let body: Value = self.http.send(request).await?.json()?;
@@ -518,15 +509,6 @@ mod tests {
         let m = SessionManager::for_credentials(http.clone(), kv, FixedClock::new(NOW_MS), "", &creds).unwrap();
         assert_eq!(block_on(m.get_session()).unwrap_err(), Error::Session(REMOTE_AUTH_NOT_CONFIGURED.into()));
         assert_eq!(block_on(m.ensure()), EnsureOutcome::MissingMnemonic);
-    }
-
-    #[test]
-    fn unsafe_device_blocks_challenge() {
-        let http = MockHttp::new();
-        let m = manager(&http, &MemoryKv::new(), Arc::new(FixedClock::new(NOW_MS)));
-        m.set_device_safe(false);
-        assert_eq!(block_on(m.get_session()).unwrap_err(), Error::Session(UNSAFE_DEVICE.into()));
-        assert!(http.requests().is_empty());
     }
 
     #[test]

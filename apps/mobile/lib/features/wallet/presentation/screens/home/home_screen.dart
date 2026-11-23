@@ -10,6 +10,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/home/asset_sec
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/home_action_row.dart';
 import 'package:mooze_mobile/shared/widgets/update_notification_widget.dart';
+import 'package:mooze_mobile/shared/security/device_integrity_warning.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/staggered_entrance.dart';
 import 'package:mooze_mobile/shared/providers/update_provider.dart';
@@ -197,6 +198,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             StatusIndicators(onRetrySync: _retrySync),
                             const PendingOperationBanner(),
                             UpdateNotificationWidget(),
+                            const DeviceIntegrityBanner(),
                             const SizedBox(height: 8),
                           ],
                         ),

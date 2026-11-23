@@ -4,7 +4,6 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
-import 'package:safe_device/safe_device.dart';
 import 'package:unique_identifier/unique_identifier.dart';
 
 import '../../app/env.dart';
@@ -22,22 +21,22 @@ typedef HardwareIds = ({String? serial, String? platformId});
 /// [apply] runs right after `MoozeCore.open`, before any other core call:
 /// 1. Registers the secure-storage callbacks.
 /// 2. Sets the backend base URL if the build overrides `BACKEND_API_URL`.
-/// 3. Sets the device integrity result (`SafeDevice`, release builds only).
-/// 4. Starts the device metrics collection. This step does not block.
+/// 3. Starts the device metrics collection. This step does not block.
+///
+/// The root, jailbreak and emulator check is not given to the core: it is
+/// advisory, so only a warning shows it (see `DeviceIntegrity`).
 class CorePlatformSetup {
   CorePlatformSetup({
     required this.logger,
     FlutterSecureStorage? storage,
     FlutterSecureStorage? deviceIdStorage,
     Future<String?> Function()? readMnemonic,
-    Future<bool> Function()? isSafeDevice,
     Future<DeviceInfo> Function()? deviceInfo,
     Future<HardwareIds> Function()? hardwareIds,
     String? baseUrlOverride,
   })  : _storage = storage ?? SecureStorageProvider.instance,
         _deviceIdStorage = deviceIdStorage ?? _legacyDeviceIdStorage,
         _readMnemonic = readMnemonic ?? MnemonicPrefetch.get,
-        _isSafeDevice = isSafeDevice ?? _defaultIsSafeDevice,
         _deviceInfo = deviceInfo ?? (() => DeviceInfoService().getDeviceInfo()),
         _hardwareIds = hardwareIds ?? _defaultHardwareIds,
         _baseUrlOverride = baseUrlOverride ?? Env.current.backendApiUrlOverride;
@@ -46,7 +45,6 @@ class CorePlatformSetup {
   final FlutterSecureStorage _storage;
   final FlutterSecureStorage _deviceIdStorage;
   final Future<String?> Function() _readMnemonic;
-  final Future<bool> Function() _isSafeDevice;
   final Future<DeviceInfo> Function() _deviceInfo;
   final Future<HardwareIds> Function() _hardwareIds;
   final String? _baseUrlOverride;
@@ -85,11 +83,8 @@ class CorePlatformSetup {
     if (baseUrl != null && baseUrl.isNotEmpty) {
       await core.apiSetBaseUrl(baseUrl: baseUrl);
     }
-    final safe = await _safeDevice();
-    await core.authSetDeviceSafe(safe: safe);
     logger.info('core.platform.ready', {
       'base_url_override': baseUrl != null && baseUrl.isNotEmpty,
-      'device_safe': safe,
     });
     metricsDone = _applyMetrics(core);
     unawaited(metricsDone);
@@ -124,17 +119,6 @@ class CorePlatformSetup {
     return keys.toList()..sort();
   }
 
-  /// Same rule as the legacy interceptor: debug and profile builds are
-  /// safe; a failed check is unsafe.
-  Future<bool> _safeDevice() async {
-    try {
-      return await _isSafeDevice();
-    } catch (e) {
-      logger.warn('core.platform.safe_device_failed', {'error': '$e'});
-      return false;
-    }
-  }
-
   Future<void> _applyMetrics(MoozeCore core) async {
     try {
       final stored = await core.secureGet(key: deviceIdKey);
@@ -161,11 +145,6 @@ class CorePlatformSetup {
       // The legacy interceptor sent requests without metrics on failure.
       logger.warn('core.platform.metrics_failed', {'error': '$e'});
     }
-  }
-
-  static Future<bool> _defaultIsSafeDevice() async {
-    if (!kReleaseMode) return true;
-    return SafeDevice.isSafeDevice;
   }
 
   static Future<HardwareIds> _defaultHardwareIds() async {

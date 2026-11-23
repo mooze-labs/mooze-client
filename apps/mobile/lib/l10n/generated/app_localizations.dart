@@ -8284,6 +8284,48 @@ abstract class AppLocalizations {
   /// **'Toque para ver detalhes'**
   String get status_banner_hint;
 
+  /// No description provided for @device_integrity_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aviso de segurança do aparelho'**
+  String get device_integrity_title;
+
+  /// No description provided for @device_integrity_rooted.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este aparelho parece ter root ou jailbreak.'**
+  String get device_integrity_rooted;
+
+  /// No description provided for @device_integrity_emulator.
+  ///
+  /// In pt, this message translates to:
+  /// **'O app está rodando em um emulador.'**
+  String get device_integrity_emulator;
+
+  /// No description provided for @device_integrity_external_storage.
+  ///
+  /// In pt, this message translates to:
+  /// **'O app está instalado no armazenamento externo.'**
+  String get device_integrity_external_storage;
+
+  /// No description provided for @device_integrity_check_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível verificar a segurança deste aparelho.'**
+  String get device_integrity_check_failed;
+
+  /// No description provided for @device_integrity_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Em um aparelho assim, outros apps podem conseguir ler os dados da carteira ou mudar o que aparece na tela. Você pode continuar usando o app, mas guarde sua frase de recuperação fora deste aparelho e mantenha aqui só valores do dia a dia.'**
+  String get device_integrity_body;
+
+  /// No description provided for @device_integrity_advisory.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta verificação é só um aviso: ela pode errar e não protege a carteira.'**
+  String get device_integrity_advisory;
+
   /// No description provided for @status_island_sync.
   ///
   /// In pt, this message translates to:

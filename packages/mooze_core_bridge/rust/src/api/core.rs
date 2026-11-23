@@ -157,8 +157,9 @@ impl MoozeCore {
         let _ = delegate!(self.auth_reset());
     }
 
-    /// Sets the device integrity result (Dart `SafeDevice.isSafeDevice`).
-    /// Unsafe devices cannot sign in and send API requests without a token.
+    /// Does nothing. The root, jailbreak and emulator check is advisory, not
+    /// a security control: Dart shows it to the user, and sign-in and API
+    /// requests never depend on it. Kept so the bridge API keeps its shape.
     pub async fn auth_set_device_safe(&self, safe: bool) {
         let _ = delegate!(self.auth_set_device_safe(safe));
     }
@@ -597,15 +598,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn unsafe_device_cannot_sign_in() {
+    fn an_unsafe_device_report_does_not_block_sign_in() {
         let core = open_core("unsafe");
         let map = with_memory_store(&core);
         map.lock().unwrap().insert("mnemonic_mainWallet".into(), ABANDON.into());
         runtime().block_on(core.api_set_base_url("http://127.0.0.1:1".into()));
         runtime().block_on(core.auth_set_device_safe(false));
+        // Sign-in goes to the server, which is not there.
         let err = runtime().block_on(core.auth_access_token()).unwrap_err();
-        assert_eq!(err.kind, CoreErrorKind::Session);
-        assert!(err.message.contains("Unsafe device"), "{}", err.message);
+        assert_eq!(err.kind, CoreErrorKind::Network, "{}", err.message);
     }
 
     // Dart reads a draft that can no longer be signed as reviewed by its

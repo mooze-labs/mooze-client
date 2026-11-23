@@ -88,17 +88,12 @@ void main() {
         )).thenAnswer((_) async => 'dev-1');
   });
 
-  CorePlatformSetup setup({
-    bool safe = true,
-    String? baseUrl,
-    Future<bool> Function()? isSafe,
-  }) =>
+  CorePlatformSetup setup({String? baseUrl}) =>
       CorePlatformSetup(
         logger: logger,
         storage: _memoryStorage(main),
         deviceIdStorage: _memoryStorage(deviceStore),
         readMnemonic: () async => 'cached mnemonic',
-        isSafeDevice: isSafe ?? () async => safe,
         deviceInfo: () async => DeviceInfo(
           batteryLevel: 80,
           screenBrightness: 0.5,
@@ -108,13 +103,14 @@ void main() {
         baseUrlOverride: baseUrl,
       );
 
-  test('registers storage first, then the device check', () async {
-    final s = setup(safe: false);
+  test('registers storage first; the advisory device check never reaches '
+      'the core, so it cannot block sign-in', () async {
+    final s = setup();
     await s.apply(core);
     await s.metricsDone;
 
-    expect(calls, ['setSecureStorage', 'authSetDeviceSafe']);
-    verify(() => core.authSetDeviceSafe(safe: false)).called(1);
+    expect(calls, ['setSecureStorage']);
+    verifyNever(() => core.authSetDeviceSafe(safe: any(named: 'safe')));
     verifyNever(() => core.apiSetBaseUrl(baseUrl: any(named: 'baseUrl')));
   });
 
@@ -123,18 +119,9 @@ void main() {
     await s.apply(core);
     await s.metricsDone;
 
-    expect(calls, ['setSecureStorage', 'apiSetBaseUrl', 'authSetDeviceSafe']);
+    expect(calls, ['setSecureStorage', 'apiSetBaseUrl']);
     verify(() => core.apiSetBaseUrl(baseUrl: 'https://staging.mooze.app'))
         .called(1);
-  });
-
-  test('a failed device check counts as unsafe', () async {
-    final s = setup(isSafe: () async => throw StateError('no plugin'));
-    await s.apply(core);
-    await s.metricsDone;
-
-    verify(() => core.authSetDeviceSafe(safe: false)).called(1);
-    expect(logger.hasTag('core.platform.safe_device_failed'), isTrue);
   });
 
   test('callbacks use the app storage and keep device_id apart', () async {
