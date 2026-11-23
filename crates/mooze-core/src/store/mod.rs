@@ -10,6 +10,7 @@ pub mod operations;
 pub mod records;
 pub mod settings;
 pub mod transactions;
+pub mod wallet_data;
 
 pub use credentials::{CredentialStore, MNEMONIC_KEY};
 pub use notified::NotifiedTxRegistry;
@@ -17,3 +18,4 @@ pub use operations::{OperationJournal, OperationKind, OperationState, OperationS
 pub use records::{AppLogStore, SwapAuditStore, SyncMetadataStore};
 pub use settings::NodeSettings;
 pub use transactions::{merge_transaction, TransactionStore};
+pub use wallet_data::{wipe_wallet_data, WalletDataWipe};
