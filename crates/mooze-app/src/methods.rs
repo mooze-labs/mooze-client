@@ -40,6 +40,8 @@ macro_rules! for_each_app_method {
             bitcoin_take_events() -> Vec<TransactionEventDto>;
             bitcoin_receive_address(label: Option<String>) -> ReceiveAddressDto;
             bitcoin_estimate_fee(request: SendRequestDto) -> FeeEstimateDto;
+            bitcoin_prepare_send(request: SendRequestDto) -> SendDraftDto;
+            bitcoin_confirm_send(draft_id: String) -> BroadcastResultDto;
             bitcoin_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
             liquid_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
             bitcoin_send(request: SendRequestDto) -> BroadcastResultDto;
@@ -65,6 +67,8 @@ macro_rules! for_each_app_method {
             liquid_utxos() -> Vec<LiquidUtxoDto>;
             liquid_estimate_fee(request: SendRequestDto) -> FeeEstimateDto;
             liquid_build_lbtc_send(destination: String, amount_sat: u64, fee_rate_sat_per_vb: Option<f64>, drain: bool) -> LiquidSendDraftDto;
+            liquid_prepare_send(request: SendRequestDto) -> SendDraftDto;
+            liquid_confirm_send(draft_id: String) -> BroadcastResultDto;
             liquid_send(request: SendRequestDto) -> BroadcastResultDto;
             pix_create_deposit(amount_in_cents: u64, asset_id: String, tax_id_number: Option<String>, address: Option<String>) -> PixDepositDto;
             pix_poll_tick() -> Vec<PixStatusEventDto>;

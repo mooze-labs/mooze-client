@@ -20,10 +20,10 @@ void main() {
   group('FakeMoozeCore', () {
     test('a member with no script fails, and the call is recorded', () async {
       await expectLater(
-        core.bitcoinSend(request: _request),
+        core.bitcoinPrepareSend(request: _request),
         throwsA(isA<UnscriptedCoreCall>()),
       );
-      expect(core.unscripted.single.name, 'bitcoinSend');
+      expect(core.unscripted.single.name, 'bitcoinPrepareSend');
     });
 
     test('a scripted value comes back with the member type', () async {
@@ -36,9 +36,9 @@ void main() {
       test(
         'a ${kind.name} failure reaches Dart as the bridge throws it',
         () async {
-          core.fails(#bitcoinSend, kind, message: 'scripted');
+          core.fails(#bitcoinPrepareSend, kind, message: 'scripted');
           await expectLater(
-            core.bitcoinSend(request: _request),
+            core.bitcoinPrepareSend(request: _request),
             throwsA(
               isA<CoreError>()
                   .having((e) => e.kind, 'kind', kind)
@@ -80,8 +80,8 @@ void main() {
     });
 
     test('a held call can fail with a bridge error', () async {
-      final held = core.hold<BroadcastResultDto>(#bitcoinSend);
-      final pending = core.bitcoinSend(request: _request);
+      final held = core.hold<SendDraftDto>(#bitcoinPrepareSend);
+      final pending = core.bitcoinPrepareSend(request: _request);
       await held.arrived;
 
       held.fail(CoreErrorKind.timeout);

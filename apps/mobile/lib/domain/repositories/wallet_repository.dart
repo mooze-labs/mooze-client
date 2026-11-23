@@ -2,7 +2,6 @@ import 'package:fpdart/fpdart.dart';
 
 import '../entities/asset.dart';
 import '../entities/balance.dart';
-import '../entities/broadcast_result.dart';
 import '../entities/chain.dart';
 import '../entities/fee_estimate.dart';
 import '../entities/liquid_utxo.dart';
@@ -50,9 +49,9 @@ abstract interface class WalletRepository {
   // respective Phase 2.5 sub-phases — they will follow the same shape so
   // the UI can switch on the destination chain to pick the entry point.
   //
-  // All three Liquid methods route to `LiquidWalletService` (LWK), the only
-  // Liquid engine: it syncs, holds the balance, and builds, signs and
-  // broadcasts L-BTC and asset sends.
+  // Both Liquid methods route to `LiquidWalletService` (LWK), the only
+  // Liquid engine: it syncs and holds the balance. Sends are signed only as
+  // reviewed drafts, through the send flow, never from here.
 
   /// Estimate fees for a Liquid on-chain send (L-BTC or asset). Builds the
   /// transaction but does not sign or broadcast it. The returned
@@ -68,19 +67,13 @@ abstract interface class WalletRepository {
     String? label,
   });
 
-  /// Build, sign, and broadcast a Liquid on-chain send. On success the
-  /// resulting [Transaction] is also persisted via the orchestrator's
-  /// single-writer `transactionStore.upsert` path BEFORE this method
-  /// returns — callers reading the store immediately after will see it.
-  Future<Either<Failure, BroadcastResult>> sendLiquid(SendRequest request);
-
   // ─────────────────────────────────────────── send / receive (Bitcoin)
   //
   // Phase 2.5-Bitcoin scope. Mirrors the Liquid contract above so a
-  // dispatcher in the UI can switch on `request.chain` cleanly. All three
-  // route to `BitcoinWalletService` (BDK-backed); BDK's TxBuilder handles
-  // fee estimation and PSBT construction, the wallet signs, and the
-  // Electrum blockchain handle broadcasts.
+  // dispatcher in the UI can switch on `request.chain` cleanly. Both route
+  // to `BitcoinWalletService` (BDK-backed); BDK's TxBuilder handles fee
+  // estimation. Sends are signed only as reviewed drafts, through the send
+  // flow, never from here.
 
   /// Estimate fees for a Bitcoin on-chain send. Pure: builds a PSBT to
   /// read [TransactionDetails.fee], discards it. Re-call when the user
@@ -96,14 +89,6 @@ abstract interface class WalletRepository {
   Future<Either<Failure, ReceiveAddress>> bitcoinReceiveAddress({
     String? label,
   });
-
-  /// Build, sign, and broadcast a Bitcoin on-chain send. PSBT is rebuilt
-  /// inside this call (NOT reusing an estimate's PSBT) so UTXO selection
-  /// runs against the current wallet state — avoids double-spending a
-  /// UTXO consumed between estimate and send. The resulting [Transaction]
-  /// is persisted via the orchestrator's single-writer pipeline before
-  /// this method returns.
-  Future<Either<Failure, BroadcastResult>> sendBitcoin(SendRequest request);
 
   // ─────────────────────────────────────────── send / receive (Lightning)
   //

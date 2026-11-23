@@ -17,6 +17,7 @@ import '../../domain/entities/fee_estimate.dart';
 import '../../domain/entities/liquid_send_draft.dart';
 import '../../domain/entities/liquid_utxo.dart';
 import '../../domain/entities/receive_address.dart';
+import '../../domain/entities/send_draft.dart';
 import '../../domain/entities/send_request.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/events/sync_outcome.dart';
@@ -224,6 +225,18 @@ BroadcastResult broadcastResultFromDto(BroadcastResultDto r) => BroadcastResult(
       feePaidSat: r.feePaidSat?.toInt(),
     );
 
+SendDraft sendDraftFromDto(SendDraftDto d) => SendDraft(
+      draftId: d.draftId,
+      chain: chainFromDto(d.chain),
+      destination: d.destination,
+      assetId: d.assetId,
+      amountSat: d.amountSat,
+      feeSat: d.feeSat,
+      drain: d.drain,
+      inputs: List.unmodifiable(d.inputs),
+      expiresAt: _fromMs(d.expiresAtMs),
+    );
+
 LiquidSendDraft liquidSendDraftFromDto(LiquidSendDraftDto d) => LiquidSendDraft(
       pset: d.pset,
       destination: d.destination,
@@ -299,6 +312,7 @@ ServiceFailure serviceFailureFromCoreError(
         CoreErrorKind.submissionUnknown => ServiceFailureKind.submissionUnknown,
         CoreErrorKind.feeLimitExceeded => ServiceFailureKind.feeLimitExceeded,
         CoreErrorKind.amountChanged => ServiceFailureKind.amountChanged,
+        CoreErrorKind.draftStale => ServiceFailureKind.draftStale,
         _ => ServiceFailureKind.general,
       },
       cause: e,

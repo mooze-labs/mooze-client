@@ -32,6 +32,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
+import '../../providers/send_funds/transaction_loading_provider.dart';
 import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/send_execution_provider.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
@@ -306,6 +307,15 @@ class _ReviewTransactionScreenState
               amount: psbt.satoshi,
               destination: psbt.destination,
             );
+            return;
+          }
+          // Nothing was signed: the reviewed transaction can no longer go
+          // out as it is. The user reviews the send again.
+          if (error.needsNewReview) {
+            ref
+                .read(transactionPreparationControllerProvider.notifier)
+                .setError(error.localizeType(context));
+            context.pop();
             return;
           }
           _showErrorDialog(context, error.localize(context));

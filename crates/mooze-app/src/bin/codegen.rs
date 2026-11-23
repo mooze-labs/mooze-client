@@ -181,6 +181,7 @@ fn main() {
         FeeEstimateDto,
         ReceiveAddressDto,
         BroadcastResultDto,
+        SendDraftDto,
         LiquidSendDraftDto,
         LiquidUtxoDto,
         KeychainDto,

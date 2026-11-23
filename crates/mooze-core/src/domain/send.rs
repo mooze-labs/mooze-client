@@ -44,6 +44,27 @@ pub struct BroadcastResult {
     pub fee_paid_sat: Option<u64>,
 }
 
+/// A send built for review. The wallet keeps the unsigned transaction;
+/// confirming `draft_id` signs that transaction and no other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendDraft {
+    pub draft_id: String,
+    pub chain: ChainId,
+    pub destination: String,
+    /// The Liquid asset sent; `None` on Bitcoin.
+    pub asset_id: Option<String>,
+    /// What reaches the destination, read from the built transaction. For
+    /// a drain: the coins it spends minus the fee, fixed at review.
+    pub amount_sat: u64,
+    /// Network fee; on Liquid always in L-BTC.
+    pub fee_sat: u64,
+    pub drain: bool,
+    /// The coins it spends, as `txid:vout`.
+    pub inputs: Vec<String>,
+    /// After this time the draft can no longer be confirmed.
+    pub expires_at_ms: u64,
+}
+
 /// Unsigned Liquid send, ready for review and signing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LiquidSendDraft {

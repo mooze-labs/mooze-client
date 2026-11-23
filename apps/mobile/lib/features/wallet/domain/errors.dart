@@ -22,6 +22,11 @@ enum WalletErrorType {
   /// The recipient amount differs from the reviewed one; nothing was
   /// signed.
   amountChanged,
+
+  /// The reviewed send can no longer be signed as reviewed: it expired,
+  /// the wallet changed, or a coin it spends is spent or reserved. Nothing
+  /// was signed.
+  draftStale,
 }
 
 class WalletError {
@@ -45,8 +50,28 @@ class WalletError {
       WalletErrorType.amountChanged,
       failure.message,
     ),
+    ServiceFailureKind.draftStale => WalletError(
+      WalletErrorType.draftStale,
+      failure.message,
+    ),
     ServiceFailureKind.general => general(failure.message),
   };
+
+  /// Nothing was signed because the send differs from its review: the
+  /// user reviews it again, with what the wallet can send now.
+  bool get needsNewReview => switch (type) {
+    WalletErrorType.feeLimitExceeded ||
+    WalletErrorType.amountChanged ||
+    WalletErrorType.draftStale => true,
+    _ => false,
+  };
+
+  /// A send that the core did not build for review: with no draft to
+  /// sign, nothing is signed.
+  static const noDraft = WalletError(
+    WalletErrorType.draftStale,
+    'no reviewed draft',
+  );
 
   final WalletErrorType type;
   final String? customDescription;
@@ -67,6 +92,11 @@ class WalletError {
     }
     return base;
   }
+
+  /// The user-facing message of [type] alone, without the technical
+  /// detail.
+  String localizeType(BuildContext context) =>
+      _localizedDescription(context, type);
 
   @override
   String toString() {
@@ -97,6 +127,8 @@ class WalletError {
         return 'A taxa mudou desde a revisão.';
       case WalletErrorType.amountChanged:
         return 'O valor mudou desde a revisão.';
+      case WalletErrorType.draftStale:
+        return 'O envio revisado não vale mais.';
     }
   }
 
@@ -125,6 +157,8 @@ class WalletError {
         return t.wallet_errors_fee_changed;
       case WalletErrorType.amountChanged:
         return t.wallet_errors_amount_changed;
+      case WalletErrorType.draftStale:
+        return t.wallet_errors_draft_stale;
     }
   }
 }

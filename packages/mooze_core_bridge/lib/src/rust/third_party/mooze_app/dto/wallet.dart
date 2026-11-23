@@ -6,7 +6,7 @@
 import '../../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Derivation of an address the wallet owns.
 class AddressOwnershipDto {
@@ -493,6 +493,65 @@ class ReceiveAddressDto {
           assetId == other.assetId &&
           label == other.label &&
           amountSat == other.amountSat;
+}
+
+/// A send built for review. Confirming `draft_id` signs exactly this
+/// transaction.
+class SendDraftDto {
+  final String draftId;
+  final ChainDto chain;
+  final String destination;
+
+  /// The Liquid asset sent; `None` on Bitcoin.
+  final String? assetId;
+
+  /// What reaches the destination; for a drain, fixed at review.
+  final BigInt amountSat;
+  final BigInt feeSat;
+  final bool drain;
+
+  /// The coins it spends, as `txid:vout`.
+  final List<String> inputs;
+  final BigInt expiresAtMs;
+
+  const SendDraftDto({
+    required this.draftId,
+    required this.chain,
+    required this.destination,
+    this.assetId,
+    required this.amountSat,
+    required this.feeSat,
+    required this.drain,
+    required this.inputs,
+    required this.expiresAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      draftId.hashCode ^
+      chain.hashCode ^
+      destination.hashCode ^
+      assetId.hashCode ^
+      amountSat.hashCode ^
+      feeSat.hashCode ^
+      drain.hashCode ^
+      inputs.hashCode ^
+      expiresAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SendDraftDto &&
+          runtimeType == other.runtimeType &&
+          draftId == other.draftId &&
+          chain == other.chain &&
+          destination == other.destination &&
+          assetId == other.assetId &&
+          amountSat == other.amountSat &&
+          feeSat == other.feeSat &&
+          drain == other.drain &&
+          inputs == other.inputs &&
+          expiresAtMs == other.expiresAtMs;
 }
 
 /// Request to send on-chain. The chain follows from the method called.

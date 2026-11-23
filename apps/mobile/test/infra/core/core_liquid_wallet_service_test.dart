@@ -298,6 +298,45 @@ void main() {
           ));
     });
 
+    test('a send is built once as a draft, and confirmed by its id',
+        () async {
+      when(() => core.liquidPrepareSend(request: any(named: 'request')))
+          .thenAnswer((_) async => SendDraftDto(
+                draftId: 'lq-draft',
+                chain: ChainDto.liquid,
+                destination: 'lq1',
+                assetId: lbtcAssetId,
+                amountSat: BigInt.from(1000),
+                feeSat: BigInt.from(26),
+                drain: false,
+                inputs: const ['coin:0'],
+                expiresAtMs: BigInt.from(600000),
+              ));
+      when(() => core.liquidConfirmSend(draftId: any(named: 'draftId')))
+          .thenAnswer((_) async => _broadcast('txid1'));
+
+      final draft = (await service.prepareSendDraft(const SendRequest(
+              chain: ChainId.liquid, destination: 'lq1', amountSat: 1000)))
+          .getOrElse((_) => throw StateError('left'));
+      final r = await service.sendDraft(draft.draftId);
+
+      expect(draft.assetId, lbtcAssetId);
+      expect(draft.amountSat, BigInt.from(1000));
+      expect(draft.feeSat, BigInt.from(26));
+      expect(r.getOrElse((_) => throw StateError('left')).txId, 'txid1');
+      verify(() => core.liquidConfirmSend(draftId: 'lq-draft')).called(1);
+      verifyNever(() => core.liquidSend(
+            request: any(named: 'request'),
+            mnemonic: any(named: 'mnemonic'),
+          ));
+      final wrongChain = await service.prepareSendDraft(const SendRequest(
+          chain: ChainId.bitcoin, destination: 'bc1', amountSat: 1));
+      expect(wrongChain.getLeft().toNullable()!.message,
+          'liquid service only handles Liquid sends (got: bitcoin)');
+      verify(() => core.liquidPrepareSend(request: any(named: 'request')))
+          .called(1);
+    });
+
     test('sendOnchain without a credential store fails', () async {
       final s = CoreLiquidWalletService(
           core: core, logger: logger, clock: FixedClock());

@@ -1,6 +1,7 @@
 import 'package:fpdart/fpdart.dart';
 
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
@@ -14,8 +15,9 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 ///
 /// Keeps the method set of the old Breez-backed `BreezWallet`, so
 /// `ServiceBackedWalletRepository` and the screens above it do not change.
-/// The Liquid service builds, signs and broadcasts every Liquid send (L-BTC
-/// and assets); the fee is always paid in L-BTC.
+/// Every Liquid send (L-BTC and assets) is built once for review, as a
+/// draft of the core, and the confirm signs and broadcasts that draft: the
+/// signed transaction is the reviewed one. The fee is always paid in L-BTC.
 class LiquidSpendWallet {
   LiquidSpendWallet(this._liquid);
 
@@ -67,28 +69,36 @@ class LiquidSpendWallet {
     });
   }
 
-  // ─────────────────────────────────────────── build (fee estimates)
+  // ─────────────────────────────────────────── build (drafts for review)
 
   TaskEither<WalletError, PreparedLayer2BitcoinTransaction>
   buildLiquidBitcoinPaymentTransaction(String destination, BigInt amount) {
-    return _estimate(destination: destination, amountSat: amount).map(
-      (fee) => PreparedLayer2BitcoinTransaction(
+    return _prepare(destination: destination, amountSat: amount).map(
+      (d) => PreparedLayer2BitcoinTransaction(
+        draftId: d.draftId,
         destination: destination,
-        amount: amount,
-        networkFees: fee,
+        amount: d.amountSat,
+        networkFees: d.feeSat,
         blockchain: Blockchain.liquid,
         drain: false,
       ),
     );
   }
 
+  /// The amount is what the built transaction pays: the balance left after
+  /// the fee, fixed at review.
   TaskEither<WalletError, PreparedLayer2BitcoinTransaction>
   buildDrainLiquidBitcoinTransaction(String destination) {
-    return _buildLbtcDrain(destination).map(
+    return _prepare(
+      destination: destination,
+      amountSat: BigInt.zero,
+      drain: true,
+    ).map(
       (d) => PreparedLayer2BitcoinTransaction(
+        draftId: d.draftId,
         destination: destination,
-        amount: d.amount,
-        networkFees: d.fee,
+        amount: d.amountSat,
+        networkFees: d.feeSat,
         blockchain: Blockchain.liquid,
         drain: true,
       ),
@@ -108,19 +118,11 @@ class LiquidSpendWallet {
       networkFees: BigInt.zero,
       drain: false,
     );
-    return _estimate(
+    return _prepare(
       destination: destination,
       amountSat: prepared.satoshi,
       assetId: asset.id,
-    ).map(
-      (fee) => PreparedStablecoinTransaction(
-        destination: destination,
-        asset: asset,
-        amount: amount,
-        networkFees: fee,
-        drain: false,
-      ),
-    );
+    ).map((d) => _stablecoin(d, destination, asset, drain: false));
   }
 
   TaskEither<WalletError, PreparedStablecoinTransaction>
@@ -131,20 +133,12 @@ class LiquidSpendWallet {
           const WalletError(WalletErrorType.insufficientFunds),
         );
       }
-      return _estimate(
+      return _prepare(
         destination: destination,
         amountSat: balance,
         assetId: asset.id,
         drain: true,
-      ).map(
-        (fee) => PreparedStablecoinTransaction(
-          destination: destination,
-          asset: asset,
-          amount: balance.toInt() / 100000000,
-          networkFees: fee,
-          drain: true,
-        ),
-      );
+      ).map((d) => _stablecoin(d, destination, asset, drain: true));
     });
   }
 
@@ -160,15 +154,16 @@ class LiquidSpendWallet {
     double? feeRateSatPerVByte,
   ]) {
     if (!isLiquidDestination(destination)) return _unsupportedChainSwap();
-    return _estimate(
+    return _prepare(
       destination: destination,
       amountSat: amount,
       feeRateSatPerVByte: feeRateSatPerVByte,
     ).map(
-      (fee) => PreparedOnchainBitcoinTransaction(
+      (d) => PreparedOnchainBitcoinTransaction(
+        draftId: d.draftId,
         destination: destination,
-        amount: amount,
-        networkFees: fee,
+        amount: d.amountSat,
+        networkFees: d.feeSat,
         drain: false,
         feeRateSatPerVByte: feeRateSatPerVByte,
       ),
@@ -181,11 +176,17 @@ class LiquidSpendWallet {
     double? feeRateSatPerVbyte,
   }) {
     if (!isLiquidDestination(destination)) return _unsupportedChainSwap();
-    return _buildLbtcDrain(destination, feeRateSatPerVbyte).map(
+    return _prepare(
+      destination: destination,
+      amountSat: BigInt.zero,
+      drain: true,
+      feeRateSatPerVByte: feeRateSatPerVbyte,
+    ).map(
       (d) => PreparedOnchainBitcoinTransaction(
+        draftId: d.draftId,
         destination: destination,
-        amount: d.amount,
-        networkFees: d.fee,
+        amount: d.amountSat,
+        networkFees: d.feeSat,
         drain: true,
         feeRateSatPerVByte: feeRateSatPerVbyte,
       ),
@@ -197,41 +198,27 @@ class LiquidSpendWallet {
   TaskEither<WalletError, Transaction> sendL2BitcoinPayment(
     PreparedLayer2BitcoinTransaction psbt,
   ) {
-    return _send(
-      destination: psbt.destination,
-      amountSat: psbt.amount,
-      drain: psbt.drain,
-      asset: Asset.lbtc,
-    );
+    return _send(psbt);
   }
 
   TaskEither<WalletError, Transaction> sendStablecoinPayment(
     PreparedStablecoinTransaction psbt,
   ) {
-    return _send(
-      destination: psbt.destination,
-      amountSat: psbt.satoshi,
-      drain: psbt.drain,
-      asset: psbt.asset,
-    );
+    return _send(psbt);
   }
 
   TaskEither<WalletError, Transaction> sendOnchainBitcoinPayment(
     PreparedOnchainBitcoinTransaction psbt,
   ) {
     if (!isLiquidDestination(psbt.destination)) return _unsupportedChainSwap();
-    return _send(
-      destination: psbt.destination,
-      amountSat: psbt.amount,
-      drain: psbt.drain,
-      asset: Asset.lbtc,
-      feeRateSatPerVByte: psbt.feeRateSatPerVByte,
-    );
+    return _send(psbt);
   }
 
   // ─────────────────────────────────────────── helpers
 
-  TaskEither<WalletError, BigInt> _estimate({
+  /// Builds the send for review. The core keeps the built transaction, and
+  /// [_send] signs that one.
+  TaskEither<WalletError, SendDraft> _prepare({
     required String destination,
     required BigInt amountSat,
     String? assetId,
@@ -239,7 +226,7 @@ class LiquidSpendWallet {
     double? feeRateSatPerVByte,
   }) {
     return TaskEither(() async {
-      final r = await _liquid.estimateFee(
+      final r = await _liquid.prepareSendDraft(
         _request(
           destination: destination,
           amountSat: amountSat,
@@ -248,31 +235,26 @@ class LiquidSpendWallet {
           feeRateSatPerVByte: feeRateSatPerVByte,
         ),
       );
-      return r.bimap(
+      return r.mapLeft(
         (f) => WalletError(WalletErrorType.transactionFailed, f.message),
-        (e) => BigInt.from(e.absoluteFeeSat),
       );
     });
   }
 
-  /// L-BTC drain: the amount the destination receives is the balance minus
-  /// the fee, which only the built transaction knows.
-  TaskEither<WalletError, ({BigInt amount, BigInt fee})> _buildLbtcDrain(
-    String destination, [
-    double? feeRateSatPerVByte,
-  ]) {
-    return TaskEither(() async {
-      final r = await _liquid.buildLbtcSend(
-        destination: bareLiquidAddress(destination),
-        amountSat: BigInt.zero,
-        feeRateSatPerVb: feeRateSatPerVByte,
-        drain: true,
-      );
-      return r.bimap(
-        (f) => WalletError(WalletErrorType.transactionFailed, f.message),
-        (d) => (amount: d.amountSat, fee: d.feeSat),
-      );
-    });
+  static PreparedStablecoinTransaction _stablecoin(
+    SendDraft d,
+    String destination,
+    Asset asset, {
+    required bool drain,
+  }) {
+    return PreparedStablecoinTransaction(
+      draftId: d.draftId,
+      destination: destination,
+      asset: asset,
+      amount: d.amountSat.toInt() / 100000000,
+      networkFees: d.feeSat,
+      drain: drain,
+    );
   }
 
   TaskEither<WalletError, BigInt> _assetBalance(Asset asset) {
@@ -290,23 +272,12 @@ class LiquidSpendWallet {
     });
   }
 
-  TaskEither<WalletError, Transaction> _send({
-    required String destination,
-    required BigInt amountSat,
-    required bool drain,
-    required Asset asset,
-    double? feeRateSatPerVByte,
-  }) {
+  /// Signs and broadcasts the reviewed draft of [psbt], as it was built.
+  TaskEither<WalletError, Transaction> _send(PartiallySignedTransaction psbt) {
+    final draftId = psbt.draftId;
+    if (draftId == null) return TaskEither.left(WalletError.noDraft);
     return TaskEither(() async {
-      final r = await _liquid.sendOnchain(
-        _request(
-          destination: destination,
-          amountSat: amountSat,
-          assetId: asset == Asset.lbtc ? null : asset.id,
-          drain: drain,
-          feeRateSatPerVByte: feeRateSatPerVByte,
-        ),
-      );
+      final r = await _liquid.sendDraft(draftId);
       return r.bimap(
         (f) => WalletError.fromService(
           f,
@@ -316,11 +287,11 @@ class LiquidSpendWallet {
           id: result.txId,
           amount: BigInt.from(result.transaction.amountSat),
           blockchain: Blockchain.liquid,
-          asset: asset,
+          asset: psbt.asset,
           type: TransactionType.send,
           status: TransactionStatus.pending,
           createdAt: result.transaction.timestamp,
-          destination: destination,
+          destination: psbt.destination,
           feesSat: result.feePaidSat == null
               ? null
               : BigInt.from(result.feePaidSat!),

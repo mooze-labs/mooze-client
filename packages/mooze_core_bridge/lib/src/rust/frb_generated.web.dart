@@ -467,6 +467,9 @@ abstract class MoozeCoreLibApiImplPlatform
   ReceiveAddressDto dco_decode_receive_address_dto(dynamic raw);
 
   @protected
+  SendDraftDto dco_decode_send_draft_dto(dynamic raw);
+
+  @protected
   SendRequestDto dco_decode_send_request_dto(dynamic raw);
 
   @protected
@@ -1033,6 +1036,9 @@ abstract class MoozeCoreLibApiImplPlatform
   ReceiveAddressDto sse_decode_receive_address_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  SendDraftDto sse_decode_send_draft_dto(SseDeserializer deserializer);
 
   @protected
   SendRequestDto sse_decode_send_request_dto(SseDeserializer deserializer);
@@ -1764,6 +1770,9 @@ abstract class MoozeCoreLibApiImplPlatform
     ReceiveAddressDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_send_draft_dto(SendDraftDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_send_request_dto(

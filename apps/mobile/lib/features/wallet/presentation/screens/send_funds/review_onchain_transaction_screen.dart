@@ -10,6 +10,7 @@ import 'package:mooze_mobile/shared/prices/providers/currency_controller_provide
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/fee_speed_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/transaction_loading_provider.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
@@ -78,6 +79,12 @@ class _ReviewOnchainTransactionScreenState
             );
             return;
           }
+          // Nothing was signed: the reviewed transaction can no longer go
+          // out as it is. The user reviews the send again.
+          if (error.needsNewReview) {
+            _backToForm(error);
+            return;
+          }
           AppSnackBar.error(
             context,
             AppLocalizations.of(
@@ -108,6 +115,14 @@ class _ReviewOnchainTransactionScreenState
         setState(() => _isConfirming = false);
       }
     }
+  }
+
+  /// Back to the send form, which says why and offers Review again.
+  void _backToForm(WalletError error) {
+    ref
+        .read(transactionPreparationControllerProvider.notifier)
+        .setError(error.localizeType(context));
+    Navigator.of(context).pop();
   }
 
   @override

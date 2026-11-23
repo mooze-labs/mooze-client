@@ -2105,6 +2105,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The amount changed since the review. Review the send again.';
 
   @override
+  String get wallet_errors_draft_stale =>
+      'This review is no longer valid. Review the send again.';
+
+  @override
   String get wallet_errors_internal => 'Internal error';
 
   @override

@@ -94,4 +94,9 @@ enum CoreErrorKind {
   /// The recipient amount differs from the approved one. Nothing was
   /// signed.
   amountChanged,
+
+  /// The reviewed send can no longer be signed as reviewed: it expired,
+  /// the wallet changed, or a coin it spends is spent or reserved.
+  /// Nothing was signed; the user reviews again.
+  draftStale,
 }

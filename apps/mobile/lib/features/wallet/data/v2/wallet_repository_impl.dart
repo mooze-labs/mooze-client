@@ -4,7 +4,6 @@ import 'package:fpdart/fpdart.dart';
 
 import '../../../../domain/entities/asset.dart';
 import '../../../../domain/entities/balance.dart';
-import '../../../../domain/entities/broadcast_result.dart';
 import '../../../../domain/entities/chain.dart';
 import '../../../../domain/entities/fee_estimate.dart';
 import '../../../../domain/entities/liquid_utxo.dart';
@@ -152,7 +151,7 @@ class WalletRepositoryImpl implements WalletRepository {
 
   // ─────────────────────────────────────────── send / receive (Liquid)
   //
-  // All three Liquid methods delegate to the LWK-backed `liquid` service.
+  // Both Liquid methods delegate to the LWK-backed `liquid` service.
   // Failures are folded into the domain
   // [Failure] hierarchy: `ServiceFailure` from the service is preserved
   // unwrapped because it already carries chain + cause + stackTrace.
@@ -192,25 +191,6 @@ class WalletRepositoryImpl implements WalletRepository {
     );
   }
 
-  @override
-  Future<Either<Failure, BroadcastResult>> sendLiquid(
-    SendRequest request,
-  ) async {
-    if (request.chain != ChainId.liquid) {
-      return Left(
-        ServiceFailure(
-          'sendLiquid requires chain == liquid (got: ${request.chain.name})',
-          chain: ChainId.liquid,
-        ),
-      );
-    }
-    final r = await liquid.sendOnchain(request);
-    return r.fold(
-      (f) => Left<Failure, BroadcastResult>(f),
-      (b) => Right<Failure, BroadcastResult>(b),
-    );
-  }
-
   // ─────────────────────────────────────────── send / receive (Bitcoin)
   //
   // Same shape as Liquid above: validate chain, delegate to the BDK-backed
@@ -245,25 +225,6 @@ class WalletRepositoryImpl implements WalletRepository {
     return r.fold(
       (f) => Left<Failure, ReceiveAddress>(f),
       (a) => Right<Failure, ReceiveAddress>(a),
-    );
-  }
-
-  @override
-  Future<Either<Failure, BroadcastResult>> sendBitcoin(
-    SendRequest request,
-  ) async {
-    if (request.chain != ChainId.bitcoin) {
-      return Left(
-        ServiceFailure(
-          'sendBitcoin requires chain == bitcoin (got: ${request.chain.name})',
-          chain: ChainId.bitcoin,
-        ),
-      );
-    }
-    final r = await bitcoin.sendOnchain(request);
-    return r.fold(
-      (f) => Left<Failure, BroadcastResult>(f),
-      (b) => Right<Failure, BroadcastResult>(b),
     );
   }
 

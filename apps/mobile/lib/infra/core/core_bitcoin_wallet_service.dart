@@ -8,6 +8,7 @@ import '../../domain/entities/broadcast_result.dart' as domain;
 import '../../domain/entities/chain.dart';
 import '../../domain/entities/fee_estimate.dart' as domain;
 import '../../domain/entities/receive_address.dart' as domain;
+import '../../domain/entities/send_draft.dart' as domain;
 import '../../domain/entities/send_request.dart' as domain;
 import '../../domain/entities/transaction.dart' as domain;
 import '../../domain/entities/wallet_credentials.dart';
@@ -239,10 +240,31 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
   }
 
   @override
-  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchain(
-          domain.SendRequest request) =>
-      _send(request, 'bdk sendOnchain',
-          (core) => core.bitcoinSend(request: sendRequestToDto(request)));
+  Future<Either<ServiceFailure, domain.SendDraft>> prepareSendDraft(
+      domain.SendRequest request) async {
+    final invalid = _validateSend(request);
+    if (invalid != null) return Left(invalid);
+    return _guard(
+      'bdk prepareSend',
+      (core) async => sendDraftFromDto(
+          await core.bitcoinPrepareSend(request: sendRequestToDto(request))),
+    );
+  }
+
+  @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendDraft(
+      String draftId) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard('bdk confirmSend', (core) async {
+      final dto = await core.bitcoinConfirmSend(draftId: draftId);
+      // The core queued a `created` event for the new transaction. Emit it
+      // now, so the orchestrator persists the row before the UI sees it.
+      await _drainEvents(core);
+      return broadcastResultFromDto(dto);
+    });
+  }
 
   @override
   Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainBounded(
@@ -262,23 +284,8 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
     String operation,
     Future<BroadcastResultDto> Function(MoozeCore core) broadcast,
   ) async {
-    if (request.chain != ChainId.bitcoin) {
-      return Left(ServiceFailure(
-        'bitcoin service only handles Bitcoin on-chain sends '
-        '(got: ${request.chain.name})',
-        chain: chain,
-      ));
-    }
-    if (request.assetId != null) {
-      return Left(ServiceFailure(
-        'bitcoin service does not handle asset sends (got assetId: '
-        '${request.assetId})',
-        chain: chain,
-      ));
-    }
-    if (!currentState.isOperational) {
-      return Left(ServiceFailure('not connected', chain: chain));
-    }
+    final invalid = _validateSend(request);
+    if (invalid != null) return Left(invalid);
     return _guard(operation, (core) async {
       final dto = await broadcast(core);
       // The core queued a `created` event for the new transaction. Emit it
@@ -318,6 +325,28 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
   }
 
   // ─────────────────────────────────────────── helpers
+
+  /// Why this service cannot send [request], or `null` if it can.
+  ServiceFailure? _validateSend(domain.SendRequest request) {
+    if (request.chain != ChainId.bitcoin) {
+      return ServiceFailure(
+        'bitcoin service only handles Bitcoin on-chain sends '
+        '(got: ${request.chain.name})',
+        chain: chain,
+      );
+    }
+    if (request.assetId != null) {
+      return ServiceFailure(
+        'bitcoin service does not handle asset sends (got assetId: '
+        '${request.assetId})',
+        chain: chain,
+      );
+    }
+    if (!currentState.isOperational) {
+      return ServiceFailure('not connected', chain: chain);
+    }
+    return null;
+  }
 
   /// Runs [body] with the core and maps every error to a [ServiceFailure].
   Future<Either<ServiceFailure, T>> _guard<T>(

@@ -29,6 +29,8 @@ export interface CoreClient {
   bitcoinTakeEvents(): Promise<Array<T.TransactionEventDto>>;
   bitcoinReceiveAddress(label: string | null): Promise<T.ReceiveAddressDto>;
   bitcoinEstimateFee(request: T.SendRequestDto): Promise<T.FeeEstimateDto>;
+  bitcoinPrepareSend(request: T.SendRequestDto): Promise<T.SendDraftDto>;
+  bitcoinConfirmSend(draftId: string): Promise<T.BroadcastResultDto>;
   bitcoinSendBounded(request: T.SendRequestDto, maxFeeSat: number): Promise<T.BroadcastResultDto>;
   liquidSendBounded(request: T.SendRequestDto, maxFeeSat: number): Promise<T.BroadcastResultDto>;
   bitcoinSend(request: T.SendRequestDto): Promise<T.BroadcastResultDto>;
@@ -54,6 +56,8 @@ export interface CoreClient {
   liquidUtxos(): Promise<Array<T.LiquidUtxoDto>>;
   liquidEstimateFee(request: T.SendRequestDto): Promise<T.FeeEstimateDto>;
   liquidBuildLbtcSend(destination: string, amountSat: number, feeRateSatPerVb: number | null, drain: boolean): Promise<T.LiquidSendDraftDto>;
+  liquidPrepareSend(request: T.SendRequestDto): Promise<T.SendDraftDto>;
+  liquidConfirmSend(draftId: string): Promise<T.BroadcastResultDto>;
   liquidSend(request: T.SendRequestDto): Promise<T.BroadcastResultDto>;
   pixCreateDeposit(amountInCents: number, assetId: string, taxIdNumber: string | null, address: string | null): Promise<T.PixDepositDto>;
   pixPollTick(): Promise<Array<T.PixStatusEventDto>>;
@@ -130,6 +134,8 @@ export const METHOD_NAMES = [
   "bitcoin_take_events",
   "bitcoin_receive_address",
   "bitcoin_estimate_fee",
+  "bitcoin_prepare_send",
+  "bitcoin_confirm_send",
   "bitcoin_send_bounded",
   "liquid_send_bounded",
   "bitcoin_send",
@@ -155,6 +161,8 @@ export const METHOD_NAMES = [
   "liquid_utxos",
   "liquid_estimate_fee",
   "liquid_build_lbtc_send",
+  "liquid_prepare_send",
+  "liquid_confirm_send",
   "liquid_send",
   "pix_create_deposit",
   "pix_poll_tick",

@@ -22,6 +22,7 @@ use lwk_wollet::{Chain, Wollet, WolletBuilder, WolletDescriptor};
 use self::classify::{apply_optimistic_delta, map_balance, LwkTxView};
 use self::store::{flush_journal, load_journal, wipe_prefix, JournalStore, STORE_PREFIX};
 use super::descriptors::{liquid_descriptor, liquid_network, liquid_policy_asset, liquid_signer};
+use super::drafts::{stale, DraftBook};
 use super::endpoints::EndpointResolver;
 use super::explorer::{
     hex, index_range, AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo,
@@ -29,7 +30,7 @@ use super::explorer::{
 use super::fees::liquid_fee_rate;
 use super::tracker::{sort_newest_first, TxTracker};
 use crate::domain::{
-    AppNetwork, Balance, BroadcastResult, ChainId, FeeEstimate, LiquidSendDraft, LiquidUtxo, ReceiveAddress,
+    AppNetwork, Balance, BroadcastResult, ChainId, FeeEstimate, LiquidSendDraft, LiquidUtxo, ReceiveAddress, SendDraft,
     SendRequest, ServiceLifecycle, ServiceState, SyncOutcome, Transaction, TransactionDirection, TransactionEvent,
     TransactionSource, TransactionStatus, WalletCredentials,
 };
@@ -99,6 +100,35 @@ pub struct BuiltLiquidSend {
     pub asset_id: String,
 }
 
+/// A send built for review by [`LiquidWallet::prepare_draft`]: the unsigned
+/// PSET and what it pays.
+struct LiquidDraft {
+    pset: String,
+    /// The request, with the amount that reaches the destination.
+    request: SendRequest,
+    address: Address,
+    asset_id: String,
+    amount_sat: u64,
+    fee_sat: u64,
+}
+
+/// What `pset` pays to `address` in `asset`, from the explicit values the
+/// builder keeps in each output.
+fn paid_to(pset: &PartiallySignedTransaction, address: &Address, asset: &str) -> Result<u64> {
+    let script = address.script_pubkey();
+    let asset = AssetId::from_str(asset).map_err(|_| svc("Invalid asset"))?;
+    pset.outputs()
+        .iter()
+        .filter(|o| o.script_pubkey == script && o.asset == Some(asset))
+        .try_fold(0u64, |sum, o| sum.checked_add(o.amount?))
+        .ok_or_else(|| svc("cannot read the amount the send pays"))
+}
+
+/// The coins `pset` spends.
+fn pset_inputs(pset: &PartiallySignedTransaction) -> Vec<OutPoint> {
+    pset.inputs().iter().map(|i| OutPoint::new(i.previous_txid, i.previous_output_index)).collect()
+}
+
 /// LWK wollet plus esplora client.
 pub struct LiquidWallet<K: KvStore, C: Clock> {
     wollet: Wollet,
@@ -115,6 +145,7 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     last_list: Vec<Transaction>,
     last_balance: Balance,
     state: ServiceState,
+    drafts: DraftBook<LiquidDraft>,
 }
 
 impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
@@ -164,6 +195,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             last_list: Vec::new(),
             last_balance: Balance::default(),
             state: ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: None },
+            drafts: DraftBook::default(),
         })
     }
 
@@ -898,24 +930,115 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         };
         let signed = self.sign_journaled(&send.pset, mnemonic, OperationKind::LiquidSend, summary, None).await?;
         let txid = self.submit_journaled(signed).await?;
+        Ok(self.record_outgoing(txid, request, &send.asset_id, send.amount_sat, send.fee_sat))
+    }
+
+    /// Builds `request` for review and keeps the unsigned PSET. The draft
+    /// shows what that PSET pays, and [`Self::send_draft`] signs it as it
+    /// is: a drain sends what the coins held at review, and a deposit that
+    /// arrives later stays in the wallet.
+    pub async fn prepare_draft(&mut self, request: &SendRequest) -> Result<SendDraft> {
+        let built = self.build_send(request).await?;
+        let pset = PartiallySignedTransaction::from_str(&built.pset).map_err(svc)?;
+        let address = Address::from_str(request.destination.trim()).map_err(svc)?;
+        let amount_sat = paid_to(&pset, &address, &built.asset_id)?;
+        let inputs = pset_inputs(&pset).iter().map(outpoint_text).collect();
+        let mut reviewed = request.clone();
+        reviewed.amount_sat = amount_sat;
+        let draft = LiquidDraft {
+            pset: built.pset,
+            request: reviewed,
+            address,
+            asset_id: built.asset_id.clone(),
+            amount_sat,
+            fee_sat: built.fee_sat,
+        };
+        let (draft_id, expires_at_ms) = self.drafts.insert(self.clock.now_ms(), draft);
+        Ok(SendDraft {
+            draft_id,
+            chain: CHAIN,
+            destination: request.destination.clone(),
+            asset_id: Some(built.asset_id),
+            amount_sat,
+            fee_sat: built.fee_sat,
+            drain: request.drain || request.subtract_fee_from_amount,
+            inputs,
+            expires_at_ms,
+        })
+    }
+
+    /// Signs, journals and broadcasts the draft `draft_id` as it was
+    /// reviewed. The caller passes the mnemonic per call.
+    ///
+    /// Refused with [`Error::DraftStale`], before anything is signed or
+    /// journaled, when the draft is unknown (another wallet, an earlier
+    /// run), expired, or spends a coin the wallet can no longer spend:
+    /// spent by another transaction, or reserved by a send, swap or peg-out
+    /// that may be on the network. A draft is taken once, whatever the
+    /// outcome. The broadcast answers as [`Self::submit_journaled`] says.
+    pub async fn send_draft(&mut self, draft_id: &str, mnemonic: &str) -> Result<BroadcastResult> {
+        let draft = self.drafts.take(draft_id, self.clock.now_ms())?;
+        let pset = PartiallySignedTransaction::from_str(&draft.pset).map_err(svc)?;
+        let reserved = self.reserved_outpoints().await?;
+        let unspent: HashSet<OutPoint> = self
+            .wollet
+            .utxos()
+            .map_err(|e| svc(format!("lwk utxos failed: {}", describe(&e))))?
+            .into_iter()
+            .map(|u| u.outpoint)
+            .collect();
+        for coin in pset_inputs(&pset) {
+            if reserved.contains(&coin) || !unspent.contains(&coin) {
+                return Err(stale(format!("coin {} is no longer available", outpoint_text(&coin))));
+            }
+        }
+        // The PSET signed below is the reviewed one; nothing rebuilds it.
+        let fee = self.pset_fee(&pset).map_err(|e| svc(describe(&e)))?;
+        if fee > draft.fee_sat {
+            return Err(Error::FeeLimitExceeded { actual_sat: fee, max_sat: draft.fee_sat });
+        }
+        let paid = paid_to(&pset, &draft.address, &draft.asset_id)?;
+        if paid != draft.amount_sat {
+            return Err(Error::AmountChanged { expected_sat: draft.amount_sat, actual_sat: paid });
+        }
+        let summary = OperationSummary {
+            destination: draft.request.destination.clone(),
+            asset_id: Some(draft.asset_id.clone()),
+            amount_sat: draft.amount_sat,
+            fee_sat: draft.fee_sat,
+        };
+        let signed = self.sign_journaled(&draft.pset, mnemonic, OperationKind::LiquidSend, summary, None).await?;
+        let txid = self.submit_journaled(signed).await?;
+        Ok(self.record_outgoing(txid, &draft.request, &draft.asset_id, draft.amount_sat, draft.fee_sat))
+    }
+
+    /// Adds a send that went out to the history, before the next sync.
+    fn record_outgoing(
+        &mut self,
+        txid: String,
+        request: &SendRequest,
+        asset_id: &str,
+        amount_sat: u64,
+        fee_sat: u64,
+    ) -> BroadcastResult {
         let now = self.clock.now_ms();
         let mut tx = Transaction::new(
             txid.clone(),
             CHAIN,
             TransactionDirection::Outgoing,
             TransactionStatus::Pending,
-            send.amount_sat as i64,
-            send.fee_sat as i64,
+            amount_sat as i64,
+            fee_sat as i64,
             now,
         );
-        tx.asset_id = Some(send.asset_id.clone());
+        tx.asset_id = Some(asset_id.to_owned());
         tx.address = Some(request.destination.clone());
         tx.label = request.label.clone();
         tx.source = Some(TransactionSource::Lwk);
         if self.tracker.register(&tx, now) {
             self.last_list.insert(0, tx.clone());
         }
-        Ok(BroadcastResult { chain: CHAIN, tx_id: txid, transaction: tx, fee_paid_sat: Some(send.fee_sat) })
+        BroadcastResult { chain: CHAIN, tx_id: txid, transaction: tx, fee_paid_sat: Some(fee_sat) }
     }
 
     fn wallet_txout(&self, outpoint: &OutPoint) -> Option<lwk_wollet::elements::TxOut> {
@@ -994,6 +1117,15 @@ mod tests {
         endpoints: EndpointResolver,
         coins: u32,
     ) -> LiquidWallet<MemoryKv, FixedClock> {
+        let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
+        let mut w = block_on(LiquidWallet::connect(&creds, kv, FixedClock::new(1000), endpoints)).unwrap();
+        deposit(&mut w, coins);
+        w
+    }
+
+    /// Applies, offline, a confirmed transaction that pays `coins` outputs
+    /// of 100 000 L-BTC sats to the first address. Returns the new coins.
+    fn deposit(w: &mut LiquidWallet<MemoryKv, FixedClock>, coins: u32) -> Vec<OutPoint> {
         use lwk_wollet::{
             elements::{
                 self,
@@ -1002,8 +1134,6 @@ mod tests {
             },
             Chain, DownloadTxResult, Update,
         };
-        let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
-        let mut w = block_on(LiquidWallet::connect(&creds, kv, FixedClock::new(1000), endpoints)).unwrap();
         let address = w.wollet.address(Some(0)).unwrap().address().clone();
         let asset = AssetId::from_str(w.policy_asset()).unwrap();
         let input_secrets =
@@ -1063,7 +1193,7 @@ mod tests {
                 last_unused: Default::default(),
             })
             .unwrap();
-        w
+        (0..coins).map(|vout| OutPoint { txid, vout }).collect()
     }
 
     /// Sends from a funded wallet through the real Electrum client against a
@@ -1228,6 +1358,126 @@ mod tests {
             assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::FailedBeforeSubmit);
             assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
             assert!(block_on(s.w.build_send(&request(&s.w))).is_ok());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        fn drain(w: &LiquidWallet<MemoryKv, FixedClock>) -> SendRequest {
+            let mut r = request(w);
+            r.amount_sat = 0;
+            r.drain = true;
+            r
+        }
+
+        // A drain is reviewed, a deposit arrives, and the user confirms:
+        // the reviewed coins go out with the reviewed amount and fee, and
+        // the deposit stays. Before, the confirm built the drain again and
+        // swept the deposit with it.
+        #[test]
+        fn a_reviewed_drain_leaves_a_later_deposit_in_the_wallet() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&drain(&s.w))).unwrap();
+            assert!(draft.drain);
+            assert_eq!(draft.amount_sat, 100_000 - draft.fee_sat);
+            assert_eq!(draft.asset_id.as_deref(), Some(s.w.policy_asset()));
+            let later = deposit(&mut s.w, 1);
+
+            let result = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap();
+
+            assert_eq!(sent_inputs(&s.electrum, 0), draft.inputs);
+            assert!(!draft.inputs.contains(&outpoint_text(&later[0])), "the deposit was swept");
+            assert_eq!(result.transaction.amount_sat, draft.amount_sat as i64);
+            assert_eq!(result.fee_paid_sat, Some(draft.fee_sat));
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!((op.kind, op.state), (OperationKind::LiquidSend, OperationState::Submitted));
+            assert_eq!((op.summary.amount_sat, op.summary.fee_sat), (draft.amount_sat, draft.fee_sat));
+        }
+
+        // The wallet itself knows a coin of the draft is spent (the send
+        // that spent it is settled, so the journal no longer reserves it):
+        // the draft is stale, and nothing more is journaled or sent.
+        #[test]
+        fn a_draft_whose_coin_was_spent_signs_nothing() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap();
+            let id = block_on(journal(&s.kv).list()).unwrap()[0].local_id.clone();
+            block_on(journal(&s.kv).record_outcome(&id, OperationState::Succeeded)).unwrap();
+            assert!(block_on(s.w.reserved_outpoints()).unwrap().is_empty());
+
+            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap_err();
+
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1);
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+        }
+
+        // A send of the same coin went out with no answer: the coin is
+        // reserved, though the wallet still holds it, so the draft is stale.
+        #[test]
+        fn a_draft_whose_coin_is_reserved_signs_nothing() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            assert!(block_on(s.w.send_onchain(&request(&s.w), ABANDON)).is_err());
+            s.electrum.set_broadcast(Broadcast::Accept);
+            let held: Vec<String> = s.w.wollet.utxos().unwrap().iter().map(|u| outpoint_text(&u.outpoint)).collect();
+            assert!(held.contains(&draft.inputs[0]), "the wallet still holds the coin");
+            let relayed = s.electrum.broadcasts().len();
+
+            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap_err();
+
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1, "only the unknown send");
+            assert_eq!(s.electrum.broadcasts().len(), relayed);
+        }
+
+        // A draft is signed once, and not at all ten minutes after review.
+        #[test]
+        fn a_draft_is_signed_once_and_not_after_it_expires() {
+            let mut s = setup();
+            let first = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+            block_on(s.w.send_draft(&first.draft_id, ABANDON)).unwrap();
+            let again = block_on(s.w.send_draft(&first.draft_id, ABANDON)).unwrap_err();
+            assert!(matches!(again, Error::DraftStale { .. }), "{again:?}");
+
+            deposit(&mut s.w, 1);
+            let late = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+            s.w.clock.advance(crate::wallet::drafts::DRAFT_TTL_MS);
+            let expired = block_on(s.w.send_draft(&late.draft_id, ABANDON)).unwrap_err();
+
+            assert!(matches!(expired, Error::DraftStale { .. }), "{expired:?}");
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1);
+        }
+
+        // What is signed is what the review showed: a draft whose PSET
+        // pays a higher fee, or another amount, than its review is refused
+        // before anything is signed.
+        #[test]
+        fn a_draft_that_differs_from_its_review_signs_nothing() {
+            let mut s = setup();
+            let reviewed = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+            let mut tampered = |amount_sat: u64, fee_sat: u64| {
+                let req = request(&s.w);
+                let built = block_on(s.w.build_send(&req)).unwrap();
+                let draft = LiquidDraft {
+                    pset: built.pset,
+                    address: Address::from_str(&req.destination).unwrap(),
+                    request: req,
+                    asset_id: built.asset_id,
+                    amount_sat,
+                    fee_sat,
+                };
+                let (id, _) = s.w.drafts.insert(1_000, draft);
+                block_on(s.w.send_draft(&id, ABANDON)).unwrap_err()
+            };
+
+            let cheaper = tampered(reviewed.amount_sat, reviewed.fee_sat - 1);
+            assert!(matches!(cheaper, Error::FeeLimitExceeded { .. }), "{cheaper:?}");
+            let other = tampered(reviewed.amount_sat + 1, reviewed.fee_sat);
+            assert!(matches!(other, Error::AmountChanged { .. }), "{other:?}");
+
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
             assert!(s.electrum.broadcasts().is_empty());
         }
     }

@@ -25,6 +25,7 @@ use super::backend::{BitcoinElectrum, ElectrumConfig};
 use super::broadcast::electrum_refusal;
 use super::broadcast::{classify_broadcast, BroadcastFailure};
 use super::descriptors::{bitcoin_descriptors, bitcoin_network, bitcoin_network_kind, BitcoinDescriptors};
+use super::drafts::{stale, DraftBook};
 use super::endpoints::EndpointResolver;
 use super::explorer::{
     hex, index_range, AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo,
@@ -32,7 +33,7 @@ use super::explorer::{
 use super::fees::BitcoinFeeEstimate;
 use super::tracker::{sort_newest_first, TxTracker};
 use crate::domain::{
-    AppNetwork, AssetBalance, Balance, BroadcastResult, ChainId, FeeEstimate, ReceiveAddress, SendRequest,
+    AppNetwork, AssetBalance, Balance, BroadcastResult, ChainId, FeeEstimate, ReceiveAddress, SendDraft, SendRequest,
     ServiceLifecycle, ServiceState, SyncOutcome, Transaction, TransactionDirection, TransactionEvent,
     TransactionSource, TransactionStatus, WalletCredentials,
 };
@@ -341,10 +342,7 @@ pub fn build_psbt(
     request: &SendRequest,
     reserved: &[bdk_wallet::bitcoin::OutPoint],
 ) -> Result<Psbt> {
-    let address = Address::from_str(request.destination.trim())
-        .and_then(|a| a.require_network(wallet.network()))
-        .map_err(|e| svc(format!("invalid address: {e}")))?;
-    let script = address.script_pubkey();
+    let script = destination_script(wallet, request)?;
     let mut builder = wallet.build_tx();
     if !reserved.is_empty() {
         builder.unspendable(reserved.to_vec());
@@ -358,6 +356,51 @@ pub fn build_psbt(
         builder.fee_rate(fee_rate_from_sat_per_vb(rate));
     }
     builder.finish().map_err(|e| svc(format!("bdk build PSBT failed: {e}")))
+}
+
+/// The output script of the request's destination, on the wallet's network.
+fn destination_script(wallet: &Wallet, request: &SendRequest) -> Result<ScriptBuf> {
+    Address::from_str(request.destination.trim())
+        .and_then(|a| a.require_network(wallet.network()))
+        .map(|a| a.script_pubkey())
+        .map_err(|e| svc(format!("invalid address: {e}")))
+}
+
+/// What `psbt` pays to `script`.
+fn paid_to(psbt: &Psbt, script: &ScriptBuf) -> Result<u64> {
+    psbt.unsigned_tx
+        .output
+        .iter()
+        .filter(|o| &o.script_pubkey == script)
+        .try_fold(0u64, |sum, o| sum.checked_add(o.value.to_sat()))
+        .ok_or_else(|| svc("amount overflow"))
+}
+
+/// A send built for review by [`BitcoinWallet::prepare_draft`]: the
+/// unsigned transaction and what it pays.
+struct BitcoinDraft {
+    psbt: Psbt,
+    /// The request, with the amount that reaches the destination.
+    request: SendRequest,
+    script: ScriptBuf,
+    amount_sat: u64,
+    fee_sat: u64,
+}
+
+impl BitcoinDraft {
+    /// Fails unless the transaction still pays the reviewed amount to the
+    /// reviewed destination, for no more than the reviewed fee.
+    fn check_reviewed(&self) -> Result<()> {
+        let fee = self.psbt.fee().map_err(svc)?.to_sat();
+        if fee > self.fee_sat {
+            return Err(Error::FeeLimitExceeded { actual_sat: fee, max_sat: self.fee_sat });
+        }
+        let paid = paid_to(&self.psbt, &self.script)?;
+        if paid != self.amount_sat {
+            return Err(Error::AmountChanged { expected_sat: self.amount_sat, actual_sat: paid });
+        }
+        Ok(())
+    }
 }
 
 /// A fee rate in sat/vB as a BDK fee rate, which counts sat per 1000 weight
@@ -424,6 +467,7 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     last_list: Vec<Transaction>,
     last_balance: Balance,
     state: ServiceState,
+    drafts: DraftBook<BitcoinDraft>,
 }
 
 impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
@@ -491,6 +535,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             last_list: Vec::new(),
             last_balance: Balance::default(),
             state: ServiceState::default(),
+            drafts: DraftBook::default(),
         };
         this.persist().await?;
         this.refresh_cache(now);
@@ -950,6 +995,20 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
         self.persist().await?;
         authorize()?;
+        self.sign_and_journal(psbt, request, amount, fee, kind, peg_order_id).await
+    }
+
+    /// Writes `psbt` to the journal as a `kind` operation, signs it, and
+    /// records it `signed`, before anything goes out.
+    async fn sign_and_journal(
+        &mut self,
+        psbt: Psbt,
+        request: &SendRequest,
+        amount: u64,
+        fee: u64,
+        kind: OperationKind,
+        peg_order_id: Option<&str>,
+    ) -> Result<SignedBitcoinSend> {
         let summary = OperationSummary {
             destination: request.destination.clone(),
             asset_id: None,
@@ -998,6 +1057,63 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         self.sign_journaled(&request, max_fee, amount, || Ok(()), OperationKind::PegIn, Some(order_id)).await
     }
 
+    /// Builds `request` for review and keeps the unsigned transaction. The
+    /// draft shows what that transaction pays, and [`Self::send_draft`]
+    /// signs it as it is: a drain sends what the coins held at review, and
+    /// a deposit that arrives later stays in the wallet.
+    pub async fn prepare_draft(&mut self, request: &SendRequest) -> Result<SendDraft> {
+        check_request(request, "sends")?;
+        let reserved = self.reserved_outpoints().await?;
+        let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
+        self.persist().await?;
+        let script = destination_script(&self.wallet, request)?;
+        let fee_sat = psbt.fee().map_err(svc)?.to_sat();
+        let amount_sat = paid_to(&psbt, &script)?;
+        let inputs = psbt.unsigned_tx.input.iter().map(|i| i.previous_output.to_string()).collect();
+        let mut reviewed = request.clone();
+        reviewed.amount_sat = amount_sat;
+        let draft = BitcoinDraft { psbt, request: reviewed, script, amount_sat, fee_sat };
+        let (draft_id, expires_at_ms) = self.drafts.insert(self.clock.now_ms(), draft);
+        Ok(SendDraft {
+            draft_id,
+            chain: CHAIN,
+            destination: request.destination.clone(),
+            asset_id: None,
+            amount_sat,
+            fee_sat,
+            drain: request.drain || request.subtract_fee_from_amount,
+            inputs,
+            expires_at_ms,
+        })
+    }
+
+    /// Signs and journals the draft `draft_id` as it was reviewed.
+    ///
+    /// Refused with [`Error::DraftStale`], before anything is signed or
+    /// journaled, when the draft is unknown (another wallet, an earlier
+    /// run), expired, or spends a coin the wallet can no longer spend:
+    /// spent by another transaction, or reserved by a send that may be on
+    /// the network. A draft is taken once, whatever the outcome.
+    pub async fn sign_draft(&mut self, draft_id: &str) -> Result<SignedBitcoinSend> {
+        let draft = self.drafts.take(draft_id, self.clock.now_ms())?;
+        let reserved = self.reserved_outpoints().await?;
+        for input in &draft.psbt.unsigned_tx.input {
+            let coin = input.previous_output;
+            if reserved.contains(&coin) || self.wallet.get_utxo(coin).is_none() {
+                return Err(stale(format!("coin {coin} is no longer available")));
+            }
+        }
+        draft.check_reviewed()?;
+        let BitcoinDraft { psbt, request, amount_sat, fee_sat, .. } = draft;
+        self.sign_and_journal(psbt, &request, amount_sat, fee_sat, OperationKind::BtcSend, None).await
+    }
+
+    /// [`Self::sign_draft`], then [`Self::submit_journaled`].
+    pub async fn send_draft(&mut self, draft_id: &str) -> Result<BroadcastResult> {
+        let signed = self.sign_draft(draft_id).await?;
+        self.submit_journaled(signed).await
+    }
+
     /// Drops a send signed by [`Self::sign_journaled`] that will never be
     /// broadcast: the journal records it as failed before submit, and its
     /// coins are free again.
@@ -1032,6 +1148,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let _ = self.persist().await;
         let _ = self.ops().record_submitted(op_id).await;
         // NOTE: amount is the requested amount even for a drain, by design.
+        // The request of a draft carries the amount it pays.
         let mut mapped = Transaction::new(
             txid.clone(),
             CHAIN,
@@ -1349,6 +1466,12 @@ mod tests {
 
     /// Funds the wallet with an unconfirmed output to its first address.
     fn fund(w: &mut BitcoinWallet<MemoryKv, FixedClock>, sats: u64) {
+        fund_from(w, sats, 0);
+    }
+
+    /// [`fund`] from output `vout` of a foreign transaction, so each `vout`
+    /// is another deposit. Returns the new coin.
+    fn fund_from(w: &mut BitcoinWallet<MemoryKv, FixedClock>, sats: u64, vout: u32) -> bdk_wallet::bitcoin::OutPoint {
         use bdk_wallet::bitcoin::{absolute, transaction, OutPoint, TxIn, TxOut};
         let to = w.wallet.peek_address(KeychainKind::External, 0).address;
         let tx = bdk_wallet::bitcoin::Transaction {
@@ -1357,14 +1480,16 @@ mod tests {
             input: vec![TxIn {
                 previous_output: OutPoint::new(
                     "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b".parse().unwrap(),
-                    0,
+                    vout,
                 ),
                 ..Default::default()
             }],
             output: vec![TxOut { value: Amount::from_sat(sats), script_pubkey: to.script_pubkey() }],
         };
+        let coin = OutPoint::new(tx.compute_txid(), 0);
         w.wallet.apply_unconfirmed_txs([(tx, 1)]);
         w.refresh_cache(5);
+        coin
     }
 
     #[test]
@@ -1597,6 +1722,158 @@ mod tests {
             let op = &block_on(journal(&s.kv).list()).unwrap()[0];
             assert_eq!(op.state, OperationState::FailedBeforeSubmit);
             assert!(block_on(s.w.build_signed(&request(30_000))).is_ok());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        /// The transaction the fake server received, `i`-th.
+        fn sent(electrum: &FakeElectrum, i: usize) -> bdk_wallet::bitcoin::Transaction {
+            bdk_wallet::bitcoin::consensus::encode::deserialize(&electrum.broadcasts()[i]).unwrap()
+        }
+
+        fn drain() -> SendRequest {
+            let mut r = request(0);
+            r.drain = true;
+            r
+        }
+
+        /// A transaction of another device spends `coin`, and the wallet
+        /// learns of it as a sync would.
+        fn spend_elsewhere(w: &mut BitcoinWallet<MemoryKv, FixedClock>, coin: &str) {
+            use bdk_wallet::bitcoin::{absolute, transaction, OutPoint, TxIn, TxOut};
+            let tx = bdk_wallet::bitcoin::Transaction {
+                version: transaction::Version::TWO,
+                lock_time: absolute::LockTime::ZERO,
+                input: vec![TxIn { previous_output: OutPoint::from_str(coin).unwrap(), ..Default::default() }],
+                output: vec![TxOut {
+                    value: Amount::from_sat(90_000),
+                    script_pubkey: Address::from_str("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+                        .unwrap()
+                        .assume_checked()
+                        .script_pubkey(),
+                }],
+            };
+            w.wallet.apply_unconfirmed_txs([(tx, 2)]);
+        }
+
+        // A drain is reviewed, a deposit arrives, and the user confirms:
+        // the reviewed coins go out, the reviewed amount reaches the
+        // destination, and the deposit stays. Before, the confirm built the
+        // drain again and swept the deposit with it.
+        #[test]
+        fn a_reviewed_drain_leaves_a_later_deposit_in_the_wallet() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&drain())).unwrap();
+            assert!(draft.drain);
+            assert_eq!(draft.amount_sat, 100_000 - draft.fee_sat);
+            let deposit = fund_from(&mut s.w, 50_000, 1);
+
+            let sent_result = block_on(s.w.send_draft(&draft.draft_id)).unwrap();
+
+            let tx = sent(&s.electrum, 0);
+            assert_eq!(inputs(&tx), draft.inputs);
+            assert_eq!(tx.output.len(), 1);
+            assert_eq!(tx.output[0].value.to_sat(), draft.amount_sat);
+            assert_eq!(sent_result.fee_paid_sat, Some(draft.fee_sat));
+            assert_eq!(sent_result.transaction.amount_sat, draft.amount_sat as i64);
+            assert!(s.w.wallet.get_utxo(deposit).is_some(), "the deposit was swept");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!((op.kind, op.state), (OperationKind::BtcSend, OperationState::Submitted));
+            assert_eq!((op.summary.amount_sat, op.summary.fee_sat), (draft.amount_sat, draft.fee_sat));
+        }
+
+        // A bigger coin arriving after the review changes nothing: the
+        // reviewed coin, amount and fee go out.
+        #[test]
+        fn a_reviewed_send_goes_out_with_its_coins_amount_and_fee() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            assert_eq!((draft.amount_sat, draft.drain, draft.asset_id.clone()), (30_000, false, None));
+            fund_from(&mut s.w, 500_000, 1);
+
+            block_on(s.w.send_draft(&draft.draft_id)).unwrap();
+
+            let tx = sent(&s.electrum, 0);
+            assert_eq!(inputs(&tx), draft.inputs);
+            let out: u64 = tx.output.iter().map(|o| o.value.to_sat()).sum();
+            assert_eq!(100_000 - out, draft.fee_sat, "the fee is the reviewed fee");
+            let to = destination_script(&s.w.wallet, &request(0)).unwrap();
+            assert!(tx.output.iter().any(|o| o.value.to_sat() == 30_000 && o.script_pubkey == to));
+        }
+
+        // A coin of the draft was spent by another device, and the wallet
+        // saw it: the draft is stale, and nothing is journaled or sent.
+        #[test]
+        fn a_draft_whose_coin_was_spent_elsewhere_signs_nothing() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            spend_elsewhere(&mut s.w, &draft.inputs[0]);
+
+            let err = block_on(s.w.send_draft(&draft.draft_id)).unwrap_err();
+
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        // A send of the same coin went out with no answer: the coin is
+        // reserved, though the wallet still holds it, so the draft is stale.
+        #[test]
+        fn a_draft_whose_coin_is_reserved_signs_nothing() {
+            let mut s = setup();
+            let draft = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            assert!(block_on(s.w.send_onchain(&request(20_000))).is_err());
+            s.electrum.set_broadcast(Broadcast::Accept);
+            let coin = bdk_wallet::bitcoin::OutPoint::from_str(&draft.inputs[0]).unwrap();
+            assert!(s.w.wallet.get_utxo(coin).is_some(), "the wallet still holds the coin");
+
+            let err = block_on(s.w.send_draft(&draft.draft_id)).unwrap_err();
+
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1, "only the unknown send");
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+        }
+
+        // A draft is signed once, and not at all ten minutes after review.
+        #[test]
+        fn a_draft_is_signed_once_and_not_after_it_expires() {
+            let mut s = setup();
+            fund_from(&mut s.w, 100_000, 1);
+            let first = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            block_on(s.w.send_draft(&first.draft_id)).unwrap();
+            let again = block_on(s.w.send_draft(&first.draft_id)).unwrap_err();
+            assert!(matches!(again, Error::DraftStale { .. }), "{again:?}");
+
+            let late = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            s.w.clock.advance(crate::wallet::drafts::DRAFT_TTL_MS);
+            let expired = block_on(s.w.send_draft(&late.draft_id)).unwrap_err();
+
+            assert!(matches!(expired, Error::DraftStale { .. }), "{expired:?}");
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1);
+        }
+
+        // What is signed is what the review showed: a draft whose
+        // transaction pays a higher fee, or another amount, than its review
+        // is refused before anything is signed.
+        #[test]
+        fn a_draft_that_differs_from_its_review_signs_nothing() {
+            let mut s = setup();
+            let reviewed = block_on(s.w.prepare_draft(&request(30_000))).unwrap();
+            let mut tampered = |amount_sat: u64, fee_sat: u64| {
+                let psbt = build_psbt(&mut s.w.wallet, &request(30_000), &[]).unwrap();
+                let script = destination_script(&s.w.wallet, &request(0)).unwrap();
+                let draft = BitcoinDraft { psbt, request: request(amount_sat), script, amount_sat, fee_sat };
+                let (id, _) = s.w.drafts.insert(1_000, draft);
+                block_on(s.w.send_draft(&id)).unwrap_err()
+            };
+
+            let cheaper = tampered(reviewed.amount_sat, reviewed.fee_sat - 1);
+            assert!(matches!(cheaper, Error::FeeLimitExceeded { .. }), "{cheaper:?}");
+            let other = tampered(reviewed.amount_sat + 1, reviewed.fee_sat);
+            assert!(matches!(other, Error::AmountChanged { .. }), "{other:?}");
+
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
             assert!(s.electrum.broadcasts().is_empty());
         }
     }

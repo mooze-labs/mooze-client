@@ -279,6 +279,20 @@ export type QuoteStatusDto = "Success" | "LowBalance" | "Error";
 
 export type ReceiveAddressDto = { chain: ChainDto, address: string | null, asset_id: string | null, label: string | null, amount_sat: number | null, };
 
+export type SendDraftDto = { draft_id: string, chain: ChainDto, destination: string, 
+/**
+ * The Liquid asset sent; `None` on Bitcoin.
+ */
+asset_id: string | null, 
+/**
+ * What reaches the destination; for a drain, fixed at review.
+ */
+amount_sat: number, fee_sat: number, drain: boolean, 
+/**
+ * The coins it spends, as `txid:vout`.
+ */
+inputs: Array<string>, expires_at_ms: number, };
+
 export type SendRequestDto = { destination: string, amount_sat: number, asset_id: string | null, fee_priority: FeePriorityDto, label: string | null, subtract_fee_from_amount: boolean, fee_rate_override_sat_per_vbyte: number | null, drain: boolean, };
 
 export type SessionLockStateDto = "Unlocked" | "Locked";

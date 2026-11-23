@@ -16,6 +16,11 @@ pub enum Error {
     FeeLimitExceeded { actual_sat: u64, max_sat: u64 },
     #[error("submission outcome unknown on {chain:?}: {message}")]
     SubmissionUnknown { chain: ChainId, message: String },
+    /// The reviewed send can no longer be signed as reviewed: it expired,
+    /// its wallet changed, or one of its coins is spent or reserved.
+    /// Nothing was signed; the user reviews the send again.
+    #[error("reviewed send no longer valid: {reason}")]
+    DraftStale { reason: String },
     /// A SideSwap PSET did not match the quote the user accepted, or the
     /// quote is not the accepted one any more. Nothing was signed.
     #[error("swap offer rejected: {reason}")]

@@ -58,7 +58,7 @@ impl From<mooze_core::Error> for AppError {
             E::Credential(_) => ErrorCode::Credential,
             E::Network(_) | E::Http { .. } => ErrorCode::Network,
             E::InvalidInput(_) => ErrorCode::InvalidInput,
-            E::InvalidState(_) => ErrorCode::InvalidState,
+            E::InvalidState(_) | E::DraftStale { .. } => ErrorCode::InvalidState,
             E::Timeout(_) => ErrorCode::Timeout,
             E::Session(_) => ErrorCode::Session,
             _ => ErrorCode::Other,
@@ -68,6 +68,7 @@ impl From<mooze_core::Error> for AppError {
             E::FeeLimitExceeded { .. } => Some("fee_changed".into()),
             E::AmountChanged { .. } => Some("amount_changed".into()),
             E::SubmissionUnknown { .. } => Some("submission_unknown".into()),
+            E::DraftStale { .. } => Some("draft_stale".into()),
             E::SwapPsetRejected { .. } => Some("swap_pset_rejected".into()),
             _ => None,
         };
@@ -89,6 +90,8 @@ mod tests {
             AppError::from(mooze_core::Error::SubmissionUnknown { chain: ChainId::Liquid, message: "timeout".into() });
         assert_eq!(uncertain.details.as_deref(), Some("submission_unknown"));
         assert_ne!(AppError::from(mooze_core::Error::Network("timeout".into())).details, uncertain.details);
+        let stale = AppError::from(mooze_core::Error::DraftStale { reason: "expired".into() });
+        assert_eq!((stale.code, stale.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")));
         let rejected = AppError::from(mooze_core::Error::SwapPsetRejected {
             reason: mooze_core::sideswap::SwapRejectReason::ReceiveTooLow,
         });

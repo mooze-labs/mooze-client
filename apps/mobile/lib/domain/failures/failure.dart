@@ -38,6 +38,10 @@ enum ServiceFailureKind {
   /// The recipient amount differs from the approved one; nothing was
   /// signed.
   amountChanged,
+
+  /// The reviewed send can no longer be signed as reviewed (expired, the
+  /// wallet changed, a coin is spent or reserved); nothing was signed.
+  draftStale,
 }
 
 class ServiceFailure extends Failure {

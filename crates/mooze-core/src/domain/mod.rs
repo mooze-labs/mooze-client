@@ -19,7 +19,7 @@ pub use credentials::WalletCredentials;
 pub use events::{SyncOutcome, TransactionEvent, TransactionEventKind};
 pub use fee::{FeeEstimate, FeePriority};
 pub use receive::ReceiveAddress;
-pub use send::{BroadcastResult, LiquidSendDraft, PaymentLimits, SendRequest};
+pub use send::{BroadcastResult, LiquidSendDraft, PaymentLimits, SendDraft, SendRequest};
 pub use service_state::{ServiceLifecycle, ServiceState};
 pub use transaction::{Transaction, TransactionDirection, TransactionSource, TransactionStatus};
 pub use utxo::LiquidUtxo;

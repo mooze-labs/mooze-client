@@ -29,6 +29,15 @@ abstract interface class LiquidWalletService
   /// amount themselves. Empty list if the wallet has no UTXOs.
   Future<Either<ServiceFailure, List<LiquidUtxo>>> getUtxos();
 
+  /// Builds, signs and broadcasts [request], with no bound on what is
+  /// signed.
+  ///
+  /// NOTE: only the Pix withdrawal still calls it. The send screens sign
+  /// the reviewed draft ([sendDraft]).
+  Future<Either<ServiceFailure, BroadcastResult>> sendOnchain(
+    SendRequest request,
+  );
+
   /// [sendOnchainBounded] that also refuses a recipient amount other than
   /// [expectedAmountSat] ([ServiceFailureKind.amountChanged]).
   Future<Either<ServiceFailure, BroadcastResult>> sendOnchainExact(
