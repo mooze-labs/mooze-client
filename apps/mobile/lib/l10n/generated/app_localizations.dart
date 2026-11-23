@@ -2530,6 +2530,24 @@ abstract class AppLocalizations {
   /// **'Limpar todos os logs'**
   String get developer_action_clear_logs_tooltip;
 
+  /// No description provided for @developer_action_force_crash.
+  ///
+  /// In pt, this message translates to:
+  /// **'Forçar uma falha'**
+  String get developer_action_force_crash;
+
+  /// No description provided for @developer_action_force_crash_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Só em debug · vai para a exportação'**
+  String get developer_action_force_crash_subtitle;
+
+  /// No description provided for @developer_action_force_crash_tooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lança um erro que ninguém trata'**
+  String get developer_action_force_crash_tooltip;
+
   /// No description provided for @developer_bitcoin_tip.
   ///
   /// In pt, this message translates to:
@@ -9111,6 +9129,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Alterar unidade'**
   String get wallet_balance_change_unit_hint;
+
+  /// Under a wallet total that leaves out held assets whose price is unavailable. assets lists their names, for example "USDt, DePix".
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem {assets}: preço indisponível'**
+  String wallet_balance_partial(String assets);
 
   /// No description provided for @wallet_amount_hidden.
   ///

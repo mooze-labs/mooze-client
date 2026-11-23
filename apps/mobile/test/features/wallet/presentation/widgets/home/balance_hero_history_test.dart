@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/wallet/domain/entities/portfolio_total.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
@@ -110,7 +111,7 @@ void main() {
           currencyControllerProvider.overrideWith((ref) => _FakeCurrency()),
           isVisibleProvider.overrideWith((ref) => _FakeVisibility()),
           totalWalletValueProvider.overrideWithValue(
-            AsyncValue.data(right(30)),
+            AsyncValue.data(right(const PortfolioTotal(30.0))),
           ),
           totalWalletVariationProvider.overrideWithValue(
             AsyncValue.data(right(0.08)),
