@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 
@@ -9,6 +11,11 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// the app language, so either one typed becomes the decimal separator of
 /// [locale]. The text is never grouped by thousands: `1.000` typed in pt-BR
 /// shows as `1,000`, which reads as one, as it is then taken.
+///
+/// A pasted amount grouped by thousands, which that rule refuses, is read
+/// whole the [locale] way and kept without its groups, as if typed:
+/// `1.000,50` pasted in pt-BR shows as `1000,50`, and `1,000.50` in English
+/// as `1000.50`. Badly grouped text (`1.00,5`) is still refused.
 ///
 /// An edit that does not fit, such as a second separator, a letter or a
 /// sign, keeps the text as it was. Half-typed text (`10,`, `,5`) fits:
@@ -45,7 +52,63 @@ class DecimalAmountInputFormatter extends TextInputFormatter {
       _anySeparator,
       locale.decimalSeparator,
     );
-    if (!_shape.hasMatch(text)) return oldValue;
-    return newValue.copyWith(text: text);
+    if (_shape.hasMatch(text)) return newValue.copyWith(text: text);
+    // A key typed keeps the rule above. Only a paste is read with groups.
+    if (!insertsSeveralCharacters(oldValue.text, newValue.text)) {
+      return oldValue;
+    }
+    return _withoutGroups(newValue) ?? oldValue;
   }
+
+  /// [value] without its group separators, when [MoneyParser] reads its
+  /// text the [locale] way and the digits left fit the field; otherwise
+  /// null.
+  TextEditingValue? _withoutGroups(TextEditingValue value) {
+    final group = locale.groupSeparator;
+    if (group == null) return null;
+    final amount = MoneyParser.tryParseUnits(
+      value.text,
+      decimals: decimals,
+      locale: locale,
+    );
+    if (amount == null) return null;
+    final text = value.text.replaceAll(group, '');
+    if (!_shape.hasMatch(text)) return null;
+
+    // Each group separator before an offset moves it one to the left.
+    int ungrouped(int offset) {
+      var groups = 0;
+      for (var i = 0; i < offset && i < value.text.length; i++) {
+        if (value.text[i] == group) groups++;
+      }
+      return offset - groups;
+    }
+
+    final selection = value.selection;
+    return TextEditingValue(
+      text: text,
+      selection: selection.copyWith(
+        baseOffset: ungrouped(selection.baseOffset),
+        extentOffset: ungrouped(selection.extentOffset),
+      ),
+    );
+  }
+}
+
+/// Whether [next] puts more than one character in place of a part of
+/// [previous], as a paste does. A key, also typed over a selection, puts
+/// one.
+bool insertsSeveralCharacters(String previous, String next) {
+  final shorter = math.min(previous.length, next.length);
+  var head = 0;
+  while (head < shorter && previous.codeUnitAt(head) == next.codeUnitAt(head)) {
+    head++;
+  }
+  var tail = 0;
+  while (tail < shorter - head &&
+      previous.codeUnitAt(previous.length - 1 - tail) ==
+          next.codeUnitAt(next.length - 1 - tail)) {
+    tail++;
+  }
+  return next.length - head - tail > 1;
 }

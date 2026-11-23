@@ -15,7 +15,7 @@ import 'package:mooze_mobile/features/wallet/providers/receive_funds/selected_re
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
-import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/cents_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
@@ -100,14 +100,20 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
     }
     // The field is disabled without an asset.
     if (selectedAsset == null) return const [];
-    // A stablecoin is typed as the locale writes it: `10,50` in pt-BR.
-    return [
-      DecimalAmountInputFormatter(
-        locale: moneyLocale,
-        decimals: MoneyParser.decimalsOf(selectedAsset),
-      ),
-    ];
+    // A stablecoin amount fills its cents from the right, as the locale
+    // writes it: `950` typed is `9,50` in pt-BR.
+    return [CentsAmountInputFormatter(locale: moneyLocale)];
   }
+
+  /// Whether the field takes a stablecoin amount in cents.
+  static bool _isCentsField(
+    Asset? selectedAsset,
+    ReceiveConversionType conversionType,
+  ) =>
+      conversionType == ReceiveConversionType.asset &&
+      selectedAsset != null &&
+      selectedAsset != Asset.btc &&
+      selectedAsset != Asset.lbtc;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +204,13 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
           enabled: !isDisabled,
           isError: hasAmountError,
           isLoadingConversion: isConversionLoading,
-          hintText: conversionType == ReceiveConversionType.fiat ? '0,00' : '0',
+          hintText: _isCentsField(selectedAsset, conversionType)
+              ? MoneyParser.formatCents(0, locale: moneyLocale)
+              : conversionType == ReceiveConversionType.fiat
+              ? '0,00'
+              : '0',
+          // Cents fill from the right: a decimal key would do nothing.
+          decimalKey: !_isCentsField(selectedAsset, conversionType),
           inputFormatters: _getInputFormatters(
             selectedAsset,
             conversionType,
@@ -217,8 +229,8 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
               valueForController = doubleValue.toString();
             } else if (selectedAsset != Asset.btc &&
                 selectedAsset != Asset.lbtc) {
-              // The request amount is plain: `10,50` typed in pt-BR is
-              // `10.5`. Half-typed text is no amount yet.
+              // The request amount is plain: `1.234,50` in pt-BR is
+              // `1234.5`. An empty field is no amount.
               final units = ReceiveAmountUnits.parseField(
                 value,
                 selectedAsset,
@@ -295,6 +307,9 @@ class _HeroAmount extends StatelessWidget {
   final bool isError;
   final bool isLoadingConversion;
   final String hintText;
+
+  /// Whether the keyboard shows a decimal key.
+  final bool decimalKey;
   final List<TextInputFormatter> inputFormatters;
   final ValueChanged<String> onChanged;
 
@@ -307,6 +322,7 @@ class _HeroAmount extends StatelessWidget {
     required this.isError,
     required this.isLoadingConversion,
     required this.hintText,
+    required this.decimalKey,
     required this.inputFormatters,
     required this.onChanged,
   });
@@ -424,8 +440,8 @@ class _HeroAmount extends StatelessWidget {
                     enabled: enabled,
                     maxLines: 1,
                     scrollPhysics: const NeverScrollableScrollPhysics(),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: decimalKey,
                     ),
                     inputFormatters: inputFormatters,
                     cursorColor: context.colors.primaryColor,
