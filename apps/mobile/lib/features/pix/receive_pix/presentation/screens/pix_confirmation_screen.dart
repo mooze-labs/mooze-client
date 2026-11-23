@@ -128,8 +128,7 @@ class _PixConfirmationScreenState extends ConsumerState<PixConfirmationScreen>
           setState(() => _isLoading = false);
 
           ref.read(depositAmountProvider.notifier).state = 0;
-          ref.invalidate(feeRateProvider);
-          ref.invalidate(feeAmountProvider);
+          ref.invalidate(pixFeeProvider);
           ref.invalidate(discountedFeesDepositProvider);
           ref.invalidate(assetQuoteProvider);
 

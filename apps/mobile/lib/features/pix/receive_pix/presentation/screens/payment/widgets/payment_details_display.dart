@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFeeDto;
 
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
@@ -8,10 +9,9 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
-
-const minimumAmountForVariableFee = 55 * 100;
 
 /// What the deposit delivers and which fees apply, in the panel of the
 /// transaction details.
@@ -20,6 +20,9 @@ const minimumAmountForVariableFee = 55 * 100;
 /// hairlines. A value that waits for a quote shows a skeleton. [rows] follow
 /// the fees in the same list, such as the code to copy, and [links] close
 /// the panel, such as the share.
+///
+/// The fees are the ones mooze-core computed for the deposit, in cents, so
+/// they match the review before the deposit.
 class PaymentDetailsDisplay extends ConsumerWidget {
   final PixDeposit deposit;
 
@@ -39,9 +42,8 @@ class PaymentDetailsDisplay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final depositAmountInReais = deposit.amountInCents.toDouble() / 100;
     final assetQuote = ref.read(assetQuoteProvider(deposit.asset).future);
-    final feeRate = ref.read(feeRateProvider(deposit.amountInCents).future);
+    final fee = ref.watch(pixFeeProvider(deposit.amountInCents));
     final discountedAmount = ref.read(
       discountedFeesDepositProvider(deposit.amountInCents).future,
     );
@@ -49,7 +51,8 @@ class PaymentDetailsDisplay extends ConsumerWidget {
     final assetQuantity = discountedAmount.then(
       (amount) => _getAssetQuantity(assetQuote, amount, deposit.asset, locale),
     );
-    final isFixedFee = deposit.amountInCents < minimumAmountForVariableFee;
+    // Until the fees load, the Mooze fee keeps its general name.
+    final isFixedFee = fee.valueOrNull?.fixedFee ?? false;
 
     return TxMetaPanel(
       cells: const [],
@@ -71,34 +74,13 @@ class PaymentDetailsDisplay extends ConsumerWidget {
             },
           ),
         ),
-        if (isFixedFee)
-          _DetailRow(
-            label: t.pix_fee_fixed_label,
-            value: const _ValueText('R\$ 1,00'),
-          )
-        else
-          _DetailRow(
-            label: t.pix_fee_mooze,
-            value: FutureBuilder<double>(
-              future: feeRate,
-              builder: (context, snapshot) {
-                if (snapshot.hasData) {
-                  final feeAmount =
-                      depositAmountInReais * (snapshot.data! / 100);
-                  return _ValueText(
-                    'R\$ ${feeAmount.toStringAsFixed(2).replaceAll('.', ',')}',
-                  );
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const _ValueSkeleton(width: 56);
-                }
-                return const _ValueText('N/A', muted: true);
-              },
-            ),
-          ),
+        _DetailRow(
+          label: isFixedFee ? t.pix_fee_fixed_label : t.pix_fee_mooze,
+          value: _FeeValue(fee, (f) => f.moozeFeeCents),
+        ),
         _DetailRow(
           label: t.pix_fee_processor,
-          value: const _ValueText('R\$ 1,00'),
+          value: _FeeValue(fee, (f) => f.processorFeeCents),
         ),
         ...rows,
       ],
@@ -179,6 +161,30 @@ class _ValueText extends StatelessWidget {
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
+  }
+}
+
+/// One fee of [fee], picked by [cents], or its placeholder while the fees
+/// load.
+class _FeeValue extends StatelessWidget {
+  final AsyncValue<PixFeeDto> fee;
+  final BigInt Function(PixFeeDto fee) cents;
+
+  const _FeeValue(this.fee, this.cents);
+
+  @override
+  Widget build(BuildContext context) {
+    final value = fee.valueOrNull;
+    if (value != null) {
+      // Reais always use the Brazilian format, whatever the app language.
+      final amount = MoneyParser.formatCents(
+        cents(value).toInt(),
+        locale: MoneyLocale.ptBr,
+      );
+      return _ValueText('R\$ $amount');
+    }
+    if (fee.hasError) return const _ValueText('N/A', muted: true);
+    return const _ValueSkeleton(width: 56);
   }
 }
 

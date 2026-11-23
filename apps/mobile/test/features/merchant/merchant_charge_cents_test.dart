@@ -30,6 +30,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/fake_core_sync_helpers.dart';
+import '../../support/pix_fee_fakes.dart';
 
 /// Creates deposits that succeed, and keeps the cents each one asked for.
 class _FakePixRepository extends Fake implements PixRepository {
@@ -141,8 +142,9 @@ void main() {
           levelsProvider.overrideWith((ref) async => _levels),
           pixOnboardingServiceProvider.overrideWithValue(_SeenOnboarding()),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
-          feeRateProvider.overrideWith((ref, amount) async => 0),
-          feeAmountProvider.overrideWith((ref, amount) async => 0),
+          pixFeeProvider.overrideWith(
+            (ref, amount) async => fakePixFee(amountInCents: amount),
+          ),
           discountedFeesDepositProvider.overrideWith(
             (ref, amount) async => amount / 100,
           ),
