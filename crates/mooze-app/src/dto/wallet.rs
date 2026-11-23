@@ -321,6 +321,27 @@ impl From<&d::FeeEstimate> for FeeEstimateDto {
     }
 }
 
+/// Bitcoin fee rates of the wallet's chain backend, in whole sat/vB rounded
+/// up: economic (144 blocks, else 25 or 12), normal (3 or 6) and fast
+/// (1 or 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct BitcoinFeeRatesDto {
+    pub low_sat_per_vbyte: u64,
+    pub medium_sat_per_vbyte: u64,
+    pub fast_sat_per_vbyte: u64,
+}
+
+impl From<&w::fees::BitcoinFeeEstimate> for BitcoinFeeRatesDto {
+    fn from(e: &w::fees::BitcoinFeeEstimate) -> Self {
+        Self {
+            low_sat_per_vbyte: e.low_fee_sat_per_vbyte,
+            medium_sat_per_vbyte: e.medium_fee_sat_per_vbyte,
+            fast_sat_per_vbyte: e.fast_fee_sat_per_vbyte,
+        }
+    }
+}
+
 /// Address or invoice to receive funds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
