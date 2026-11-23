@@ -2206,6 +2206,7 @@
     }
   },
   "wallet_send_drain_ready": "Pronto para revisar - as taxas serão deduzidas do valor total",
+  "wallet_send_drain_ready_token": "Pronto para revisar - todo o saldo será enviado, e a taxa da rede é paga em L-BTC",
   "wallet_send_fee_estimated": "Taxa estimada",
   "wallet_send_fee_calculating": "Calculando taxa...",
   "wallet_send_fee_calc_error": "Erro ao calcular taxa",
@@ -2334,6 +2335,14 @@
         "type": "String"
       },
       "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "wallet_send_error_insufficient_lbtc_fee": "Saldo de L-BTC insuficiente para a taxa da rede. A taxa para enviar {asset} é paga em L-BTC.",
+  "@wallet_send_error_insufficient_lbtc_fee": {
+    "placeholders": {
+      "asset": {
         "type": "String"
       }
     }

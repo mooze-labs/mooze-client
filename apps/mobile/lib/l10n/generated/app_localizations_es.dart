@@ -4896,6 +4896,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Listo para revisar - las tarifas se descontarán del monto total';
 
   @override
+  String get wallet_send_drain_ready_token =>
+      'Listo para revisar - se enviará todo el saldo, y la tarifa de la red se paga en L-BTC';
+
+  @override
   String get wallet_send_fee_estimated => 'Tarifa estimada';
 
   @override
@@ -5134,6 +5138,11 @@ class AppLocalizationsEs extends AppLocalizations {
     String balance,
   ) {
     return 'Saldo insuficiente. Necesitas $total sats ($amount + $fee $satText de tarifa), pero solo tienes $balance sats disponibles';
+  }
+
+  @override
+  String wallet_send_error_insufficient_lbtc_fee(String asset) {
+    return 'Saldo de L-BTC insuficiente para la tarifa de la red. La tarifa para enviar $asset se paga en L-BTC.';
   }
 
   @override

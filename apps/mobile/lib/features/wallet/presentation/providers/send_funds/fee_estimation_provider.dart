@@ -54,6 +54,10 @@ class FeeEstimation {
   /// No fee rate for a Bitcoin send ([BitcoinFeeUnavailable]): nothing was
   /// built.
   static const feeUnavailable = 'FEE_UNAVAILABLE';
+
+  /// The core could not build the send because the L-BTC balance does not
+  /// cover the network fee. The amount itself may be fully covered.
+  static const insufficientFeeAsset = 'INSUFFICIENT_FEE_ASSET';
 }
 
 const _tag = 'FeeEstimation';
@@ -145,6 +149,16 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
         return psbtResult.fold(
           (error) {
             final errorLower = error.toLowerCase();
+            // The core's `InsufficientFeeAsset`: the fee is short, not the
+            // amount. Checked first, as its text also says "insufficient".
+            if (errorLower.contains('insufficient l-btc')) {
+              log.warning(
+                _tag,
+                'Fee estimation failed: not enough L-BTC for the fee — raw: $error',
+              );
+              return FeeEstimation.error(FeeEstimation.insufficientFeeAsset);
+            }
+
             if (errorLower.contains('insufficient') ||
                 errorLower.contains('insuficient') ||
                 errorLower.contains('not enough')) {
