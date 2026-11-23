@@ -184,9 +184,13 @@ void main() {
       );
 
       await slideToConfirm(tester);
+      await settle(tester);
 
       expect(confirmed.single.feeRate, 5);
       expect(confirmed.single.quote, same(quote));
+      // Placed on a page, not in a sheet of its own: the result closes
+      // nothing.
+      expect(find.byType(BtcLbtcConfirmBottomSheet), findsOneWidget);
     });
 
     testWidgets('another speed reprices the total fees', (tester) async {

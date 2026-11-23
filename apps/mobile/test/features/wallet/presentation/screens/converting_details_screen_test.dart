@@ -187,7 +187,10 @@ void main() {
       'checked', (tester) async {
     await pump(tester, [_swap(PendingSwapPhase.unknown)]);
 
-    expect(find.text(t.converting_details_phase_unknown), findsWidgets);
+    expect(
+      tester.widget<TxStatusPanel>(find.byType(TxStatusPanel)).title,
+      t.converting_details_phase_unknown,
+    );
     expect(find.text(t.converting_details_explanation_unknown), findsOneWidget);
     expect(steps(tester), [
       TxStepState.done,
