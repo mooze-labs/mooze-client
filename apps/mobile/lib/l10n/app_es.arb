@@ -1452,7 +1452,7 @@
   "pix_fees_screen_header_subtitle": "Conoce nuestras tarifas de depósito vía PIX",
   "pix_fees_screen_fixed_fee_title": "Tarifa Fija",
   "pix_fees_screen_fixed_fee_subtitle": "Para depósitos hasta R$ 55,00",
-  "pix_fees_screen_fixed_fee_breakdown": "R$ 1,00 Mooze + R$ 1,00 Procesadora",
+  "pix_fees_screen_fixed_fee_breakdown": "R$ {mooze} Mooze + R$ {processor} Procesadora",
   "pix_fees_screen_percentage_title": "Tarifas Porcentuales",
   "pix_fees_screen_percentage_subtitle": "Para depósitos superiores a R$ 55,00",
   "pix_fees_screen_tab_no_discount": "Sin Descuento",

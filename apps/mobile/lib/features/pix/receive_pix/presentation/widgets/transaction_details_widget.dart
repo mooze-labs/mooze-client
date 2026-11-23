@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/sel
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_amount_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_validation_provider.dart';
+import 'package:mooze_mobile/features/pix/shared/presentation/pix_fee_rate_text.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -169,15 +170,9 @@ class TransactionDisplayWidget extends ConsumerWidget {
     );
   }
 
-  /// Formats a fee rate double as a percentage string with up to 2 decimal
-  /// places, stripping trailing zeros. E.g. 3.5 → "3,5%", 3.0 → "3%".
-  String _formatPercent(double rate) {
-    final s = rate
-        .toStringAsFixed(2)
-        .replaceAll(RegExp(r'0+$'), '')
-        .replaceAll(RegExp(r'\.$'), '');
-    return '${s.replaceAll('.', ',')}%';
-  }
+  /// The fee rate with the decimals it has and no trailing zeros, as the
+  /// review always showed it.
+  String _formatPercent(double rate) => '${pixFeeRateText(rate)}%';
 
   /// [cents] in reais, in the Brazilian format whatever the app language,
   /// like the amount above.

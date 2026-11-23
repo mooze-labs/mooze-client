@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFeeDto;
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_method_card.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_screen_scaffold.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_section_header.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_surface_card.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee_rate_provider.dart';
+import 'package:mooze_mobile/features/pix/shared/presentation/pix_fee_rate_text.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
@@ -22,12 +27,44 @@ const List<FontFeature> _tabular = [FontFeature.tabularFigures()];
 bool _isStacked(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
+/// Shown in place of a figure when mooze-core fails to give the fees.
+const String _unavailable = 'N/A';
+
+/// The fees mooze-core gives a deposit of [amountInCents], or null when it
+/// fails. The deposit screens read the same fees.
+PixFeeDto? _watchFee(
+  WidgetRef ref,
+  int amountInCents, {
+  bool hasReferral = false,
+}) => ref
+    .watch(
+      pixFeeQuoteProvider((
+        amountInCents: amountInCents,
+        hasReferral: hasReferral,
+      )),
+    )
+    .valueOrNull;
+
+/// [cents] as reais in the Brazilian format, without the currency sign.
+///
+/// The figures keep this format in every app language, like the amounts of
+/// the deposit screens.
+String _decimal(int cents) =>
+    MoneyParser.formatCents(cents, locale: MoneyLocale.ptBr);
+
+/// [cents] in reais, with the currency sign.
+String _reais(int cents) => 'R\$ ${_decimal(cents)}';
+
 /// The Pix deposit fees.
 ///
 /// The screen reads from top to bottom: the fixed fee, the percentage fees
 /// with a switch for the referral discount, the referral bonus, worked
 /// examples, and the rules. Each group of figures is one glass panel with
 /// hairline rows. The explanations are secondary text outside the panels.
+///
+/// Every fee, rate and amount received comes from mooze-core, the fee rules
+/// the deposit screens follow. The deposit ranges and the rules text stay
+/// written: the core does not give its tier bounds.
 ///
 /// The content fades and rises in once, over [Motion.durationBase]. A
 /// button returns to the top after the user scrolls down.
@@ -231,12 +268,16 @@ class _Hairline extends StatelessWidget {
 }
 
 /// The fixed fee for small deposits.
-class _FixedFeeSection extends StatelessWidget {
+class _FixedFeeSection extends ConsumerWidget {
   const _FixedFeeSection();
 
+  /// A deposit that pays the fixed fees: the panel shows its fees.
+  static const int _depositInCents = 3000;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
+    final fees = _watchFee(ref, _depositInCents);
     // With large text, the fee moves below its description.
     final isStacked = _isStacked(context);
     final description = Column(
@@ -249,18 +290,25 @@ class _FixedFeeSection extends StatelessWidget {
             fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          t.pix_fees_screen_fixed_fee_breakdown,
-          style: context.textTheme.bodySmall?.copyWith(
-            color: context.colors.textSecondary,
-            height: 1.4,
+        if (fees != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            t.pix_fees_screen_fixed_fee_breakdown(
+              _decimal(fees.moozeFeeCents.toInt()),
+              _decimal(fees.processorFeeCents.toInt()),
+            ),
+            style: context.textTheme.bodySmall?.copyWith(
+              color: context.colors.textSecondary,
+              height: 1.4,
+            ),
           ),
-        ),
+        ],
       ],
     );
     final fee = Text(
-      'R\$ 2,00',
+      fees == null
+          ? _unavailable
+          : _reais((fees.moozeFeeCents + fees.processorFeeCents).toInt()),
       style: context.textTheme.titleLarge?.copyWith(
         color: context.colors.textPrimary,
         fontWeight: FontWeight.w700,
@@ -294,11 +342,13 @@ class _FixedFeeSection extends StatelessWidget {
 
 /// One deposit range with a percentage fee.
 class _FeeRange {
-  const _FeeRange(this.min, this.max, this.basePercentage);
+  const _FeeRange(this.min, this.max, this.depositInCents);
 
   final String min;
   final String max;
-  final double basePercentage;
+
+  /// A deposit in the range: the row shows the rates mooze-core gives it.
+  final int depositInCents;
 }
 
 /// The percentage fees, with and without the referral discount.
@@ -308,12 +358,10 @@ class _PercentageFeeSection extends StatelessWidget {
     required this.onChanged,
   });
 
-  /// The referral discount multiplies every percentage fee by this factor.
-  static const double discountFactor = 0.85;
-
+  // Each range shows the rates mooze-core gives a deposit of its upper bound.
   static const List<_FeeRange> _ranges = [
-    _FeeRange('55', '499', 3.5),
-    _FeeRange('500', '3.000', 3.0),
+    _FeeRange('55', '499', 49900),
+    _FeeRange('500', '3.000', 300000),
   ];
 
   final bool withDiscount;
@@ -365,21 +413,28 @@ class _PercentageFeeSection extends StatelessWidget {
 /// A deposit range on the left and its fee on the right.
 ///
 /// With the discount, the fee before the discount shows below the range.
-class _FeeRangeRow extends StatelessWidget {
+class _FeeRangeRow extends ConsumerWidget {
   const _FeeRangeRow({required this.range, required this.withDiscount});
 
   final _FeeRange range;
   final bool withDiscount;
 
-  static String _formatPercentage(double value) =>
-      value.toStringAsFixed(2).replaceAll('.', ',');
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final fee = withDiscount
-        ? range.basePercentage * _PercentageFeeSection.discountFactor
-        : range.basePercentage;
+    final baseRate = _watchFee(ref, range.depositInCents)?.feeRatePercent;
+    final rate = withDiscount
+        ? _watchFee(
+            ref,
+            range.depositInCents,
+            hasReferral: true,
+          )?.feeRatePercent
+        : baseRate;
+    // The table shows its rates with two decimals. A referral rate shows
+    // three, so 2,975% does not read 2,97%.
+    final rateText = rate == null
+        ? _unavailable
+        : '${pixFeeRateText(rate, minDecimals: withDiscount ? 3 : 2)}%';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -398,11 +453,11 @@ class _FeeRangeRow extends StatelessWidget {
                       fontFeatures: _tabular,
                     ),
                   ),
-                  if (withDiscount) ...[
+                  if (withDiscount && baseRate != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       t.pix_fees_screen_fee_range_before(
-                        _formatPercentage(range.basePercentage),
+                        pixFeeRateText(baseRate, minDecimals: 2),
                       ),
                       style: context.textTheme.bodySmall?.copyWith(
                         color: context.colors.textSecondary,
@@ -415,7 +470,7 @@ class _FeeRangeRow extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             Text(
-              '${_formatPercentage(fee)}%',
+              rateText,
               style: context.textTheme.titleMedium?.copyWith(
                 color: context.colors.textPrimary,
                 fontWeight: FontWeight.w700,
@@ -599,23 +654,22 @@ class _ReferralSection extends StatelessWidget {
   }
 }
 
-/// One worked example: a deposit, its fee, and the amount received.
+/// One fee of an example: what it is and how much.
+typedef _ExampleFee = ({String label, String amount});
+
+/// One worked example: a deposit, its fees, and the amount received.
 class _FeeExample {
   const _FeeExample({
     required this.deposit,
-    required this.fee,
+    required this.fees,
     required this.receive,
-    this.calculation,
     this.withReferral = false,
     this.receiveWithoutReferral,
   });
 
   final String deposit;
-  final String fee;
+  final List<_ExampleFee> fees;
   final String receive;
-
-  /// How the fee is calculated. Null for the fixed fee.
-  final String? calculation;
 
   final bool withReferral;
 
@@ -624,49 +678,84 @@ class _FeeExample {
 }
 
 /// Worked examples in one panel, under the column titles.
-class _ExamplesSection extends StatelessWidget {
+///
+/// The deposits are written here. Their fees and the amounts received come
+/// from mooze-core, so they always add up to what a deposit pays.
+class _ExamplesSection extends ConsumerWidget {
   const _ExamplesSection();
 
+  /// The deposits of the examples, in cents, and whether the referral
+  /// discount applies: one with the fixed fees, then the percentage fees of
+  /// each range.
+  static const List<({int amountInCents, bool hasReferral})> _deposits = [
+    (amountInCents: 3000, hasReferral: false),
+    (amountInCents: 30000, hasReferral: false),
+    (amountInCents: 30000, hasReferral: true),
+    (amountInCents: 100000, hasReferral: false),
+    (amountInCents: 300000, hasReferral: false),
+  ];
+
+  /// What a deposit of [amountInCents] leaves after the [fees].
+  static int _received(int amountInCents, PixFeeDto fees) =>
+      amountInCents - (fees.moozeFeeCents + fees.processorFeeCents).toInt();
+
+  /// The fees of a deposit of [amountInCents], one per line.
+  static List<_ExampleFee> _feeLines(
+    AppLocalizations t,
+    int amountInCents,
+    PixFeeDto fees,
+  ) {
+    final mooze = fees.moozeFeeCents.toInt();
+    final processor = fees.processorFeeCents.toInt();
+    // The fixed fees read as one, like the panel at the top.
+    if (fees.fixedFee) {
+      return [
+        (
+          label: t.pix_fees_screen_example_fee_label,
+          amount: _reais(mooze + processor),
+        ),
+      ];
+    }
+    return [
+      (
+        label: t.pix_fees_screen_fee_calculation_of(
+          pixFeeRateText(fees.feeRatePercent),
+          _decimal(amountInCents),
+        ),
+        amount: _reais(mooze),
+      ),
+      (label: t.pix_fee_processor, amount: _reais(processor)),
+    ];
+  }
+
+  _FeeExample _example(
+    WidgetRef ref,
+    AppLocalizations t,
+    ({int amountInCents, bool hasReferral}) deposit,
+  ) {
+    final amount = deposit.amountInCents;
+    final fees = _watchFee(ref, amount, hasReferral: deposit.hasReferral);
+    final feesWithoutReferral = deposit.hasReferral
+        ? _watchFee(ref, amount)
+        : null;
+    return _FeeExample(
+      deposit: _reais(amount),
+      fees: fees == null
+          ? [(label: t.pix_fees_screen_example_fee_label, amount: _unavailable)]
+          : _feeLines(t, amount, fees),
+      receive: fees == null ? _unavailable : _reais(_received(amount, fees)),
+      withReferral: deposit.hasReferral,
+      receiveWithoutReferral: feesWithoutReferral == null
+          ? null
+          : _reais(_received(amount, feesWithoutReferral)),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final examples = [
-      // R$ 30,00: the fixed fee.
-      const _FeeExample(
-        deposit: 'R\$ 30,00',
-        fee: 'R\$ 2,00',
-        receive: 'R\$ 28,00',
-      ),
-      // R$ 300,00: 3,5%.
-      _FeeExample(
-        deposit: 'R\$ 300,00',
-        fee: 'R\$ 10,50',
-        receive: 'R\$ 289,50',
-        calculation: t.pix_fees_screen_fee_calculation_of('3,5', '300,00'),
-      ),
-      // R$ 300,00 with the referral discount: 2,975%.
-      const _FeeExample(
-        deposit: 'R\$ 300,00',
-        fee: 'R\$ 8,93',
-        receive: 'R\$ 291,07',
-        calculation: '3,5% × 0,85 = 2,975%',
-        withReferral: true,
-        receiveWithoutReferral: 'R\$ 289,50',
-      ),
-      // R$ 1.000,00: 3%.
-      _FeeExample(
-        deposit: 'R\$ 1.000,00',
-        fee: 'R\$ 30,00',
-        receive: 'R\$ 970,00',
-        calculation: t.pix_fees_screen_fee_calculation_of('3', '1.000,00'),
-      ),
-      // R$ 3.000,00: 3%.
-      _FeeExample(
-        deposit: 'R\$ 3.000,00',
-        fee: 'R\$ 90,00',
-        receive: 'R\$ 2.910,00',
-        calculation: t.pix_fees_screen_fee_calculation_of('3', '3.000,00'),
-      ),
+      for (final deposit in _deposits) _example(ref, t, deposit),
     ];
     final isStacked = _isStacked(context);
     final columnTitleStyle = context.textTheme.labelMedium?.copyWith(
@@ -729,7 +818,6 @@ class _ExampleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final feeLabel = example.calculation ?? t.pix_fees_screen_example_fee_label;
     final amountStyle = context.textTheme.bodyLarge?.copyWith(
       color: context.colors.textPrimary,
       fontWeight: FontWeight.w600,
@@ -772,7 +860,7 @@ class _ExampleRow extends StatelessWidget {
       if (example.withReferral) t.pix_fees_screen_example_with_referral,
       '${t.pix_fees_screen_example_deposit} ${example.deposit}',
       '${t.pix_fees_screen_example_receive} ${example.receive}',
-      '$feeLabel ${example.fee}',
+      for (final fee in example.fees) '${fee.label} ${fee.amount}',
     ].join(', ');
 
     return Semantics(
@@ -814,18 +902,20 @@ class _ExampleRow extends StatelessWidget {
                   Expanded(child: receive),
                 ],
               ),
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text(feeLabel, style: detailStyle)),
-                const SizedBox(width: 12),
-                Text(
-                  example.fee,
-                  style: detailStyle?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
+            for (final (index, fee) in example.fees.indexed) ...[
+              SizedBox(height: index == 0 ? 6 : 2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Text(fee.label, style: detailStyle)),
+                  const SizedBox(width: 12),
+                  Text(
+                    fee.amount,
+                    style: detailStyle?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

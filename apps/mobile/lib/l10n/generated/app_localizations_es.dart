@@ -4126,8 +4126,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Para depósitos hasta R\$ 55,00';
 
   @override
-  String get pix_fees_screen_fixed_fee_breakdown =>
-      'R\$ 1,00 Mooze + R\$ 1,00 Procesadora';
+  String pix_fees_screen_fixed_fee_breakdown(String mooze, String processor) {
+    return 'R\$ $mooze Mooze + R\$ $processor Procesadora';
+  }
 
   @override
   String get pix_fees_screen_percentage_title => 'Tarifas Porcentuales';
