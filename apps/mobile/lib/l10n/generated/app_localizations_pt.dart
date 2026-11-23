@@ -1794,6 +1794,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get swap_close => 'Fechar';
 
   @override
+  String get peg_unknown_title => 'Conversão sem confirmação';
+
+  @override
+  String get peg_unknown_body =>
+      'Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.';
 
@@ -5770,6 +5777,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get converting_details_phase_refundable => 'Reembolsável';
 
   @override
+  String get converting_details_phase_unknown => 'Verificando o depósito';
+
+  @override
   String get converting_details_direction => 'Direção';
 
   @override
@@ -5837,6 +5847,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'A Boltz sinalizou o swap como reembolsável. Toque em \"Obter reembolso\" para enviar os fundos bloqueados de volta para sua carteira.';
 
   @override
+  String get converting_details_explanation_unknown =>
+      'Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.';
+
+  @override
   String get pending_swap_refund_available => 'Reembolso de swap disponível';
 
   @override
@@ -5855,6 +5869,9 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get pending_swap_status_refundable =>
       'Toque para solicitar seu reembolso';
+
+  @override
+  String get pending_swap_status_unknown => 'Verificando se o depósito saiu…';
 
   @override
   String pending_swap_refundable_amount(String amount) {

@@ -309,6 +309,11 @@ impl From<&PegOrder> for PegOrderDto {
 pub struct PegExecutionDto {
     pub order: PegOrderDto,
     pub funding_tx_id: String,
+    /// The broadcast of the funding got no answer that settles it: it may
+    /// be on the network. The order stays pending and tracked until its
+    /// deposit shows up or the journal proves it never went out. Never
+    /// fund it again.
+    pub outcome_unknown: bool,
 }
 
 /// A peg the tracker follows (Dart `TrackedPeg`).

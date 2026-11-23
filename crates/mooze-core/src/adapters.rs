@@ -24,13 +24,14 @@ use crate::api::SessionProvider;
 use crate::domain::{
     ChainId, LiquidSendDraft, LiquidUtxo, SendRequest, ServiceLifecycle, SyncOutcome, Transaction, WalletCredentials,
 };
-use crate::peg::{PegError, PegFundingQuote, PegWallet};
+use crate::peg::{PegError, PegFundingQuote, PegWallet, SignedPegFunding};
 use crate::pix::{AddressProvider, TokenProvider};
 use crate::ports::{Clock, KvStore, MaybeSend, SecureStore};
 use crate::sideswap::SwapSigner;
 use crate::store::CredentialStore;
 use crate::sync::ChainSyncer;
-use crate::wallet::bitcoin::PreparedBitcoinSend;
+use crate::wallet::bitcoin::{PreparedBitcoinSend, SignedBitcoinSend};
+use crate::wallet::liquid::SignedLiquidSend;
 use crate::wallet::{BitcoinWallet, ChainBackend, EndpointResolver, LiquidWallet};
 use crate::{Error, Result};
 
@@ -128,12 +129,27 @@ impl<K: KvStore + Clone, C: Clock + Clone, S: SecureStore> LiquidService<K, C, S
         wallet.build_lbtc_send(destination, amount_sat, fee_rate_sat_per_vb, drain).await
     }
 
-    /// Signs with the stored mnemonic and broadcasts. Returns the txid.
-    pub async fn sign_and_broadcast(&self, pset: &str) -> Result<String> {
+    /// Signs a peg-out funding with the stored mnemonic and journals it.
+    /// See [`LiquidWallet::sign_peg_funding`].
+    pub async fn sign_peg_funding(&self, draft: &LiquidSendDraft, order_id: &str) -> Result<SignedLiquidSend> {
         let credentials = self.credentials.load().await?;
         let mut guard = self.slot.guard().await;
         let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        wallet.sign_and_broadcast_pset(pset, &credentials.mnemonic).await
+        wallet.sign_peg_funding(draft, &credentials.mnemonic, order_id).await
+    }
+
+    /// Broadcasts a journaled send. Returns the txid.
+    pub async fn submit_signed(&self, signed: SignedLiquidSend) -> Result<String> {
+        let mut guard = self.slot.guard().await;
+        let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        wallet.submit_journaled(signed).await
+    }
+
+    /// Drops a journaled send that will never be broadcast.
+    pub async fn abandon_signed(&self, signed: SignedLiquidSend, reason: &str) -> Result<()> {
+        let guard = self.slot.guard().await;
+        let wallet = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        wallet.abandon_journaled(signed, reason).await
     }
 }
 
@@ -325,6 +341,28 @@ impl<K: KvStore + Clone, C: Clock + Clone> BitcoinService<K, C> {
         let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
         Ok(wallet.send_onchain(request).await?.tx_id)
     }
+
+    /// Signs a peg-in funding and journals it. See
+    /// [`BitcoinWallet::sign_peg_funding`].
+    pub async fn sign_peg_funding(&self, prepared: &PreparedBitcoinSend, order_id: &str) -> Result<SignedBitcoinSend> {
+        let mut guard = self.slot.guard().await;
+        let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        wallet.sign_peg_funding(prepared, order_id).await
+    }
+
+    /// Broadcasts a journaled send. Returns the txid.
+    pub async fn submit_signed(&self, signed: SignedBitcoinSend) -> Result<String> {
+        let mut guard = self.slot.guard().await;
+        let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok(wallet.submit_journaled(signed).await?.tx_id)
+    }
+
+    /// Drops a journaled send that will never be broadcast.
+    pub async fn abandon_signed(&self, signed: SignedBitcoinSend, reason: &str) -> Result<()> {
+        let guard = self.slot.guard().await;
+        let wallet = guard.as_ref().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        wallet.abandon_journaled(signed, reason).await
+    }
 }
 
 impl<K, C> ChainSyncer for BitcoinService<K, C>
@@ -397,15 +435,24 @@ pub enum PegFunding {
 
 impl Eq for PegFunding {}
 
-/// Maps a wallet error to a peg error. Insufficient funds stay distinct,
-/// because the peg flow shows a specific message for them.
+/// Signed funding for [`WalletPeg`], journaled and not broadcast yet.
+#[derive(Debug, Clone)]
+pub enum PegSigned {
+    Bitcoin(SignedBitcoinSend),
+    Liquid(SignedLiquidSend),
+}
+
+/// The signed funding of a peg, from a wallet's signed send.
+fn signed_funding(signed: PegSigned) -> SignedPegFunding<PegSigned> {
+    let (txid, amount_sat, network_fee_sat) = match &signed {
+        PegSigned::Bitcoin(s) => (s.txid.clone(), s.amount_sat, s.fee_sat),
+        PegSigned::Liquid(s) => (s.txid.clone(), s.amount_sat, s.fee_sat),
+    };
+    SignedPegFunding { signed, txid, amount_sat, network_fee_sat }
+}
+
 fn peg_wallet_error(e: Error) -> PegError {
-    let text = e.to_string();
-    if text.to_ascii_lowercase().contains("insufficient") {
-        PegError::InsufficientFunds(text)
-    } else {
-        PegError::WalletFailure(text)
-    }
+    PegError::from_wallet(e)
 }
 
 /// Both wallets as the funding source of peg-ins and peg-outs.
@@ -430,6 +477,7 @@ where
     BitcoinWallet<K, C>: MaybeSend,
 {
     type Handle = PegFunding;
+    type Signed = PegSigned;
 
     fn liquid_payout_address(&self) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
         async move { self.liquid.receive_address().await.map_err(peg_wallet_error) }
@@ -485,30 +533,60 @@ where
         }
     }
 
-    fn broadcast_bitcoin_funding(
+    fn sign_bitcoin_funding(
         &self,
+        order_id: &str,
         quote: PegFundingQuote<PegFunding>,
-    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<PegSigned>, PegError>> + MaybeSend {
+        let order_id = order_id.to_owned();
         async move {
             let PegFunding::Bitcoin(prepared) = quote.handle else {
                 return Err(PegError::WalletFailure("expected a Bitcoin funding handle".into()));
             };
-            let mut request = SendRequest::new(ChainId::Bitcoin, prepared.destination, prepared.amount_sat);
-            request.drain = prepared.drain;
-            request.fee_rate_override_sat_per_vbyte = prepared.fee_rate_sat_per_vbyte.map(|r| r as f64);
-            self.bitcoin.send(&request).await.map_err(peg_wallet_error)
+            let signed = self.bitcoin.sign_peg_funding(&prepared, &order_id).await.map_err(peg_wallet_error)?;
+            Ok(signed_funding(PegSigned::Bitcoin(signed)))
         }
     }
 
-    fn broadcast_liquid_funding(
+    fn sign_liquid_funding(
         &self,
+        order_id: &str,
         quote: PegFundingQuote<PegFunding>,
-    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<PegSigned>, PegError>> + MaybeSend {
+        let order_id = order_id.to_owned();
         async move {
             let PegFunding::Liquid(draft) = quote.handle else {
                 return Err(PegError::WalletFailure("expected a Liquid funding handle".into()));
             };
-            self.liquid.sign_and_broadcast(&draft.pset).await.map_err(peg_wallet_error)
+            let signed = self.liquid.sign_peg_funding(&draft, &order_id).await.map_err(peg_wallet_error)?;
+            Ok(signed_funding(PegSigned::Liquid(signed)))
+        }
+    }
+
+    fn broadcast_funding(
+        &self,
+        signed: SignedPegFunding<PegSigned>,
+    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
+        async move {
+            match signed.signed {
+                PegSigned::Bitcoin(s) => self.bitcoin.submit_signed(s).await,
+                PegSigned::Liquid(s) => self.liquid.submit_signed(s).await,
+            }
+            .map_err(peg_wallet_error)
+        }
+    }
+
+    fn abandon_funding(
+        &self,
+        signed: SignedPegFunding<PegSigned>,
+        reason: &str,
+    ) -> impl Future<Output = ()> + MaybeSend {
+        let reason = reason.to_owned();
+        async move {
+            let _ = match signed.signed {
+                PegSigned::Bitcoin(s) => self.bitcoin.abandon_signed(s, &reason).await,
+                PegSigned::Liquid(s) => self.liquid.abandon_signed(s, &reason).await,
+            };
         }
     }
 }

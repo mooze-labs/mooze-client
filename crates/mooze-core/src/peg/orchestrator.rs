@@ -29,6 +29,8 @@ impl<H> PegFundingQuote<H> {
 pub trait PegWallet: MaybeSend + MaybeSync {
     /// Opaque funding handle.
     type Handle: MaybeSend + MaybeSync;
+    /// Opaque signed funding.
+    type Signed: MaybeSend + MaybeSync;
 
     /// Liquid address for peg-in proceeds (from LWK).
     fn liquid_payout_address(&self) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend;
@@ -54,17 +56,50 @@ pub trait PegWallet: MaybeSend + MaybeSync {
         drain: bool,
     ) -> impl Future<Output = std::result::Result<PegFundingQuote<Self::Handle>, PegError>> + MaybeSend;
 
-    /// Signs and broadcasts a Bitcoin funding transaction. Returns the txid.
-    fn broadcast_bitcoin_funding(
+    /// Signs the Bitcoin funding of order `order_id` and writes it to the
+    /// operation journal, before anything is broadcast. It must not sign a
+    /// fee above the quoted one, nor an amount other than the quoted one.
+    fn sign_bitcoin_funding(
         &self,
+        order_id: &str,
         quote: PegFundingQuote<Self::Handle>,
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<Self::Signed>, PegError>> + MaybeSend;
+
+    /// Signs the Liquid funding of order `order_id` (the quoted transaction
+    /// itself) and writes it to the operation journal, before anything is
+    /// broadcast.
+    fn sign_liquid_funding(
+        &self,
+        order_id: &str,
+        quote: PegFundingQuote<Self::Handle>,
+    ) -> impl Future<Output = std::result::Result<SignedPegFunding<Self::Signed>, PegError>> + MaybeSend;
+
+    /// Broadcasts a signed funding. Returns the txid. An answer that does
+    /// not prove the transaction stayed off the network is
+    /// [`PegError::UnknownOutcome`].
+    fn broadcast_funding(
+        &self,
+        signed: SignedPegFunding<Self::Signed>,
     ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend;
 
-    /// Signs and broadcasts a Liquid funding transaction under the spend lock.
-    fn broadcast_liquid_funding(
+    /// Drops a signed funding that will never be broadcast: its coins are
+    /// free again. Best effort.
+    fn abandon_funding(
         &self,
-        quote: PegFundingQuote<Self::Handle>,
-    ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend;
+        signed: SignedPegFunding<Self::Signed>,
+        reason: &str,
+    ) -> impl Future<Output = ()> + MaybeSend;
+}
+
+/// A funding transaction signed and journaled, not broadcast yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedPegFunding<S> {
+    /// Wallet-specific signed transaction.
+    pub signed: S,
+    pub txid: String,
+    /// What reaches the deposit address.
+    pub amount_sat: u64,
+    pub network_fee_sat: u64,
 }
 
 /// Persistence of peg lifecycle steps.
@@ -113,6 +148,10 @@ impl PegQuote {
 pub struct PegExecution {
     pub order: PegOrder,
     pub funding_tx_id: String,
+    /// The broadcast of the funding got no answer that settles it: it may
+    /// be on the network. The order stays pending, with its funding txid,
+    /// and is tracked like any funded one. It must never be funded again.
+    pub outcome_unknown: bool,
 }
 
 /// Creates, persists and funds pegs.
@@ -187,6 +226,12 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
 
     /// Creates the order, records it, builds and broadcasts the funding.
     ///
+    /// The funding is signed and journaled, and its txid recorded on the
+    /// order, before it is broadcast. Only a failure that proves nothing
+    /// went out marks the order failed. A broadcast without a settling
+    /// answer returns the order with
+    /// [`PegExecution::outcome_unknown`] set: it stays pending and tracked.
+    ///
     /// It never broadcasts an amount below the minimum of SideSwap, which
     /// does not process such a peg: the funds could be lost. The check does
     /// not rely on a previous [`Self::quote`].
@@ -238,18 +283,50 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
             }
         };
 
-        let broadcast = if order.direction.is_peg_in() {
-            self.wallet.broadcast_bitcoin_funding(funding).await
+        let (quoted_amount, quoted_fee) = (funding.amount_sat, funding.network_fee_sat);
+        // Signed and journaled, not sent yet.
+        let signed = if order.direction.is_peg_in() {
+            self.wallet.sign_bitcoin_funding(&order.order_id, funding).await
         } else {
-            self.wallet.broadcast_liquid_funding(funding).await
+            self.wallet.sign_liquid_funding(&order.order_id, funding).await
         };
-        match broadcast {
-            Ok(txid) => {
-                // Best-effort: a lost annotation must not turn a sent tx into a failure.
-                let _ = self.store.record_funded(&order.order_id, &txid).await;
-                Ok(PegExecution { order, funding_tx_id: txid })
+        let signed = match signed {
+            Ok(s) => s,
+            Err(e) => {
+                // Nothing was broadcast: the order is dead.
+                self.mark_failed(&order.order_id, &e).await;
+                return Err(e);
+            }
+        };
+        // What goes out is what was quoted: never a higher fee, never
+        // another amount.
+        if signed.network_fee_sat > quoted_fee || signed.amount_sat != quoted_amount {
+            let e = PegError::WalletFailure(format!(
+                "a transação mudou desde a cotação: {} sats com taxa de {} sats, cotada em {} sats com taxa de {} sats",
+                signed.amount_sat, signed.network_fee_sat, quoted_amount, quoted_fee
+            ));
+            self.wallet.abandon_funding(signed, &e.message()).await;
+            self.mark_failed(&order.order_id, &e).await;
+            return Err(e);
+        }
+        // The txid goes on the order before the broadcast: whatever happens
+        // next, a restart finds the deposit to follow.
+        if let Err(e) = self.store.record_funded(&order.order_id, &signed.txid).await {
+            let e = PegError::WalletFailure(format!("falha ao registrar operação: {e}"));
+            self.wallet.abandon_funding(signed, &e.message()).await;
+            self.mark_failed(&order.order_id, &e).await;
+            return Err(e);
+        }
+        let txid = signed.txid.clone();
+        match self.wallet.broadcast_funding(signed).await {
+            Ok(_) => Ok(PegExecution { order, funding_tx_id: txid, outcome_unknown: false }),
+            // It may be out: the order stays pending with its txid, and the
+            // tracker follows it.
+            Err(PegError::UnknownOutcome { .. } | PegError::TransportFailure(_)) => {
+                Ok(PegExecution { order, funding_tx_id: txid, outcome_unknown: true })
             }
             Err(e) => {
+                // An explicit refusal: nothing went out.
                 self.mark_failed(&order.order_id, &e).await;
                 Err(e)
             }
@@ -372,16 +449,42 @@ pub(crate) mod tests {
         }
     }
 
+    /// What the fake wallet's broadcast answers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Broadcast {
+        Accepted,
+        /// No answer that settles it.
+        Unknown,
+        /// The connection failed mid-broadcast.
+        Transport,
+        /// The node refused it.
+        Refused,
+    }
+
     struct FakeWallet {
         log: Log,
         fail_quote: bool,
-        fail_broadcast: bool,
+        fail_sign: bool,
+        broadcast: Broadcast,
+        /// Amount and fee the signed funding ends up with, when they differ
+        /// from the quote.
+        signed_as: Option<(u64, u64)>,
         /// Balance that a drain spends, before the network fee.
         drain_balance: u64,
     }
 
+    impl FakeWallet {
+        fn sign(&self, chain: &str, order_id: &str, q: PegFundingQuote<String>) -> SignedPegFunding<String> {
+            self.log.lock().unwrap().push(format!("sign-{chain}:{order_id}:{}", q.handle));
+            let (amount_sat, network_fee_sat) = self.signed_as.unwrap_or((q.amount_sat, q.network_fee_sat));
+            let txid = if chain == "btc" { "btc-txid" } else { "lwk-txid" };
+            SignedPegFunding { signed: q.handle, txid: txid.into(), amount_sat, network_fee_sat }
+        }
+    }
+
     impl PegWallet for FakeWallet {
         type Handle = String;
+        type Signed = String;
         fn liquid_payout_address(&self) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
             ready(Ok("lq1-own".into()))
         }
@@ -419,25 +522,48 @@ pub(crate) mod tests {
                 Ok(PegFundingQuote { handle: destination.to_owned(), amount_sat: amount, network_fee_sat: 26 })
             })
         }
-        fn broadcast_bitcoin_funding(
+        fn sign_bitcoin_funding(
             &self,
+            order_id: &str,
             q: PegFundingQuote<String>,
-        ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
-            self.log.lock().unwrap().push(format!("broadcast-btc:{}", q.handle));
-            ready(if self.fail_broadcast { Err(PegError::WalletFailure("x".into())) } else { Ok("btc-txid".into()) })
+        ) -> impl Future<Output = std::result::Result<SignedPegFunding<String>, PegError>> + MaybeSend {
+            let signed = self.sign("btc", order_id, q);
+            ready(if self.fail_sign { Err(PegError::WalletFailure("sign".into())) } else { Ok(signed) })
         }
-        fn broadcast_liquid_funding(
+        fn sign_liquid_funding(
             &self,
+            order_id: &str,
             q: PegFundingQuote<String>,
+        ) -> impl Future<Output = std::result::Result<SignedPegFunding<String>, PegError>> + MaybeSend {
+            let signed = self.sign("lbtc", order_id, q);
+            ready(if self.fail_sign { Err(PegError::WalletFailure("sign".into())) } else { Ok(signed) })
+        }
+        fn broadcast_funding(
+            &self,
+            s: SignedPegFunding<String>,
         ) -> impl Future<Output = std::result::Result<String, PegError>> + MaybeSend {
-            self.log.lock().unwrap().push(format!("broadcast-lbtc:{}", q.handle));
-            ready(if self.fail_broadcast { Err(PegError::WalletFailure("x".into())) } else { Ok("lwk-txid".into()) })
+            self.log.lock().unwrap().push(format!("broadcast:{}", s.txid));
+            ready(match self.broadcast {
+                Broadcast::Accepted => Ok(s.txid),
+                Broadcast::Unknown => Err(PegError::from_wallet(Error::SubmissionUnknown {
+                    chain: crate::domain::ChainId::Bitcoin,
+                    message: "timeout".into(),
+                })),
+                Broadcast::Transport => Err(PegError::TransportFailure("reset".into())),
+                Broadcast::Refused => Err(PegError::WalletFailure("x".into())),
+            })
+        }
+        fn abandon_funding(&self, s: SignedPegFunding<String>, _reason: &str) -> impl Future<Output = ()> + MaybeSend {
+            self.log.lock().unwrap().push(format!("abandon:{}", s.txid));
+            ready(())
         }
     }
 
     pub(crate) struct LogStore {
         pub log: Log,
         pub fail: bool,
+        /// Fails only `record_funded`.
+        pub fail_funded: bool,
     }
 
     impl PegStore for LogStore {
@@ -447,7 +573,7 @@ pub(crate) mod tests {
         }
         fn record_funded(&self, order_id: &str, tx: &str) -> impl Future<Output = Result<()>> + MaybeSend {
             self.log.lock().unwrap().push(format!("funded:{order_id}:{tx}"));
-            ready(Ok(()))
+            ready(if self.fail_funded { Err(Error::Storage("disk".into())) } else { Ok(()) })
         }
         fn record_terminal(
             &self,
@@ -480,8 +606,15 @@ pub(crate) mod tests {
             PegOrchestrator::new(
                 // SideSwap keeps the return address that the peg-out registers.
                 FakeRepo::new(log.clone(), Some(Ok(peg_out_status(Some("lq1-own"))))),
-                FakeWallet { log: log.clone(), fail_quote, fail_broadcast, drain_balance },
-                LogStore { log: log.clone(), fail: fail_store },
+                FakeWallet {
+                    log: log.clone(),
+                    fail_quote,
+                    fail_sign: false,
+                    broadcast: if fail_broadcast { Broadcast::Refused } else { Broadcast::Accepted },
+                    signed_as: None,
+                    drain_balance,
+                },
+                LogStore { log: log.clone(), fail: fail_store, fail_funded: false },
             ),
             log,
         )
@@ -551,7 +684,7 @@ pub(crate) mod tests {
     fn execute_persists_before_broadcast() {
         let (mut o, log) = orch(false, false, false);
         let e = block_on(o.execute(PegDirection::PegOut, 30_000, None, false, None)).unwrap();
-        assert_eq!(e.funding_tx_id, "lwk-txid");
+        assert_eq!((e.funding_tx_id.as_str(), e.outcome_unknown), ("lwk-txid", false));
         assert_eq!(
             *log.lock().unwrap(),
             vec![
@@ -560,8 +693,10 @@ pub(crate) mod tests {
                 "return:order-1:lq1-own",
                 "status",
                 "quote-lbtc:lq1-deposit",
-                "broadcast-lbtc:lq1-deposit",
-                "funded:order-1:lwk-txid"
+                "sign-lbtc:order-1:lq1-deposit",
+                // The txid is on the order before anything goes out.
+                "funded:order-1:lwk-txid",
+                "broadcast:lwk-txid"
             ]
         );
     }
@@ -640,5 +775,158 @@ pub(crate) mod tests {
         let (mut o, log) = orch(false, false, false);
         block_on(o.execute(PegDirection::PegIn, 30_000, None, false, Some("  "))).unwrap();
         assert_eq!(log.lock().unwrap()[0], "create:lq1-own");
+    }
+
+    /// The fake orchestrator with its wallet's broadcast answering `broadcast`.
+    fn orch_broadcasting(broadcast: Broadcast) -> (PegOrchestrator<FakeRepo, FakeWallet, LogStore>, Log) {
+        let (mut o, log) = orch(false, false, false);
+        o.wallet.broadcast = broadcast;
+        (o, log)
+    }
+
+    // A funding broadcast without an answer that settles it may be on the
+    // network. The order keeps its txid and stays pending: never failed,
+    // never funded twice.
+    #[test]
+    fn a_funding_whose_broadcast_gets_no_settling_answer_stays_pending_with_its_txid() {
+        for broadcast in [Broadcast::Unknown, Broadcast::Transport] {
+            for (direction, txid) in [(PegDirection::PegIn, "btc-txid"), (PegDirection::PegOut, "lwk-txid")] {
+                let case = format!("{broadcast:?} {direction:?}");
+                let (mut o, log) = orch_broadcasting(broadcast);
+
+                let e = block_on(o.execute(direction, 30_000, None, false, None)).expect(&case);
+
+                assert_eq!((e.funding_tx_id.as_str(), e.outcome_unknown), (txid, true), "{case}");
+                assert_eq!(e.order.order_id, "order-1", "{case}");
+                assert_eq!(
+                    logged(&log, &["funded", "broadcast", "terminal", "abandon"]),
+                    [format!("funded:order-1:{txid}"), format!("broadcast:{txid}")],
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    // The same, with the store the app uses: the order is pending with its
+    // funding txid, and a restart resumes it.
+    #[test]
+    fn a_funding_of_unknown_outcome_is_resumed_after_a_restart() {
+        use crate::peg::store::KvPegStore;
+        use crate::peg::tracker::PegRecoverySource;
+        use crate::testing::{FixedClock, MemoryKv};
+
+        let log: Log = Arc::default();
+        let kv = MemoryKv::new();
+        let mut o = PegOrchestrator::new(
+            FakeRepo::new(log.clone(), None),
+            FakeWallet {
+                log: log.clone(),
+                fail_quote: false,
+                fail_sign: false,
+                broadcast: Broadcast::Unknown,
+                signed_as: None,
+                drain_balance: 0,
+            },
+            KvPegStore::new(kv.clone(), FixedClock::new(1_000), "w1"),
+        );
+        let e = block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)).unwrap();
+        assert!(e.outcome_unknown);
+
+        let restarted = KvPegStore::new(kv, FixedClock::new(2_000), "w1");
+        let record = block_on(restarted.get("order-1")).unwrap().unwrap();
+        assert_eq!((record.status.as_str(), record.funding_tx_id.as_deref()), ("pending", Some("btc-txid")));
+        let active = block_on(restarted.load_active_pegs()).unwrap();
+        assert_eq!(active.len(), 1);
+        assert_eq!((active[0].order_id.as_str(), active[0].funding_tx_id.as_deref()), ("order-1", Some("btc-txid")));
+    }
+
+    // A node that refuses the funding proves it did not go out: the order
+    // is failed and the user can try again.
+    #[test]
+    fn an_explicitly_refused_funding_marks_the_order_failed() {
+        for direction in [PegDirection::PegIn, PegDirection::PegOut] {
+            let (mut o, log) = orch_broadcasting(Broadcast::Refused);
+            assert_eq!(
+                block_on(o.execute(direction, 30_000, None, false, None)),
+                Err(PegError::WalletFailure("x".into())),
+                "{direction:?}"
+            );
+            assert_eq!(log.lock().unwrap().last().unwrap(), "terminal:order-1:failed", "{direction:?}");
+        }
+    }
+
+    // What goes out is what was quoted. A funding signed with a higher fee
+    // or another amount is dropped before the broadcast.
+    #[test]
+    fn a_funding_that_changed_since_the_quote_is_never_broadcast() {
+        // Peg-in quote: 30 000 sats with a fee of 150.
+        for (case, signed_as) in
+            [("higher fee", (30_000, 151)), ("other amount", (29_999, 150)), ("more", (30_001, 150))]
+        {
+            let (mut o, log) = orch(false, false, false);
+            o.wallet.signed_as = Some(signed_as);
+
+            let result = block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None));
+
+            assert!(matches!(result, Err(PegError::WalletFailure(_))), "{case}: {result:?}");
+            assert_eq!(
+                logged(&log, &["funded", "broadcast", "abandon", "terminal"]),
+                ["abandon:btc-txid", "terminal:order-1:failed"],
+                "{case}"
+            );
+        }
+        // A lower fee is still what the user agreed to, or better.
+        let (mut o, log) = orch(false, false, false);
+        o.wallet.signed_as = Some((30_000, 149));
+        assert!(!block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)).unwrap().outcome_unknown);
+        assert_eq!(logged(&log, &["broadcast"]), ["broadcast:btc-txid"]);
+    }
+
+    // Without its txid on the order, a deposit could not be followed after a
+    // restart: the funding is dropped unsent.
+    #[test]
+    fn a_funding_whose_txid_cannot_be_recorded_is_never_broadcast() {
+        let (mut o, log) = orch(false, false, false);
+        o.store.fail_funded = true;
+
+        let result = block_on(o.execute(PegDirection::PegOut, 30_000, None, false, None));
+
+        assert!(
+            matches!(&result, Err(PegError::WalletFailure(m)) if m.starts_with("falha ao registrar")),
+            "{result:?}"
+        );
+        assert_eq!(
+            logged(&log, &["funded", "broadcast", "abandon", "terminal"]),
+            ["funded:order-1:lwk-txid", "abandon:lwk-txid", "terminal:order-1:failed"]
+        );
+    }
+
+    #[test]
+    fn a_funding_that_cannot_be_signed_marks_the_order_failed() {
+        let (mut o, log) = orch(false, false, false);
+        o.wallet.fail_sign = true;
+        assert!(block_on(o.execute(PegDirection::PegIn, 30_000, None, false, None)).is_err());
+        assert!(logged(&log, &["funded", "broadcast"]).is_empty());
+        assert_eq!(log.lock().unwrap().last().unwrap(), "terminal:order-1:failed");
+    }
+
+    // Only an unknown broadcast stays unknown; the text of the other wallet
+    // errors only tells a lack of funds apart.
+    #[test]
+    fn wallet_errors_map_to_peg_errors_by_kind() {
+        use crate::domain::ChainId;
+        let unknown = Error::SubmissionUnknown { chain: ChainId::Liquid, message: "insufficient reply".into() };
+        assert!(
+            matches!(PegError::from_wallet(unknown), PegError::UnknownOutcome { detail, .. } if detail == "insufficient reply")
+        );
+        assert!(matches!(
+            PegError::from_wallet(Error::InsufficientFeeAsset { missing_sat: 5 }),
+            PegError::InsufficientFunds(_)
+        ));
+        assert!(matches!(
+            PegError::from_wallet(Error::service(ChainId::Bitcoin, "Insufficient funds: 10 sat available")),
+            PegError::InsufficientFunds(_)
+        ));
+        assert!(matches!(PegError::from_wallet(Error::Network("reset".into())), PegError::WalletFailure(_)));
     }
 }

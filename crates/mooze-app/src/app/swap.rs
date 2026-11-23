@@ -215,7 +215,11 @@ impl<P: Platform> App<P> {
             }
         }
         let ex = executed.map_err(peg_app_error)?;
-        Ok(PegExecutionDto { order: (&ex.order).into(), funding_tx_id: ex.funding_tx_id })
+        Ok(PegExecutionDto {
+            order: (&ex.order).into(),
+            funding_tx_id: ex.funding_tx_id,
+            outcome_unknown: ex.outcome_unknown,
+        })
     }
 
     /// One-shot status of an order.
@@ -233,9 +237,15 @@ impl<P: Platform> App<P> {
 
     /// Resumes tracking of the pending pegs stored under `wallet_id`.
     /// Idempotent. Returns every tracked peg.
+    ///
+    /// A peg whose funding the operation journal proves never went out
+    /// ends failed first, and is not resumed.
     pub async fn peg_restore(&self, wallet_id: String) -> Result<Vec<TrackedPegDto>> {
         let store = peg_store(&self.inner, &wallet_id);
         let mut tracker = self.inner.sideswap.pegs.lock().await;
+        for failed in store.settle_unsent_fundings().await? {
+            tracker.settle(failed);
+        }
         tracker.restore_from(&store, self.inner.platform.clock().now_ms()).await?;
         Ok(tracker.current().iter().map(TrackedPegDto::from).collect())
     }
@@ -262,6 +272,14 @@ impl<P: Platform> App<P> {
         let mut tracker = inner.sideswap.pegs.lock().await;
         let mut changed = Vec::new();
         let mut finished = Vec::new();
+        // A funding the journal proved unsent ends its peg. Best effort:
+        // the next refresh tries again.
+        for failed in store.settle_unsent_fundings().await.unwrap_or_default() {
+            if let Some(t) = tracker.settle(failed).terminal {
+                changed.push(t.order_id.clone());
+                finished.push(TrackedPegDto::from(&t));
+            }
+        }
         for order_id in tracker.due(inner.platform.clock().now_ms()) {
             let update = tracker.refresh(swap.client_mut(), &store, &order_id, inner.platform.clock().now_ms()).await;
             if update.changed {
@@ -407,5 +425,76 @@ mod tests {
         app.subscribe(Box::new(Collect(got2.clone())));
         block_on(app.sideswap_start_events()).unwrap();
         assert!(block_on(app.sideswap_events_running()).unwrap());
+    }
+
+    // A peg whose funding the journal proves never left the wallet ends
+    // failed, at restore and at the next refresh. One still unknown stays
+    // tracked.
+    #[test]
+    fn a_peg_whose_funding_never_went_out_ends_failed() {
+        use crate::Platform as _;
+        use mooze_core::peg::entities::{PegDirection, PegOrder};
+        use mooze_core::peg::PegStore;
+        use mooze_core::store::operations::{OperationJournal, OperationKind, OperationState, OperationSummary};
+
+        let (plat, _exec) = TestPlatform::new();
+        let plat = plat.with_ws(MockWs::new(replies));
+        let app = block_on(App::open(test_config(), plat.clone())).unwrap();
+        let store = KvPegStore::new(plat.kv(), plat.clock(), "w1");
+        let journal = OperationJournal::new(plat.kv(), plat.clock());
+        let summary =
+            OperationSummary { destination: "bc1-dep".into(), asset_id: None, amount_sat: 30_000, fee_sat: 150 };
+        // Funds `order_id` with `txid`, journaled and left unknown.
+        let fund = |order_id: &str, txid: &str| {
+            block_on(async {
+                let order = PegOrder {
+                    order_id: order_id.into(),
+                    direction: PegDirection::PegIn,
+                    deposit_address: "bc1-dep".into(),
+                    payout_address: "lq1-own".into(),
+                    created_at_ms: 0,
+                    expires_at_ms: None,
+                };
+                store.record_created(&order, 30_000).await.unwrap();
+                store.record_funded(order_id, txid).await.unwrap();
+                let op = journal.begin(OperationKind::PegIn, summary.clone()).await.unwrap();
+                journal.attach(&op.local_id, None, Some(order_id.into())).await.unwrap();
+                journal.record_signed(&op.local_id, txid, vec!["in:0".into()], "raw".into()).await.unwrap();
+                journal.record_submitting(&op.local_id).await.unwrap();
+                journal.record_unknown(&op.local_id, "timeout").await.unwrap().local_id
+            })
+        };
+        let never_sent = fund("o-never-sent", "t1");
+        let later = fund("o-later", "t2");
+        let last = fund("o-last", "t3");
+        block_on(journal.record_outcome(&never_sent, OperationState::NotSent)).unwrap();
+
+        let tracked = block_on(app.peg_restore("w1".into())).unwrap();
+
+        let mut ids: Vec<_> = tracked.iter().map(|p| p.order_id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["o-last", "o-later"]);
+        assert_eq!(block_on(store.get("o-never-sent")).unwrap().unwrap().status, "failed");
+
+        // Proven unsent while tracked: the next restore ends it.
+        block_on(journal.record_outcome(&later, OperationState::NotSent)).unwrap();
+        let tracked = block_on(app.peg_restore("w1".into())).unwrap();
+        let phase = |pegs: &[TrackedPegDto], id: &str| pegs.iter().find(|p| p.order_id == id).map(|p| p.phase);
+        assert_eq!(phase(&tracked, "o-later"), Some(PegPhaseDto::Failed));
+        assert_eq!(phase(&tracked, "o-last"), Some(PegPhaseDto::Detected));
+        assert_eq!(block_on(store.get("o-later")).unwrap().unwrap().status, "failed");
+
+        // And the next refresh.
+        block_on(journal.record_outcome(&last, OperationState::NotSent)).unwrap();
+        block_on(app.sideswap_connect("key".into(), None)).unwrap();
+
+        let refresh = block_on(app.peg_refresh_due("w1".into())).unwrap();
+
+        assert_eq!(refresh.changed, ["o-last"]);
+        assert_eq!(refresh.finished.len(), 1);
+        assert_eq!(refresh.finished[0].order_id, "o-last");
+        assert_eq!(refresh.finished[0].phase, PegPhaseDto::Failed);
+        assert_eq!(phase(&refresh.pegs, "o-last"), Some(PegPhaseDto::Failed));
+        assert_eq!(block_on(store.get("o-last")).unwrap().unwrap().status, "failed");
     }
 }

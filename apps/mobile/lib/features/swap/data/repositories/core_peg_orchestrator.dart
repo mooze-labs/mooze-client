@@ -92,6 +92,17 @@ class CorePegOrchestrator implements PegOrchestrator {
     });
   }
 
+  @override
+  TaskEither<PegError, List<StoredPeg>> storedPegs() => TaskEither.tryCatch(
+        () async {
+          // Storage only: no SideSwap connection needed.
+          final core = await _session.core;
+          final records = await core.pegList(walletId: await _walletId);
+          return records.map(storedPegFromDto).toList(growable: false);
+        },
+        (e, _) => pegErrorFromCore(e),
+      );
+
   Future<void> _recordAudit(PegOrder order, BigInt amountSat) async {
     final audit = _audit;
     if (audit == null) return;

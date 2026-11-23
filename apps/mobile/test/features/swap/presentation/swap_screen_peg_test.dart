@@ -283,6 +283,24 @@ void main() {
       expect(peg.executions, 0);
     });
 
+    testWidgets('a peg whose deposit is unknown keeps a new peg from the '
+        'same wallet off, in the words of a conversion', (tester) async {
+      await open(
+        tester,
+        widthPt: 600,
+        journal: [unknown(OperationKind.pegIn, ChainId.bitcoin)],
+      );
+      await pegIn(tester);
+      await type(tester, '30000');
+
+      expect(swapEnabled(tester), isFalse);
+      expect(find.text(t.peg_unknown_body), findsOneWidget);
+      expect(find.text(t.swap_unknown_body), findsNothing);
+      await tester.tap(swapButton, warnIfMissed: false);
+      await settle(tester);
+      expect(peg.executions, 0);
+    });
+
     testWidgets('a Liquid outcome leaves a swap from Bitcoin free', (
       tester,
     ) async {

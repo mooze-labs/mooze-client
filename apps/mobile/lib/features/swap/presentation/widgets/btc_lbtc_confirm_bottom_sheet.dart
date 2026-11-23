@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:shimmer/shimmer.dart';
@@ -15,6 +16,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 import '../../domain/entities/peg.dart';
+import '../../domain/entities/peg_error.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_quote_controller.dart';
 
@@ -39,7 +41,11 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
   /// settings turn it on, else the normal one. Null with no [feeEstimate].
   final FeeSpeed? feeSpeed;
 
-  final Future<void> Function(int? feeRateSatPerVByte, PegQuote quote)
+  /// Funds the peg. The sheet closes with its result.
+  final Future<Either<PegError, PegExecution>> Function(
+    int? feeRateSatPerVByte,
+    PegQuote quote,
+  )
   onConfirm;
   final VoidCallback? onCancel;
   final bool drain;
@@ -57,7 +63,11 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
     this.drain = false,
   });
 
-  static void show(
+  /// Opens the sheet. Its future completes with the result of the peg the
+  /// user confirmed, or `null` when the sheet closed without one.
+  ///
+  /// While the peg runs, nothing closes the sheet: it waits for the result.
+  static Future<Either<PegError, PegExecution>?> show(
     BuildContext context, {
     required BigInt amount,
     required bool isPegIn,
@@ -65,14 +75,21 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
     required PegQuote quote,
     BitcoinFeeEstimate? feeEstimate,
     FeeSpeed? feeSpeed,
-    required Future<void> Function(int? feeRateSatPerVByte, PegQuote quote)
+    required Future<Either<PegError, PegExecution>> Function(
+      int? feeRateSatPerVByte,
+      PegQuote quote,
+    )
     onConfirm,
     VoidCallback? onCancel,
     bool drain = false,
   }) {
-    showModalBottomSheet(
+    return showModalBottomSheet<Either<PegError, PegExecution>>(
       context: context,
       isScrollControlled: true,
+      // Closed with its button: a tap outside or a drag could end it
+      // while the peg runs.
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (context) => BtcLbtcConfirmBottomSheet(
         amount: amount,
@@ -143,6 +160,10 @@ class _BtcLbtcConfirmBottomSheetState
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(canPop: !_isConfirming, child: _sheet(context));
+  }
+
+  Widget _sheet(BuildContext context) {
     final t = AppLocalizations.of(context);
     final fromAsset = widget.isPegIn ? core.Asset.btc : core.Asset.lbtc;
     final toAsset = widget.isPegIn ? core.Asset.lbtc : core.Asset.btc;
@@ -171,11 +192,24 @@ class _BtcLbtcConfirmBottomSheetState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Center(
-              child: Text(
-                t.swap_confirm_title,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+            Row(
+              children: [
+                // Balances the close button, so the title stays centred.
+                const SizedBox(width: 48),
+                Expanded(
+                  child: Text(
+                    t.swap_confirm_title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  // Off while the peg runs: the sheet stays until its result.
+                  onPressed: _isConfirming ? null : () => _close(null),
+                  tooltip: t.swap_close,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Flexible(
@@ -430,11 +464,27 @@ class _BtcLbtcConfirmBottomSheetState
       // is worse than doing nothing.
       final quote = _currentQuote;
       if (quote == null) return;
-      await widget.onConfirm(_getSelectedFeeRate(), quote);
+      final result = await widget.onConfirm(_getSelectedFeeRate(), quote);
+      if (!mounted) return;
+      setState(() => _isConfirming = false);
+      _close(result);
     } finally {
-      if (mounted) {
+      if (mounted && _isConfirming) {
         setState(() => _isConfirming = false);
       }
+    }
+  }
+
+  /// Closes this sheet with [result]: its own route only, never one pushed
+  /// on top of it, nor the page it is placed on outside a sheet.
+  void _close(Either<PegError, PegExecution>? result) {
+    final route = ModalRoute.of(context);
+    if (route is! PopupRoute) return;
+    final navigator = Navigator.of(context);
+    if (route.isCurrent) {
+      navigator.pop(result);
+    } else if (route.isActive) {
+      navigator.removeRoute(route, result);
     }
   }
 }

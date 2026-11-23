@@ -68,10 +68,21 @@ class PegExecutionDto {
   final PegOrderDto order;
   final String fundingTxId;
 
-  const PegExecutionDto({required this.order, required this.fundingTxId});
+  /// The broadcast of the funding got no answer that settles it: it may
+  /// be on the network. The order stays pending and tracked until its
+  /// deposit shows up or the journal proves it never went out. Never
+  /// fund it again.
+  final bool outcomeUnknown;
+
+  const PegExecutionDto({
+    required this.order,
+    required this.fundingTxId,
+    required this.outcomeUnknown,
+  });
 
   @override
-  int get hashCode => order.hashCode ^ fundingTxId.hashCode;
+  int get hashCode =>
+      order.hashCode ^ fundingTxId.hashCode ^ outcomeUnknown.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -79,7 +90,8 @@ class PegExecutionDto {
       other is PegExecutionDto &&
           runtimeType == other.runtimeType &&
           order == other.order &&
-          fundingTxId == other.fundingTxId;
+          fundingTxId == other.fundingTxId &&
+          outcomeUnknown == other.outcomeUnknown;
 }
 
 /// A created peg order.

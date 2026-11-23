@@ -5786,11 +5786,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   PegExecutionDto dco_decode_peg_execution_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return PegExecutionDto(
       order: dco_decode_peg_order_dto(arr[0]),
       fundingTxId: dco_decode_String(arr[1]),
+      outcomeUnknown: dco_decode_bool(arr[2]),
     );
   }
 
@@ -7469,7 +7470,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_order = sse_decode_peg_order_dto(deserializer);
     var var_fundingTxId = sse_decode_String(deserializer);
-    return PegExecutionDto(order: var_order, fundingTxId: var_fundingTxId);
+    var var_outcomeUnknown = sse_decode_bool(deserializer);
+    return PegExecutionDto(
+      order: var_order,
+      fundingTxId: var_fundingTxId,
+      outcomeUnknown: var_outcomeUnknown,
+    );
   }
 
   @protected
@@ -9247,6 +9253,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_peg_order_dto(self.order, serializer);
     sse_encode_String(self.fundingTxId, serializer);
+    sse_encode_bool(self.outcomeUnknown, serializer);
   }
 
   @protected

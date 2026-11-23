@@ -371,11 +371,33 @@ fn fee_rate_from_sat_per_vb(rate: f64) -> FeeRate {
     FeeRate::from_sat_per_kwu((rate * 250.0).round().clamp(0.0, u64::MAX as f64) as u64)
 }
 
+/// A send signed and journaled by [`BitcoinWallet::sign_journaled`], not
+/// broadcast yet.
+#[derive(Debug, Clone)]
+pub struct SignedBitcoinSend {
+    /// The journal record.
+    pub op_id: String,
+    pub txid: String,
+    /// What reaches the destination.
+    pub amount_sat: u64,
+    pub fee_sat: u64,
+    request: SendRequest,
+    tx: bdk_wallet::bitcoin::Transaction,
+}
+
+/// What a drain sends: the value of its outputs, the whole of the coins
+/// minus the fee.
+fn drained_amount(psbt: &Psbt) -> Result<u64> {
+    let tx = psbt.clone().extract_tx_unchecked_fee_rate();
+    tx.output.iter().try_fold(0u64, |sum, o| sum.checked_add(o.value.to_sat())).ok_or_else(|| svc("amount overflow"))
+}
+
 /// Reviewed on-chain send.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedBitcoinSend {
     pub destination: String,
-    /// For a drain: total value of the wallet inputs spent.
+    /// What reaches the destination. For a drain: the coins spent minus
+    /// the fee.
     pub amount_sat: u64,
     pub network_fee_sat: u64,
     pub drain: bool,
@@ -753,12 +775,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let psbt = build_psbt(&mut self.wallet, &req, &reserved)?;
         self.persist().await?;
         let fee = psbt.fee().map_err(svc)?.to_sat();
-        let amount = if drain {
-            let tx = psbt.clone().extract_tx_unchecked_fee_rate();
-            self.wallet.sent_and_received(&tx).0.to_sat()
-        } else {
-            amount_sat
-        };
+        let amount = if drain { drained_amount(&psbt)? } else { amount_sat };
         Ok(PreparedBitcoinSend {
             destination: destination.to_owned(),
             amount_sat: amount,
@@ -893,12 +910,43 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         authorize: impl FnOnce() -> Result<()> + Send,
         kind: OperationKind,
     ) -> Result<BroadcastResult> {
+        let signed = self.sign_journaled(request, max_fee_sat, None, authorize, kind, None).await?;
+        self.submit_journaled(signed).await
+    }
+
+    /// Builds and signs `request`, and writes it to the operation journal as
+    /// a `kind` operation in the `signed` state, before anything goes out. A
+    /// `peg_order_id` ties the record to its peg order.
+    ///
+    /// It refuses a fee above `max_fee_sat`, and an amount reaching the
+    /// destination other than `expected_amount_sat` when one is given (a
+    /// drain sends what the coins hold), before anything is signed.
+    ///
+    /// The coins it spends stay reserved from here on: hand the result to
+    /// [`Self::submit_journaled`], or to [`Self::abandon_journaled`] if it
+    /// will never be broadcast.
+    pub async fn sign_journaled(
+        &mut self,
+        request: &SendRequest,
+        max_fee_sat: u64,
+        expected_amount_sat: Option<u64>,
+        authorize: impl FnOnce() -> Result<()> + Send,
+        kind: OperationKind,
+        peg_order_id: Option<&str>,
+    ) -> Result<SignedBitcoinSend> {
         check_request(request, "sends")?;
         let reserved = self.reserved_outpoints().await?;
         let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
         let fee = psbt.fee().map_err(svc)?.to_sat();
         if fee > max_fee_sat {
             return Err(Error::FeeLimitExceeded { actual_sat: fee, max_sat: max_fee_sat });
+        }
+        let amount =
+            if request.drain || request.subtract_fee_from_amount { drained_amount(&psbt)? } else { request.amount_sat };
+        if let Some(expected_sat) = expected_amount_sat {
+            if amount != expected_sat {
+                return Err(Error::AmountChanged { expected_sat, actual_sat: amount });
+            }
         }
         self.persist().await?;
         authorize()?;
@@ -909,6 +957,9 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             fee_sat: fee,
         };
         let op = self.ops().begin(kind, summary).await?;
+        if let Some(order_id) = peg_order_id {
+            self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
+        }
         let tx = match self.sign(psbt).await {
             Ok(tx) => tx,
             Err(e) => {
@@ -916,22 +967,50 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
                 return Err(e);
             }
         };
-        self.finish_send(request, tx, fee, &op.local_id).await
-    }
-
-    async fn finish_send(
-        &mut self,
-        request: &SendRequest,
-        tx: bdk_wallet::bitcoin::Transaction,
-        fee: u64,
-        op_id: &str,
-    ) -> Result<BroadcastResult> {
         let txid = tx.compute_txid().to_string();
         let inputs = tx.input.iter().map(|i| i.previous_output.to_string()).collect();
         let raw = bdk_wallet::bitcoin::consensus::encode::serialize_hex(&tx);
         // Written before any network call: a kill from here on leaves a
         // record the next start reads as unknown.
-        self.ops().record_signed(op_id, &txid, inputs, raw).await?;
+        self.ops().record_signed(&op.local_id, &txid, inputs, raw).await?;
+        Ok(SignedBitcoinSend {
+            op_id: op.local_id,
+            txid,
+            amount_sat: amount,
+            fee_sat: fee,
+            request: request.clone(),
+            tx,
+        })
+    }
+
+    /// Signs and journals the peg-in funding of order `order_id` as
+    /// `prepared` quoted it: the transaction is built again, and refused
+    /// with a higher fee or another amount.
+    pub async fn sign_peg_funding(
+        &mut self,
+        prepared: &PreparedBitcoinSend,
+        order_id: &str,
+    ) -> Result<SignedBitcoinSend> {
+        let mut request = SendRequest::new(CHAIN, prepared.destination.clone(), prepared.amount_sat);
+        request.drain = prepared.drain;
+        request.fee_rate_override_sat_per_vbyte = prepared.fee_rate_sat_per_vbyte.map(|r| r as f64);
+        let (max_fee, amount) = (prepared.network_fee_sat, Some(prepared.amount_sat));
+        self.sign_journaled(&request, max_fee, amount, || Ok(()), OperationKind::PegIn, Some(order_id)).await
+    }
+
+    /// Drops a send signed by [`Self::sign_journaled`] that will never be
+    /// broadcast: the journal records it as failed before submit, and its
+    /// coins are free again.
+    pub async fn abandon_journaled(&self, signed: SignedBitcoinSend, reason: &str) -> Result<()> {
+        self.ops().record_failed_before_submit(&signed.op_id, reason).await.map(|_| ())
+    }
+
+    /// Broadcasts a send signed by [`Self::sign_journaled`]. See
+    /// [`Self::send_journaled`] for what each answer leaves in the journal.
+    pub async fn submit_journaled(&mut self, signed: SignedBitcoinSend) -> Result<BroadcastResult> {
+        let SignedBitcoinSend { op_id, txid, fee_sat: fee, request, tx, .. } = signed;
+        let op_id = op_id.as_str();
+        let request = &request;
         self.ops().record_submitting(op_id).await?;
         match self.broadcast_tx(&tx).await {
             Ok(()) => {}
@@ -1309,10 +1388,11 @@ mod tests {
         assert!(tx.output.iter().any(|o| o.value.to_sat() == 30_000));
         assert_eq!(fee, est.absolute_fee_sat);
 
-        // Drain: one output, value = balance - fee; prepared amount = inputs.
+        // Drain: one output, value = balance - fee, and the prepared amount
+        // is that output: what reaches the destination.
         let p = block_on(w.prepare_send(dest, 0, true, Some(3))).unwrap();
         assert!(p.drain);
-        assert_eq!(p.amount_sat, 100_000);
+        assert_eq!(p.amount_sat, 100_000 - p.network_fee_sat);
         let mut drain = SendRequest::new(ChainId::Bitcoin, dest, 0);
         drain.subtract_fee_from_amount = true;
         drain.fee_rate_override_sat_per_vbyte = Some(3.0);
@@ -1452,6 +1532,71 @@ mod tests {
             let err = block_on(s.w.send_onchain_bounded(&request(30_000), 10)).unwrap_err();
             assert!(matches!(err, Error::FeeLimitExceeded { .. }), "{err:?}");
             assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        // The funding of a peg-in is a journaled peg-in, tied to its order,
+        // before it goes out; an unanswered broadcast stays unknown.
+        #[test]
+        fn a_peg_in_funding_is_journaled_with_its_order_before_the_broadcast() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let prepared = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+
+            let signed = block_on(s.w.sign_peg_funding(&prepared, "order-9")).unwrap();
+
+            assert!(s.electrum.broadcasts().is_empty(), "nothing goes out when signing");
+            assert_eq!((signed.amount_sat, signed.fee_sat), (30_000, prepared.network_fee_sat));
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!((op.kind, op.state), (OperationKind::PegIn, OperationState::Signed));
+            assert_eq!(op.peg_order_id.as_deref(), Some("order-9"));
+            assert_eq!(op.txid.as_deref(), Some(signed.txid.as_str()));
+
+            let txid = signed.txid.clone();
+            let err = block_on(s.w.submit_journaled(signed)).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Bitcoin, .. }), "{err:?}");
+            assert!(s.electrum.knows(&txid));
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Unknown);
+        }
+
+        // Built again at signing time, the funding is refused with a fee
+        // above the quoted one or another amount: nothing is signed or
+        // journaled.
+        #[test]
+        fn a_peg_in_funding_is_never_signed_with_a_higher_fee_or_another_amount() {
+            let mut s = setup();
+            let quoted = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+            let cheaper = PreparedBitcoinSend { network_fee_sat: quoted.network_fee_sat - 1, ..quoted.clone() };
+            let err = block_on(s.w.sign_peg_funding(&cheaper, "order-9")).unwrap_err();
+            assert!(matches!(err, Error::FeeLimitExceeded { .. }), "{err:?}");
+
+            let drain = block_on(s.w.prepare_send(DEST, 0, true, Some(2))).unwrap();
+            let bigger = PreparedBitcoinSend { amount_sat: drain.amount_sat + 1, ..drain.clone() };
+            let err = block_on(s.w.sign_peg_funding(&bigger, "order-9")).unwrap_err();
+            assert!(matches!(err, Error::AmountChanged { .. }), "{err:?}");
+
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            // The drain as quoted: everything minus the fee reaches the
+            // deposit address.
+            let signed = block_on(s.w.sign_peg_funding(&drain, "order-9")).unwrap();
+            assert_eq!(signed.amount_sat, 100_000 - signed.fee_sat);
+            assert_eq!(signed.amount_sat, drain.amount_sat);
+        }
+
+        // A signed funding that will never go out frees its coins.
+        #[test]
+        fn an_abandoned_peg_in_funding_frees_its_coins() {
+            let mut s = setup();
+            let prepared = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&prepared, "order-9")).unwrap();
+            assert!(block_on(s.w.build_signed(&request(30_000))).is_err(), "its coin is reserved");
+
+            block_on(s.w.abandon_journaled(signed, "store down")).unwrap();
+
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!(op.state, OperationState::FailedBeforeSubmit);
+            assert!(block_on(s.w.build_signed(&request(30_000))).is_ok());
             assert!(s.electrum.broadcasts().is_empty());
         }
     }

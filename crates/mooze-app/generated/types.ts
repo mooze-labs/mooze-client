@@ -170,7 +170,14 @@ shows_issue: boolean, };
 
 export type PegDirectionDto = "PegIn" | "PegOut";
 
-export type PegExecutionDto = { order: PegOrderDto, funding_tx_id: string, };
+export type PegExecutionDto = { order: PegOrderDto, funding_tx_id: string, 
+/**
+ * The broadcast of the funding got no answer that settles it: it may
+ * be on the network. The order stays pending and tracked until its
+ * deposit shows up or the journal proves it never went out. Never
+ * fund it again.
+ */
+outcome_unknown: boolean, };
 
 export type PegOrderDto = { order_id: string, direction: PegDirectionDto, 
 /**

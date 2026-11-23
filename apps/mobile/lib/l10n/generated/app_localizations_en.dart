@@ -1786,6 +1786,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get swap_close => 'Close';
 
   @override
+  String get peg_unknown_title => 'Conversion not confirmed yet';
+
+  @override
+  String get peg_unknown_body =>
+      'We couldn\'t confirm whether the conversion\'s deposit went out. Don\'t convert again: we\'re checking the network.';
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 
@@ -5732,6 +5739,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get converting_details_phase_refundable => 'Refundable';
 
   @override
+  String get converting_details_phase_unknown => 'Checking the deposit';
+
+  @override
   String get converting_details_direction => 'Direction';
 
   @override
@@ -5799,6 +5809,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Boltz flagged the swap as refundable. Tap \"Get refund\" to send the locked funds back to your wallet.';
 
   @override
+  String get converting_details_explanation_unknown =>
+      'We didn\'t get a confirmation of the deposit. It may already be on the network: don\'t convert again. We keep checking and will update this screen.';
+
+  @override
   String get pending_swap_refund_available => 'Swap refund available';
 
   @override
@@ -5816,6 +5830,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pending_swap_status_refundable => 'Tap to claim your refund';
+
+  @override
+  String get pending_swap_status_unknown =>
+      'Checking whether the deposit went out…';
 
   @override
   String pending_swap_refundable_amount(String amount) {

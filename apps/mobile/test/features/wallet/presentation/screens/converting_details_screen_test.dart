@@ -181,6 +181,29 @@ void main() {
     );
   });
 
+  // The deposit may be on the network: the screen says it is checking, and
+  // offers nothing to retry.
+  testWidgets('a conversion whose deposit is unknown says it is being '
+      'checked', (tester) async {
+    await pump(tester, [_swap(PendingSwapPhase.unknown)]);
+
+    expect(
+      tester.widget<TxStatusPanel>(find.byType(TxStatusPanel)).title,
+      t.converting_details_phase_unknown,
+    );
+    expect(find.text(t.converting_details_explanation_unknown), findsOneWidget);
+    expect(steps(tester), [
+      TxStepState.done,
+      TxStepState.active,
+      TxStepState.upcoming,
+    ]);
+    expect(find.text(t.converting_details_refund_button), findsNothing);
+    expect(
+      tester.widget<HeroAmount>(find.byType(HeroAmount)).struckThrough,
+      isFalse,
+    );
+  });
+
   testWidgets('a refundable swap explains the refund instead of the '
       'phase', (tester) async {
     await pump(tester, [_swap(PendingSwapPhase.refundable)]);
