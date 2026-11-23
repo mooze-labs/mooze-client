@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -253,6 +254,27 @@ void main() {
       expect(find.text(t.setup_phrase_save_error), findsNothing);
     });
 
+    testWidgets('confirm again from a screen reader, while the error shows, '
+        'opens the PIN without the error over it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      storage.failWrite = (key, _) =>
+          key == _phraseKey ? keychainError() : null;
+      await openCheck(tester);
+      await answer(tester);
+      await tapButton(tester);
+      expectSaveFailedShown();
+
+      // The error lies over the pinned button, and stays until it is used:
+      // a screen reader still reaches the button under it.
+      storage.failWrite = null;
+      tester.semantics.tap(find.semantics.byLabel(t.common_confirm));
+      await settle(tester);
+
+      expect(opened.locations, ['/setup/pin/new']);
+      expect(find.text(t.setup_phrase_save_error), findsNothing);
+      semantics.dispose();
+    });
+
     testWidgets('a double tap on confirm saves the phrase once', (
       tester,
     ) async {
@@ -360,6 +382,33 @@ void main() {
       expect(opened.locations, ['/setup/pin/new']);
       expect(find.text(t.setup_phrase_save_error), findsNothing);
       expect(clipboard, hasLength(1));
+    });
+
+    testWidgets('import again from a screen reader, while the error shows, '
+        'opens the PIN without the error over it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      storage.failWrite = (key, _) =>
+          key == _phraseKey ? keychainError() : null;
+      await openImport(tester);
+      await type(tester);
+      await tapButton(tester);
+      expectSaveFailedShown();
+
+      // The error lies over the button, and stays until it is used: a
+      // screen reader still reaches the button under it.
+      storage.failWrite = null;
+      tester.semantics.tap(
+        find.semantics.byPredicate(
+          (node) =>
+              node.label == t.setup_import_button &&
+              node.getSemanticsData().hasAction(SemanticsAction.tap),
+        ),
+      );
+      await settle(tester);
+
+      expect(opened.locations, ['/setup/pin/new']);
+      expect(find.text(t.setup_phrase_save_error), findsNothing);
+      semantics.dispose();
     });
 
     testWidgets('a double tap on import saves the phrase once', (tester) async {
