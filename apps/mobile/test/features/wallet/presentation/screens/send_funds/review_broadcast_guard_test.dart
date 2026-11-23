@@ -140,7 +140,11 @@ void main() {
     broadcast.release(_sent());
     await app.settle(tester);
 
-    expect(find.byType(TransactionSentScreen), findsOneWidget);
+    // Counted offstage too: a second sent screen would hide the first.
+    expect(
+      find.byType(TransactionSentScreen, skipOffstage: false),
+      findsOneWidget,
+    );
     await app.close(tester);
   });
 }
