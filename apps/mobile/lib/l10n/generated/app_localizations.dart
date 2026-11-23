@@ -3604,6 +3604,24 @@ abstract class AppLocalizations {
   /// **'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.'**
   String get wallet_fee_unavailable_body;
 
+  /// No description provided for @wallet_fee_unavailable_body_manual.
+  ///
+  /// In pt, this message translates to:
+  /// **'O envio fica bloqueado até a taxa carregar ou até você definir uma taxa à mão.'**
+  String get wallet_fee_unavailable_body_manual;
+
+  /// No description provided for @wallet_fee_manual_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'O app não conseguiu consultar as taxas atuais da rede. Confira-as antes de definir a sua: uma taxa baixa pode deixar a transação presa por horas ou dias, e uma alta paga mais do que precisa.'**
+  String get wallet_fee_manual_warning;
+
+  /// No description provided for @wallet_fee_manual_below_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa precisa ser de pelo menos {rate} sat/vB.'**
+  String wallet_fee_manual_below_min(String rate);
+
   /// No description provided for @wallet_send_review_fee_unavailable.
   ///
   /// In pt, this message translates to:

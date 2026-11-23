@@ -20,6 +20,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/fee
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+import 'package:mooze_mobile/shared/widgets/glass/glass_slider.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 
@@ -29,11 +30,13 @@ void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
 
   /// The speed choice of a BTC send on the Bitcoin network, with the custom
-  /// fee setting at [customFee].
+  /// fee setting at [customFee]. The rates come from [source], or else from
+  /// [fees].
   Future<ProviderContainer> pump(
     WidgetTester tester, {
     required bool customFee,
     FixedFeeProvider? fees,
+    FeeProvider? source,
   }) async {
     SharedPreferences.setMockInitialValues({
       SendCustomFeeEnabledNotifier.key: customFee,
@@ -46,7 +49,9 @@ void main() {
           selectedAssetProvider.overrideWith((ref) => Asset.btc),
           selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
           bitcoinFeeServiceProvider.overrideWithValue(
-            (fees ?? FixedFeeProvider()).service,
+            source == null
+                ? (fees ?? FixedFeeProvider()).service
+                : BitcoinFeeService(providers: [source]),
           ),
         ],
         child: MaterialApp(
@@ -238,6 +243,83 @@ void main() {
     expect(find.text(t.wallet_fee_unavailable_title), findsNothing);
     expect(selectedSpeed(tester), FeeSpeed.medium);
     expect(await container.read(bitcoinSendFeeRateProvider.future), 5);
+  });
+
+  String field(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  testWidgets('with no fee source, the custom rate is typed by hand: an '
+      'empty field and a warning, next to the notice', (tester) async {
+    await pump(tester, customFee: true, source: _Flaky());
+
+    expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
+    expect(find.text(t.wallet_fee_unavailable_body_manual), findsOneWidget);
+    expect(find.text(t.common_retry), findsOneWidget);
+    expect(find.byType(ManualFeeRateOption), findsOneWidget);
+    expect(find.text(t.wallet_fee_manual_warning), findsOneWidget);
+    // Nothing to start from or compare with: no speed, no rate, no slider.
+    expect(find.byType(FeeSpeedSelector), findsNothing);
+    expect(find.byType(CustomFeeRateOption), findsNothing);
+    expect(find.byType(GlassSlider), findsNothing);
+    expect(field(tester), isEmpty);
+  });
+
+  testWidgets('without the custom fee setting, no fee source leaves the '
+      'notice alone, with no field', (tester) async {
+    await pump(tester, customFee: false, source: _Flaky());
+
+    expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
+    expect(find.text(t.wallet_fee_unavailable_body), findsOneWidget);
+    expect(find.byType(ManualFeeRateOption), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('a rate typed by hand is the rate of the send, and stays the '
+      'custom rate when the sources answer again', (tester) async {
+    final source = _Flaky();
+    final container = await pump(tester, customFee: true, source: source);
+    await expectLater(
+      container.read(bitcoinSendFeeRateProvider.future),
+      throwsA(isA<BitcoinFeeUnavailable>()),
+    );
+
+    await tester.enterText(find.byType(TextField), '3');
+    await tester.pumpAndSettle();
+
+    expect(container.read(customFeeRateProvider), 3);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 3);
+    expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
+
+    // A retry that fails again keeps the rate in the field.
+    await tester.tap(find.text(t.common_retry));
+    await tester.pumpAndSettle();
+    expect(source.fetches, 2);
+    expect(find.byType(ManualFeeRateOption), findsOneWidget);
+    expect(field(tester), '3');
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 3);
+
+    source.up = true;
+    await tester.tap(find.text(t.common_retry));
+    await tester.pumpAndSettle();
+
+    // The speeds and the editor are back, with the rate as the custom rate.
+    expect(source.fetches, 3);
+    expect(find.text(t.wallet_fee_unavailable_title), findsNothing);
+    expect(find.byType(ManualFeeRateOption), findsNothing);
+    expect(selectedSpeed(tester), isNull);
+    expect(
+      tester.widget<CustomFeeRateOption>(find.byType(CustomFeeRateOption)).rate,
+      3,
+    );
+    expect(field(tester), '3');
+    expect(find.byType(GlassSlider), findsOneWidget);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 3);
+
+    // Until the user picks a speed.
+    await tester.tap(find.text(t.wallet_fee_fast));
+    await tester.pumpAndSettle();
+    expect(container.read(customFeeRateProvider), isNull);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 9);
   });
 
   testWidgets('a closed custom row opens again on a new selection', (

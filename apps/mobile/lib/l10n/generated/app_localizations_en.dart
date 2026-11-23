@@ -1975,6 +1975,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sending stays blocked until the fee loads, so the transaction doesn\'t get stuck on the network.';
 
   @override
+  String get wallet_fee_unavailable_body_manual =>
+      'Sending stays blocked until the fee loads or until you set a rate by hand.';
+
+  @override
+  String get wallet_fee_manual_warning =>
+      'The app couldn\'t check the network\'s current fees. Check them before you set yours: a low rate can leave the transaction stuck for hours or days, and a high one pays more than needed.';
+
+  @override
+  String wallet_fee_manual_below_min(String rate) {
+    return 'The rate must be at least $rate sat/vB.';
+  }
+
+  @override
   String get wallet_send_review_fee_unavailable =>
       'Can\'t estimate the network fee right now. Try again in a moment.';
 
