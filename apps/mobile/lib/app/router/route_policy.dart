@@ -8,6 +8,10 @@ enum RouteClass {
   /// Without a wallet behind a PIN; see [guardRedirect] for the exceptions.
   onboarding,
 
+  /// Before the PIN, while the wallet of an earlier installation awaits the
+  /// user's choice.
+  previousWallet,
+
   /// In merchant mode, or after the PIN.
   merchant,
 
@@ -32,6 +36,9 @@ const Map<String, RouteClass> _exactRoutes = {
   '/setup/pin/new': RouteClass.onboarding,
   '/setup/pin/confirm': RouteClass.onboarding,
   '/setup/biometric': RouteClass.onboarding,
+  // Use or remove the wallet an earlier installation left in the Keychain.
+  '/setup/previous-wallet': RouteClass.previousWallet,
+  '/setup/previous-wallet/removing': RouteClass.previousWallet,
   '/merchant': RouteClass.merchant,
   '/merchant/exit': RouteClass.merchant,
 };
@@ -76,6 +83,7 @@ class RouteAccess {
     this.finishingOnboarding = false,
     this.merchantMode = false,
     this.pinChangeAuthorized = false,
+    this.previousWalletPending = false,
     this.debugBuild = false,
   });
 
@@ -93,6 +101,10 @@ class RouteAccess {
   /// The navigation carries the outstanding PIN change token.
   final bool pinChangeAuthorized;
 
+  /// A wallet found in the Keychain may come from an earlier installation,
+  /// and the user has not chosen yet (`PreviousInstall`).
+  final bool previousWalletPending;
+
   final bool debugBuild;
 
   /// The pages of the wallet may show: after the PIN, or under the session
@@ -108,6 +120,8 @@ class RouteAccess {
 /// | public        | always                                              | —               |
 /// | onboarding    | no wallet; the PIN screens with a PIN change token; | `/splash`       |
 /// |               | biometrics and loading right after the first PIN    |                 |
+/// | previousWallet| before the first PIN, while the wallet of an        | `/splash`       |
+/// |               | earlier installation awaits the user's choice       |                 |
 /// | merchant      | merchant mode, or unlocked                          | `/splash`       |
 /// | debug         | debug build and unlocked                            | `/splash`       |
 /// | authenticated | unlocked                                            | `/splash`       |
@@ -133,6 +147,12 @@ String? guardRedirect(String location, RouteAccess access) {
         }
       }
       return blocked;
+    case RouteClass.previousWallet:
+      final beforePin =
+          access.status == AuthStatus.locked && !access.lockedBehindOverlay;
+      return access.previousWalletPending && beforePin && !access.merchantMode
+          ? null
+          : blocked;
     case RouteClass.merchant:
       return access.merchantMode || access.unlocked ? null : _splash;
     case RouteClass.debug:

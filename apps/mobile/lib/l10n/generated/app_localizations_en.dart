@@ -670,6 +670,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'This is not the recovery phrase of this wallet.';
 
   @override
+  String get previous_wallet_title =>
+      'A wallet from a previous installation was found';
+
+  @override
+  String get previous_wallet_body =>
+      'This device still holds a wallet from a previous installation of Mooze. To use it, confirm its PIN. If it is not yours, or you no longer want it, remove it.';
+
+  @override
+  String get previous_wallet_use => 'Use';
+
+  @override
+  String get previous_wallet_remove => 'Remove';
+
+  @override
+  String get previous_wallet_remove_title => 'Remove the previous wallet';
+
+  @override
+  String get previous_wallet_remove_warning =>
+      'Without its recovery phrase, the funds of this wallet are lost forever. Remove it only if you have the phrase saved, or if the wallet holds no funds.';
+
+  @override
+  String get previous_wallet_remove_word => 'REMOVE';
+
+  @override
+  String previous_wallet_remove_prompt(String word) {
+    return 'To confirm, type $word';
+  }
+
+  @override
+  String get previous_wallet_remove_confirm => 'Remove wallet';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count of $total digits entered';
   }
