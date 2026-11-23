@@ -139,7 +139,6 @@ final liquidWalletServiceProvider = Provider<LiquidWalletService>((ref) {
     core: ref.read(moozeCoreProvider.future),
     logger: ref.read(loggerProvider),
     clock: ref.read(clockProvider),
-    credentialStore: ref.read(secureCredentialStoreProvider),
   );
   ref.onDispose(s.dispose);
   return s;

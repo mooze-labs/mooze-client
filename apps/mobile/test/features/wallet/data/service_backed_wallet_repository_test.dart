@@ -700,7 +700,6 @@ void main() {
       expect(req.assetId, isNull);
       expect(req.amountSat, 1000);
       verify(() => liquid.sendDraft('lq-1')).called(1);
-      verifyNever(() => liquid.sendOnchain(any()));
     });
 
     test('L-BTC drain reads amount and fee from its draft', () async {
@@ -901,7 +900,6 @@ void main() {
           .toNullable()!;
       expect(err.type, WalletErrorType.draftStale);
       verifyNever(() => liquid.sendDraft(any()));
-      verifyNever(() => liquid.sendOnchain(any()));
     });
 
     test('send failure maps to transactionFailed', () async {
