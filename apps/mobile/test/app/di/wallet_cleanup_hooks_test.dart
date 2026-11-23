@@ -15,9 +15,6 @@ import 'package:mooze_mobile/features/setup/presentation/providers/onboarding_pr
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/log_config.dart';
-import 'package:mooze_mobile/shared/analytics/analytics.dart';
-import 'package:mooze_mobile/shared/analytics/events.dart';
-import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
@@ -32,23 +29,6 @@ import '../../support/temp_log_storage.dart';
 class _MockCore extends Mock implements MoozeCore {}
 
 class _MockSession extends Mock implements SessionManagerService {}
-
-class _Consent implements ConsentStore {
-  @override
-  bool read() => true;
-  @override
-  Future<void> write(bool enabled) async {}
-}
-
-class _Sink implements AnalyticsSink {
-  int resets = 0;
-  @override
-  Future<void> capture(AnalyticsEvent event) async {}
-  @override
-  Future<void> stop() async {}
-  @override
-  Future<void> reset() async => resets++;
-}
 
 /// Exposes a [Ref] so a test runs a hook as the delete and import do.
 final _refProbe = Provider<Ref>((ref) => ref);
@@ -106,7 +86,6 @@ void main() {
     late _MockCore core;
     late _MockSession session;
     late FakeBiometrics biometrics;
-    late _Sink sink;
     late ProviderContainer container;
     late Ref ref;
 
@@ -118,13 +97,6 @@ void main() {
       core = _MockCore();
       session = _MockSession();
       biometrics = FakeBiometrics(faceIdDevice, enabled: true);
-      sink = _Sink();
-      final analytics = AnalyticsController(
-        configured: true,
-        store: _Consent(),
-        load: (_) async => sink,
-      );
-      await analytics.start();
       container = ProviderContainer(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
@@ -132,7 +104,6 @@ void main() {
           moozeCoreProvider.overrideWith((_) async => core),
           sessionManagerServiceProvider.overrideWithValue(session),
           biometricServiceProvider.overrideWithValue(biometrics),
-          analyticsProvider.overrideWith((_) => analytics),
         ],
       );
       ref = container.read(_refProbe);
@@ -157,7 +128,6 @@ void main() {
           'app_database',
           'pending_swaps',
           'biometric_unlock',
-          'analytics',
           'pin',
           'logs',
         ]),
@@ -272,11 +242,6 @@ void main() {
 
       biometrics.saveFails = true;
       await expectLater(buildBiometricResetHook(ref)(), throwsStateError);
-    });
-
-    test('the analytics step starts a new identity', () async {
-      await buildAnalyticsResetHook(ref)();
-      expect(sink.resets, 1);
     });
 
     test('the PIN step ends the unlock session, and reports a PIN it could '

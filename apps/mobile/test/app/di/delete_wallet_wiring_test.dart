@@ -38,7 +38,6 @@ void main() {
       'app_database',
       'pending_swaps',
       'biometric_unlock',
-      'analytics',
       'auth_reset',
       'onboarding',
       'pin',

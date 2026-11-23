@@ -18,7 +18,6 @@ import '../../features/wallet/domain/usecases/delete_wallet.dart';
 import '../../features/wallet/presentation/providers/pending_swaps_provider.dart';
 import '../../services/app_logger_service.dart';
 import '../../services/auth.dart';
-import '../../shared/analytics/providers.dart';
 import '../../shared/authentication/providers.dart';
 import '../../shared/authentication/providers/biometric_service_provider.dart';
 import '../../shared/infra/db/providers.dart';
@@ -155,12 +154,6 @@ Future<void> Function() buildBiometricResetHook(Ref ref) {
   };
 }
 
-/// Starts a new analytics identity, so the events of the next wallet
-/// cannot be linked to the ones of the removed wallet.
-Future<void> Function() buildAnalyticsResetHook(Ref ref) {
-  return () => ref.read(analyticsProvider).resetIdentity();
-}
-
 /// The steps that need the app's providers, run once the mnemonic is gone.
 List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
   return [
@@ -168,7 +161,6 @@ List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
     WalletCleanupStep('app_database', buildAppDatabaseCleanupHook(ref)),
     WalletCleanupStep('pending_swaps', buildPendingSwapsCleanupHook(ref)),
     WalletCleanupStep('biometric_unlock', buildBiometricResetHook(ref)),
-    WalletCleanupStep('analytics', buildAnalyticsResetHook(ref)),
   ];
 }
 
