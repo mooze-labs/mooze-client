@@ -13,7 +13,6 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import '../../../../../infra/core/core_test_fixtures.dart' show txDto;
-import '../../../../../support/fake_mooze_core.dart';
 import '../../../../../support/fake_prices.dart';
 import '../../../../../support/fake_wallet.dart';
 import '../../../../../support/pump_app.dart';
