@@ -12,6 +12,7 @@ import '../../features/setup/presentation/providers/onboarding_provider.dart';
 import '../../features/wallet/data/services/wallet_id_service.dart';
 import '../../features/wallet/data/storage/balance_snapshot_storage.dart';
 import '../../features/wallet/data/storage/pending_transaction_storage.dart';
+import '../../services/app_logger_service.dart';
 import '../../shared/authentication/providers.dart';
 import '../../shared/infra/db/providers.dart';
 import '../../shared/key_management/store/key_store_impl.dart';
@@ -134,6 +135,10 @@ List<Future<void> Function()> buildLegacyCleanupHooks() {
       // The saved level, progress, and limits of the removed wallet.
       final prefs = await SharedPreferences.getInstance();
       await UserDataCacheService(prefs).clear();
+    },
+    () async {
+      // The logs and support exports: they describe the removed wallet.
+      await AppLoggerService().wipe();
     },
   ];
 }

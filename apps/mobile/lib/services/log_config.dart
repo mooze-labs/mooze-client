@@ -2,10 +2,10 @@ import 'package:mooze_mobile/services/app_logger_service.dart';
 
 /// Application logging configuration
 ///
-/// Defines which log levels should be saved to the database
-/// and how long the logs should be kept
+/// Defines which log levels should be saved to the database and the log
+/// file, and how long the logs should be kept
 class LogConfig {
-  /// Log levels that should be saved to the database
+  /// Log levels that should be saved to the database and the log file
   /// By default, only WARNING, ERROR and CRITICAL are saved
   final Set<LogLevel> savedLevels;
 
@@ -33,7 +33,7 @@ class LogConfig {
            const {LogLevel.warning, LogLevel.error, LogLevel.critical};
 
   /// Default configuration for production
-  /// Saves INFO, WARNING, ERROR and CRITICAL for 7 days
+  /// Saves WARNING, ERROR and CRITICAL for 7 days
   static const LogConfig production = LogConfig(
     savedLevels: {LogLevel.warning, LogLevel.error, LogLevel.critical},
     retentionDays: 7,
@@ -65,7 +65,8 @@ class LogConfig {
     includeInfo: false,
   );
 
-  /// Checks whether a given log level should be saved to the database
+  /// Checks whether a given log level should be saved to the database and
+  /// the log file
   bool shouldSaveLevel(LogLevel level) {
     if (savedLevels.contains(level)) {
       return true;

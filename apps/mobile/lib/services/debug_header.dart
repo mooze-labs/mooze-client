@@ -38,7 +38,9 @@ class DebugHeader {
   final String? walletId;
   final DateTime generatedAt;
 
-  String format() {
+  /// The header as text. The support export leaves the balance out unless
+  /// the user opts in with [includeAmounts].
+  String format({bool includeAmounts = true}) {
     final tipLine = bitcoinTip != null && bitcoinTip! > 0
         ? '#$bitcoinTip'
         : 'unavailable';
@@ -46,6 +48,7 @@ class DebugHeader {
         logRetentionDays >= 0 ? '$logRetentionDays days' : 'N/A';
     final userIdLine = userId ?? 'unavailable';
     final walletIdLine = walletId ?? 'unavailable';
+    final totalSatsLine = includeAmounts ? '$totalSats' : 'hidden';
 
     return '''
 Mooze App - Debug Info
@@ -57,7 +60,7 @@ Build Number: $buildNumber
 LWK: $lwkVersion
 BDK: $bdkVersion
 Bitcoin tip: $tipLine
-Total Sats (sum across chains): $totalSats
+Total Sats (sum across chains): $totalSatsLine
 Total Logs (Memory): $totalLogsMemory
 Total Logs (Database): $totalLogsDatabase
 Log Retention: $retentionLine

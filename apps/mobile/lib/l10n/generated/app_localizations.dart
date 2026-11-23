@@ -2608,6 +2608,18 @@ abstract class AppLocalizations {
   /// **'Salvar/Compartilhar'**
   String get export_logs_share;
 
+  /// No description provided for @export_logs_include_amounts.
+  ///
+  /// In pt, this message translates to:
+  /// **'Incluir valores'**
+  String get export_logs_include_amounts;
+
+  /// No description provided for @export_logs_include_amounts_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desligado, o arquivo não leva saldos nem valores. Os endereços sempre saem encurtados.'**
+  String get export_logs_include_amounts_hint;
+
   /// No description provided for @clear_logs_title.
   ///
   /// In pt, this message translates to:

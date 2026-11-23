@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
@@ -11,6 +10,8 @@ import 'package:mooze_mobile/database/database.dart';
 import 'package:mooze_mobile/domain/entities/transaction.dart' as v2;
 import 'package:mooze_mobile/services/debug_header.dart';
 import 'package:mooze_mobile/services/log_config.dart';
+import 'package:mooze_mobile/services/log_redaction.dart';
+import 'package:mooze_mobile/services/log_storage.dart';
 
 enum LogLevel {
   debug,
@@ -69,10 +70,28 @@ class LogEntry {
 }
 
 class AppLoggerService {
-  static final AppLoggerService _instance = AppLoggerService._internal();
+  static final AppLoggerService _instance =
+      AppLoggerService._internal(LogStorage());
   factory AppLoggerService() => _instance;
 
-  AppLoggerService._internal();
+  AppLoggerService._internal(this._storage);
+
+  /// A logger of its own, apart from the app's, writing to [storage].
+  @visibleForTesting
+  factory AppLoggerService.forTesting(LogStorage storage) =>
+      AppLoggerService._internal(storage);
+
+  /// Where the log files and exports live.
+  LogStorage _storage;
+
+  /// Points this logger at [storage], before [initialize]. Lets a test drive
+  /// the app's logger, which the cleanup hooks reach, on a temporary
+  /// directory.
+  @visibleForTesting
+  set storageForTesting(LogStorage storage) {
+    _storage = storage;
+    _cachedLogFile = null;
+  }
 
   final List<LogEntry> _logs = [];
   final StreamController<LogEntry> _logStreamController =
@@ -84,7 +103,7 @@ class AppLoggerService {
   // I/O off the UI isolate's per-call hot path during HomeScreen mount.
   final List<LogEntry> _pendingLogs = [];
   Timer? _flushTimer;
-  bool _flushInFlight = false;
+  Future<void>? _flushInFlight;
 
   // Cached at initialize() so per-log calls don't pay the
   // path_provider channel cost on every write.
@@ -124,11 +143,11 @@ class AppLoggerService {
     // Pre-resolve the log file path so per-call writes never hit
     // path_provider's platform channel.
     try {
-      final directory = await getApplicationDocumentsDirectory();
-      _cachedLogFile = File('${directory.path}/app_logs.txt');
+      _cachedLogFile = await _storage.logFile();
     } catch (_) {
-      // Path resolution failure leaves _cachedLogFile null; flush
-      // gracefully no-ops the file sink until the next cold boot.
+      // Path resolution or backup exclusion failure leaves _cachedLogFile
+      // null; flush gracefully no-ops the file sink until the next cold
+      // boot, rather than write a file that a backup could carry away.
     }
 
     _cleanupTimer = Timer.periodic(const Duration(hours: 24), (_) {
@@ -140,6 +159,15 @@ class AppLoggerService {
     await cleanOldLogs();
     // Flush any logs buffered before initialize() completed.
     unawaited(_flushPendingLogs());
+
+    // Earlier versions wrote logs and exports to Documents, which is backed
+    // up. An export left behind by a crash mid-share goes too.
+    try {
+      await _storage.removeLegacyFiles();
+    } catch (_) {}
+    try {
+      await _storage.deleteExports();
+    } catch (_) {}
   }
 
   void updateConfig(LogConfig config) {
@@ -229,88 +257,87 @@ class AppLoggerService {
   /// Drains [_pendingLogs] in one DB batch + one file append. Runs on
   /// the periodic timer (200ms) and on critical/dispose paths. Guarded
   /// against concurrent flushes so a slow disk write can't cause two
-  /// batches to interleave and reorder entries.
-  Future<void> _flushPendingLogs() async {
-    if (_flushInFlight) return;
-    if (_pendingLogs.isEmpty) return;
+  /// batches to interleave and reorder entries: a call during a flush
+  /// returns that flush, so [wipe] can wait for it to land.
+  Future<void> _flushPendingLogs() {
+    final inFlight = _flushInFlight;
+    if (inFlight != null) return inFlight;
+    if (_pendingLogs.isEmpty) return Future.value();
 
-    _flushInFlight = true;
-    try {
-      final pending = List<LogEntry>.from(_pendingLogs);
-      _pendingLogs.clear();
+    final flush = _flush();
+    _flushInFlight = flush;
+    return flush.whenComplete(() => _flushInFlight = null);
+  }
 
-      // DB sink — single transaction, one round-trip across drift's
-      // worker isolate instead of one per entry.
-      final db = _database;
-      if (db != null) {
-        final saveable = pending
-            .where((e) => _config.shouldSaveLevel(e.level))
-            .toList();
-        if (saveable.isNotEmpty) {
-          try {
-            await db.batch((batch) {
-              for (final entry in saveable) {
-                batch.insert(
-                  db.appLogs,
-                  AppLogsCompanion.insert(
-                    timestamp: entry.timestamp,
-                    level: entry.level.name,
-                    tag: entry.tag,
-                    message: entry.message,
-                    error: Value(entry.error?.toString()),
-                    stackTrace: Value(entry.stackTrace?.toString()),
-                  ),
-                );
-              }
-            });
-          } catch (e) {
-            if (kDebugMode) debugPrint('Error batch-saving logs to DB: $e');
+  /// Writes the pending entries now. Tests only: the app flushes on a timer.
+  @visibleForTesting
+  Future<void> flushForTesting() => _flushPendingLogs();
+
+  Future<void> _flush() async {
+    final pending = List<LogEntry>.from(_pendingLogs);
+    _pendingLogs.clear();
+
+    // Both sinks keep only the levels the config saves: in production,
+    // warnings and above.
+    final saveable = pending
+        .where((e) => _config.shouldSaveLevel(e.level))
+        .toList();
+    if (saveable.isEmpty) return;
+
+    // DB sink — single transaction, one round-trip across drift's
+    // worker isolate instead of one per entry.
+    final db = _database;
+    if (db != null) {
+      try {
+        await db.batch((batch) {
+          for (final entry in saveable) {
+            batch.insert(
+              db.appLogs,
+              AppLogsCompanion.insert(
+                timestamp: entry.timestamp,
+                level: entry.level.name,
+                tag: entry.tag,
+                message: entry.message,
+                error: Value(entry.error?.toString()),
+                stackTrace: Value(entry.stackTrace?.toString()),
+              ),
+            );
+          }
+        });
+      } catch (e) {
+        if (kDebugMode) debugPrint('Error batch-saving logs to DB: $e');
+      }
+    }
+
+    // File sink — single append for the whole batch. Rotation check
+    // runs once per flush, not once per entry.
+    final file = _cachedLogFile;
+    if (file != null) {
+      try {
+        if (await file.exists()) {
+          final size = await file.length();
+          if (size > maxLogFileSize) {
+            await _rotateLogFile(file);
           }
         }
-      }
-
-      // File sink — single append for the whole batch. Rotation check
-      // runs once per flush, not once per entry.
-      final file = _cachedLogFile;
-      if (file != null) {
-        try {
-          if (await file.exists()) {
-            final size = await file.length();
-            if (size > maxLogFileSize) {
-              await _rotateLogFile();
-            }
-          }
-          final buffer = StringBuffer();
-          for (final entry in pending) {
-            buffer.write(entry.toFormattedString());
-          }
-          await file.writeAsString(buffer.toString(), mode: FileMode.append);
-        } catch (e) {
-          if (kDebugMode) debugPrint('Error appending logs to file: $e');
+        final buffer = StringBuffer();
+        for (final entry in saveable) {
+          buffer.write(entry.toFormattedString());
         }
+        await file.writeAsString(buffer.toString(), mode: FileMode.append);
+      } catch (e) {
+        if (kDebugMode) debugPrint('Error appending logs to file: $e');
       }
-    } finally {
-      _flushInFlight = false;
     }
   }
 
-  Future<File> _getLogFile() async {
-    if (_cachedLogFile != null) return _cachedLogFile!;
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/app_logs.txt');
-    _cachedLogFile = file;
-    return file;
-  }
-
-  Future<void> _rotateLogFile() async {
+  /// Moves [file] aside, over the previous rotated file: at most two files
+  /// of logs stay on the device.
+  Future<void> _rotateLogFile(File file) async {
     try {
-      final file = await _getLogFile();
-      if (await file.exists()) {
-        final directory = await getApplicationDocumentsDirectory();
-        final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-        final backupFile = File('${directory.path}/app_logs_$timestamp.txt');
-        await file.rename(backupFile.path);
-      }
+      await file.rename(
+        '${file.parent.path}/${LogStorage.previousLogFileName}',
+      );
     } catch (e) {
       debugPrint('Error rotating log file: $e');
     }
@@ -323,14 +350,8 @@ class AppLoggerService {
 
   Future<void> clearLogFiles() async {
     try {
-      final directory = await getApplicationDocumentsDirectory();
-      final files = directory.listSync();
-
-      for (var file in files) {
-        if (file.path.contains('app_logs')) {
-          await file.delete();
-        }
-      }
+      await _storage.deleteLogFiles();
+      await _storage.removeLegacyFiles();
 
       info('AppLogger', 'Log files cleared');
     } catch (e) {
@@ -347,6 +368,33 @@ class AppLoggerService {
     } catch (e) {
       error('AppLogger', 'Error clearing database logs', error: e);
     }
+  }
+
+  /// Forgets every log: the memory buffer, the entries waiting for the next
+  /// flush, the log files, the exports and the rows of the database. Runs
+  /// when the wallet is removed, since the logs describe it. Tries every
+  /// part and throws the first failure, so the caller can report it.
+  Future<void> wipe() async {
+    _logs.clear();
+    _pendingLogs.clear();
+    // A batch already on its way would land after the wipe.
+    await _flushInFlight;
+
+    Object? failure;
+    StackTrace? failureStack;
+    try {
+      await _storage.wipe();
+    } catch (e, st) {
+      failure = e;
+      failureStack = st;
+    }
+    try {
+      await _database?.deleteAllLogs();
+    } catch (e, st) {
+      failure ??= e;
+      failureStack ??= st;
+    }
+    if (failure != null) Error.throwWithStackTrace(failure, failureStack!);
   }
 
   Future<int> cleanOldLogs() async {
@@ -485,8 +533,13 @@ class AppLoggerService {
   /// structured JSON section are scoped to this wallet — pre-walletId
   /// rows (sentinel 'unknown') are not included, matching the in-app
   /// view. Logs are not currently wallet-scoped at the schema level
-  /// (`deleteWallet()` wipes them outright on wipe), so they remain
-  /// unscoped here.
+  /// ([wipe] removes them outright when the wallet is deleted), so they
+  /// remain unscoped here.
+  ///
+  /// The ZIP goes to the temporary directory, never to a backed-up one;
+  /// [shareExport] deletes it once shared. Every address in it is
+  /// shortened to its first 6 and last 4 characters. Amounts and balances
+  /// are left out unless the user opts in with [includeAmounts].
   ///
   /// [v2Transactions] is the V2 `TransactionStore` snapshot. After the V2
   /// migration the legacy `Transactions` drift table is no longer
@@ -498,11 +551,15 @@ class AppLoggerService {
     required String walletId,
     required DebugHeader debugHeader,
     List<v2.Transaction>? v2Transactions,
+    bool includeAmounts = false,
   }) async {
+    Directory? exportDir;
+    String redact(String text) =>
+        redactLogText(text, includeAmounts: includeAmounts);
     try {
-      final directory = await getApplicationDocumentsDirectory();
+      final directory = await _storage.exportsDirectory();
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-      final exportDir = Directory('${directory.path}/logs_export_$timestamp');
+      exportDir = Directory('${directory.path}/logs_export_$timestamp');
 
       if (!await exportDir.exists()) {
         await exportDir.create(recursive: true);
@@ -514,7 +571,7 @@ class AppLoggerService {
       // every text artifact in the export so the `Generated:` timestamp
       // matches across files. The structured `mooze_export.json` is
       // excluded — that file is a financial export, not a debug payload.
-      final headerText = debugHeader.format();
+      final headerText = debugHeader.format(includeAmounts: includeAmounts);
 
       final memoryLogsFile = File('${exportDir.path}/logs_memoria.log');
       final memoryBuffer = StringBuffer();
@@ -532,7 +589,7 @@ class AppLoggerService {
         memoryBuffer.writeln('Nenhum log em memória.');
       } else {
         for (var log in _logs) {
-          memoryBuffer.write(log.toFormattedString());
+          memoryBuffer.write(redact(log.toFormattedString()));
           memoryBuffer.writeln();
         }
       }
@@ -561,14 +618,14 @@ class AppLoggerService {
           for (var log in dbLogs) {
             dbBuffer.writeln(
               '[${DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(log.timestamp)}] '
-              '[${log.level.toUpperCase()}] [${log.tag}] ${log.message}',
+              '[${log.level.toUpperCase()}] [${log.tag}] ${redact(log.message)}',
             );
             if (log.error != null) {
-              dbBuffer.writeln('Error: ${log.error}');
+              dbBuffer.writeln('Error: ${redact(log.error!)}');
             }
             if (log.stackTrace != null) {
               dbBuffer.writeln('StackTrace:');
-              dbBuffer.writeln(log.stackTrace);
+              dbBuffer.writeln(redact(log.stackTrace!));
             }
             dbBuffer.writeln();
           }
@@ -628,6 +685,7 @@ class AppLoggerService {
       final jsonExport = await _buildStructuredExport(
         walletId: walletId,
         v2Transactions: v2Transactions,
+        includeAmounts: includeAmounts,
       );
       final jsonFile = File('${exportDir.path}/mooze_export.json');
       await jsonFile.writeAsString(
@@ -691,9 +749,6 @@ class AppLoggerService {
       final zipSize = await zipFile.length();
       debugPrint('[AppLogger] ZIP created successfully: $zipSize bytes');
 
-      await exportDir.delete(recursive: true);
-      debugPrint('[AppLogger] Temporary directory deleted');
-
       info('AppLogger', 'Logs exported to: $zipPath');
       return zipPath;
     } catch (e, stackTrace) {
@@ -704,6 +759,38 @@ class AppLoggerService {
         stackTrace: stackTrace,
       );
       rethrow;
+    } finally {
+      // The loose files are only the ZIP's input, success or not.
+      if (exportDir != null && await exportDir.exists()) {
+        await exportDir.delete(recursive: true);
+      }
+    }
+  }
+
+  /// Builds the export (see [exportLogs]), hands its path to [share] and
+  /// deletes it once [share] completes, whatever the outcome: an export
+  /// describes the wallet and must not stay on the device.
+  Future<void> shareExport({
+    required String walletId,
+    required DebugHeader debugHeader,
+    required Future<void> Function(String zipPath) share,
+    List<v2.Transaction>? v2Transactions,
+    bool includeAmounts = false,
+  }) async {
+    final zipPath = await exportLogs(
+      walletId: walletId,
+      debugHeader: debugHeader,
+      v2Transactions: v2Transactions,
+      includeAmounts: includeAmounts,
+    );
+    try {
+      await share(zipPath);
+    } finally {
+      try {
+        await File(zipPath).delete();
+      } catch (e) {
+        warning('AppLogger', 'Could not delete the shared export', error: e);
+      }
     }
   }
 
@@ -745,6 +832,7 @@ class AppLoggerService {
   Future<Map<String, dynamic>> _buildStructuredExport({
     required String walletId,
     List<v2.Transaction>? v2Transactions,
+    bool includeAmounts = false,
   }) async {
     List<Map<String, dynamic>> txJson = const [];
     List<Map<String, dynamic>> swapJson = const [];
@@ -796,11 +884,25 @@ class AppLoggerService {
       txJson = sorted.map(_v2TransactionToJson).toList();
     }
 
+    // Addresses shortened, amounts out unless opted in: in the rows and in
+    // the metadata they carry, such as the deposit address of a peg.
+    List<Map<String, dynamic>> redact(List<Map<String, dynamic>> rows) => [
+      for (final row in rows)
+        (redactJson({
+          ...row,
+          if (row['metadata'] is String)
+            'metadata': redactMetadata(
+              row['metadata'] as String,
+              includeAmounts: includeAmounts,
+            ),
+        }, includeAmounts: includeAmounts) as Map).cast<String, dynamic>(),
+    ];
+
     return {
       'schemaVersion': 2,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
-      'transactions': txJson,
-      'swaps': swapJson,
+      'transactions': redact(txJson),
+      'swaps': redact(swapJson),
     };
   }
 

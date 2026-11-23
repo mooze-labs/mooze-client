@@ -474,6 +474,8 @@
   "export_logs_description": "App logs help our team resolve issues. How would you like to share them?",
   "export_logs_by_email": "Send by Email",
   "export_logs_share": "Save/Share",
+  "export_logs_include_amounts": "Include amounts",
+  "export_logs_include_amounts_hint": "When off, the file leaves out balances and amounts. Addresses are always shortened.",
   "clear_logs_title": "Clear Logs",
   "clear_logs_description": "Choose what to clear:",
   "clear_logs_option_memory": "Memory",
