@@ -48,7 +48,8 @@ class MnemonicPrefetch {
     if (existing != null) return existing;
     final stopwatch = Stopwatch()..start();
     _startedAtMs = DateTime.now().millisecondsSinceEpoch;
-    final f = SecureStorageProvider.instance.read(key: key).then(
+    late final Future<String?> f;
+    f = SecureStorageProvider.instance.read(key: key).then(
       (value) {
         stopwatch.stop();
         _completedAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -69,6 +70,11 @@ class MnemonicPrefetch {
             '${stopwatch.elapsedMilliseconds}ms: $e',
           );
         }
+        // A failed read is not kept: the next reader, such as a retry of
+        // the boot, reads the Keychain again. Before the first unlock of
+        // the device the read fails, and it works once the device is
+        // unlocked.
+        if (identical(_future, f)) _future = null;
         Error.throwWithStackTrace(e, st as StackTrace);
       },
     );
