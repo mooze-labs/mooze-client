@@ -26,7 +26,7 @@ void main() {
     final app = await pumpApp(tester, home: grid());
     await app.settle(tester);
 
-    expect(find.text('Force a crash'), findsNothing);
+    expect(find.text('Forçar uma falha'), findsNothing);
     await app.close(tester);
   });
 
@@ -37,8 +37,8 @@ void main() {
     final app = await pumpApp(tester, home: grid(onForceCrash: () => forced++));
     await app.settle(tester);
 
-    await tester.ensureVisible(find.text('Force a crash'));
-    await tester.tap(find.text('Force a crash'));
+    await tester.ensureVisible(find.text('Forçar uma falha'));
+    await tester.tap(find.text('Forçar uma falha'));
     await tester.pump();
 
     expect(forced, 1);
