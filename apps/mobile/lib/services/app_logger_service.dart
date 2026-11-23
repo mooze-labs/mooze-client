@@ -284,6 +284,10 @@ class AppLoggerService {
   @visibleForTesting
   Future<void> flushForTesting() => _flushPendingLogs();
 
+  /// Writes the pending entries now, once the logger is wired. For a caller
+  /// about to end the process, which the timer would not wait for.
+  Future<void> flush() => _flushPendingLogs();
+
   Future<void> _flush() async {
     final pending = List<LogEntry>.from(_pendingLogs);
     _pendingLogs.clear();

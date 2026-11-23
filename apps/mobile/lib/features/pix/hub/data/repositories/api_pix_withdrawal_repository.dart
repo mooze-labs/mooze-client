@@ -3,12 +3,11 @@ import 'dart:io' show HttpDate, HttpException;
 
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/features/pix/hub/data/pix_api_log.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_repository.dart';
-import 'package:mooze_mobile/infra/core/mooze_api_client.dart'
-    show moozeApiBaseUrl;
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' show depixAssetId;
 
@@ -57,15 +56,16 @@ class ApiPixWithdrawalRepository implements PixWithdrawalRepository {
 
   static void _ignore(String _) {}
 
-  /// A [Dio] for [baseUrl] that returns every status as text, so the
-  /// repository reads JSON, empty and HTML bodies the same way.
+  /// A [Dio] for [baseUrl] (by default the backend of [Env]) that returns
+  /// every status as text, so the repository reads JSON, empty and HTML
+  /// bodies the same way.
   ///
   /// The backend creates the withdrawal at the provider before it answers, so
   /// the receive timeout is longer than the connect timeout.
-  static Dio createDio({String baseUrl = moozeApiBaseUrl}) {
+  static Dio createDio({String? baseUrl}) {
     return Dio(
       BaseOptions(
-        baseUrl: baseUrl,
+        baseUrl: baseUrl ?? Env.current.backendApiUrl,
         connectTimeout: const Duration(seconds: 15),
         sendTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 30),

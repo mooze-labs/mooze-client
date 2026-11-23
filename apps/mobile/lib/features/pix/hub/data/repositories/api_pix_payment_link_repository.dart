@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/features/pix/hub/data/pix_api_log.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link.dart';
@@ -9,15 +10,6 @@ import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link_a
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_payment_link_repository.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-
-/// Base URL of the payment-link API (`PAYMENT_LINK_API_URL`).
-///
-/// NOTE: The payment-link routes live on `pay.mooze.app`. `api.mooze.app`
-/// answers 404 to them.
-const String paymentLinkApiBaseUrl = String.fromEnvironment(
-  'PAYMENT_LINK_API_URL',
-  defaultValue: 'https://pay.mooze.app',
-);
 
 /// [PixPaymentLinkRepository] over `POST /payment-links`,
 /// `GET /payment-links` and `POST /payment-links/{id}/revoke`.
@@ -67,12 +59,13 @@ class ApiPixPaymentLinkRepository implements PixPaymentLinkRepository {
 
   static void _ignore(String _) {}
 
-  /// A [Dio] for [baseUrl] that returns every status as text, so the
-  /// repository reads JSON, empty and HTML bodies the same way.
-  static Dio createDio({String baseUrl = paymentLinkApiBaseUrl}) {
+  /// A [Dio] for [baseUrl] (by default the payment-link API of [Env]) that
+  /// returns every status as text, so the repository reads JSON, empty and
+  /// HTML bodies the same way.
+  static Dio createDio({String? baseUrl}) {
     return Dio(
       BaseOptions(
-        baseUrl: baseUrl,
+        baseUrl: baseUrl ?? Env.current.paymentLinkApiUrl,
         connectTimeout: const Duration(seconds: 15),
         sendTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 15),

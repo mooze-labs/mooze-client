@@ -7,6 +7,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:safe_device/safe_device.dart';
 import 'package:unique_identifier/unique_identifier.dart';
 
+import '../../app/env.dart';
 import '../../shared/authentication/models/device_info.dart';
 import '../../shared/authentication/services/device_info_service.dart';
 import '../../shared/logging/structured_logger.dart';
@@ -39,7 +40,7 @@ class CorePlatformSetup {
         _isSafeDevice = isSafeDevice ?? _defaultIsSafeDevice,
         _deviceInfo = deviceInfo ?? (() => DeviceInfoService().getDeviceInfo()),
         _hardwareIds = hardwareIds ?? _defaultHardwareIds,
-        _baseUrlOverride = baseUrlOverride ?? _envBaseUrl;
+        _baseUrlOverride = baseUrlOverride ?? Env.current.backendApiUrlOverride;
 
   final StructuredLogger logger;
   final FlutterSecureStorage _storage;
@@ -67,10 +68,6 @@ class CorePlatformSetup {
       synchronizable: false,
     ),
   );
-
-  static const String? _envBaseUrl = bool.hasEnvironment('BACKEND_API_URL')
-      ? String.fromEnvironment('BACKEND_API_URL')
-      : null;
 
   /// The completed metrics step of the last [apply]. Tests await it.
   @visibleForTesting

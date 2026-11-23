@@ -2,16 +2,16 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/app/env.dart';
 
 const int _timeoutDuration = 10;
 
+/// No route reaches the phone verification today. It keeps the `/v1/` base
+/// it had, under the backend of [Env].
 class PhoneVerificationDatasource {
   final Dio dio = Dio(
     BaseOptions(
-      baseUrl: String.fromEnvironment(
-        'BACKEND_API_URL',
-        defaultValue: 'https://api.mooze.app/v1/',
-      ),
+      baseUrl: '${Env.current.backendApiUrl}/v1/',
       connectTimeout: const Duration(seconds: _timeoutDuration),
       receiveTimeout: const Duration(seconds: _timeoutDuration),
     ),

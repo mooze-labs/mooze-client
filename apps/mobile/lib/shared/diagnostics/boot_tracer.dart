@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 
+import '../../app/env.dart';
+
 /// Master switch. Off in release builds and off by default in debug: pass
 /// `--dart-define=MOOZE_BOOT_TRACE=true` to a debug or profile run to trace a
 /// boot. The `BootTracer.mark(...)` calls can stay in production code paths:
 /// in release they compile down to a constant check.
-const bool kBootTraceEnabled =
-    !kReleaseMode && bool.fromEnvironment('MOOZE_BOOT_TRACE');
+const bool kBootTraceEnabled = !kReleaseMode && Env.bootTraceRequested;
 
 /// Diagnostic helper for finding UI-thread freezes during app boot.
 ///
