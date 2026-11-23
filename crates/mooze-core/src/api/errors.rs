@@ -42,6 +42,7 @@ pub fn classify_error(error: &Error) -> ErrorKind {
         | Error::FeeLimitExceeded { .. }
         | Error::SubmissionUnknown { .. }
         | Error::DraftStale { .. }
+        | Error::FeeRateRequired
         | Error::SwapPsetRejected { .. }
         | Error::Boot { .. }
         | Error::Protocol(_)

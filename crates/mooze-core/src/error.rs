@@ -21,6 +21,11 @@ pub enum Error {
     /// Nothing was signed; the user reviews the send again.
     #[error("reviewed send no longer valid: {reason}")]
     DraftStale { reason: String },
+    /// A Bitcoin send came without a fee rate. The wallet has no default
+    /// rate: an implicit one would be BDK's 1 sat/vB, which can leave the
+    /// transaction stuck. Nothing was built.
+    #[error("a Bitcoin send needs a fee rate")]
+    FeeRateRequired,
     /// A SideSwap PSET did not match the quote the user accepted, or the
     /// quote is not the accepted one any more. Nothing was signed.
     #[error("swap offer rejected: {reason}")]
