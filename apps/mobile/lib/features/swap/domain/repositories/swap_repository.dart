@@ -1,6 +1,7 @@
 import 'package:fpdart/fpdart.dart';
 
 import '../../data/models.dart';
+import '../entities/swap_failure.dart';
 
 abstract class SwapRepository {
   TaskEither<String, List<SideswapAsset>> getAssets();
@@ -39,8 +40,9 @@ abstract class SwapRepository {
   Future<void> forceReconnect();
 
   /// Accepts a quote: the core fetches the PSET, signs it with the wallet
-  /// and submits it. Returns the txid.
-  TaskEither<String, String> executeSwap(int quoteId);
+  /// and submits it. Returns the txid, or why the swap did not complete,
+  /// telling a swap that may still complete from one that did not happen.
+  TaskEither<SwapFailure, String> executeSwap(int quoteId);
 
   void dispose();
 }

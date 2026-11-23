@@ -9,6 +9,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
 
+import '../../domain/entities/swap_failure.dart';
 import '../../domain/repositories/swap_repository.dart';
 import '../mappers/core_swap_mapper.dart';
 import '../models.dart';
@@ -121,29 +122,44 @@ class CoreSwapRepository implements SwapRepository {
   }
 
   @override
-  TaskEither<String, String> executeSwap(int quoteId) {
+  TaskEither<SwapFailure, String> executeSwap(int quoteId) {
     return TaskEither(() => trackOperation(
       track: _track,
       started: const AnalyticsEvent('swap_started', {'swap_type': 'liquid'}),
       failed: const AnalyticsEvent('swap_failed', {'swap_type': 'liquid'}),
       outcome: (value) => AnalyticsEvent(value.isRight() ? 'swap_submission_succeeded' : 'swap_failed', const {'swap_type': 'liquid'}),
-      run: () => _executeSwap(quoteId).run(),
+      run: () => _executeSwap(quoteId),
     ));
   }
 
-  TaskEither<String, String> _executeSwap(int quoteId) {
-    return TaskEither(() async {
-      try {
-        return await LiquidSpendCoordinator.instance.protect(
+  Future<Either<SwapFailure, String>> _executeSwap(int quoteId) async {
+    final MoozeCore core;
+    try {
+      core = await _session.connected();
+    } catch (e) {
+      return left(SwapFailure(e is StateError ? e.message : coreErrorMessage(e)));
+    }
+    try {
+      return right(
+        await LiquidSpendCoordinator.instance.protect(
           'sideswap:assetSwap',
-          () => _guard(
-            (core) => core.sideswapExecuteSwap(quoteId: BigInt.from(quoteId)),
-          ).run(),
-        );
-      } on LiquidSpendLockTimeout catch (e) {
-        return left(e.toString());
-      }
-    });
+          () => core.sideswapExecuteSwap(quoteId: BigInt.from(quoteId)),
+        ),
+      );
+    } on LiquidSpendLockTimeout catch (e) {
+      // The lock was never taken: nothing was signed.
+      return left(SwapFailure(e.toString()));
+    } on CoreError catch (e) {
+      return left(
+        SwapFailure(
+          coreErrorMessage(e),
+          outcomeUnknown: e.kind == CoreErrorKind.submissionUnknown,
+        ),
+      );
+    } catch (e) {
+      // Thrown once the core call started: the swap may have gone out.
+      return left(SwapFailure(coreErrorMessage(e), outcomeUnknown: true));
+    }
   }
 
   @override

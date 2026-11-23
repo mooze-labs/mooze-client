@@ -28,6 +28,7 @@ import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
+import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 
 void main() async {
@@ -143,11 +144,15 @@ class _MyAppState extends ConsumerState<MyApp> {
                 // screen turning off, which the shield of Flutter may miss.
                 builder: (context, navigator) {
                   return NativePrivacyCoverBridge(
-                    child: Stack(
-                      children: [
-                        navigator ?? const SizedBox.shrink(),
-                        const SessionLockGate(),
-                      ],
+                    // Shows the outcome of a swap whose confirm sheet went
+                    // away first.
+                    child: SwapOutcomeListener(
+                      child: Stack(
+                        children: [
+                          navigator ?? const SizedBox.shrink(),
+                          const SessionLockGate(),
+                        ],
+                      ),
                     ),
                   );
                 },

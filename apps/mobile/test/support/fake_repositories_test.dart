@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg_error.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/swap_failure.dart';
 
 import 'fake_peg_orchestrator.dart';
 import 'fake_swap_repository.dart';
@@ -15,8 +16,8 @@ void main() {
       () async {
         final swaps = FakeSwapRepository(const []);
         expect(
-          await swaps.executeSwap(7).run(),
-          const Right<String, String>('signed'),
+          (await swaps.executeSwap(7).run()).getRight().toNullable(),
+          'signed',
         );
         expect(swaps.signed, [7]);
       },
@@ -24,7 +25,7 @@ void main() {
 
     test('a signature answers what the test scripts, even late', () async {
       final swaps = FakeSwapRepository(const []);
-      final inFlight = Completer<Either<String, String>>();
+      final inFlight = Completer<Either<SwapFailure, String>>();
       swaps.onExecute = (_) => inFlight.future;
 
       var done = false;
@@ -35,8 +36,12 @@ void main() {
       await pumpEventQueue();
       expect(done, isFalse);
 
-      inFlight.complete(const Left('timeout'));
-      expect(await signing, const Left<String, String>('timeout'));
+      inFlight.complete(
+        const Left(SwapFailure('timeout', outcomeUnknown: true)),
+      );
+      final failure = (await signing).getLeft().toNullable()!;
+      expect(failure.message, 'timeout');
+      expect(failure.outcomeUnknown, isTrue);
     });
   });
 

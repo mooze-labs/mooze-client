@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,12 @@ import 'package:mooze_mobile/features/swap/data/models.dart';
 import 'package:mooze_mobile/features/swap/data/services/swap_onboarding_service.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/swap/di/providers/swap_repository_provider.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/swap_failure.dart';
+import 'package:mooze_mobile/features/swap/presentation/providers/swap_execution_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/infra/core/core_operations_repository.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/repositories/swap_repository.dart';
 import 'package:mooze_mobile/features/swap/presentation/screens/swap_screen.dart';
@@ -23,6 +31,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/fake_core_sync_helpers.dart';
 import '../../../support/fake_peg_orchestrator.dart';
+import '../../../support/fake_swap_repository.dart';
 import 'fixed_fee_provider.dart';
 import 'peg_rule_core_sync_helpers.dart';
 
@@ -65,8 +74,8 @@ class _NoMarkets implements SwapRepository {
   Future<void> forceReconnect() async {}
 
   @override
-  TaskEither<String, String> executeSwap(int quoteId) =>
-      TaskEither.left('no markets');
+  TaskEither<SwapFailure, String> executeSwap(int quoteId) =>
+      TaskEither.left(const SwapFailure('no markets'));
 
   @override
   void dispose() {}
@@ -75,6 +84,7 @@ class _NoMarkets implements SwapRepository {
 void main() {
   useCoreSyncHelpers(const PegRuleCoreSyncHelpers());
 
+  final t = lookupAppLocalizations(const Locale('pt'));
   late FakePegOrchestrator peg;
 
   setUp(() {
@@ -88,7 +98,12 @@ void main() {
   /// [widthPt] defaults to the width of the phone in the bug report. The
   /// confirm sheet needs more: the test font draws each glyph as a full
   /// square.
-  Future<void> open(WidgetTester tester, {double widthPt = 440}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    double widthPt = 440,
+    List<OutgoingOperation> journal = const [],
+    List<Override> overrides = const [],
+  }) async {
     tester.view.physicalSize = Size(widthPt * 3, 2868);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -117,6 +132,8 @@ void main() {
             (ref, asset) async => const Right(1.0),
           ),
           isUsingCacheProvider.overrideWithValue(false),
+          operationsRepositoryProvider.overrideWithValue(_Journal(journal)),
+          ...overrides,
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -234,6 +251,78 @@ void main() {
     });
   });
 
+  group('while an earlier outcome is unknown', () {
+    OutgoingOperation unknown(OperationKind kind, ChainId wallet) =>
+        OutgoingOperation(
+          localId: 'op-1',
+          kind: kind,
+          wallet: wallet,
+          state: OperationState.unknown,
+          blocksWallet: true,
+          createdAt: DateTime(2026),
+          destination: 'SideSwap',
+          amountSat: 1000,
+          feeSat: 10,
+        );
+
+    testWidgets('a swap whose outcome is unknown keeps Swap off from the '
+        'Liquid wallet, and says why', (tester) async {
+      peg = FakePegOrchestrator(liquidBalanceSat: 50000);
+      await open(
+        tester,
+        widthPt: 600,
+        journal: [unknown(OperationKind.assetSwap, ChainId.liquid)],
+      );
+      await pegOut(tester);
+      await type(tester, '30000');
+
+      expect(swapEnabled(tester), isFalse);
+      expect(find.text(t.swap_unknown_body), findsOneWidget);
+      await tester.tap(swapButton, warnIfMissed: false);
+      await settle(tester);
+      expect(peg.executions, 0);
+    });
+
+    testWidgets('a Liquid outcome leaves a swap from Bitcoin free', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        widthPt: 600,
+        journal: [unknown(OperationKind.assetSwap, ChainId.liquid)],
+      );
+      await pegIn(tester);
+      await type(tester, '30000');
+
+      expect(swapEnabled(tester), isTrue);
+      expect(find.text(t.swap_unknown_body), findsNothing);
+    });
+
+    testWidgets('a swap still running keeps Swap off', (tester) async {
+      peg = FakePegOrchestrator(liquidBalanceSat: 50000);
+      final running = Completer<Either<SwapFailure, String>>();
+      final swaps = FakeSwapRepository(const [])
+        ..onExecute = (_) => running.future;
+      await open(tester, widthPt: 600);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SwapScreen)),
+      );
+      unawaited(
+        container
+            .read(swapExecutionProvider.notifier)
+            .run(swaps, const SwapTerms(quoteId: 1)),
+      );
+      await pegOut(tester);
+      await type(tester, '30000');
+
+      expect(swapEnabled(tester), isFalse);
+
+      running.complete(const Right('tx'));
+      await settle(tester);
+      expect(swapEnabled(tester), isTrue);
+    });
+  });
+
   group('peg-in (BTC → L-BTC)', () {
     testWidgets('a typed amount below 10 000 sats keeps Swap off', (
       tester,
@@ -332,4 +421,21 @@ Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 15; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// The core journal, with fixed records.
+class _Journal implements OperationsRepository {
+  _Journal(this.ops);
+
+  final List<OutgoingOperation> ops;
+
+  @override
+  Future<List<OutgoingOperation>> list() async => ops;
+
+  @override
+  Future<List<OutgoingOperation>> check(ChainId wallet) async => const [];
+
+  @override
+  Future<OutgoingOperation> rebroadcast(String localId) =>
+      throw UnimplementedError();
 }

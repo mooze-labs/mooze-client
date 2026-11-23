@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -41,14 +42,17 @@ class _PendingOperationBannerState
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final ops = ref.watch(outgoingOperationsProvider).valueOrNull ?? const [];
-    final pending = ops.any(
-      (o) =>
-          o.outcomeUnknown &&
-          (widget.wallet == null || o.wallet == widget.wallet),
-    );
+    final pending = ops
+        .where(
+          (o) =>
+              o.outcomeUnknown &&
+              (widget.wallet == null || o.wallet == widget.wallet),
+        )
+        .firstOrNull;
+    final swap = pending?.kind == OperationKind.assetSwap;
     return SizeFadeSwitcher(
       alignment: Alignment.topCenter,
-      child: !pending
+      child: pending == null
           ? const SizedBox(key: ValueKey('none'), width: double.infinity)
           : Padding(
               key: const ValueKey('pending'),
@@ -56,8 +60,8 @@ class _PendingOperationBannerState
               child: SendNotice(
                 icon: PixIcons.info,
                 tone: PixTone.warning,
-                title: t.ops_unknown_title,
-                message: t.ops_unknown_body,
+                title: swap ? t.swap_unknown_title : t.ops_unknown_title,
+                message: swap ? t.swap_unknown_body : t.ops_unknown_body,
                 body: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(

@@ -256,6 +256,22 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
         .await
     }
 
+    /// A swap signed by the wallet, before it goes to SideSwap. SideSwap
+    /// completes and broadcasts its transaction, so the record keeps none:
+    /// the swap cannot be broadcast again from here.
+    pub async fn record_swap_signed(
+        &self,
+        local_id: &str,
+        txid: &str,
+        inputs: Vec<String>,
+    ) -> Result<OutgoingOperation> {
+        self.step(local_id, OperationState::Signed, |op, _| {
+            op.txid = Some(txid.to_owned());
+            op.inputs = inputs;
+        })
+        .await
+    }
+
     /// The broadcast starts now.
     pub async fn record_submitting(&self, local_id: &str) -> Result<OutgoingOperation> {
         self.step(local_id, OperationState::Submitting, |op, now| {

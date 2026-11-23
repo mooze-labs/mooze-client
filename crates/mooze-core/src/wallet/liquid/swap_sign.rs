@@ -7,9 +7,10 @@ use lwk_common::Signer;
 use lwk_wollet::elements::pset::PartiallySignedTransaction;
 use lwk_wollet::elements::OutPoint;
 
-use super::{svc, LiquidWallet};
+use super::{outpoint_text, svc, LiquidWallet};
 use crate::ports::{Clock, KvStore};
 use crate::sideswap::verify::{AcceptedQuote, OwnedInput, SwapRejectReason};
+use crate::store::operations::{OperationKind, OperationSummary};
 use crate::wallet::descriptors::liquid_signer;
 use crate::{Error, Result};
 
@@ -57,6 +58,50 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             }
         }
         Ok(p.to_string())
+    }
+
+    /// Journals the swap of `quote`, signed as `signed_pset`, as being
+    /// submitted, and returns the record's id. Call it right before the PSET
+    /// goes to SideSwap.
+    ///
+    /// The record keeps the quote id, the txid (an Elements txid leaves out
+    /// the witnesses, so the PSET signed with SIGHASH_ALL already fixes it)
+    /// and the wallet coins it spends, which no other transaction may spend
+    /// until the swap settles. It keeps no transaction: SideSwap completes
+    /// and broadcasts it.
+    pub async fn journal_swap(&self, quote: &AcceptedQuote, signed_pset: &str) -> Result<String> {
+        let p = PartiallySignedTransaction::from_str(signed_pset.trim())
+            .map_err(|_| reject(SwapRejectReason::Unreadable))?;
+        let tx = p.extract_tx().map_err(|_| reject(SwapRejectReason::Unreadable))?;
+        let inputs = tx
+            .input
+            .iter()
+            .filter(|i| {
+                let o = &i.previous_output;
+                quote.offered_inputs.contains(&(o.txid.to_string(), o.vout))
+            })
+            .map(|i| outpoint_text(&i.previous_output))
+            .collect();
+        let summary = OperationSummary {
+            destination: "SideSwap".to_owned(),
+            asset_id: Some(quote.send_asset.clone()),
+            amount_sat: quote.send_amount,
+            fee_sat: quote.server_fee.saturating_add(quote.fixed_fee),
+        };
+        let op = self.ops().begin(OperationKind::AssetSwap, summary).await?;
+        self.ops().attach(&op.local_id, Some(quote.quote_id.to_string()), None).await?;
+        self.ops().record_swap_signed(&op.local_id, &tx.txid().to_string(), inputs).await?;
+        self.ops().record_submitting(&op.local_id).await?;
+        Ok(op.local_id)
+    }
+
+    /// What became of the submission of the swap `local_id`. See
+    /// [`crate::sideswap::SwapSigner::journal_swap_outcome`].
+    pub async fn journal_swap_outcome(&self, local_id: &str, submitted: std::result::Result<(), String>) {
+        let _ = match submitted {
+            Ok(()) => self.ops().record_submitted(local_id).await,
+            Err(detail) => self.ops().record_unknown(local_id, &detail).await,
+        };
     }
 }
 
@@ -415,33 +460,38 @@ pub(crate) mod tests {
     }
 
     mod end_to_end {
-        use std::future::{ready, Future};
-        use std::sync::{Arc, Mutex};
+        use std::sync::Arc;
+
+        use futures::lock::Mutex;
 
         use super::*;
-        use crate::domain::LiquidUtxo;
-        use crate::ports::MaybeSend;
+        use crate::domain::{ChainId, LiquidUtxo};
         use crate::sideswap::{SwapService, SwapSigner};
-        use crate::testing::sideswap::{FakeSideSwap, QuoteTerms, FAKE_SWAP_TXID};
+        use crate::store::operations::{OperationState, OutgoingOperation};
+        use crate::testing::sideswap::{FakeSideSwap, QuoteTerms, TakerSign, FAKE_SWAP_TXID};
 
-        /// The wallet of [`sale`], signing for real.
-        struct WalletSigner(Mutex<Wallet>);
+        /// The wallet of [`sale`], signing and journaling for real.
+        struct WalletSigner(Arc<Mutex<Wallet>>);
 
         impl SwapSigner for WalletSigner {
-            fn liquid_utxos(&self) -> impl Future<Output = Result<Vec<LiquidUtxo>>> + MaybeSend {
-                ready(self.0.lock().unwrap().utxos())
+            async fn liquid_utxos(&self) -> Result<Vec<LiquidUtxo>> {
+                self.0.lock().await.utxos()
             }
 
-            fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
-                ready(Ok(wallet_address(&self.0.lock().unwrap(), 1).to_string()))
+            async fn swap_address(&self) -> Result<String> {
+                Ok(wallet_address(&*self.0.lock().await, 1).to_string())
             }
 
-            fn sign_swap_pset(
-                &self,
-                pset_b64: &str,
-                quote: &AcceptedQuote,
-            ) -> impl Future<Output = Result<String>> + MaybeSend {
-                ready(self.0.lock().unwrap().sign_swap_pset(pset_b64, ABANDON, quote))
+            async fn sign_swap_pset(&self, pset_b64: &str, quote: &AcceptedQuote) -> Result<String> {
+                self.0.lock().await.sign_swap_pset(pset_b64, ABANDON, quote)
+            }
+
+            async fn journal_swap(&self, quote: &AcceptedQuote, signed_pset: &str) -> Result<Option<String>> {
+                Ok(Some(self.0.lock().await.journal_swap(quote, signed_pset).await?))
+            }
+
+            async fn journal_swap_outcome(&self, local_id: &str, submitted: std::result::Result<(), String>) {
+                self.0.lock().await.journal_swap_outcome(local_id, submitted).await
             }
         }
 
@@ -449,7 +499,23 @@ pub(crate) mod tests {
             fake: FakeSideSwap,
             clock: Arc<FixedClock>,
             svc: SwapService<FakeSideSwap, WalletSigner>,
+            wallet: Arc<Mutex<Wallet>>,
             quote_id: u64,
+        }
+
+        impl Run {
+            /// Every journal record of the wallet.
+            fn journal(&self) -> Vec<OutgoingOperation> {
+                block_on(async { self.wallet.lock().await.ops().list().await.unwrap() })
+            }
+
+            fn reserved(&self) -> Vec<OutPoint> {
+                block_on(async { self.wallet.lock().await.reserved_outpoints().await.unwrap() })
+            }
+
+            fn blocking(&self) -> Option<OutgoingOperation> {
+                block_on(async { self.wallet.lock().await.ops().blocking(ChainId::Liquid).await.unwrap() })
+            }
         }
 
         /// A quote of [`sale`] on the fake server, whose `get_quote` answers
@@ -467,10 +533,11 @@ pub(crate) mod tests {
             fake.inject_pset(&pset.to_string());
             let clock = Arc::new(FixedClock::new(1_000));
             let lbtc = s.lbtc.to_string();
-            let mut svc = SwapService::new(fake.client(), WalletSigner(Mutex::new(s.w)), clock.clone());
+            let wallet = Arc::new(Mutex::new(s.w));
+            let mut svc = SwapService::new(fake.client(), WalletSigner(wallet.clone()), clock.clone());
             block_on(svc.start_quote(&lbtc, &usdt().to_string(), 20_000, 1_000)).unwrap();
             let quote_id = block_on(svc.next_quote()).unwrap().quote().unwrap().quote_id;
-            Run { fake, clock, svc, quote_id }
+            Run { fake, clock, svc, wallet, quote_id }
         }
 
         #[test]
@@ -489,6 +556,90 @@ pub(crate) mod tests {
             assert_eq!(sent.len(), 1);
             let signed = PartiallySignedTransaction::from_str(&sent[0]).unwrap();
             assert_eq!(signed.inputs()[0].partial_sigs.len(), 1);
+        }
+
+        #[test]
+        fn a_submitted_swap_is_journaled_with_its_quote_txid_and_coins() {
+            let s = sale();
+            let mine = s.mine.outpoint;
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+
+            block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap();
+
+            let [op] = run.journal().try_into().unwrap();
+            assert_eq!(op.kind, OperationKind::AssetSwap);
+            assert_eq!(op.state, OperationState::Submitted);
+            assert_eq!(op.quote_id, Some(run.quote_id.to_string()));
+            assert_eq!(op.inputs, [format!("{}:{}", mine.txid, mine.vout)], "the wallet coin, not the dealer's");
+            assert_eq!(op.raw_signed_tx, None, "SideSwap broadcasts it: nothing to send again");
+            assert_eq!(
+                op.txid,
+                Some(pset.extract_tx().unwrap().txid().to_string()),
+                "the signatures leave the txid as the PSET fixed it"
+            );
+            assert_eq!(op.summary.amount_sat, 20_000);
+            assert_eq!(op.summary.fee_sat, 3_000);
+            assert!(run.blocking().is_none(), "a submitted swap blocks nothing");
+        }
+
+        #[test]
+        fn a_submission_whose_answer_never_comes_is_unknown_and_blocks_the_wallet() {
+            for mode in [TakerSign::Timeout, TakerSign::Drop, TakerSign::Reject("busy".into())] {
+                let s = sale();
+                let mine = s.mine.outpoint;
+                let pset = honest(&s);
+                let mut run = quoted(s, &pset);
+                run.fake.set_taker_sign(mode.clone());
+
+                let err = block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+
+                assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Liquid, .. }), "{mode:?}: {err:?}");
+                let [op] = run.journal().try_into().unwrap();
+                assert_eq!(op.state, OperationState::Unknown, "{mode:?}");
+                assert!(op.detail.is_some(), "{mode:?}");
+                assert_eq!(run.blocking().map(|o| o.local_id), Some(op.local_id), "{mode:?}");
+                assert_eq!(run.reserved(), [mine], "{mode:?}: its coin stays reserved");
+            }
+        }
+
+        #[test]
+        fn a_refused_pset_journals_nothing() {
+            let s = sale();
+            let tampered = swap_pset(
+                &[&s.mine, &s.dealer],
+                &[
+                    (dealer_address(), usdt(), 1_197_000),
+                    (wallet_address(&s.w, 2), s.lbtc, 30_000),
+                    (dealer_address(), s.lbtc, 19_900),
+                    (dealer_address(), usdt(), 803_000),
+                ],
+                100,
+                s.lbtc,
+            );
+            let mut run = quoted(s, &tampered);
+
+            block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+
+            assert!(run.journal().is_empty());
+        }
+
+        #[test]
+        fn a_swap_killed_while_submitting_is_unknown_at_the_next_start() {
+            let s = sale();
+            let pset = honest(&s);
+            let run = quoted(s, &pset);
+            let quote = run.svc.accepted_quote(run.quote_id).unwrap().clone();
+            let signed = block_on(async { run.wallet.lock().await.sign_swap_pset(&pset.to_string(), ABANDON, &quote) });
+
+            let id = block_on(async { run.wallet.lock().await.journal_swap(&quote, &signed.unwrap()).await }).unwrap();
+            assert_eq!(run.journal()[0].state, OperationState::Submitting);
+            let moved = block_on(async { run.wallet.lock().await.ops().recover_interrupted().await }).unwrap();
+
+            assert_eq!(
+                moved.iter().map(|o| (&o.local_id, o.state)).collect::<Vec<_>>(),
+                [(&id, OperationState::Unknown)]
+            );
         }
 
         #[test]

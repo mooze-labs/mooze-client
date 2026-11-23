@@ -1770,6 +1770,37 @@ class AppLocalizationsEs extends AppLocalizations {
       'Las monedas de este pago fueron gastadas por otra transacción. Revisa el historial antes de enviar de nuevo.';
 
   @override
+  String get swap_slow_notice =>
+      'Está tardando más de lo esperado. No inicies otro intercambio: te avisaremos aquí.';
+
+  @override
+  String get swap_unknown_title => 'Intercambio sin confirmación';
+
+  @override
+  String get swap_unknown_body =>
+      'No pudimos confirmar si el intercambio se completó. No hagas otro intercambio: estamos verificando la red.';
+
+  @override
+  String get swap_not_sent_title => 'Intercambio no realizado';
+
+  @override
+  String get swap_not_sent_body =>
+      'Confirmamos que este intercambio no salió de la billetera. Puedes hacer uno nuevo.';
+
+  @override
+  String get swap_not_sent_retry => 'Hacer un nuevo intercambio';
+
+  @override
+  String get swap_replaced_title => 'Intercambio reemplazado';
+
+  @override
+  String get swap_replaced_body =>
+      'Las monedas de este intercambio fueron gastadas por otra transacción. Revisa el historial antes de intercambiar de nuevo.';
+
+  @override
+  String get swap_close => 'Cerrar';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos los fondos disponibles. Las tarifas se descontarán automáticamente del total.';
 

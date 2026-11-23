@@ -3214,6 +3214,60 @@ abstract class AppLocalizations {
   /// **'As moedas deste pagamento foram gastas por outra transação. Confira o histórico antes de enviar de novo.'**
   String get send_replaced_body;
 
+  /// No description provided for @swap_slow_notice.
+  ///
+  /// In pt, this message translates to:
+  /// **'Está demorando mais que o esperado. Não inicie outra troca: avisaremos aqui.'**
+  String get swap_slow_notice;
+
+  /// No description provided for @swap_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troca sem confirmação'**
+  String get swap_unknown_title;
+
+  /// No description provided for @swap_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se a troca foi concluída. Não faça outra troca: estamos verificando a rede.'**
+  String get swap_unknown_body;
+
+  /// No description provided for @swap_not_sent_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troca não realizada'**
+  String get swap_not_sent_title;
+
+  /// No description provided for @swap_not_sent_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirmamos que esta troca não saiu da carteira. Você pode fazer uma nova.'**
+  String get swap_not_sent_body;
+
+  /// No description provided for @swap_not_sent_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fazer nova troca'**
+  String get swap_not_sent_retry;
+
+  /// No description provided for @swap_replaced_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troca substituída'**
+  String get swap_replaced_title;
+
+  /// No description provided for @swap_replaced_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'As moedas desta troca foram gastas por outra transação. Confira o histórico antes de trocar de novo.'**
+  String get swap_replaced_body;
+
+  /// No description provided for @swap_close.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fechar'**
+  String get swap_close;
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:

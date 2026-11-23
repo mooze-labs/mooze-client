@@ -1755,6 +1755,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'The coins of this payment were spent by another transaction. Check the history before sending again.';
 
   @override
+  String get swap_slow_notice =>
+      'This is taking longer than expected. Don\'t start another swap: we\'ll update you here.';
+
+  @override
+  String get swap_unknown_title => 'Swap not confirmed yet';
+
+  @override
+  String get swap_unknown_body =>
+      'We couldn\'t confirm whether the swap went through. Don\'t swap again: we\'re checking the network.';
+
+  @override
+  String get swap_not_sent_title => 'Swap didn\'t happen';
+
+  @override
+  String get swap_not_sent_body =>
+      'We confirmed this swap never left the wallet. You can make a new one.';
+
+  @override
+  String get swap_not_sent_retry => 'Make a new swap';
+
+  @override
+  String get swap_replaced_title => 'Swap replaced';
+
+  @override
+  String get swap_replaced_body =>
+      'This swap\'s coins were spent by another transaction. Check your history before swapping again.';
+
+  @override
+  String get swap_close => 'Close';
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 

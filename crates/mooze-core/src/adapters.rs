@@ -226,6 +226,33 @@ where
             self.with_wallet(|w| w.sign_swap_pset(&pset, &credentials.mnemonic, &quote)).await?
         }
     }
+
+    fn journal_swap(
+        &self,
+        quote: &crate::sideswap::AcceptedQuote,
+        signed_pset: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + MaybeSend {
+        let signed = signed_pset.to_owned();
+        let quote = quote.clone();
+        async move {
+            let guard = self.slot.guard().await;
+            let wallet = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            Ok(Some(wallet.journal_swap(&quote, &signed).await?))
+        }
+    }
+
+    fn journal_swap_outcome(
+        &self,
+        local_id: &str,
+        submitted: std::result::Result<(), String>,
+    ) -> impl Future<Output = ()> + MaybeSend {
+        let local_id = local_id.to_owned();
+        async move {
+            if let Some(wallet) = self.slot.guard().await.as_ref() {
+                wallet.journal_swap_outcome(&local_id, submitted).await;
+            }
+        }
+    }
 }
 
 impl<K, C, S> AddressProvider for LiquidService<K, C, S>

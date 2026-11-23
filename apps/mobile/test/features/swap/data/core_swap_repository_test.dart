@@ -302,9 +302,50 @@ void main() {
 
       final result = await repo.executeSwap(11).run();
 
-      expect(result.getLeft().toNullable(), 'Quote pset não encontrado');
+      final failure = result.getLeft().toNullable()!;
+      expect(failure.message, 'Quote pset não encontrado');
+      expect(failure.outcomeUnknown, isFalse);
       expect(captured.map((e) => e.name), ['swap_started', 'swap_failed']);
       expect(captured.last.properties, {'swap_type': 'liquid'});
+    });
+
+    test('a submission whose answer never came stays a swap that may '
+        'complete', () async {
+      when(() => core.sideswapExecuteSwap(quoteId: any(named: 'quoteId')))
+          .thenThrow(
+        const CoreError(
+          kind: CoreErrorKind.submissionUnknown,
+          message: 'submission outcome unknown on Liquid: timeout',
+        ),
+      );
+
+      final failure = (await repo.executeSwap(11).run()).getLeft().toNullable()!;
+
+      expect(failure.outcomeUnknown, isTrue);
+      expect(failure.message, 'submission outcome unknown on Liquid: timeout');
+    });
+
+    test('a throw that is not a core error may come after the swap went out',
+        () async {
+      when(() => core.sideswapExecuteSwap(quoteId: any(named: 'quoteId')))
+          .thenThrow(StateError('bridge gone'));
+
+      final failure = (await repo.executeSwap(11).run()).getLeft().toNullable()!;
+
+      expect(failure.outcomeUnknown, isTrue);
+    });
+
+    test('a refusal before anything went out is a plain failure', () async {
+      for (final kind in CoreErrorKind.values) {
+        if (kind == CoreErrorKind.submissionUnknown) continue;
+        when(() => core.sideswapExecuteSwap(quoteId: any(named: 'quoteId')))
+            .thenThrow(CoreError(kind: kind, message: kind.name));
+
+        final failure =
+            (await repo.executeSwap(11).run()).getLeft().toNullable()!;
+
+        expect(failure.outcomeUnknown, isFalse, reason: kind.name);
+      }
     });
   });
 
