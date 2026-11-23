@@ -145,6 +145,15 @@ impl<P: Platform> App<P> {
         Ok((&w.estimate_fee(&send_request(&request, ChainId::Bitcoin)).await?).into())
     }
 
+    /// Fee rates of the wallet's own chain backend (Electrum or esplora).
+    /// Mobile falls back to them when the public fee APIs fail. Fails when
+    /// the backend is unreachable or has no rate for one of the speeds.
+    pub async fn bitcoin_fee_rates(&self) -> Result<BitcoinFeeRatesDto> {
+        let mut guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.fee_estimates().await?).into())
+    }
+
     /// Builds, signs and broadcasts a send.
     pub async fn bitcoin_send(&self, request: SendRequestDto) -> Result<BroadcastResultDto> {
         let mut guard = self.inner.bitcoin.lock().await;
@@ -480,6 +489,35 @@ mod tests {
         let err = block_on(app.bitcoin_balance()).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidState);
         assert_eq!(err.message, "bitcoin wallet not connected");
+        assert_eq!(block_on(app.bitcoin_fee_rates()).unwrap_err().code, ErrorCode::InvalidState);
+    }
+
+    // The core builds no Bitcoin send at an implicit rate, and the hosts can
+    // tell why from the tag.
+    #[test]
+    fn a_bitcoin_send_without_a_fee_rate_says_so() {
+        let (app, _plat) = open_test_app();
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        let request = SendRequestDto {
+            destination: "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g".into(),
+            amount_sat: 1_000,
+            asset_id: None,
+            fee_priority: FeePriorityDto::Medium,
+            label: None,
+            subtract_fee_from_amount: false,
+            fee_rate_override_sat_per_vbyte: None,
+            drain: false,
+        };
+        for err in [
+            block_on(app.bitcoin_prepare_send(request.clone())).unwrap_err(),
+            block_on(app.bitcoin_estimate_fee(request)).unwrap_err(),
+        ] {
+            assert_eq!(
+                (err.code, err.details.as_deref()),
+                (ErrorCode::InvalidInput, Some("fee_rate_required")),
+                "{err}"
+            );
+        }
     }
 
     // A draft id the wallet did not build (another wallet, an earlier run)

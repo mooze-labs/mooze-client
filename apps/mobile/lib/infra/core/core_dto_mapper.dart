@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import '../../domain/entities/balance.dart';
+import '../../domain/entities/bitcoin_fee_rates.dart';
 import '../../domain/entities/broadcast_result.dart';
 import '../../domain/entities/chain.dart';
 import '../../domain/entities/fee_estimate.dart';
@@ -235,6 +236,12 @@ SendDraft sendDraftFromDto(SendDraftDto d) => SendDraft(
       drain: d.drain,
       inputs: List.unmodifiable(d.inputs),
       expiresAt: _fromMs(d.expiresAtMs),
+    );
+
+BitcoinFeeRates bitcoinFeeRatesFromDto(BitcoinFeeRatesDto d) => BitcoinFeeRates(
+      lowSatPerVByte: d.lowSatPerVbyte.toInt(),
+      mediumSatPerVByte: d.mediumSatPerVbyte.toInt(),
+      fastSatPerVByte: d.fastSatPerVbyte.toInt(),
     );
 
 LiquidSendDraft liquidSendDraftFromDto(LiquidSendDraftDto d) => LiquidSendDraft(

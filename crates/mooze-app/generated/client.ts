@@ -29,6 +29,7 @@ export interface CoreClient {
   bitcoinTakeEvents(): Promise<Array<T.TransactionEventDto>>;
   bitcoinReceiveAddress(label: string | null): Promise<T.ReceiveAddressDto>;
   bitcoinEstimateFee(request: T.SendRequestDto): Promise<T.FeeEstimateDto>;
+  bitcoinFeeRates(): Promise<T.BitcoinFeeRatesDto>;
   bitcoinPrepareSend(request: T.SendRequestDto): Promise<T.SendDraftDto>;
   bitcoinConfirmSend(draftId: string): Promise<T.BroadcastResultDto>;
   bitcoinSendBounded(request: T.SendRequestDto, maxFeeSat: number): Promise<T.BroadcastResultDto>;
@@ -134,6 +135,7 @@ export const METHOD_NAMES = [
   "bitcoin_take_events",
   "bitcoin_receive_address",
   "bitcoin_estimate_fee",
+  "bitcoin_fee_rates",
   "bitcoin_prepare_send",
   "bitcoin_confirm_send",
   "bitcoin_send_bounded",

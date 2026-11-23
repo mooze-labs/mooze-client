@@ -51,9 +51,23 @@ impl BitcoinFeeEstimate {
         }
     }
 
-    /// Same as [`Self::from_esplora`] for the `u16` map `bdk_esplora` returns.
-    pub fn from_esplora_targets(map: &std::collections::HashMap<u16, f64>) -> Self {
-        Self::from_esplora(map.iter().map(|(k, v)| (k.to_string(), *v)).collect())
+    /// Rates from the estimates of the wallet's chain backend, per target in
+    /// blocks: fast is the 1 or 2 block rate, medium the 3 or 6 block rate,
+    /// and low the 144, 25 or 12 block rate.
+    ///
+    /// `None` unless the backend gave a rate for each speed. Unlike
+    /// [`Self::from_esplora`], nothing is filled in: a made-up rate here
+    /// would be sent as if the network had quoted it.
+    pub fn from_backend_targets(map: &std::collections::HashMap<u16, f64>) -> Option<Self> {
+        let rate =
+            |targets: &[u16]| targets.iter().find_map(|t| map.get(t).copied().filter(|v| v.is_finite() && *v > 0.0));
+        let (low, medium, fast) = (rate(&[144, 25, 12])?, rate(&[3, 6])?, rate(&[1, 2])?);
+        Some(Self {
+            low_fee_sat_per_vbyte: ceil_u64(low),
+            medium_fee_sat_per_vbyte: ceil_u64(medium),
+            fast_fee_sat_per_vbyte: ceil_u64(fast),
+            fee_by_block_target: map.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+        })
     }
 
     /// Parses the BitGo body. Values are sat/kvB; low is always 1.
@@ -75,19 +89,6 @@ impl BitcoinFeeEstimate {
             fast_fee_sat_per_vbyte: fast,
             fee_by_block_target: fee_by_block,
         })
-    }
-
-    /// Fallback when every provider fails.
-    pub fn default_estimate() -> Self {
-        Self {
-            low_fee_sat_per_vbyte: 1,
-            medium_fee_sat_per_vbyte: 3,
-            fast_fee_sat_per_vbyte: 5,
-            fee_by_block_target: [("1", 5.0), ("3", 3.0), ("6", 2.0), ("144", 1.0)]
-                .into_iter()
-                .map(|(k, v)| (k.to_owned(), v))
-                .collect(),
-        }
     }
 
     /// Rate for a user priority: low, medium, or fast.
@@ -230,7 +231,37 @@ mod tests {
         http.once_raw(HttpMethod::Get, BLOCKSTREAM_FEE_URL, 404, "");
         http.once_raw(HttpMethod::Get, BITGO_FEE_URL, 404, "");
         assert!(block_on(BitcoinFeeService::new(http).fetch_fee_estimate()).is_none());
-        assert_eq!(BitcoinFeeEstimate::default_estimate().fast_fee_sat_per_vbyte, 5);
+    }
+
+    #[test]
+    fn backend_rates_need_a_rate_for_each_speed() {
+        use std::collections::HashMap;
+        // What the Electrum client asks for.
+        let electrum: HashMap<u16, f64> =
+            [(1, 20.5), (2, 15.0), (3, 12.0), (6, 8.0), (12, 4.0), (25, 2.0), (144, 1.2)].into();
+        let e = BitcoinFeeEstimate::from_backend_targets(&electrum).unwrap();
+        assert_eq!((e.fast_fee_sat_per_vbyte, e.medium_fee_sat_per_vbyte, e.low_fee_sat_per_vbyte), (21, 12, 2));
+        assert_eq!(e.fee_by_block_target.get("144"), Some(&1.2));
+
+        // The next target stands in for a missing one.
+        let sparse: HashMap<u16, f64> = [(2, 15.0), (6, 8.0), (25, 2.5)].into();
+        let e = BitcoinFeeEstimate::from_backend_targets(&sparse).unwrap();
+        assert_eq!((e.fast_fee_sat_per_vbyte, e.medium_fee_sat_per_vbyte, e.low_fee_sat_per_vbyte), (15, 8, 3));
+        let e = BitcoinFeeEstimate::from_backend_targets(&[(1, 9.0), (3, 5.0), (12, 4.0)].into()).unwrap();
+        assert_eq!(e.low_fee_sat_per_vbyte, 4);
+
+        // A speed with no rate is no estimate: never a filled-in 1 sat/vB.
+        for map in [
+            HashMap::new(),
+            [(1, 20.0), (3, 12.0)].into(),
+            [(1, 20.0), (144, 1.0)].into(),
+            [(3, 12.0), (144, 1.0)].into(),
+            [(1, 20.0), (3, 12.0), (144, 0.0)].into(),
+            [(1, f64::NAN), (3, 12.0), (144, 1.0)].into(),
+            [(1, 20.0), (3, -1.0), (144, 1.0)].into(),
+        ] {
+            assert_eq!(BitcoinFeeEstimate::from_backend_targets(&map), None, "{map:?}");
+        }
     }
 
     #[test]

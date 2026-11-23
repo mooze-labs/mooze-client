@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import '../../domain/entities/balance.dart' as domain;
+import '../../domain/entities/bitcoin_fee_rates.dart';
 import '../../domain/entities/broadcast_result.dart' as domain;
 import '../../domain/entities/chain.dart';
 import '../../domain/entities/fee_estimate.dart' as domain;
@@ -177,6 +178,15 @@ class CoreBitcoinWalletService implements BitcoinWalletService {
       return Left(ServiceFailure('not connected', chain: chain));
     }
     return _guard('bdk getHeight', (core) => core.bitcoinBlockHeight());
+  }
+
+  @override
+  Future<Either<ServiceFailure, BitcoinFeeRates>> feeRates() async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard('bdk feeRates',
+        (core) async => bitcoinFeeRatesFromDto(await core.bitcoinFeeRates()));
   }
 
   @override

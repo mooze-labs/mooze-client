@@ -50,6 +50,10 @@ class FeeEstimation {
 
   bool get hasError => errorMessage != null;
   bool get isValid => !hasError && fees > BigInt.zero;
+
+  /// No fee rate for a Bitcoin send ([BitcoinFeeUnavailable]): nothing was
+  /// built.
+  static const feeUnavailable = 'FEE_UNAVAILABLE';
 }
 
 const _tag = 'FeeEstimation';
@@ -97,7 +101,13 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
     walletControllerProvider.future,
   );
   // The same rate as the send, so the balance check counts its fee.
-  final feeRateSatPerVByte = await ref.watch(bitcoinSendFeeRateProvider.future);
+  final double? feeRateSatPerVByte;
+  try {
+    feeRateSatPerVByte = await ref.watch(bitcoinSendFeeRateProvider.future);
+  } on BitcoinFeeUnavailable {
+    log.warning(_tag, 'Fee estimation skipped: no Bitcoin fee rate');
+    return FeeEstimation.error(FeeEstimation.feeUnavailable);
+  }
 
   return walletControllerResult.fold(
     (error) {

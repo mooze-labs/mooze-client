@@ -179,6 +179,7 @@ fn main() {
         FeePriorityDto,
         SendRequestDto,
         FeeEstimateDto,
+        BitcoinFeeRatesDto,
         ReceiveAddressDto,
         BroadcastResultDto,
         SendDraftDto,

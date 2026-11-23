@@ -1978,6 +1978,18 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get wallet_fee_unavailable_title =>
+      'Não foi possível estimar a taxa da rede agora';
+
+  @override
+  String get wallet_fee_unavailable_body =>
+      'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.';
+
+  @override
+  String get wallet_send_review_fee_unavailable =>
+      'Não foi possível estimar a taxa da rede agora. Tente novamente em instantes.';
+
+  @override
   String get tx_confirmed_title => 'Transação Confirmada!';
 
   @override

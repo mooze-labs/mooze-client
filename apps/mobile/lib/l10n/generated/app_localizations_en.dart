@@ -1967,6 +1967,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get wallet_fee_unavailable_title =>
+      'Can\'t estimate the network fee right now';
+
+  @override
+  String get wallet_fee_unavailable_body =>
+      'Sending stays blocked until the fee loads, so the transaction doesn\'t get stuck on the network.';
+
+  @override
+  String get wallet_send_review_fee_unavailable =>
+      'Can\'t estimate the network fee right now. Try again in a moment.';
+
+  @override
   String get tx_confirmed_title => 'Transaction Confirmed!';
 
   @override

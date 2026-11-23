@@ -56,6 +56,8 @@ export type BackendDto = "Esplora" | "Electrum";
 
 export type BalanceDto = { assets: Array<AssetBalanceDto>, snapshot_at_ms: number, };
 
+export type BitcoinFeeRatesDto = { low_sat_per_vbyte: number, medium_sat_per_vbyte: number, fast_sat_per_vbyte: number, };
+
 export type BroadcastResultDto = { chain: ChainDto, tx_id: string, transaction: TransactionDto, fee_paid_sat: number | null, };
 
 export type ChainDto = "Liquid" | "Bitcoin" | "Lightning" | "Aggregate";

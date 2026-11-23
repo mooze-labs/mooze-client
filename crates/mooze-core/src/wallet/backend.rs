@@ -133,8 +133,9 @@ mod electrum {
     use crate::{Error, Result};
 
     /// Electrum fee targets queried, in blocks. Covers every target the
-    /// fee mapping reads.
-    const FEE_TARGETS: [u16; 6] = [1, 2, 3, 6, 12, 25];
+    /// fee mapping reads (`BitcoinFeeEstimate::from_backend_targets`),
+    /// including 144 for the economic rate.
+    const FEE_TARGETS: [u16; 7] = [1, 2, 3, 6, 12, 25, 144];
 
     fn net(e: impl std::fmt::Display) -> Error {
         Error::Network(e.to_string())

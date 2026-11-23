@@ -94,6 +94,10 @@ final Map<String, (ProviderOrFamily, SendFormResetScope)> sendFormProviders = {
     bitcoinSendFeeRateProvider,
     SendFormResetScope.all,
   ),
+  'bitcoinSendFeeEstimateProvider': (
+    bitcoinSendFeeEstimateProvider,
+    SendFormResetScope.all,
+  ),
 };
 
 /// Text controllers of the form, cleared rather than invalidated: the

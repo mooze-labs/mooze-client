@@ -7,6 +7,9 @@ import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg_error.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/peg_quote_controller.dart';
+import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
+import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
+import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
@@ -24,8 +27,12 @@ void main() {
     fees = FixedFeeProvider();
   });
 
-  /// [lowFeeEnabled] is the economy fee of the advanced settings.
-  Future<ProviderContainer> container({bool lowFeeEnabled = false}) async {
+  /// [lowFeeEnabled] is the economy fee of the advanced settings. [source]
+  /// replaces the fixed fee rates.
+  Future<ProviderContainer> container({
+    bool lowFeeEnabled = false,
+    FeeProvider? source,
+  }) async {
     SharedPreferences.setMockInitialValues({
       PegLowFeeEnabledNotifier.key: lowFeeEnabled,
     });
@@ -33,7 +40,11 @@ void main() {
     final c = ProviderContainer(
       overrides: [
         pegOrchestratorProvider.overrideWithValue(peg),
-        bitcoinFeeServiceProvider.overrideWithValue(fees.service),
+        bitcoinFeeServiceProvider.overrideWithValue(
+          source == null
+              ? fees.service
+              : BitcoinFeeService(providers: [source]),
+        ),
         sharedPreferencesProvider.overrideWithValue(prefs),
       ],
     );
@@ -192,6 +203,28 @@ void main() {
     expect(fees.fetches, 0);
   });
 
+  // The core used to quote and fund it at BDK's 1 sat/vB.
+  test('a peg-in with no fee rate from any source is not quoted', () async {
+    final source = _Flaky();
+    final c = await container(source: source);
+    final controller = c.read(pegQuoteControllerProvider.notifier);
+
+    await controller.request(into(30000));
+
+    final state = c.read(pegQuoteControllerProvider);
+    expect(state.isReadyFor(into(30000)), isFalse);
+    expect(state.errorFor(into(30000)), isA<PegFeeUnavailable>());
+    expect(peg.quotes, isEmpty);
+
+    // The next request asks for the rates again.
+    source.up = true;
+    await controller.request(into(30000));
+
+    expect(c.read(pegQuoteControllerProvider).isReadyFor(into(30000)), isTrue);
+    expect(peg.quotes.single.feeRateSatPerVByte, 5);
+    expect(source.fetches, 2);
+  });
+
   test('the fee rates are fetched once for the screen', () async {
     final c = await container();
     final controller = c.read(pegQuoteControllerProvider.notifier);
@@ -209,5 +242,20 @@ void main() {
 Future<void> settle() async {
   for (var i = 0; i < 5; i++) {
     await Future<void>.delayed(Duration.zero);
+  }
+}
+
+/// A fee source that is down until [up], and counts the fetches.
+class _Flaky implements FeeProvider {
+  bool up = false;
+  int fetches = 0;
+
+  @override
+  String get providerName => 'flaky';
+
+  @override
+  Future<BitcoinFeeEstimate?> fetchFeeEstimate() async {
+    fetches++;
+    return up ? fixedBitcoinFees() : null;
   }
 }

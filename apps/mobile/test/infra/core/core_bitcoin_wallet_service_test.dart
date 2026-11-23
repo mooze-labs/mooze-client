@@ -130,6 +130,7 @@ void main() {
         await service.listTransactions(),
         await service.getBalance(),
         await service.getBlockHeight(),
+        await service.feeRates(),
         await service.estimateFee(req),
         await service.nextReceiveAddress(),
         await service.prepareSendDraft(req),
@@ -139,6 +140,7 @@ void main() {
         expect(r.getLeft().toNullable()?.message, 'not connected');
       }
       verifyNever(() => core.bitcoinSync());
+      verifyNever(() => core.bitcoinFeeRates());
       verifyNever(
           () => core.bitcoinPrepareSend(request: any(named: 'request')));
       verifyNever(
@@ -324,6 +326,27 @@ void main() {
           .getOrElse((_) => throw StateError('left'));
       expect(addr.address, 'bc1qnew');
       expect(addr.label, 'l');
+    });
+
+    test('feeRates are the rates of the core backend, or a failure',
+        () async {
+      when(() => core.bitcoinFeeRates()).thenAnswer((_) async =>
+          BitcoinFeeRatesDto(
+              lowSatPerVbyte: BigInt.from(2),
+              mediumSatPerVbyte: BigInt.from(6),
+              fastSatPerVbyte: BigInt.from(11)));
+
+      final rates =
+          (await service.feeRates()).getOrElse((_) => throw StateError('left'));
+      expect(
+          (rates.lowSatPerVByte, rates.mediumSatPerVByte, rates.fastSatPerVByte),
+          (2, 6, 11));
+
+      when(() => core.bitcoinFeeRates()).thenThrow(const CoreError(
+          kind: CoreErrorKind.service,
+          message: 'fee estimates failed: the backend has no rate for every '
+              'speed'));
+      expect((await service.feeRates()).isLeft(), isTrue);
     });
 
     test('registerExternalBroadcast forwards to the core and emits', () async {

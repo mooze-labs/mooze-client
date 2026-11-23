@@ -40,6 +40,7 @@ macro_rules! for_each_app_method {
             bitcoin_take_events() -> Vec<TransactionEventDto>;
             bitcoin_receive_address(label: Option<String>) -> ReceiveAddressDto;
             bitcoin_estimate_fee(request: SendRequestDto) -> FeeEstimateDto;
+            bitcoin_fee_rates() -> BitcoinFeeRatesDto;
             bitcoin_prepare_send(request: SendRequestDto) -> SendDraftDto;
             bitcoin_confirm_send(draft_id: String) -> BroadcastResultDto;
             bitcoin_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;

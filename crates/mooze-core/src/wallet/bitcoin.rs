@@ -331,9 +331,10 @@ fn check_request(request: &SendRequest, verb: &str) -> Result<()> {
 /// Builds an unsigned PSBT.
 ///
 /// `drain` or `subtract_fee_from_amount` drains the whole wallet to the
-/// destination and ignores `amount_sat`. A fee-rate override keeps its
-/// fraction (see [`fee_rate_from_sat_per_vb`]); without it BDK uses its
-/// default rate of 1 sat/vB.
+/// destination and ignores `amount_sat`. The fee rate keeps its fraction
+/// (see [`fee_rate_from_sat_per_vb`]). A request without one fails with
+/// [`Error::FeeRateRequired`] before anything is built: BDK would use its
+/// default of 1 sat/vB, a rate the user never saw.
 ///
 /// `reserved` holds the outpoints of sends that may already be on the
 /// network: they are never selected, even for a drain.
@@ -343,6 +344,7 @@ pub fn build_psbt(
     reserved: &[bdk_wallet::bitcoin::OutPoint],
 ) -> Result<Psbt> {
     let script = destination_script(wallet, request)?;
+    let rate = request.fee_rate_override_sat_per_vbyte.ok_or(Error::FeeRateRequired)?;
     let mut builder = wallet.build_tx();
     if !reserved.is_empty() {
         builder.unspendable(reserved.to_vec());
@@ -352,9 +354,7 @@ pub fn build_psbt(
     } else {
         builder.add_recipient(script, Amount::from_sat(request.amount_sat));
     }
-    if let Some(rate) = request.fee_rate_override_sat_per_vbyte {
-        builder.fee_rate(fee_rate_from_sat_per_vb(rate));
-    }
+    builder.fee_rate(fee_rate_from_sat_per_vb(rate));
     builder.finish().map_err(|e| svc(format!("bdk build PSBT failed: {e}")))
 }
 
@@ -412,6 +412,12 @@ impl BitcoinDraft {
 /// relays down to 0.1 sat/vB from version 29.1, and older nodes refuse it.
 fn fee_rate_from_sat_per_vb(rate: f64) -> FeeRate {
     FeeRate::from_sat_per_kwu((rate * 250.0).round().clamp(0.0, u64::MAX as f64) as u64)
+}
+
+/// The backend's rates per target, or an error when a speed has none.
+fn backend_rates(by_target: &std::collections::HashMap<u16, f64>) -> Result<BitcoinFeeEstimate> {
+    BitcoinFeeEstimate::from_backend_targets(by_target)
+        .ok_or_else(|| svc("fee estimates failed: the backend has no rate for every speed"))
 }
 
 /// A send signed and journaled by [`BitcoinWallet::sign_journaled`], not
@@ -746,7 +752,11 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
     }
 
-    /// Backend fee estimates mapped to low/medium/fast.
+    /// Fee rates of the chain backend (Electrum or esplora), mapped to
+    /// low/medium/fast by [`BitcoinFeeEstimate::from_backend_targets`].
+    ///
+    /// Fails when the backend gives no rate for one of the speeds: a rate
+    /// is never made up.
     pub async fn fee_estimates(&mut self) -> Result<BitcoinFeeEstimate> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
@@ -754,7 +764,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             return match client.fee_estimates().await {
                 Ok(m) => {
                     self.endpoints.report_success(CHAIN);
-                    Ok(BitcoinFeeEstimate::from_esplora_targets(&m))
+                    backend_rates(&m)
                 }
                 Err(e) => Err(self.electrum_err("fee estimates failed", e)),
             };
@@ -763,7 +773,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         match client.get_fee_estimates().await {
             Ok(m) => {
                 self.endpoints.report_success(CHAIN);
-                Ok(BitcoinFeeEstimate::from_esplora_targets(&m))
+                backend_rates(&m)
             }
             Err(e) => Err(self.net_err("fee estimates failed", e)),
         }
@@ -1425,8 +1435,35 @@ mod tests {
         let testnet = SendRequest::new(ChainId::Bitcoin, "tb1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", 1);
         assert!(block_on(w.estimate_fee(&testnet)).unwrap_err().to_string().contains("invalid address"));
         // Empty wallet cannot fund a send.
-        let ok = SendRequest::new(ChainId::Bitcoin, "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g", 1_000);
+        let mut ok = SendRequest::new(ChainId::Bitcoin, "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g", 1_000);
+        ok.fee_rate_override_sat_per_vbyte = Some(2.0);
         assert!(block_on(w.estimate_fee(&ok)).unwrap_err().to_string().contains("bdk build PSBT failed"));
+    }
+
+    // BDK's default rate is 1 sat/vB: a send built at it may never confirm,
+    // and the user never chose it. Every way of building refuses instead.
+    #[test]
+    fn a_send_without_a_fee_rate_builds_nothing() {
+        let mut w = connect(MemoryKv::new());
+        fund(&mut w, 100_000);
+        let send = SendRequest::new(ChainId::Bitcoin, ADDR1, 10_000);
+        let mut drain = send.clone();
+        drain.drain = true;
+
+        for request in [&send, &drain] {
+            assert_eq!(block_on(w.estimate_fee(request)).unwrap_err(), Error::FeeRateRequired);
+            assert_eq!(block_on(w.prepare_exact_send(request)).unwrap_err(), Error::FeeRateRequired);
+            assert_eq!(block_on(w.prepare_draft(request)).unwrap_err(), Error::FeeRateRequired);
+            assert_eq!(block_on(w.build_signed_bounded(request, u64::MAX)).unwrap_err(), Error::FeeRateRequired);
+        }
+        // A peg-in funding quoted without a rate.
+        assert_eq!(block_on(w.prepare_send(ADDR1, 10_000, false, None)).unwrap_err(), Error::FeeRateRequired);
+        assert_eq!(block_on(w.prepare_send(ADDR1, 0, true, None)).unwrap_err(), Error::FeeRateRequired);
+
+        // The same send with a rate builds.
+        let mut rated = send;
+        rated.fee_rate_override_sat_per_vbyte = Some(3.0);
+        assert!(block_on(w.prepare_draft(&rated)).is_ok());
     }
 
     #[test]
@@ -1658,6 +1695,64 @@ mod tests {
             assert!(matches!(err, Error::FeeLimitExceeded { .. }), "{err:?}");
             assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
             assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        #[test]
+        fn a_send_without_a_fee_rate_records_and_broadcasts_nothing() {
+            let mut s = setup();
+            let mut unrated = request(30_000);
+            unrated.fee_rate_override_sat_per_vbyte = None;
+
+            assert_eq!(block_on(s.w.send_onchain(&unrated)).unwrap_err(), Error::FeeRateRequired);
+            assert_eq!(block_on(s.w.send_onchain_bounded(&unrated, u64::MAX)).unwrap_err(), Error::FeeRateRequired);
+
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        /// A server whose estimate for `target` blocks is `rates(target)`
+        /// sat/vB, or "no estimate" (-1) for `None`.
+        fn quote_fees(electrum: &FakeElectrum, rates: fn(u64) -> Option<f64>) {
+            electrum.on("blockchain.estimatefee", move |params| {
+                let target = params[0].as_u64().unwrap_or(0);
+                // Electrum answers in BTC/kvB.
+                Ok(serde_json::json!(rates(target).map_or(-1.0, |sat_per_vb| sat_per_vb / 100_000.0)))
+            });
+        }
+
+        #[test]
+        fn the_backend_rates_are_the_servers_estimates() {
+            let mut s = setup();
+            quote_fees(&s.electrum, |target| match target {
+                // Away from whole rates, so the round trip through BTC/kvB
+                // cannot move the rounding up.
+                1 | 2 => Some(20.2),
+                3 | 6 => Some(11.6),
+                12 | 25 => Some(3.7),
+                144 => Some(1.5),
+                _ => None,
+            });
+
+            let rates = block_on(s.w.fee_estimates()).unwrap();
+
+            // The economic rate is the one for 144 blocks, as asked.
+            assert_eq!(
+                (rates.low_fee_sat_per_vbyte, rates.medium_fee_sat_per_vbyte, rates.fast_fee_sat_per_vbyte),
+                (2, 12, 21)
+            );
+        }
+
+        #[test]
+        fn a_server_without_an_estimate_for_a_speed_gives_no_rates() {
+            let mut s = setup();
+            // Only the fast targets: no economic or normal rate to show.
+            quote_fees(&s.electrum, |target| (target <= 2).then_some(20.0));
+            let err = block_on(s.w.fee_estimates()).unwrap_err();
+            assert!(err.to_string().contains("no rate for every speed"), "{err}");
+
+            // No estimate at all, as a node that just started.
+            quote_fees(&s.electrum, |_| None);
+            assert!(block_on(s.w.fee_estimates()).is_err());
         }
 
         // The funding of a peg-in is a journaled peg-in, tied to its order,
