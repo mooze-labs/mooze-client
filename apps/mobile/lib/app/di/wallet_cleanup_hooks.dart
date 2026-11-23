@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFlagDto;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -186,8 +185,10 @@ List<WalletCleanupStep> buildLegacyCleanupHooks() {
     }),
     WalletCleanupStep('wallet_id', () async {
       // walletId secure-storage entry. Audit-log scoping (Swaps/Pegs)
-      // re-scopes onto the next generated id on first read.
-      await WalletIdService(storage: const FlutterSecureStorage()).clear();
+      // re-scopes onto the next generated id on first read. Through the
+      // app's storage: on iOS a delete under other Keychain options misses
+      // the item.
+      await WalletIdService().clear();
     }),
     WalletCleanupStep('balance_snapshots', () async {
       // Persisted balance snapshots. Wipe ALL of them (not just the current

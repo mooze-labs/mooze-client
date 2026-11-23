@@ -32,6 +32,7 @@ import 'package:mooze_mobile/shared/diagnostics/crash_capture.dart';
 import 'package:mooze_mobile/shared/diagnostics/native_crash_reports.dart';
 import 'package:mooze_mobile/shared/logging/release_logging.dart';
 import 'package:mooze_mobile/shared/platform/platform_warmup.dart';
+import 'package:mooze_mobile/shared/storage/keychain_migration.dart';
 import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
@@ -68,6 +69,12 @@ void main() async {
   ScreenSecurityController.instance.reset();
   BootTracer.mark('main.screen_security_reset');
 
+  // The move of the secure items to this-device-only Keychain options and
+  // the reinstall check both read the preferences.
+  final preferences = SharedPreferences.getInstance();
+  // Every read of a secure item waits for the move, the prefetch below too.
+  KeychainMigration.start(preferences, logger: AppLoggerService());
+
   // Kick off the iOS Keychain read for the wallet mnemonic now, before anything
   // awaits it, so the platform-channel round-trip overlaps with runApp and
   // provider setup instead of sitting on the critical path. Downstream
@@ -83,7 +90,7 @@ void main() async {
 
   SafeDevice.init(SafeDeviceConfig(mockLocationCheckEnabled: false));
   BootTracer.mark('main.safe_device_init');
-  final sharedPreferences = await SharedPreferences.getInstance();
+  final sharedPreferences = await preferences;
   BootTracer.mark('main.shared_prefs_ready');
 
   runApp(
