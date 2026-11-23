@@ -107,6 +107,9 @@ abstract class MoozeCoreLibApiImplPlatform
   BalanceDto dco_decode_balance_dto(dynamic raw);
 
   @protected
+  BitcoinFeeRatesDto dco_decode_bitcoin_fee_rates_dto(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -586,6 +589,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   BalanceDto sse_decode_balance_dto(SseDeserializer deserializer);
+
+  @protected
+  BitcoinFeeRatesDto sse_decode_bitcoin_fee_rates_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -1207,6 +1215,12 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   void sse_encode_balance_dto(BalanceDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bitcoin_fee_rates_dto(
+    BitcoinFeeRatesDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);

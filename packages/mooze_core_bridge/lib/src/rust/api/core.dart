@@ -95,8 +95,15 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Drops the Bitcoin wallet. Idempotent.
   Future<void> bitcoinDisconnect();
 
-  /// Fee estimate for a send.
+  /// Fee estimate for a send. A request without a fee rate fails with
+  /// `invalidInput`: no Bitcoin send is built at an implicit rate.
   Future<FeeEstimateDto> bitcoinEstimateFee({required SendRequestDto request});
+
+  /// Fee rates in sat/vB of the wallet's own chain backend (the Electrum
+  /// servers or the user's node). The fallback when the public fee APIs
+  /// fail. Fails when the backend is unreachable or has no rate for one
+  /// of the speeds.
+  Future<BitcoinFeeRatesDto> bitcoinFeeRates();
 
   /// Derivation of `address` if the wallet owns it. Throws
   /// `CoreErrorKind.invalidInput` for an address it cannot parse.
@@ -106,7 +113,8 @@ abstract class MoozeCore implements RustOpaqueInterface {
   Future<NextUnusedAddressDto> bitcoinNextUnusedAddress();
 
   /// Builds a send for review. The wallet keeps the unsigned transaction,
-  /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it.
+  /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it. The
+  /// request must carry a fee rate, else `invalidInput`.
   Future<SendDraftDto> bitcoinPrepareSend({required SendRequestDto request});
 
   /// Next unused receive address.

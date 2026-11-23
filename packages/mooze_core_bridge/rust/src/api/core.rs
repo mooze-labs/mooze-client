@@ -265,13 +265,23 @@ impl MoozeCore {
         delegate!(self.bitcoin_receive_address(label))
     }
 
-    /// Fee estimate for a send.
+    /// Fee estimate for a send. A request without a fee rate fails with
+    /// `invalidInput`: no Bitcoin send is built at an implicit rate.
     pub async fn bitcoin_estimate_fee(&self, request: SendRequestDto) -> Result<FeeEstimateDto, CoreError> {
         delegate!(self.bitcoin_estimate_fee(request))
     }
 
+    /// Fee rates in sat/vB of the wallet's own chain backend (the Electrum
+    /// servers or the user's node). The fallback when the public fee APIs
+    /// fail. Fails when the backend is unreachable or has no rate for one
+    /// of the speeds.
+    pub async fn bitcoin_fee_rates(&self) -> Result<BitcoinFeeRatesDto, CoreError> {
+        delegate!(self.bitcoin_fee_rates())
+    }
+
     /// Builds a send for review. The wallet keeps the unsigned transaction,
-    /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it.
+    /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it. The
+    /// request must carry a fee rate, else `invalidInput`.
     pub async fn bitcoin_prepare_send(&self, request: SendRequestDto) -> Result<SendDraftDto, CoreError> {
         delegate!(self.bitcoin_prepare_send(request))
     }
