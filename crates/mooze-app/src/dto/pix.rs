@@ -26,6 +26,9 @@ pub enum DepositStatusDto {
     BroadcastedRefund,
     FinishedRefund,
     Timeout,
+    /// The payment window passed and the server has not confirmed anything
+    /// yet: show "waiting for confirmation", never "expired".
+    ExpiredLocal,
     Unknown,
 }
 
@@ -50,6 +53,7 @@ impl From<DepositStatus> for DepositStatusDto {
             S::BroadcastedRefund => Self::BroadcastedRefund,
             S::FinishedRefund => Self::FinishedRefund,
             S::Timeout => Self::Timeout,
+            S::ExpiredLocal => Self::ExpiredLocal,
             S::Unknown => Self::Unknown,
         }
     }

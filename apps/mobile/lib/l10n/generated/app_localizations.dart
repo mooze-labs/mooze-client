@@ -6154,6 +6154,12 @@ abstract class AppLocalizations {
   /// **'Revisão manual'**
   String get pix_deposit_status_unknown_label;
 
+  /// No description provided for @pix_deposit_status_waiting_confirmation_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aguardando confirmação'**
+  String get pix_deposit_status_waiting_confirmation_label;
+
   /// No description provided for @pix_deposit_status_pending_plural.
   ///
   /// In pt, this message translates to:

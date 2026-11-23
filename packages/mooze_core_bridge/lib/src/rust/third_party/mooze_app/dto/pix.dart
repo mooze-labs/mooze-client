@@ -61,6 +61,10 @@ enum DepositStatusDto {
   broadcastedRefund,
   finishedRefund,
   timeout,
+
+  /// The payment window passed and the server has not confirmed anything
+  /// yet: show "waiting for confirmation", never "expired".
+  expiredLocal,
   unknown,
 }
 

@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -337798210;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -793993061;
 
 // Section: executor
 
@@ -3803,6 +3803,51 @@ fn wire__crate__api__core__MoozeCore_pix_poll_tick_impl(
         },
     )
 }
+fn wire__crate__api__core__MoozeCore_pix_resume_polls_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_pix_resume_polls",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::core::MoozeCore::pix_resume_polls(&*api_that_guard).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__core__MoozeCore_pix_update_deposit_details_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -5754,7 +5799,8 @@ impl SseDecode for mooze_app::dto::pix::DepositStatusDto {
             14 => mooze_app::dto::pix::DepositStatusDto::BroadcastedRefund,
             15 => mooze_app::dto::pix::DepositStatusDto::FinishedRefund,
             16 => mooze_app::dto::pix::DepositStatusDto::Timeout,
-            17 => mooze_app::dto::pix::DepositStatusDto::Unknown,
+            17 => mooze_app::dto::pix::DepositStatusDto::ExpiredLocal,
+            18 => mooze_app::dto::pix::DepositStatusDto::Unknown,
             _ => unreachable!("Invalid variant for DepositStatusDto: {}", inner),
         };
     }
@@ -7327,25 +7373,26 @@ fn pde_ffi_dispatcher_primary_impl(
         77 => wire__crate__api__core__MoozeCore_pix_history_impl(port, ptr, rust_vec_len, data_len),
         78 => wire__crate__api__core__MoozeCore_pix_list_deposits_impl(port, ptr, rust_vec_len, data_len),
         79 => wire__crate__api__core__MoozeCore_pix_poll_tick_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__core__MoozeCore_pix_update_deposit_details_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__core__MoozeCore_secure_delete_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__core__MoozeCore_secure_get_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__core__MoozeCore_secure_list_keys_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__core__MoozeCore_secure_put_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__core__MoozeCore_set_secure_storage_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__core__MoozeCore_sideswap_assets_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__core__MoozeCore_sideswap_close_events_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__core__MoozeCore_sideswap_connect_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__core__MoozeCore_sideswap_disconnect_impl(port, ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__core__MoozeCore_sideswap_events_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__core__MoozeCore_sideswap_events_running_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__core__MoozeCore_sideswap_execute_swap_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__core__MoozeCore_sideswap_is_connected_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__core__MoozeCore_pix_resume_polls_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__core__MoozeCore_pix_update_deposit_details_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__core__MoozeCore_secure_delete_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__core__MoozeCore_secure_get_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__core__MoozeCore_secure_list_keys_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__core__MoozeCore_secure_put_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__core__MoozeCore_set_secure_storage_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__core__MoozeCore_sideswap_assets_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__core__MoozeCore_sideswap_close_events_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__core__MoozeCore_sideswap_connect_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__core__MoozeCore_sideswap_disconnect_impl(port, ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__core__MoozeCore_sideswap_events_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__core__MoozeCore_sideswap_events_running_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__core__MoozeCore_sideswap_execute_swap_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__core__MoozeCore_sideswap_is_connected_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7358,18 +7405,18 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        97 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7681,7 +7728,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::pix::DepositSt
             mooze_app::dto::pix::DepositStatusDto::BroadcastedRefund => 14.into_dart(),
             mooze_app::dto::pix::DepositStatusDto::FinishedRefund => 15.into_dart(),
             mooze_app::dto::pix::DepositStatusDto::Timeout => 16.into_dart(),
-            mooze_app::dto::pix::DepositStatusDto::Unknown => 17.into_dart(),
+            mooze_app::dto::pix::DepositStatusDto::ExpiredLocal => 17.into_dart(),
+            mooze_app::dto::pix::DepositStatusDto::Unknown => 18.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -9155,7 +9203,8 @@ impl SseEncode for mooze_app::dto::pix::DepositStatusDto {
                 mooze_app::dto::pix::DepositStatusDto::BroadcastedRefund => 14,
                 mooze_app::dto::pix::DepositStatusDto::FinishedRefund => 15,
                 mooze_app::dto::pix::DepositStatusDto::Timeout => 16,
-                mooze_app::dto::pix::DepositStatusDto::Unknown => 17,
+                mooze_app::dto::pix::DepositStatusDto::ExpiredLocal => 17,
+                mooze_app::dto::pix::DepositStatusDto::Unknown => 18,
                 _ => {
                     unimplemented!("");
                 }

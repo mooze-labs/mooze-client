@@ -150,6 +150,10 @@ impl<P: Platform> App<P> {
             inner.runtime.spawn(
                 spawner.as_ref(),
                 Box::pin(async move {
+                    // Deposits that a previous run left waiting for the server.
+                    if let Some(inner) = pix_weak.upgrade() {
+                        let _ = App { inner }.pix_resume_polls().await;
+                    }
                     loop {
                         if pix_cancel.sleep_or_cancel(pix_timer.as_ref(), DEPOSIT_POLL_INTERVAL_MS).await {
                             break;
@@ -300,6 +304,20 @@ mod tests {
         block_on(app.stop()).unwrap();
         exec.run_until_stalled();
         assert!(!block_on(app.is_running()).unwrap());
+    }
+
+    #[test]
+    fn start_resumes_the_pix_deposits_that_wait_for_the_server() {
+        use mooze_core::pix::DepositStore;
+        use mooze_core::ports::Clock;
+        let (app, plat, mut exec) = open_test_app_with_executor();
+        let created = plat.clock.now_ms() - 60_000;
+        block_on(DepositStore::new(plat.kv.clone()).add_new_deposit("d", "q", "aa", 1000, created)).unwrap();
+        block_on(app.start(config())).unwrap();
+        exec.run_until_stalled();
+        assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
+        block_on(app.stop()).unwrap();
+        exec.run_until_stalled();
     }
 
     #[test]

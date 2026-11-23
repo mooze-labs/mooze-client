@@ -66,7 +66,7 @@ export type CpfValidationErrorDto = "Empty" | "Incomplete" | "Invalid";
 
 export type DepositLimitsDto = { absolute_min_limit: number, allowed_spending: number, };
 
-export type DepositStatusDto = "Pending" | "UnderReview" | "Processing" | "FundsPrepared" | "DepixSent" | "Paid" | "Broadcasted" | "Finished" | "Completed" | "Failed" | "Expired" | "Refunded" | "Med" | "ProcessingRefund" | "BroadcastedRefund" | "FinishedRefund" | "Timeout" | "Unknown";
+export type DepositStatusDto = "Pending" | "UnderReview" | "Processing" | "FundsPrepared" | "DepixSent" | "Paid" | "Broadcasted" | "Finished" | "Completed" | "Failed" | "Expired" | "Refunded" | "Med" | "ProcessingRefund" | "BroadcastedRefund" | "FinishedRefund" | "Timeout" | "ExpiredLocal" | "Unknown";
 
 export type DepositValidationDto = { is_valid: boolean, error: DepositValidationErrorDto | null, 
 /**

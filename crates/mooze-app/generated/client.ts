@@ -57,6 +57,7 @@ export interface CoreClient {
   liquidSend(request: T.SendRequestDto): Promise<T.BroadcastResultDto>;
   pixCreateDeposit(amountInCents: number, assetId: string, taxIdNumber: string | null, address: string | null): Promise<T.PixDepositDto>;
   pixPollTick(): Promise<Array<T.PixStatusEventDto>>;
+  pixResumePolls(): Promise<number>;
   pixActivePolls(): Promise<number>;
   pixCancelPolls(): Promise<null>;
   pixGetDeposit(depositId: string): Promise<T.PixDepositDto | null>;
@@ -157,6 +158,7 @@ export const METHOD_NAMES = [
   "liquid_send",
   "pix_create_deposit",
   "pix_poll_tick",
+  "pix_resume_polls",
   "pix_active_polls",
   "pix_cancel_polls",
   "pix_get_deposit",

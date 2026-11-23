@@ -3435,6 +3435,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get pix_deposit_status_unknown_label => 'Revisión manual';
 
   @override
+  String get pix_deposit_status_waiting_confirmation_label =>
+      'Esperando confirmación';
+
+  @override
   String get pix_deposit_status_pending_plural => 'Pagos Pendientes';
 
   @override

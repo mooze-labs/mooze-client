@@ -68,6 +68,7 @@ macro_rules! for_each_app_method {
             liquid_send(request: SendRequestDto) -> BroadcastResultDto;
             pix_create_deposit(amount_in_cents: u64, asset_id: String, tax_id_number: Option<String>, address: Option<String>) -> PixDepositDto;
             pix_poll_tick() -> Vec<PixStatusEventDto>;
+            pix_resume_polls() -> u32;
             pix_active_polls() -> u32;
             pix_cancel_polls() -> ();
             pix_get_deposit(deposit_id: String) -> Option<PixDepositDto>;

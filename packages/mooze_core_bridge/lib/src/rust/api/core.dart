@@ -367,10 +367,18 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Stored deposits, newest first. `offset` applies only with a `limit`.
   Future<List<PixDepositDto>> pixListDeposits({int? limit, int? offset});
 
-  /// Runs one poll tick for every deposit created in this session and
-  /// returns the status changes (Dart `statusUpdates` stream). Call it
-  /// every `pixPollIntervalMs`. Expired and changed deposits stop polling.
+  /// Runs one poll tick for every polled deposit and returns the status
+  /// changes (Dart `statusUpdates` stream). Call it every
+  /// `pixPollIntervalMs`. A deposit stops polling when the server moves it
+  /// past `pending`. Past the local timeout it is `expiredLocal`, checked
+  /// less often; only the server makes it `expired`.
   Future<List<PixStatusEventDto>> pixPollTick();
+
+  /// Polls again the stored deposits that wait for the server (`pending`
+  /// or `expiredLocal`, up to 7 days old), and makes every poll fetch at
+  /// the next tick. Call it when the app is ready and when it comes back
+  /// to the foreground. Returns the number of polled deposits.
+  Future<int> pixResumePolls();
 
   /// Refreshes deposits from the backend and returns the stored ones with
   /// these ids (Dart `updateDepositDetails`).

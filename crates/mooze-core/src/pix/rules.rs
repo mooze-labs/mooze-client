@@ -156,51 +156,118 @@ pub fn validate_deposit_amount(amount: f64, limits: Option<&DepositLimits>) -> D
 
 /// Time between deposit status polls.
 pub const DEPOSIT_POLL_INTERVAL_MS: u64 = 30_000;
-/// Polling stops and the deposit expires after this time.
-pub const DEPOSIT_POLL_MAX_DURATION_MS: u64 = 21 * 60_000;
+/// Local timeout: the Pix charge is valid for 20 minutes, plus a margin.
+/// Past it, a deposit that the server still reports `pending` is
+/// `expired_local`.
+pub const DEPOSIT_LOCAL_TIMEOUT_MS: u64 = 21 * 60_000;
+/// First wait between two checks after the local timeout. Each check
+/// doubles it, up to [`DEPOSIT_RECHECK_MAX_DELAY_MS`].
+pub const DEPOSIT_RECHECK_FIRST_DELAY_MS: u64 = 60_000;
+/// Longest wait between two checks after the local timeout.
+pub const DEPOSIT_RECHECK_MAX_DELAY_MS: u64 = 60 * 60_000;
+/// Polling of a deposit ends this long after its creation, without a
+/// status change. The history refresh still updates it.
+pub const DEPOSIT_RECHECK_WINDOW_MS: u64 = 7 * 24 * 60 * 60_000;
+
+/// True while the server has not moved the deposit past `pending`. The app
+/// polls these deposits, also after a restart.
+pub fn awaits_server(status: DepositStatus) -> bool {
+    matches!(status, DepositStatus::Pending | DepositStatus::ExpiredLocal)
+}
+
+/// Status to store for a server `status` of a deposit created at
+/// `created_at_ms`.
+///
+/// Only the server sets terminal statuses. Its `pending` after the local
+/// timeout means "no payment seen yet", not "expired": it becomes
+/// `expired_local`.
+pub fn status_from_server(status: DepositStatus, created_at_ms: u64, now_ms: u64) -> DepositStatus {
+    if status == DepositStatus::Pending && past_local_timeout(created_at_ms, now_ms) {
+        DepositStatus::ExpiredLocal
+    } else {
+        status
+    }
+}
+
+fn past_local_timeout(created_at_ms: u64, now_ms: u64) -> bool {
+    now_ms.saturating_sub(created_at_ms) > DEPOSIT_LOCAL_TIMEOUT_MS
+}
 
 /// What the platform must do on a poll tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PollTick {
     /// Fetch the status and pass the result to [`DepositPoll::on_fetch`].
     Fetch,
-    /// Time is up. Emit and persist this event. Polling is over.
-    Expired(PixStatusEvent),
-    /// Polling is already over. Do nothing.
+    /// The next check is not due yet. Do nothing.
+    Wait,
+    /// Polling is over. Do nothing.
     Done,
 }
 
 /// Result of one status fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PollStep {
-    /// Status still pending, or the fetch failed. Poll again later.
+    /// Nothing new, or the fetch failed. Poll again later.
     Continue,
     /// The backend returned no item. Polling stops without an event.
     Stop,
-    /// Status changed. Emit and persist this event. Polling is over.
+    /// The server moved the deposit past `pending`. Emit and persist this
+    /// event. Polling is over.
     Changed(PixStatusEvent),
+    /// The local timeout passed with no server status past `pending`. Emit
+    /// and persist this `expired_local` event. Polling goes on.
+    ExpiredLocal(PixStatusEvent),
 }
 
-/// Polling state of one new deposit.
+/// Polling state of one deposit.
 ///
 /// The platform calls [`DepositPoll::tick`] every
 /// [`DEPOSIT_POLL_INTERVAL_MS`], starting one interval after creation.
+/// Until the local timeout every tick fetches. After it, the checks space
+/// out, until [`DEPOSIT_RECHECK_WINDOW_MS`] after creation. Only a server
+/// answer ends a deposit: the clock alone never makes it `expired`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepositPoll {
     /// Deposit being polled.
     pub deposit_id: String,
-    /// Polling start time.
+    /// Deposit creation time. The local timeout counts from it.
     pub started_ms: u64,
+    /// No fetch before this time.
+    next_fetch_ms: u64,
+    /// Wait between two checks after the local timeout. Zero before it.
+    recheck_delay_ms: u64,
+    /// The `expired_local` event was emitted. It comes once.
+    expired_local: bool,
     finished: bool,
 }
 
 impl DepositPoll {
-    /// Starts polling at `now_ms`.
+    /// Starts polling a new deposit at `now_ms`.
     pub fn new(deposit_id: impl Into<String>, now_ms: u64) -> Self {
-        Self { deposit_id: deposit_id.into(), started_ms: now_ms, finished: false }
+        Self {
+            deposit_id: deposit_id.into(),
+            started_ms: now_ms,
+            next_fetch_ms: 0,
+            recheck_delay_ms: 0,
+            expired_local: false,
+            finished: false,
+        }
     }
 
-    /// True after expiry, a status change or an empty answer.
+    /// Polls a stored deposit again, after a restart. `None` when the
+    /// server already moved it past `pending`, or its window is over. The
+    /// first tick fetches.
+    pub fn resume(deposit: &PixDeposit, now_ms: u64) -> Option<Self> {
+        if !awaits_server(deposit.status) || now_ms.saturating_sub(deposit.created_at_ms) > DEPOSIT_RECHECK_WINDOW_MS {
+            return None;
+        }
+        let mut poll = Self::new(deposit.deposit_id.clone(), deposit.created_at_ms);
+        poll.expired_local = deposit.status == DepositStatus::ExpiredLocal;
+        Some(poll)
+    }
+
+    /// True after a server status change, an empty answer or the end of the
+    /// window.
     pub fn is_finished(&self) -> bool {
         self.finished
     }
@@ -208,6 +275,11 @@ impl DepositPoll {
     /// Time of the first tick.
     pub fn first_tick_at_ms(&self) -> u64 {
         self.started_ms + DEPOSIT_POLL_INTERVAL_MS
+    }
+
+    /// Makes the next tick fetch, for an app back in the foreground.
+    pub fn fetch_now(&mut self) {
+        self.next_fetch_ms = 0;
     }
 
     /// Stops polling.
@@ -220,37 +292,57 @@ impl DepositPoll {
         if self.finished {
             return PollTick::Done;
         }
-        if now_ms.saturating_sub(self.started_ms) > DEPOSIT_POLL_MAX_DURATION_MS {
+        if now_ms.saturating_sub(self.started_ms) > DEPOSIT_RECHECK_WINDOW_MS {
+            // The deposit keeps its status. The history refresh still updates it.
             self.finished = true;
-            return PollTick::Expired(PixStatusEvent::new(self.deposit_id.clone(), DepositStatus::Expired));
+            return PollTick::Done;
+        }
+        if now_ms < self.next_fetch_ms {
+            return PollTick::Wait;
         }
         PollTick::Fetch
     }
 
-    /// Applies a fetch result. Pass `None` when the fetch failed.
+    /// Applies a fetch result, taken at `now_ms`. Pass `None` when the fetch
+    /// failed.
     ///
     // NOTE: this reads the first item of the result, not the item with this id.
-    pub fn on_fetch(&mut self, result: Option<&[PixTransactionDetails]>) -> PollStep {
+    pub fn on_fetch(&mut self, result: Option<&[PixTransactionDetails]>, now_ms: u64) -> PollStep {
         if self.finished {
             return PollStep::Stop;
         }
-        let Some(list) = result else { return PollStep::Continue };
-        let Some(first) = list.first() else {
-            self.finished = true;
-            return PollStep::Stop;
-        };
-        let status = DepositStatus::from_api_str(&first.status);
-        if status == DepositStatus::Pending {
+        if let Some(list) = result {
+            let Some(first) = list.first() else {
+                self.finished = true;
+                return PollStep::Stop;
+            };
+            let status = DepositStatus::from_api_str(&first.status);
+            if !awaits_server(status) {
+                self.finished = true;
+                return PollStep::Changed(PixStatusEvent {
+                    deposit_id: self.deposit_id.clone(),
+                    status,
+                    blockchain_txid: first.blockchain_txid.clone(),
+                    asset_amount: first.asset_amount,
+                    error_message: None,
+                });
+            }
+        }
+        // Still pending, or no answer: the payment may have been made, so
+        // the deposit is never expired here.
+        if !past_local_timeout(self.started_ms, now_ms) {
             return PollStep::Continue;
         }
-        self.finished = true;
-        PollStep::Changed(PixStatusEvent {
-            deposit_id: self.deposit_id.clone(),
-            status,
-            blockchain_txid: first.blockchain_txid.clone(),
-            asset_amount: first.asset_amount,
-            error_message: None,
-        })
+        self.recheck_delay_ms = match self.recheck_delay_ms {
+            0 => DEPOSIT_RECHECK_FIRST_DELAY_MS,
+            d => (d * 2).min(DEPOSIT_RECHECK_MAX_DELAY_MS),
+        };
+        self.next_fetch_ms = now_ms + self.recheck_delay_ms;
+        if self.expired_local {
+            return PollStep::Continue;
+        }
+        self.expired_local = true;
+        PollStep::ExpiredLocal(PixStatusEvent::new(self.deposit_id.clone(), DepositStatus::ExpiredLocal))
     }
 }
 
@@ -304,15 +396,17 @@ impl PixNotificationFilter {
 // ---------------------------------------------------------------- history
 
 /// Statuses the history screen does not refresh from the backend.
-pub const HISTORY_TERMINAL_STATUSES: [DepositStatus; 2] = [DepositStatus::Expired, DepositStatus::Refunded];
+///
+/// `expired` is refreshed: older app versions wrote it after 21 minutes
+/// without asking the server, so it may hide a paid deposit.
+pub const HISTORY_TERMINAL_STATUSES: [DepositStatus; 1] = [DepositStatus::Refunded];
 
 /// History page size.
 pub const HISTORY_PAGE_SIZE: u64 = 50;
 
 /// Ids of deposits the history screen refreshes.
 ///
-// NOTE: this refreshes every non-expired, non-refunded deposit,
-// including finished ones.
+// NOTE: this refreshes every non-refunded deposit, including finished ones.
 pub fn deposits_to_refresh(deposits: &[PixDeposit]) -> Vec<String> {
     deposits.iter().filter(|d| !HISTORY_TERMINAL_STATUSES.contains(&d.status)).map(|d| d.deposit_id.clone()).collect()
 }
@@ -474,9 +568,9 @@ mod tests {
         let mut p = DepositPoll::new("dep-1", 0);
         assert_eq!(p.first_tick_at_ms(), 30_000);
         assert_eq!(p.tick(30_000), PollTick::Fetch);
-        assert_eq!(p.on_fetch(None), PollStep::Continue);
-        assert_eq!(p.on_fetch(Some(&[details("pending")])), PollStep::Continue);
-        match p.on_fetch(Some(&[details("depix_sent")])) {
+        assert_eq!(p.on_fetch(None, 30_000), PollStep::Continue);
+        assert_eq!(p.on_fetch(Some(&[details("pending")]), 60_000), PollStep::Continue);
+        match p.on_fetch(Some(&[details("depix_sent")]), 90_000) {
             PollStep::Changed(e) => {
                 assert_eq!(e.status, DepositStatus::DepixSent);
                 assert_eq!(e.asset_amount, Some(42));
@@ -484,17 +578,133 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(p.is_finished());
-        assert_eq!(p.tick(60_000), PollTick::Done);
+        assert_eq!(p.tick(120_000), PollTick::Done);
 
         let mut p = DepositPoll::new("dep-2", 1_000);
-        assert_eq!(p.on_fetch(Some(&[])), PollStep::Stop);
+        assert_eq!(p.on_fetch(Some(&[]), 31_000), PollStep::Stop);
+    }
 
-        let mut p = DepositPoll::new("dep-3", 0);
-        assert_eq!(p.tick(DEPOSIT_POLL_MAX_DURATION_MS), PollTick::Fetch);
+    const MIN: u64 = 60_000;
+    const PAST_TIMEOUT: u64 = DEPOSIT_LOCAL_TIMEOUT_MS + 1;
+
+    #[test]
+    fn local_timeout_fetches_and_keeps_a_late_payment() {
+        let mut p = DepositPoll::new("dep-1", 0);
+        // At 22 minutes the tick asks the server; the clock alone ends nothing.
+        assert_eq!(p.tick(22 * MIN), PollTick::Fetch);
+        match p.on_fetch(Some(&[details("depix_sent")]), 22 * MIN) {
+            PollStep::Changed(e) => assert_eq!(e.status, DepositStatus::DepixSent),
+            other => panic!("{other:?}"),
+        }
+        assert!(p.is_finished());
+    }
+
+    #[test]
+    fn local_timeout_with_server_pending_is_not_terminal() {
+        let mut p = DepositPoll::new("dep-1", 0);
+        assert_eq!(p.on_fetch(Some(&[details("pending")]), DEPOSIT_LOCAL_TIMEOUT_MS), PollStep::Continue);
+        assert_eq!(p.tick(PAST_TIMEOUT), PollTick::Fetch);
         assert_eq!(
-            p.tick(DEPOSIT_POLL_MAX_DURATION_MS + 1),
-            PollTick::Expired(PixStatusEvent::new("dep-3", DepositStatus::Expired))
+            p.on_fetch(Some(&[details("pending")]), PAST_TIMEOUT),
+            PollStep::ExpiredLocal(PixStatusEvent::new("dep-1", DepositStatus::ExpiredLocal))
         );
+        assert!(!p.is_finished());
+
+        // The checks back off from one minute to one hour, with one event only.
+        let mut now = PAST_TIMEOUT;
+        for delay in [1, 2, 4, 8, 16, 32, 60, 60].map(|m| m * MIN) {
+            assert_eq!(p.tick(now + delay - 1), PollTick::Wait, "{delay}");
+            now += delay;
+            assert_eq!(p.tick(now), PollTick::Fetch, "{delay}");
+            assert_eq!(p.on_fetch(Some(&[details("pending")]), now), PollStep::Continue);
+        }
+
+        // The server alone makes it terminal.
+        match p.on_fetch(Some(&[details("expired")]), now) {
+            PollStep::Changed(e) => assert_eq!(e.status, DepositStatus::Expired),
+            other => panic!("{other:?}"),
+        }
+        assert!(p.is_finished());
+    }
+
+    #[test]
+    fn a_failed_fetch_past_the_timeout_is_expired_local() {
+        let mut p = DepositPoll::new("dep-1", 0);
+        assert_eq!(p.on_fetch(None, 20 * MIN), PollStep::Continue);
+        assert_eq!(
+            p.on_fetch(None, PAST_TIMEOUT),
+            PollStep::ExpiredLocal(PixStatusEvent::new("dep-1", DepositStatus::ExpiredLocal))
+        );
+        assert_eq!(p.on_fetch(None, PAST_TIMEOUT + MIN), PollStep::Continue);
+        assert!(!p.is_finished());
+    }
+
+    #[test]
+    fn polling_ends_after_the_window_without_an_event() {
+        let mut p = DepositPoll::new("dep-1", 0);
+        assert_eq!(
+            p.on_fetch(None, PAST_TIMEOUT),
+            PollStep::ExpiredLocal(PixStatusEvent::new("dep-1", DepositStatus::ExpiredLocal))
+        );
+        p.fetch_now();
+        assert_eq!(p.tick(DEPOSIT_RECHECK_WINDOW_MS), PollTick::Fetch);
+        assert_eq!(p.tick(DEPOSIT_RECHECK_WINDOW_MS + 1), PollTick::Done);
+        assert!(p.is_finished());
+    }
+
+    #[test]
+    fn fetch_now_skips_the_wait() {
+        let mut p = DepositPoll::new("dep-1", 0);
+        p.on_fetch(None, PAST_TIMEOUT);
+        assert_eq!(p.tick(PAST_TIMEOUT + 1), PollTick::Wait);
+        p.fetch_now();
+        assert_eq!(p.tick(PAST_TIMEOUT + 1), PollTick::Fetch);
+    }
+
+    #[test]
+    fn resume_polls_only_deposits_that_await_the_server() {
+        let now = 3 * 24 * 60 * MIN;
+        let pending = dep("a", DepositStatus::Pending, Asset::Depix, now - 5 * MIN);
+        let mut p = DepositPoll::resume(&pending, now).unwrap();
+        assert_eq!((p.deposit_id.as_str(), p.started_ms), ("a", now - 5 * MIN));
+        assert_eq!(p.tick(now), PollTick::Fetch);
+
+        // An `expired_local` deposit is checked at once, and not reported again.
+        let local = dep("b", DepositStatus::ExpiredLocal, Asset::Depix, 0);
+        let mut p = DepositPoll::resume(&local, now).unwrap();
+        assert_eq!(p.tick(now), PollTick::Fetch);
+        assert_eq!(p.on_fetch(Some(&[details("pending")]), now), PollStep::Continue);
+        match p.on_fetch(Some(&[details("paid")]), now) {
+            PollStep::Changed(e) => assert_eq!(e.status, DepositStatus::Paid),
+            other => panic!("{other:?}"),
+        }
+
+        // A stored `pending` past the timeout gets its event on the first check.
+        let mut p = DepositPoll::resume(&dep("c", DepositStatus::Pending, Asset::Depix, 0), now).unwrap();
+        assert_eq!(
+            p.on_fetch(Some(&[details("pending")]), now),
+            PollStep::ExpiredLocal(PixStatusEvent::new("c", DepositStatus::ExpiredLocal))
+        );
+
+        for status in
+            [DepositStatus::DepixSent, DepositStatus::Expired, DepositStatus::Finished, DepositStatus::Unknown]
+        {
+            assert_eq!(DepositPoll::resume(&dep("d", status, Asset::Depix, now), now), None, "{status:?}");
+        }
+        let old = dep("e", DepositStatus::ExpiredLocal, Asset::Depix, 0);
+        assert!(DepositPoll::resume(&old, DEPOSIT_RECHECK_WINDOW_MS).is_some());
+        assert_eq!(DepositPoll::resume(&old, DEPOSIT_RECHECK_WINDOW_MS + 1), None);
+    }
+
+    #[test]
+    fn server_pending_after_the_timeout_is_stored_as_expired_local() {
+        use DepositStatus as S;
+        assert_eq!(status_from_server(S::Pending, 0, DEPOSIT_LOCAL_TIMEOUT_MS), S::Pending);
+        assert_eq!(status_from_server(S::Pending, 0, PAST_TIMEOUT), S::ExpiredLocal);
+        assert_eq!(status_from_server(S::Pending, MIN, PAST_TIMEOUT), S::Pending);
+        for s in [S::Expired, S::DepixSent, S::Finished, S::Refunded] {
+            assert_eq!(status_from_server(s, 0, PAST_TIMEOUT), s);
+        }
     }
 
     #[test]
@@ -535,7 +745,9 @@ mod tests {
             dep("b", DepositStatus::UnderReview, Asset::Lbtc, 30),
             dep("c", DepositStatus::Finished, Asset::Depix, 20),
         ];
-        assert_eq!(deposits_to_refresh(&list), vec!["b", "c"]);
+        // `expired` may be a local guess of an older app: it is refreshed.
+        assert_eq!(deposits_to_refresh(&list), vec!["a", "b", "c"]);
+        assert!(deposits_to_refresh(&[dep("r", DepositStatus::Refunded, Asset::Depix, 1)]).is_empty());
         assert!(history_has_more(50));
         assert!(!history_has_more(49));
         assert_eq!(history_next_offset(50), 100);

@@ -1232,6 +1232,7 @@
   "pix_deposit_status_processing_refund_3_3_label": "Reembolsando 3/3",
   "pix_deposit_status_completed_label": "Completado",
   "pix_deposit_status_unknown_label": "Revisión manual",
+  "pix_deposit_status_waiting_confirmation_label": "Esperando confirmación",
   "pix_deposit_status_pending_plural": "Pagos Pendientes",
   "pix_deposit_status_under_review_plural": "En Análisis",
   "pix_deposit_status_processing_plural": "Procesando",
