@@ -1,0 +1,4 @@
+{
+  "BACKEND_API_URL": "https://api.mooze.app",
+  "PAYMENT_LINK_API_URL": "https://pay.mooze.app"
+}

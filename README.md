@@ -129,6 +129,28 @@ Every define is read in `apps/mobile/lib/app/env.dart`. A release build checks t
 
 Debug Android builds also compile the core for the x86 emulators, so they take longer than release builds.
 
+### Environments
+
+`apps/mobile/config/env/` has one file of service URLs per environment, for `--dart-define-from-file`:
+
+- `dev.json`: the backend in the local container, `http://localhost:3000`. Payment links still go to `pay.mooze.app`.
+- `staging.json`: placeholders ending in `.invalid` until the staging URLs are known.
+- `production.json`: `api.mooze.app` and `pay.mooze.app`, the same as a build with no file.
+
+```bash
+fvm flutter run --dart-define-from-file=config/env/dev.json
+fvm flutter run --dart-define-from-file=config/env/staging.json
+fvm flutter run --release --dart-define-from-file=config/env/production.json --dart-define-from-file=config/posthog.production.json
+fvm flutter build appbundle --dart-define-from-file=config/env/production.json --dart-define-from-file=config/posthog.production.json
+fvm flutter build ipa --dart-define-from-file=config/env/production.json --dart-define-from-file=config/posthog.production.json
+```
+
+Release builds, TestFlight included, use production data and accept only `production.json`: with `dev.json` or `staging.json` a release build exits at start. A debug or profile run only prints a warning.
+
+The files hold no keys. The SideSwap key keeps its default in `env.dart` unless you pass `--dart-define=SIDESWAP_API_KEY=<key>`, and the PostHog token comes from `config/posthog.production.json`.
+
+`localhost` is the computer only for the iOS Simulator. On an Android emulator, run `adb reverse tcp:3000 tcp:3000` (it also works for a device on USB) or add `--dart-define=BACKEND_API_URL=http://10.0.2.2:3000`. On a device over Wi-Fi, use `http://<computer IP>:3000`, with the container listening on all interfaces. A `--dart-define` takes precedence over the file.
+
 ## Working on the Rust core
 
 ```bash

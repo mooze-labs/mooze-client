@@ -1,0 +1,4 @@
+{
+  "BACKEND_API_URL": "https://TODO-staging-backend-url.invalid",
+  "PAYMENT_LINK_API_URL": "https://TODO-staging-payment-link-url.invalid"
+}
