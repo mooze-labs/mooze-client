@@ -4,8 +4,8 @@ use std::future::Future;
 use std::sync::Arc;
 
 use super::{
-    BinanceClient, BinancePriceService, CachedPriceService, CoingeckoPriceService, Currency, PriceCacheService,
-    PriceService, PriceSource,
+    is_valid_price, BinanceClient, BinancePriceService, CachedPriceService, CoingeckoPriceService, Currency,
+    PriceCacheService, PriceService, PriceSource, TimedPrice,
 };
 use crate::domain::Asset;
 use crate::ports::{Clock, HttpClient, KvStore, MaybeSend};
@@ -23,7 +23,7 @@ pub enum Connectivity {
 /// Tries the primary source, then the other one.
 ///
 /// `B` is the Binance service, `G` the CoinGecko service. Both are normally
-/// [`CachedPriceService`]s. Errors from any source count as "no price".
+/// [`CachedPriceService`]s. Errors and unusable prices from any source count as "no price".
 #[derive(Debug, Clone)]
 pub struct HybridPriceService<B, G> {
     binance: B,
@@ -124,14 +124,37 @@ impl<B: PriceService, G: PriceService> PriceService for HybridPriceService<B, G>
                 PriceSource::Binance => self.binance.get_coin_price(asset, target).await,
                 PriceSource::Coingecko => self.coingecko.get_coin_price(asset, target).await,
             };
-            if let Ok(Some(p)) = first {
+            if let Some(p) = first.ok().flatten().filter(|p| is_valid_price(*p)) {
                 return Ok(Some(p));
             }
             let alt = match self.primary {
                 PriceSource::Binance => self.coingecko.get_coin_price(asset, target).await,
                 PriceSource::Coingecko => self.binance.get_coin_price(asset, target).await,
             };
-            Ok(alt.ok().flatten())
+            Ok(alt.ok().flatten().filter(|p| is_valid_price(*p)))
+        }
+    }
+
+    fn get_coin_quote(
+        &self,
+        asset: Asset,
+        currency: Option<Currency>,
+        now_ms: u64,
+    ) -> impl Future<Output = Result<Option<TimedPrice>>> + MaybeSend {
+        let target = Some(currency.unwrap_or(self.currency));
+        async move {
+            let first = match self.primary {
+                PriceSource::Binance => self.binance.get_coin_quote(asset, target, now_ms).await,
+                PriceSource::Coingecko => self.coingecko.get_coin_quote(asset, target, now_ms).await,
+            };
+            if let Some(q) = first.ok().flatten().filter(|q| is_valid_price(q.price)) {
+                return Ok(Some(q));
+            }
+            let alt = match self.primary {
+                PriceSource::Binance => self.coingecko.get_coin_quote(asset, target, now_ms).await,
+                PriceSource::Coingecko => self.binance.get_coin_quote(asset, target, now_ms).await,
+            };
+            Ok(alt.ok().flatten().filter(|q| is_valid_price(q.price)))
         }
     }
 }
@@ -140,7 +163,8 @@ impl<B: PriceService, G: PriceService> PriceService for HybridPriceService<B, G>
 mod tests {
     use super::*;
     use crate::ports::HttpMethod;
-    use crate::prices::cache::tests::ScriptedPrices;
+    use crate::prices::cache::tests::{ScriptedPrices, UNUSABLE};
+    use crate::prices::PriceOrigin;
     use crate::testing::{block_on, FixedClock, MemoryKv, MockHttp};
     use crate::Error;
     use serde_json::json;
@@ -200,6 +224,39 @@ mod tests {
                 (None, None)
             );
             h.clean_expired_cache().await.unwrap();
+        });
+    }
+
+    #[test]
+    fn unusable_prices_fall_through_to_the_other_source() {
+        let b = ScriptedPrices::new(Ok(Some(2.0)));
+        let g = ScriptedPrices::new(Ok(None));
+        let h = HybridPriceService::new(b.clone(), g.clone(), Currency::Brl, PriceSource::Coingecko);
+        block_on(async {
+            for bad in UNUSABLE {
+                g.set(Ok(Some(bad)));
+                b.set(Ok(Some(2.0)));
+                assert_eq!(h.get_coin_price(Asset::Btc, None).await.unwrap(), Some(2.0), "{bad}");
+                let quote = h.get_coin_quote(Asset::Btc, None, 7).await.unwrap();
+                assert_eq!(quote, Some(TimedPrice { price: 2.0, fetched_at_ms: 7, origin: PriceOrigin::Live }));
+                // Both unusable: no price at all.
+                b.set(Ok(Some(bad)));
+                assert_eq!(h.get_coin_price(Asset::Btc, None).await.unwrap(), None, "{bad}");
+                assert_eq!(h.get_coin_quote(Asset::Btc, None, 7).await.unwrap(), None, "{bad}");
+            }
+        });
+    }
+
+    #[test]
+    fn quote_keeps_the_time_of_a_cached_price() {
+        let b = ScriptedPrices::new(Err(Error::Network("x".into())));
+        let g = ScriptedPrices::new(Ok(Some(3.0)));
+        g.set_cached_at(Some(100));
+        let h = HybridPriceService::new(b.clone(), g.clone(), Currency::Brl, PriceSource::Coingecko);
+        block_on(async {
+            let quote = h.get_coin_quote(Asset::Btc, None, 1_000_000).await.unwrap().unwrap();
+            assert_eq!(quote, TimedPrice { price: 3.0, fetched_at_ms: 100, origin: PriceOrigin::Cache });
+            assert!(quote.is_stale(1_000_000));
         });
     }
 }

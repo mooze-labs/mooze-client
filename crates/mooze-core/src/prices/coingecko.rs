@@ -5,7 +5,7 @@ use std::future::Future;
 
 use serde_json::Value;
 
-use super::{pegged_price, Currency, PriceService};
+use super::{inverse_price, is_valid_price, pegged_price, Currency, PriceService};
 use crate::domain::Asset;
 use crate::ports::{HttpClient, HttpRequest, MaybeSend};
 use crate::{Error, Result};
@@ -29,7 +29,8 @@ impl<H: HttpClient> CoingeckoPriceService<H> {
         Self { http, currency }
     }
 
-    /// `GET /simple/price`. A non-200 status gives `Ok(None)`.
+    /// `GET /simple/price`. A non-200 status gives `Ok(None)`. Values that are not numbers, or
+    /// not usable prices (zero or negative), are left out.
     pub async fn fetch_coin_prices(&self, coins: &[&str], currency: &str) -> Result<Option<CoinPrices>> {
         let url = format!(
             "{COINGECKO_BASE_URL}/simple/price?ids={}&vs_currencies={currency}&precision=full",
@@ -43,7 +44,10 @@ impl<H: HttpClient> CoingeckoPriceService<H> {
         let mut out = CoinPrices::new();
         for (coin, data) in raw {
             if let Value::Object(map) = data {
-                let prices = map.into_iter().filter_map(|(c, v)| v.as_f64().map(|p| (c, p))).collect();
+                let prices = map
+                    .into_iter()
+                    .filter_map(|(c, v)| v.as_f64().filter(|p| is_valid_price(*p)).map(|p| (c, p)))
+                    .collect();
                 out.insert(coin, prices);
             }
         }
@@ -68,9 +72,12 @@ impl<H: HttpClient> PriceService for CoingeckoPriceService<H> {
             }
             if (asset, currency) == (Asset::Depix, Currency::Usd) {
                 let Some(prices) = self.fetch_coin_prices(&["tether"], "brl").await? else { return Ok(None) };
-                // A missing tether/brl price is an error.
+                // A missing or unusable tether/brl price is an error.
                 let brl = prices.get("tether").and_then(|m| m.get("brl")).copied();
-                return brl.map(|b| Some(1.0 / b)).ok_or_else(|| Error::protocol("coingecko: tether/brl missing"));
+                return brl
+                    .and_then(inverse_price)
+                    .map(Some)
+                    .ok_or_else(|| Error::protocol("coingecko: tether/brl missing"));
             }
             let ticker = match asset {
                 Asset::Btc | Asset::Lbtc => "bitcoin",
@@ -123,6 +130,26 @@ mod tests {
             assert!(matches!(svc.get_coin_price(Asset::Usdt, None).await, Err(Error::Protocol(_))));
             assert!(svc.get_coin_price(Asset::Usdt, None).await.unwrap().is_none());
             // 404 from mock
+        });
+    }
+
+    #[test]
+    fn unusable_prices_are_missing() {
+        let http = MockHttp::new();
+        http.on_json(HttpMethod::Get, &url("bitcoin", "brl"), 200, json!({"bitcoin": {"brl": 0}}));
+        http.on_json(HttpMethod::Get, &url("bitcoin", "usd"), 200, json!({"bitcoin": {"usd": -102345.5}}));
+        http.on_json(HttpMethod::Get, &url("tether", "brl"), 200, json!({"tether": {"brl": 0.0}}));
+        let svc = CoingeckoPriceService::new(http.clone(), Currency::Brl);
+        block_on(async {
+            assert_eq!(svc.get_coin_price(Asset::Btc, None).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Lbtc, Some(Currency::Usd)).await.unwrap(), None);
+            assert_eq!(svc.get_coin_price(Asset::Usdt, None).await.unwrap(), None);
+            let prices = svc.fetch_coin_prices(&["bitcoin"], "usd").await.unwrap().unwrap();
+            assert!(prices["bitcoin"].is_empty());
+            // DePix/USD divides by tether/brl: zero is refused like a missing price.
+            assert!(matches!(svc.get_coin_price(Asset::Depix, Some(Currency::Usd)).await, Err(Error::Protocol(_))));
+            http.on_json(HttpMethod::Get, &url("tether", "brl"), 200, json!({"tether": {"brl": 1e-320}}));
+            assert!(matches!(svc.get_coin_price(Asset::Depix, Some(Currency::Usd)).await, Err(Error::Protocol(_))));
         });
     }
 }
