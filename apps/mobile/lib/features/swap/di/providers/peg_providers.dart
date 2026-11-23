@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/features/wallet/di/providers/swap_audit_repository_provider.dart';
@@ -26,15 +24,17 @@ final pegLimitsProvider = FutureProvider<PegServerLimits?>((ref) async {
   return result.toNullable();
 });
 
-/// Long-lived status poller. A plain [Provider], so it survives the swap
+/// Long-lived status poller. Not auto-disposed, so it survives the swap
 /// screen being disposed.
+///
+/// It starts empty: `pegFollowUpProvider` restores the stored pegs once the
+/// app is ready, and again when it fails.
 final pegTrackerProvider = FutureProvider<PegTracker>((ref) async {
   final tracker = CorePegTracker(
     session: ref.watch(coreSideswapSessionProvider),
     walletId: ref.watch(walletIdProvider.future),
   );
   ref.onDispose(tracker.dispose);
-  unawaited(tracker.restore().catchError((Object _) {}));
   return tracker;
 });
 
@@ -43,4 +43,11 @@ final activePegsProvider = StreamProvider<List<TrackedPeg>>((ref) async* {
   final tracker = await ref.watch(pegTrackerProvider.future);
   yield tracker.current;
   yield* tracker.pegs;
+});
+
+/// What the tracker last learned of the peg of [orderId], or null while it
+/// does not follow it.
+final trackedPegProvider = Provider.family<TrackedPeg?, String>((ref, orderId) {
+  final pegs = ref.watch(activePegsProvider).valueOrNull ?? const [];
+  return pegs.where((p) => p.orderId == orderId).firstOrNull;
 });

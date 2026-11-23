@@ -2801,6 +2801,13 @@
   "converting_details_explanation_failed": "O swap não pôde ser concluído. Quaisquer fundos reservados para o swap serão reembolsados automaticamente.",
   "converting_details_explanation_refundable": "A Boltz sinalizou o swap como reembolsável. Toque em \"Obter reembolso\" para enviar os fundos bloqueados de volta para sua carteira.",
   "converting_details_explanation_unknown": "Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.",
+  "converting_details_phase_needs_attention": "Não concluída",
+  "converting_details_attention_title": "Esta conversão precisa da sua atenção",
+  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.",
+  "converting_details_attention_below_minimum_peg_out": "O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.",
+  "converting_details_attention_failed": "A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.",
+  "converting_details_order_id": "ID da ordem SideSwap",
+  "converting_details_dismiss": "Remover da lista",
   "pending_swap_refund_available": "Reembolso de swap disponível",
   "pending_swap_status_preparing": "Preparando swap…",
   "pending_swap_status_broadcasting": "Transmitindo para a rede…",
@@ -2808,6 +2815,20 @@
   "pending_swap_status_failed": "Falha no swap",
   "pending_swap_status_refundable": "Toque para solicitar seu reembolso",
   "pending_swap_status_unknown": "Verificando se o depósito saiu…",
+  "pending_swap_needs_attention_title": "Conversão não concluída",
+  "pending_swap_status_below_minimum": "Depósito abaixo do mínimo da SideSwap",
+  "pending_swap_status_peg_detected": "Depósito visto: {confirmations} de {required} confirmações",
+  "@pending_swap_status_peg_detected": {
+    "placeholders": {
+      "confirmations": {
+        "type": "int"
+      },
+      "required": {
+        "type": "int"
+      }
+    }
+  },
+  "pending_swap_status_peg_processing": "A SideSwap está enviando a conversão",
   "pending_swap_refundable_amount": "Reembolsável: {amount}",
   "@pending_swap_refundable_amount": {
     "placeholders": {

@@ -995,6 +995,173 @@ void main() {
       final ids = container.read(pendingSwapsProvider).map((s) => s.localId);
       expect(ids, [unknown]);
     });
+
+    testWidgets('an order below the minimum needs attention, and its row '
+        'stays past the eight seconds', (tester) async {
+      final low = unknownRow(orderId: 'low');
+
+      notifier.settleUnknownPegs([
+        order('low', StoredPegStatus.insufficientAmount, txid: 'low-tx'),
+      ]);
+      await tester.pump(const Duration(seconds: 9));
+
+      expect(rowOf(low).phase, PendingSwapPhase.needsAttention);
+      expect(rowOf(low).breezTxId, 'low-tx');
+    });
+  });
+
+  // The core follows a funded peg until SideSwap ends it, which can take
+  // longer than six hours (a peg-in waits for 102 confirmations).
+  group('a funded peg the core follows', () {
+    late ProviderContainer container;
+    late PendingSwapsNotifier notifier;
+
+    setUp(() async {
+      container = await _containerWithEmptyPrefs();
+      notifier = container.read(pendingSwapsProvider.notifier);
+    });
+
+    tearDown(() => container.dispose());
+
+    PendingSwap row(
+      String id, {
+      String? orderId,
+      PendingSwapPhase phase = PendingSwapPhase.broadcasted,
+      Duration age = const Duration(minutes: 5),
+      String? error,
+    }) =>
+        PendingSwap(
+          localId: id,
+          fromAsset: Asset.btc,
+          toAsset: Asset.lbtc,
+          sentAmount: BigInt.from(30000),
+          estimatedReceivedAmount: BigInt.from(29000),
+          destination: null,
+          phase: phase,
+          createdAt: DateTime.now().subtract(age),
+          breezTxId: orderId == null ? null : 'funding-$orderId',
+          errorMessage: error,
+          pegOrderId: orderId,
+        );
+
+    StoredPeg order(String orderId, StoredPegStatus status, {String? error}) =>
+        StoredPeg(
+          orderId: orderId,
+          direction: PegDirection.pegIn,
+          amountSat: BigInt.from(30000),
+          createdAt: DateTime.now(),
+          status: status,
+          fundingTxId: 'funding-$orderId',
+          errorMessage: error,
+        );
+
+    Map<String, PendingSwap> rows() =>
+        {for (final s in container.read(pendingSwapsProvider)) s.localId: s};
+
+    test('outlives six hours at a restart, and so does a row that needs '
+        'attention', () async {
+      const old = Duration(hours: 7);
+      final seeded = [
+        row('followed', orderId: 'o1', age: old),
+        row('no-order', age: old),
+        row('attention',
+            orderId: 'o2',
+            phase: PendingSwapPhase.needsAttention,
+            age: const Duration(days: 3)),
+        row('failed', orderId: 'o3', phase: PendingSwapPhase.failed, age: old),
+      ];
+      final restarted = await _containerWithSeededPrefs({
+        'pending_swaps_v1':
+            '[${seeded.map((r) => r.toJsonString()).join(',')}]',
+      });
+
+      final loaded = restarted.read(pendingSwapsProvider);
+
+      expect(loaded.map((s) => s.localId), ['followed', 'attention']);
+      restarted.dispose();
+    });
+
+    test('outlives six hours in the reconcile; a row that needs attention '
+        'leaves only when the user dismisses it', () {
+      const old = Duration(hours: 7);
+      notifier.state = [
+        row('followed', orderId: 'o1', age: old),
+        row('no-order', age: old),
+        row('attention',
+            orderId: 'o2',
+            phase: PendingSwapPhase.needsAttention,
+            age: const Duration(days: 3)),
+      ];
+
+      notifier.reconcileWith(const []);
+      expect(rows().keys, ['followed', 'attention']);
+
+      // The destination credit of a peg-in that went through.
+      notifier.reconcileWith([
+        _tx(
+          id: 'credit',
+          amount: 30000,
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.receive,
+          createdAt: DateTime.now(),
+        ),
+      ]);
+      expect(rows().keys, ['attention']);
+
+      notifier.clear('attention');
+      expect(rows(), isEmpty);
+    });
+
+    test('settles against the stored orders', () {
+      notifier.state = [
+        row('completed', orderId: 'completed'),
+        row('low', orderId: 'low'),
+        row('failed', orderId: 'failed'),
+        row('pending', orderId: 'pending'),
+        row('young-missing', orderId: 'young-missing'),
+        row('old-missing',
+            orderId: 'old-missing', age: const Duration(hours: 7)),
+        row('no-order'),
+        row('unknown', orderId: 'low', phase: PendingSwapPhase.unknown),
+      ];
+
+      notifier.settlePegs([
+        order('completed', StoredPegStatus.completed),
+        order('low', StoredPegStatus.insufficientAmount),
+        order('failed', StoredPegStatus.failed, error: 'Ordem não encontrada'),
+        order('pending', StoredPegStatus.pending),
+      ]);
+
+      final settled = rows();
+      expect(settled.keys, [
+        'low',
+        'failed',
+        'pending',
+        'young-missing',
+        'no-order',
+        'unknown',
+      ]);
+      expect(settled['low']!.phase, PendingSwapPhase.needsAttention);
+      expect(settled['low']!.errorMessage, isNull);
+      expect(settled['failed']!.phase, PendingSwapPhase.needsAttention);
+      expect(settled['failed']!.errorMessage, 'Ordem não encontrada');
+      expect(settled['pending']!.phase, PendingSwapPhase.broadcasted);
+      expect(settled['young-missing']!.phase, PendingSwapPhase.broadcasted);
+      // Unknown rows are `settleUnknownPegs`'s.
+      expect(settled['unknown']!.phase, PendingSwapPhase.unknown);
+    });
+
+    test('with nothing settled, the rows and the storage stay as they are',
+        () {
+      notifier.state = [row('pending', orderId: 'pending')];
+      var updates = 0;
+      container.listen(pendingSwapsProvider, (_, _) => updates++);
+
+      notifier.settlePegs([order('pending', StoredPegStatus.pending)]);
+
+      expect(updates, 0);
+    });
   });
 }
 

@@ -10348,6 +10348,48 @@ abstract class AppLocalizations {
   /// **'Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.'**
   String get converting_details_explanation_unknown;
 
+  /// No description provided for @converting_details_phase_needs_attention.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não concluída'**
+  String get converting_details_phase_needs_attention;
+
+  /// No description provided for @converting_details_attention_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta conversão precisa da sua atenção'**
+  String get converting_details_attention_title;
+
+  /// No description provided for @converting_details_attention_below_minimum_peg_in.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.'**
+  String get converting_details_attention_below_minimum_peg_in;
+
+  /// No description provided for @converting_details_attention_below_minimum_peg_out.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.'**
+  String get converting_details_attention_below_minimum_peg_out;
+
+  /// No description provided for @converting_details_attention_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.'**
+  String get converting_details_attention_failed;
+
+  /// No description provided for @converting_details_order_id.
+  ///
+  /// In pt, this message translates to:
+  /// **'ID da ordem SideSwap'**
+  String get converting_details_order_id;
+
+  /// No description provided for @converting_details_dismiss.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover da lista'**
+  String get converting_details_dismiss;
+
   /// No description provided for @pending_swap_refund_available.
   ///
   /// In pt, this message translates to:
@@ -10389,6 +10431,30 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Verificando se o depósito saiu…'**
   String get pending_swap_status_unknown;
+
+  /// No description provided for @pending_swap_needs_attention_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conversão não concluída'**
+  String get pending_swap_needs_attention_title;
+
+  /// No description provided for @pending_swap_status_below_minimum.
+  ///
+  /// In pt, this message translates to:
+  /// **'Depósito abaixo do mínimo da SideSwap'**
+  String get pending_swap_status_below_minimum;
+
+  /// No description provided for @pending_swap_status_peg_detected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Depósito visto: {confirmations} de {required} confirmações'**
+  String pending_swap_status_peg_detected(int confirmations, int required);
+
+  /// No description provided for @pending_swap_status_peg_processing.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideSwap está enviando a conversão'**
+  String get pending_swap_status_peg_processing;
 
   /// No description provided for @pending_swap_refundable_amount.
   ///
