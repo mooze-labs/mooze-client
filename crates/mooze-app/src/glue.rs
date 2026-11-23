@@ -127,6 +127,36 @@ impl<P: Platform> SwapSigner for LiquidPort<P> {
             guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?.sign_swap_pset(&pset, &mnemonic, &quote)
         }
     }
+
+    fn journal_swap(
+        &self,
+        quote: &AcceptedQuote,
+        signed_pset: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + MaybeSend {
+        let signed = signed_pset.to_owned();
+        let quote = quote.clone();
+        async move {
+            let inner = self.inner()?;
+            let guard = inner.liquid.lock().await;
+            let wallet = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            Ok(Some(wallet.journal_swap(&quote, &signed).await?))
+        }
+    }
+
+    fn journal_swap_outcome(
+        &self,
+        local_id: &str,
+        submitted: std::result::Result<(), String>,
+    ) -> impl Future<Output = ()> + MaybeSend {
+        let local_id = local_id.to_owned();
+        async move {
+            let Ok(inner) = self.inner() else { return };
+            let guard = inner.liquid.lock().await;
+            if let Some(wallet) = guard.as_ref() {
+                wallet.journal_swap_outcome(&local_id, submitted).await;
+            }
+        }
+    }
 }
 
 // ───────────────────────────── peg wallet port

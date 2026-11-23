@@ -41,6 +41,29 @@ pub trait SwapSigner: MaybeSend + MaybeSync {
             self.sign_swap_pset(pset_b64, quote).await
         }
     }
+
+    /// Journals the swap of `quote`, signed as `signed_pset`, before the
+    /// PSET leaves the wallet, and returns the record's id: a kill from then
+    /// on leaves a record the next start reads as unknown. A signer without
+    /// a journal returns `None`. An error stops the swap before submission.
+    fn journal_swap(
+        &self,
+        _quote: &AcceptedQuote,
+        _signed_pset: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + MaybeSend {
+        async { Ok(None) }
+    }
+
+    /// What became of the submission of the journaled swap `local_id`:
+    /// `Ok` when SideSwap accepted it, otherwise why its outcome is unknown.
+    /// Best effort: the swap already left the wallet.
+    fn journal_swap_outcome(
+        &self,
+        _local_id: &str,
+        _submitted: std::result::Result<(), String>,
+    ) -> impl Future<Output = ()> + MaybeSend {
+        async {}
+    }
 }
 
 /// A swap mapped onto a SideSwap market.
@@ -445,9 +468,10 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
     /// Confirms quote `quote_id`: stop quotes, get its PSET, check and sign
     /// it, submit it. The quote must be one of the active intent and within
     /// its time to live; the PSET must match it. Revocation is checked after
-    /// preparation and before submission. Submission errors are ambiguous
-    /// once signed material has been sent. The platform enforces the 60 s
-    /// cap.
+    /// preparation and before submission. The swap is journaled before
+    /// submission. Submission errors are ambiguous once signed material has
+    /// been sent: they become [`Error::SubmissionUnknown`], and the journal
+    /// record unknown, never a plain failure.
     pub async fn execute_swap_authorized(
         &mut self,
         quote_id: u64,
@@ -461,9 +485,13 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         let pset = self.get_quote_pset(quote_id).await?;
         let signed = self.signer.sign_swap_pset_authorized(&pset, &quote, authorize).await?;
         authorize()?;
-        self.client
-            .taker_sign(quote_id, &signed)
-            .await
+        let journaled = self.signer.journal_swap(&quote, &signed).await?;
+        let submitted = self.client.taker_sign(quote_id, &signed).await;
+        if let Some(local_id) = &journaled {
+            let outcome = submitted.as_ref().map(|_| ()).map_err(ToString::to_string);
+            self.signer.journal_swap_outcome(local_id, outcome).await;
+        }
+        submitted
             .map_err(|e| Error::SubmissionUnknown { chain: crate::domain::ChainId::Liquid, message: e.to_string() })
     }
 
