@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../app/env.dart';
 import '../user/providers/user_service_provider.dart'
     show sharedPreferencesProvider;
 import 'analytics.dart';
@@ -23,12 +24,10 @@ class PreferencesConsentStore implements ConsentStore {
 }
 
 final analyticsProvider = ChangeNotifierProvider<AnalyticsController>((ref) {
-  const token = String.fromEnvironment('POSTHOG_TOKEN');
-  const host = String.fromEnvironment('POSTHOG_HOST');
-  const environment = String.fromEnvironment(
-    'ANALYTICS_ENVIRONMENT',
-    defaultValue: 'development',
-  );
+  final env = Env.current;
+  final token = env.posthogToken;
+  final host = env.posthogHost;
+  final environment = env.analyticsEnvironment;
   final supported =
       !kIsWeb &&
       {

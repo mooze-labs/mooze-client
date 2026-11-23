@@ -6,7 +6,6 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart' show MoozeCore;
 import '../../domain/entities/asset.dart';
 import '../../domain/entities/asset_catalog.dart';
 import '../../domain/entities/balance.dart';
-import '../../domain/entities/chain.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/events/transaction_event.dart';
 import '../../domain/repositories/notified_tx_registry.dart';
@@ -48,6 +47,7 @@ import '../../shared/clock/clock.dart';
 import '../../shared/infra/db/providers/app_database_provider.dart';
 import '../../shared/logging/app_logger_bridge.dart';
 import '../../shared/logging/structured_logger.dart';
+import '../env.dart';
 import '../lifecycle/app_lifecycle_controller.dart';
 import '../lifecycle/app_lifecycle_controller_impl.dart';
 import '../lifecycle/app_state.dart';
@@ -122,8 +122,9 @@ final moozeCoreProvider = FutureProvider<MoozeCore>((ref) async {
     // other core call.
     configure: CorePlatformSetup(logger: logger).apply,
   ).openForApp(
-    // The app runs on mainnet only. See `FlutterSecureCredentialStore`.
-    network: AppNetwork.mainnet,
+    // Mainnet only for now (`Env.network`). See
+    // `FlutterSecureCredentialStore`.
+    network: Env.current.network,
     appDatabase: ref.read(appDatabaseProvider),
     transactionDatabase: txDb.db,
   );

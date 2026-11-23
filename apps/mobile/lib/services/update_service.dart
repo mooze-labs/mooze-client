@@ -1,12 +1,8 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:mooze_mobile/app/env.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-
-const String versionDataUrl = String.fromEnvironment(
-  "UPDATE_DATA_URL",
-  defaultValue: "mooze-public.s3.us-east-1.amazonaws.com",
-);
 
 class UpdateData {
   final String currentVersion;
@@ -23,7 +19,7 @@ class UpdateService {
 
   Future<UpdateData> getUpdateData() async {
     final response = await client.get(
-      Uri.https(versionDataUrl, "/app_version.json"),
+      Uri.https(Env.current.updateDataHost, "/app_version.json"),
     );
 
     if (response.statusCode != 200) {
