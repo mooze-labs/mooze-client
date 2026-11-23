@@ -188,27 +188,4 @@ void main() {
       expect(quoteOf(c, Asset.btc).fresh, isFalse, reason: '10 minutes old');
     });
   });
-
-  group('conversion', () {
-    const cases = [
-      // fiat, price per coin, sats
-      (100.0, 500000.0, 20000),
-      (0.01, 500000.0, 2),
-      (1.0, 3.0, 33333333),
-      (0.0, 500000.0, 0),
-      (-5.0, 500000.0, 0),
-      (100.0, 0.0, 0),
-      (100.0, double.nan, 0),
-    ];
-    for (final (fiat, price, sats) in cases) {
-      test('$fiat at $price is $sats sats', () {
-        expect(satsFromFiat(fiat, price), sats);
-      });
-    }
-
-    test('sats back to fiat', () {
-      expect(fiatFromSats(20000, 500000), 100);
-      expect(fiatFromSats(0, 500000), 0);
-    });
-  });
 }

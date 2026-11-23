@@ -16,13 +16,16 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
+import 'package:mooze_mobile/shared/prices/store/price_quote.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
+import 'send_amount_units.dart';
 import 'send_flow_parts.dart';
 
 enum SendConversionType { asset, sats, fiat }
@@ -76,6 +79,15 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
   int? _lastPushedSats;
   bool _suspendOnChanged = false;
 
+  /// The fiat amount last typed, in cents, with the base units it bought
+  /// and the price it bought them at.
+  ///
+  /// Cents to base units and back gives the same cents only while a cent
+  /// buys at least one base unit; above that price, a field redrawn from
+  /// the base units could move by a cent. While the amount and the price
+  /// are the ones it was typed with, the field shows these cents.
+  ({int cents, int units, double price, Currency currency})? _typedFiat;
+
   @override
   void initState() {
     super.initState();
@@ -104,35 +116,46 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
   String _formatDisplay({
     required int sats,
     required SendConversionType mode,
-    required double? price,
+    required Asset asset,
+    required PriceQuote? quote,
   }) {
     switch (mode) {
       case SendConversionType.sats:
         return SatsInputFormatter.formatValue(sats);
       case SendConversionType.asset:
-        return BtcInputFormatter.formatValue(sats / 100000000);
+        return SendAmountUnits.formatAsset(sats, asset);
       case SendConversionType.fiat:
-        if (price == null || price <= 0) return '';
-        return FiatInputFormatter.formatValue(fiatFromSats(sats, price));
+        if (quote == null) return '';
+        final typed = _typedFiat;
+        if (typed != null &&
+            typed.units == sats &&
+            typed.price == quote.price &&
+            typed.currency == quote.currency) {
+          return SendAmountUnits.formatFiat(BigInt.from(typed.cents));
+        }
+        final cents = SendAmountUnits.centsFromUnits(sats, quote, asset);
+        return cents == null ? '' : SendAmountUnits.formatFiat(cents);
     }
   }
 
+  /// The base units [value] stands for in [mode]. No amount yet, such as an
+  /// empty field or a fiat amount without a fresh quote, is 0.
   int _parseToSats({
     required String value,
     required SendConversionType mode,
-    required double? price,
+    required Asset asset,
+    required PriceQuote? quote,
   }) {
     if (value.isEmpty) return 0;
     switch (mode) {
       case SendConversionType.sats:
         return SatsInputFormatter.parseValue(value);
       case SendConversionType.asset:
-        final assetValue = double.tryParse(value.replaceAll(',', '.')) ?? 0.0;
-        if (assetValue <= 0) return 0;
-        return (assetValue * 100000000).toInt();
+        return SendAmountUnits.parseAsset(value, asset) ?? 0;
       case SendConversionType.fiat:
-        if (price == null || price <= 0) return 0;
-        return satsFromFiat(FiatInputFormatter.parseValue(value), price);
+        final cents = SendAmountUnits.parseFiat(value);
+        if (cents == null || quote == null) return 0;
+        return SendAmountUnits.unitsFromCents(cents, quote, asset) ?? 0;
     }
   }
 
@@ -147,11 +170,12 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     }
   }
 
-  /// The price a fiat amount converts with: only a quote at most five
-  /// minutes old, in the current currency. Otherwise none, and fiat input
-  /// is off.
-  double? _priceFor(Asset asset) =>
-      ref.read(conversionQuoteProvider(asset)).price;
+  /// The quote a fiat amount converts with: only one at most five minutes
+  /// old, in the current currency. Otherwise none, and fiat input is off.
+  PriceQuote? _quoteFor(Asset asset) {
+    final conversion = ref.read(conversionQuoteProvider(asset));
+    return conversion.fresh ? conversion.quote : null;
+  }
 
   /// Leaves fiat input once the price for it is known to be missing or
   /// old. The amount in base units stays; it shows in the asset instead.
@@ -178,9 +202,13 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     final sats = ref.read(amountStateProvider);
     final mode = ref.read(sendConversionTypeProvider);
     final asset = ref.read(selectedAssetProvider);
-    final price = _priceFor(asset);
 
-    final display = _formatDisplay(sats: sats, mode: mode, price: price);
+    final display = _formatDisplay(
+      sats: sats,
+      mode: mode,
+      asset: asset,
+      quote: _quoteFor(asset),
+    );
     if (_textController.text != display) {
       _suspendOnChanged = true;
       _textController.text = display;
@@ -204,9 +232,27 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
 
     final mode = ref.read(sendConversionTypeProvider);
     final asset = ref.read(selectedAssetProvider);
-    final price = _priceFor(asset);
+    final quote = _quoteFor(asset);
 
-    final sats = _parseToSats(value: value, mode: mode, price: price);
+    final sats = _parseToSats(
+      value: value,
+      mode: mode,
+      asset: asset,
+      quote: quote,
+    );
+    // Cents that buy nothing are not kept: the field then shows the 0
+    // that would be sent.
+    final cents = mode == SendConversionType.fiat
+        ? SendAmountUnits.parseFiat(value)
+        : null;
+    _typedFiat = cents != null && quote != null && sats > 0
+        ? (
+            cents: cents,
+            units: sats,
+            price: quote.price,
+            currency: quote.currency,
+          )
+        : null;
 
     _lastPushedSats = sats;
     ref.read(amountStateProvider.notifier).state = sats;
@@ -218,11 +264,12 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
 
   void _setMaxAmount(Asset asset, int satsAmount) {
     _lastPushedSats = null;
+    _typedFiat = null;
     ref.read(amountStateProvider.notifier).state = satsAmount;
     ref.read(maxSendRequestedProvider.notifier).state = true;
 
     final mode = ref.read(sendConversionTypeProvider);
-    if (mode == SendConversionType.fiat && _priceFor(asset) == null) {
+    if (mode == SendConversionType.fiat && _quoteFor(asset) == null) {
       ref.read(sendConversionTypeProvider.notifier).state =
           SendConversionType.sats;
     }
@@ -234,7 +281,10 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     final t = AppLocalizations.of(context);
 
     ref.listen<int>(amountStateProvider, (_, next) {
-      if (next != _lastPushedSats) _scheduleResync();
+      if (next == _lastPushedSats) return;
+      // Set from elsewhere: the cents typed before no longer apply.
+      _typedFiat = null;
+      _scheduleResync();
     });
     ref.listen<SendConversionType>(
       sendConversionTypeProvider,
@@ -255,7 +305,6 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     final validationState = ref.watch(sendValidationControllerProvider);
     final conversionType = ref.watch(sendConversionTypeProvider);
     final amountInSats = ref.watch(amountStateProvider);
-    final btcAmount = amountInSats / 100000000;
 
     SendValidationError? amountError;
     for (final error in validationState.shownErrors) {
@@ -325,7 +374,7 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
                         key: const ValueKey('info'),
                         network: selectedNetwork,
                         selectedAsset: selectedAsset,
-                        btcAmount: btcAmount,
+                        units: amountInSats,
                       )
                     : const SizedBox(
                         key: ValueKey('none'),
@@ -629,13 +678,13 @@ class _InlineError extends StatelessWidget {
 class _InfoBlock extends StatelessWidget {
   final Blockchain network;
   final Asset selectedAsset;
-  final double btcAmount;
+  final int units;
 
   const _InfoBlock({
     super.key,
     required this.network,
     required this.selectedAsset,
-    required this.btcAmount,
+    required this.units,
   });
 
   @override
@@ -644,10 +693,7 @@ class _InfoBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SendConversionPreview(
-          selectedAsset: selectedAsset,
-          assetAmount: btcAmount,
-        ),
+        SendConversionPreview(selectedAsset: selectedAsset, units: units),
         _ValidationChip(network: network),
       ],
     );
