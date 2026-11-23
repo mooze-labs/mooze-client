@@ -17,6 +17,7 @@ import '../../features/wallet/data/storage/pending_transaction_storage.dart';
 import '../../features/wallet/domain/usecases/delete_wallet.dart';
 import '../../features/wallet/presentation/providers/pending_swaps_provider.dart';
 import '../../services/app_logger_service.dart';
+import '../../services/auth.dart';
 import '../../shared/analytics/providers.dart';
 import '../../shared/authentication/providers.dart';
 import '../../shared/authentication/providers/biometric_service_provider.dart';
@@ -176,7 +177,9 @@ List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
 List<WalletCleanupStep> buildLegacyCleanupHooks() {
   return [
     WalletCleanupStep('pin', () async {
-      // The PIN hash, the legacy salt and the PIN lockout.
+      // The unlock session of the removed PIN, then the PIN hash, the
+      // legacy salt and the PIN lockout.
+      await AuthenticationService().invalidateSession();
       final pin = PinService(
         keyStore: KeyStoreImpl(),
         kdf: const CorePinKdf(),

@@ -279,10 +279,14 @@ void main() {
       expect(sink.resets, 1);
     });
 
-    test('the PIN step reports a PIN it could not delete', () async {
+    test('the PIN step ends the unlock session, and reports a PIN it could '
+        'not delete', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('lastAuthTime', 1);
       // No secure storage on the test host: the delete fails.
       final pin = buildLegacyCleanupHooks().singleWhere((s) => s.name == 'pin');
       await expectLater(pin(), throwsStateError);
+      expect(prefs.containsKey('lastAuthTime'), isFalse);
     });
   });
 }
