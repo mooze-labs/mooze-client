@@ -466,23 +466,35 @@ mod tests {
         };
         let never_sent = fund("o-never-sent", "t1");
         let later = fund("o-later", "t2");
+        let last = fund("o-last", "t3");
         block_on(journal.record_outcome(&never_sent, OperationState::NotSent)).unwrap();
 
         let tracked = block_on(app.peg_restore("w1".into())).unwrap();
 
-        assert_eq!(tracked.iter().map(|p| p.order_id.as_str()).collect::<Vec<_>>(), ["o-later"]);
+        let mut ids: Vec<_> = tracked.iter().map(|p| p.order_id.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["o-last", "o-later"]);
         assert_eq!(block_on(store.get("o-never-sent")).unwrap().unwrap().status, "failed");
 
-        // The other one is proven unsent while tracked.
+        // Proven unsent while tracked: the next restore ends it.
         block_on(journal.record_outcome(&later, OperationState::NotSent)).unwrap();
+        let tracked = block_on(app.peg_restore("w1".into())).unwrap();
+        let phase = |pegs: &[TrackedPegDto], id: &str| pegs.iter().find(|p| p.order_id == id).map(|p| p.phase);
+        assert_eq!(phase(&tracked, "o-later"), Some(PegPhaseDto::Failed));
+        assert_eq!(phase(&tracked, "o-last"), Some(PegPhaseDto::Detected));
+        assert_eq!(block_on(store.get("o-later")).unwrap().unwrap().status, "failed");
+
+        // And the next refresh.
+        block_on(journal.record_outcome(&last, OperationState::NotSent)).unwrap();
         block_on(app.sideswap_connect("key".into(), None)).unwrap();
 
         let refresh = block_on(app.peg_refresh_due("w1".into())).unwrap();
 
-        assert_eq!(refresh.changed, ["o-later"]);
+        assert_eq!(refresh.changed, ["o-last"]);
         assert_eq!(refresh.finished.len(), 1);
+        assert_eq!(refresh.finished[0].order_id, "o-last");
         assert_eq!(refresh.finished[0].phase, PegPhaseDto::Failed);
-        assert_eq!(refresh.pegs[0].phase, PegPhaseDto::Failed);
-        assert_eq!(block_on(store.get("o-later")).unwrap().unwrap().status, "failed");
+        assert_eq!(phase(&refresh.pegs, "o-last"), Some(PegPhaseDto::Failed));
+        assert_eq!(block_on(store.get("o-last")).unwrap().unwrap().status, "failed");
     }
 }
