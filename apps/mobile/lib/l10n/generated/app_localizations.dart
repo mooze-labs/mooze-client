@@ -5350,6 +5350,18 @@ abstract class AppLocalizations {
   /// **'Uma ou mais palavras estão incorretas. Tente novamente.'**
   String get setup_confirm_seed_error;
 
+  /// No description provided for @setup_phrase_save_error.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a frase de recuperação neste aparelho.'**
+  String get setup_phrase_save_error;
+
+  /// No description provided for @setup_phrase_save_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get setup_phrase_save_retry;
+
   /// No description provided for @setup_seed_word_label.
   ///
   /// In pt, this message translates to:

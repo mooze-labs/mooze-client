@@ -2965,6 +2965,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'One or more words are incorrect. Try again.';
 
   @override
+  String get setup_phrase_save_error =>
+      'The recovery phrase could not be saved on this device.';
+
+  @override
+  String get setup_phrase_save_retry => 'Try again';
+
+  @override
   String setup_seed_word_label(int position) {
     return 'Word #$position: ';
   }

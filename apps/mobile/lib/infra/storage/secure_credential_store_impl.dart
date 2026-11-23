@@ -84,6 +84,9 @@ class FlutterSecureCredentialStore implements SecureCredentialStore {
       if (mnemonicKey == MnemonicPrefetch.key) {
         MnemonicPrefetch.clear();
       }
+      // The import goes on to the PIN only once the storage gives the
+      // phrase back.
+      await _storage.expectStored(mnemonicKey, credentials.mnemonic);
       return const Right(unit);
     } catch (e, st) {
       return Left(CredentialFailure('save failed: $e', cause: e, stackTrace: st));

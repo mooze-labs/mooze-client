@@ -1313,6 +1313,8 @@
   "setup_confirm_seed_highlight": "Segurança",
   "setup_confirm_seed_subtitle": "Selecione as palavras na ordem correta para confirmar sua frase de recuperação.",
   "setup_confirm_seed_error": "Uma ou mais palavras estão incorretas. Tente novamente.",
+  "setup_phrase_save_error": "Não foi possível salvar a frase de recuperação neste aparelho.",
+  "setup_phrase_save_retry": "Tentar de novo",
   "setup_seed_word_label": "Palavra #{position}: ",
   "@setup_seed_word_label": {
     "placeholders": {
