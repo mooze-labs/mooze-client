@@ -290,8 +290,13 @@ void main() {
     expect(await container.read(bitcoinSendFeeRateProvider.future), 3);
     expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
 
-    // A retry that fails again keeps the rate in the field.
+    // A retry that takes a while and fails again: the field leaves while
+    // the rates load, and comes back with the rate.
+    source.delay = const Duration(seconds: 2);
     await tester.tap(find.text(t.common_retry));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ManualFeeRateOption), findsNothing);
     await tester.pumpAndSettle();
     expect(source.fetches, 2);
     expect(find.byType(ManualFeeRateOption), findsOneWidget);
@@ -347,12 +352,16 @@ class _Flaky implements FeeProvider {
   bool up = false;
   int fetches = 0;
 
+  /// How long a fetch takes.
+  Duration delay = Duration.zero;
+
   @override
   String get providerName => 'flaky';
 
   @override
   Future<BitcoinFeeEstimate?> fetchFeeEstimate() async {
     fetches++;
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     return up ? fixedBitcoinFees() : null;
   }
 }
