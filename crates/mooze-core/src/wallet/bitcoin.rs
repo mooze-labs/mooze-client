@@ -330,11 +330,16 @@ fn check_request(request: &SendRequest, verb: &str) -> Result<()> {
 
 /// Builds an unsigned PSBT.
 ///
-/// `drain` or `subtract_fee_from_amount` drains the whole wallet to the
-/// destination and ignores `amount_sat`. The fee rate keeps its fraction
+/// `drain` drains the whole wallet to the destination and ignores
+/// `amount_sat`. The fee rate keeps its fraction
 /// (see [`fee_rate_from_sat_per_vb`]). A request without one fails with
 /// [`Error::FeeRateRequired`] before anything is built: BDK would use its
 /// default of 1 sat/vB, a rate the user never saw.
+///
+/// `subtract_fee_from_amount` fails with [`Error::InvalidInput`] before
+/// anything is built. BDK cannot take the fee out of one recipient's
+/// amount, and building it as a drain sent the whole wallet instead of the
+/// amount asked.
 ///
 /// `reserved` holds the outpoints of sends that may already be on the
 /// network: they are never selected, even for a drain.
@@ -343,13 +348,16 @@ pub fn build_psbt(
     request: &SendRequest,
     reserved: &[bdk_wallet::bitcoin::OutPoint],
 ) -> Result<Psbt> {
+    if request.subtract_fee_from_amount {
+        return Err(Error::invalid("subtract_fee_from_amount is not supported; drain sends the whole balance"));
+    }
     let script = destination_script(wallet, request)?;
     let rate = request.fee_rate_override_sat_per_vbyte.ok_or(Error::FeeRateRequired)?;
     let mut builder = wallet.build_tx();
     if !reserved.is_empty() {
         builder.unspendable(reserved.to_vec());
     }
-    if request.drain || request.subtract_fee_from_amount {
+    if request.drain {
         builder.drain_wallet().drain_to(script);
     } else {
         builder.add_recipient(script, Amount::from_sat(request.amount_sat));
@@ -996,8 +1004,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         if fee > max_fee_sat {
             return Err(Error::FeeLimitExceeded { actual_sat: fee, max_sat: max_fee_sat });
         }
-        let amount =
-            if request.drain || request.subtract_fee_from_amount { drained_amount(&psbt)? } else { request.amount_sat };
+        let amount = if request.drain { drained_amount(&psbt)? } else { request.amount_sat };
         if let Some(expected_sat) = expected_amount_sat {
             if amount != expected_sat {
                 return Err(Error::AmountChanged { expected_sat, actual_sat: amount });
@@ -1091,7 +1098,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             asset_id: None,
             amount_sat,
             fee_sat,
-            drain: request.drain || request.subtract_fee_from_amount,
+            drain: request.drain,
             inputs,
             expires_at_ms,
         })
@@ -1556,12 +1563,46 @@ mod tests {
         assert!(p.drain);
         assert_eq!(p.amount_sat, 100_000 - p.network_fee_sat);
         let mut drain = SendRequest::new(ChainId::Bitcoin, dest, 0);
-        drain.subtract_fee_from_amount = true;
+        drain.drain = true;
         drain.fee_rate_override_sat_per_vbyte = Some(3.0);
         let (tx, fee) = block_on(w.build_signed(&drain)).unwrap();
         assert_eq!(tx.output.len(), 1);
         assert_eq!(tx.output[0].value.to_sat(), 100_000 - fee);
         assert_eq!(fee, p.network_fee_sat);
+    }
+
+    // Taking the fee out of an amount is refused on every path, before
+    // anything is built or journaled. Before, it drained the wallet: asked
+    // to send 30 000 of 100 000, it sent 100 000 minus the fee.
+    #[test]
+    fn a_send_that_subtracts_its_fee_is_refused_and_never_drains() {
+        let kv = MemoryKv::new();
+        let mut w = connect(kv.clone());
+        fund(&mut w, 100_000);
+        let mut req = SendRequest::new(ChainId::Bitcoin, "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g", 30_000);
+        req.fee_rate_override_sat_per_vbyte = Some(2.0);
+        req.subtract_fee_from_amount = true;
+        // A drain already pays its fee from what it sends: the flag is
+        // refused there too, rather than silently ignored.
+        let mut drain = req.clone();
+        drain.drain = true;
+        let refused = |e: Error| matches!(&e, Error::InvalidInput(m) if m.contains("subtract_fee_from_amount"));
+
+        for r in [&req, &drain] {
+            assert!(refused(block_on(w.estimate_fee(r)).unwrap_err()));
+            assert!(refused(block_on(w.prepare_exact_send(r)).unwrap_err()));
+            assert!(refused(block_on(w.prepare_draft(r)).unwrap_err()));
+            assert!(refused(block_on(w.build_signed(r)).unwrap_err()));
+            assert!(refused(block_on(w.send_onchain(r)).unwrap_err()));
+        }
+
+        assert!(block_on(OperationJournal::new(kv, At(1_000)).list()).unwrap().is_empty());
+        // The same amount without the flag: exactly that amount, with change.
+        req.subtract_fee_from_amount = false;
+        let (tx, fee) = block_on(w.build_signed(&req)).unwrap();
+        assert_eq!(tx.output.len(), 2);
+        assert!(tx.output.iter().any(|o| o.value.to_sat() == 30_000));
+        assert_eq!(tx.output.iter().map(|o| o.value.to_sat()).sum::<u64>(), 100_000 - fee);
     }
 
     /// Sends from a wallet funded with one output, through the real Electrum

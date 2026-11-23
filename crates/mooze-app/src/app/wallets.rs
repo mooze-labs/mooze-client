@@ -520,6 +520,40 @@ mod tests {
         }
     }
 
+    // The hosts pass the flag through untouched; the core refuses it on
+    // both chains, before anything is built, as an invalid input.
+    #[test]
+    fn a_send_that_subtracts_its_fee_is_refused_on_both_chains() {
+        let (app, _plat) = open_test_app();
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        let liquid_dest =
+            block_on(app.liquid_derived_addresses(KeychainDto::External, 1, 1)).unwrap()[0].address.clone();
+        let request = |destination: String| SendRequestDto {
+            destination,
+            amount_sat: 1_000,
+            asset_id: None,
+            fee_priority: FeePriorityDto::Medium,
+            label: None,
+            subtract_fee_from_amount: true,
+            fee_rate_override_sat_per_vbyte: Some(2.0),
+            drain: false,
+        };
+        let btc = request("bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g".into());
+        let lbtc = request(liquid_dest);
+        let check = |err: AppError| {
+            assert_eq!(err.code, ErrorCode::InvalidInput, "{err}");
+            assert!(err.message.contains("subtract_fee_from_amount"), "{err}");
+        };
+
+        check(block_on(app.bitcoin_prepare_send(btc.clone())).unwrap_err());
+        check(block_on(app.bitcoin_estimate_fee(btc.clone())).unwrap_err());
+        check(block_on(app.prepare_desktop_send(ChainDto::Bitcoin, btc)).unwrap_err());
+        check(block_on(app.liquid_prepare_send(lbtc.clone())).unwrap_err());
+        check(block_on(app.liquid_estimate_fee(lbtc.clone())).unwrap_err());
+        check(block_on(app.prepare_desktop_send(ChainDto::Liquid, lbtc)).unwrap_err());
+    }
+
     // A draft id the wallet did not build (another wallet, an earlier run)
     // signs nothing, and says why with its own tag.
     #[test]
