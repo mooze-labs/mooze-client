@@ -112,6 +112,24 @@ class FakePegOrchestrator implements PegOrchestrator {
     return TaskEither(() => onExecute(direction, amountSat));
   }
 
+  /// The orders [storedPegs] answers with, oldest first.
+  List<StoredPeg> stored = [];
+
+  /// When set, [storedPegs] fails with it.
+  PegError? storedError;
+
+  /// How many times the stored orders were read.
+  int storedReads = 0;
+
+  @override
+  TaskEither<PegError, List<StoredPeg>> storedPegs() {
+    storedReads++;
+    final error = storedError;
+    return error == null
+        ? TaskEither.right(List.of(stored))
+        : TaskEither.left(error);
+  }
+
   /// What [execute] answers, by default a rejection. A test sets it to an
   /// order, to any [PegError] (as [PegUnknownOutcome]), or to wait on a
   /// completer for an order in flight.

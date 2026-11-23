@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
+import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart';
+
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
@@ -660,6 +663,7 @@ void main() {
         breezSwapId: 'wCaunaTNZaHv',
         breezTxId: 'aa' * 32,
         errorMessage: null,
+        pegOrderId: 'order-1',
       );
 
       final round = PendingSwap.fromJson(original.toJson())!;
@@ -675,6 +679,7 @@ void main() {
       expect(round.breezSwapId, original.breezSwapId);
       expect(round.breezTxId, original.breezTxId);
       expect(round.errorMessage, original.errorMessage);
+      expect(round.pegOrderId, original.pegOrderId);
     });
   });
 
@@ -783,6 +788,212 @@ void main() {
       expect(loaded, hasLength(1));
       expect(loaded.single.localId, 'fresh_row');
       container.dispose();
+    });
+
+    // A restart in the middle of a peg may follow its broadcast: the row
+    // comes back unknown, however old, never dropped and never failed.
+    test('a row the app stopped mid-swap comes back unknown, at any age',
+        () async {
+      PendingSwap row(String id, PendingSwapPhase phase, Duration age) =>
+          PendingSwap(
+            localId: id,
+            fromAsset: Asset.lbtc,
+            toAsset: Asset.btc,
+            sentAmount: BigInt.from(30000),
+            estimatedReceivedAmount: BigInt.from(29000),
+            destination: null,
+            phase: phase,
+            createdAt: DateTime.now().subtract(age),
+          );
+      final rows = [
+        row('preparing', PendingSwapPhase.preparing, const Duration(hours: 7)),
+        row('broadcasting', PendingSwapPhase.broadcasting,
+            const Duration(minutes: 1)),
+        row('unknown', PendingSwapPhase.unknown, const Duration(days: 3)),
+        row('old', PendingSwapPhase.broadcasted, const Duration(hours: 7)),
+      ];
+      final container = await _containerWithSeededPrefs({
+        'pending_swaps_v1': '[${rows.map((r) => r.toJsonString()).join(',')}]',
+      });
+
+      final loaded = container.read(pendingSwapsProvider);
+
+      expect({for (final s in loaded) s.localId: s.phase}, {
+        'preparing': PendingSwapPhase.unknown,
+        'broadcasting': PendingSwapPhase.unknown,
+        'unknown': PendingSwapPhase.unknown,
+      });
+      container.dispose();
+    });
+  });
+
+  group('a peg whose funding outcome is unknown', () {
+    late ProviderContainer container;
+    late PendingSwapsNotifier notifier;
+
+    setUp(() async {
+      container = await _containerWithEmptyPrefs();
+      notifier = container.read(pendingSwapsProvider.notifier);
+    });
+
+    tearDown(() => container.dispose());
+
+    /// An unknown peg-out row of 30 000 sats.
+    String unknownRow({String? orderId, String? txid, int amount = 30000}) {
+      final id = notifier.start(
+        fromAsset: Asset.lbtc,
+        toAsset: Asset.btc,
+        sentAmount: BigInt.from(amount),
+        estimatedReceivedAmount: BigInt.from(amount - 1000),
+      );
+      notifier.markUnknown(id, pegOrderId: orderId, fundingTxId: txid);
+      return id;
+    }
+
+    StoredPeg order(
+      String orderId,
+      StoredPegStatus status, {
+      int amount = 30000,
+      PegDirection direction = PegDirection.pegOut,
+      String? txid,
+      String? error,
+      DateTime? createdAt,
+    }) => StoredPeg(
+      orderId: orderId,
+      direction: direction,
+      amountSat: BigInt.from(amount),
+      createdAt: createdAt ?? DateTime.now(),
+      status: status,
+      fundingTxId: txid,
+      errorMessage: error,
+    );
+
+    PendingSwap rowOf(String id) =>
+        container.read(pendingSwapsProvider).firstWhere((s) => s.localId == id);
+
+    test('keeps its order and funding txid, and is never dropped by age', () {
+      final id = unknownRow(orderId: 'order-1', txid: 'funding-tx');
+      expect(rowOf(id).phase, PendingSwapPhase.unknown);
+      expect(rowOf(id).pegOrderId, 'order-1');
+      expect(rowOf(id).breezTxId, 'funding-tx');
+
+      // Rows older than six hours go; this one stays.
+      final old = notifier.state.single.copyWith();
+      notifier.state = [
+        PendingSwap(
+          localId: old.localId,
+          fromAsset: old.fromAsset,
+          toAsset: old.toAsset,
+          sentAmount: old.sentAmount,
+          estimatedReceivedAmount: old.estimatedReceivedAmount,
+          destination: null,
+          phase: old.phase,
+          createdAt: DateTime.now().subtract(const Duration(days: 2)),
+          breezTxId: old.breezTxId,
+          pegOrderId: old.pegOrderId,
+        ),
+      ];
+      notifier.reconcileWith(const []);
+      expect(rowOf(id).phase, PendingSwapPhase.unknown);
+    });
+
+    test('becomes broadcasted once its funding shows in the wallet history',
+        () {
+      final id = unknownRow(orderId: 'order-1', txid: 'funding-tx');
+      notifier.reconcileWith([
+        _tx(
+          id: 'other-tx',
+          amount: 30000,
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.send,
+        ),
+      ]);
+      expect(rowOf(id).phase, PendingSwapPhase.unknown);
+
+      notifier.reconcileWith([
+        _tx(
+          id: 'funding-tx',
+          amount: 30000,
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.send,
+        ),
+      ]);
+
+      expect(rowOf(id).phase, PendingSwapPhase.broadcasted);
+    });
+
+    test('settles against the stored orders, on proof only', () {
+      final noOrder = unknownRow();
+      final failedOrder = unknownRow(orderId: 'failed');
+      final pendingOrder = unknownRow(orderId: 'pending');
+      final doneOrder = unknownRow(orderId: 'done');
+      final missingOrder = unknownRow(orderId: 'not-stored-yet');
+
+      notifier.settleUnknownPegs([
+        order('failed', StoredPegStatus.failed, error: 'não foi enviada'),
+        order('pending', StoredPegStatus.pending, txid: 'funding-tx'),
+        order('done', StoredPegStatus.completed, txid: 'done-tx'),
+      ]);
+
+      // No order of its own: the core records one before any funding, so
+      // nothing left the wallet.
+      expect(rowOf(noOrder).phase, PendingSwapPhase.failed);
+      expect(rowOf(failedOrder).phase, PendingSwapPhase.failed);
+      expect(rowOf(failedOrder).errorMessage, 'não foi enviada');
+      expect(rowOf(pendingOrder).phase, PendingSwapPhase.unknown);
+      expect(rowOf(pendingOrder).breezTxId, 'funding-tx');
+      expect(rowOf(doneOrder).phase, PendingSwapPhase.broadcasted);
+      expect(rowOf(missingOrder).phase, PendingSwapPhase.unknown);
+    });
+
+    test('without its order id, a row takes the stored order that is its own',
+        () {
+      final earlier = DateTime.now().subtract(const Duration(minutes: 5));
+      final mine = unknownRow();
+      notifier.settleUnknownPegs([
+        // Before the row: an older peg.
+        order('older', StoredPegStatus.pending, createdAt: earlier),
+        // Another amount, another direction.
+        order('other-amount', StoredPegStatus.pending, amount: 40000),
+        order(
+          'peg-in',
+          StoredPegStatus.pending,
+          direction: PegDirection.pegIn,
+        ),
+        order('mine', StoredPegStatus.pending, txid: 'funding-tx'),
+      ]);
+
+      expect(rowOf(mine).pegOrderId, 'mine');
+      expect(rowOf(mine).breezTxId, 'funding-tx');
+      expect(rowOf(mine).phase, PendingSwapPhase.unknown);
+
+      // A second row of the same amount does not take an order already
+      // taken: with none left, nothing of it went out.
+      final second = unknownRow();
+      notifier.settleUnknownPegs([
+        order('mine', StoredPegStatus.pending, txid: 'funding-tx'),
+      ]);
+      expect(rowOf(mine).phase, PendingSwapPhase.unknown);
+      expect(rowOf(second).phase, PendingSwapPhase.failed);
+    });
+
+    testWidgets('a failed row still goes after its eight seconds; an unknown '
+        'never', (tester) async {
+      final unknown = unknownRow(orderId: 'order-1');
+      final failed = notifier.start(
+        fromAsset: Asset.btc,
+        toAsset: Asset.lbtc,
+        sentAmount: BigInt.from(20000),
+        estimatedReceivedAmount: BigInt.from(19000),
+      );
+      notifier.markFailed(failed, error: 'refused');
+
+      await tester.pump(const Duration(seconds: 9));
+
+      final ids = container.read(pendingSwapsProvider).map((s) => s.localId);
+      expect(ids, [unknown]);
     });
   });
 }

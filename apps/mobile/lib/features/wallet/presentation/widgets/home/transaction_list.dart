@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/swap/presentation/providers/peg_execution_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
@@ -124,6 +125,9 @@ class _TransactionListState extends ConsumerState<TransactionList> {
     // store catches up. Watching here keeps the listener alive for
     // the lifetime of the home screen.
     ref.watch(pendingSwapsReconciliationProvider);
+    // Settles the conversions whose deposit may be on the network, also
+    // the ones a restart left unknown.
+    ref.watch(unknownPegReconcilerProvider);
 
     return transactionsAsync.when(
       loading: () {

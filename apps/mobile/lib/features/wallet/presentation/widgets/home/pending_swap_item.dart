@@ -183,6 +183,8 @@ String _subtitle(AppLocalizations t, PendingSwapPhase phase) {
       return t.pending_swap_status_failed;
     case PendingSwapPhase.refundable:
       return t.pending_swap_status_refundable;
+    case PendingSwapPhase.unknown:
+      return t.pending_swap_status_unknown;
   }
 }
 

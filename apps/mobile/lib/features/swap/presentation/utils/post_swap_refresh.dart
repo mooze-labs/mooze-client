@@ -134,7 +134,3 @@ class PostSwapEffects {
     });
   }
 }
-
-/// [PostSwapEffects.refresh], from a screen.
-void triggerPostSwapRefresh(WidgetRef ref) =>
-    ref.read(postSwapEffectsProvider).refresh();

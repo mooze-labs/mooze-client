@@ -49,7 +49,12 @@ class _PendingOperationBannerState
               (widget.wallet == null || o.wallet == widget.wallet),
         )
         .firstOrNull;
-    final swap = pending?.kind == OperationKind.assetSwap;
+    final (title, message) = switch (pending?.kind) {
+      OperationKind.assetSwap => (t.swap_unknown_title, t.swap_unknown_body),
+      OperationKind.pegIn ||
+      OperationKind.pegOut => (t.peg_unknown_title, t.peg_unknown_body),
+      _ => (t.ops_unknown_title, t.ops_unknown_body),
+    };
     return SizeFadeSwitcher(
       alignment: Alignment.topCenter,
       child: pending == null
@@ -60,8 +65,8 @@ class _PendingOperationBannerState
               child: SendNotice(
                 icon: PixIcons.info,
                 tone: PixTone.warning,
-                title: swap ? t.swap_unknown_title : t.ops_unknown_title,
-                message: swap ? t.swap_unknown_body : t.ops_unknown_body,
+                title: title,
+                message: message,
                 body: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(

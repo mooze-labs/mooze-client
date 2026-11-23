@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
@@ -45,6 +46,13 @@ enum PendingSwapPhase {
   /// until either the refund BTC lands back in the wallet (reconciler
   /// retires it) or [_maxAge] expires.
   refundable,
+
+  /// The funding may be on the network: no answer settled its broadcast,
+  /// or the app stopped mid-swap. Never evicted by time. It becomes
+  /// [broadcasted] once the funding shows in the wallet history, and
+  /// [failed] once the core proves nothing left the wallet (see
+  /// [PendingSwapsNotifier.settleUnknownPegs]).
+  unknown,
 }
 
 class PendingSwap {
@@ -65,6 +73,9 @@ class PendingSwap {
   // weaker amount + time heuristic.
   final String? swapAddress;
 
+  /// The SideSwap peg order, once known.
+  final String? pegOrderId;
+
   const PendingSwap({
     required this.localId,
     required this.fromAsset,
@@ -78,6 +89,7 @@ class PendingSwap {
     this.breezTxId,
     this.errorMessage,
     this.swapAddress,
+    this.pegOrderId,
   });
 
   bool get isPegOut => fromAsset == Asset.lbtc && toAsset == Asset.btc;
@@ -89,6 +101,7 @@ class PendingSwap {
     String? breezTxId,
     String? errorMessage,
     String? swapAddress,
+    String? pegOrderId,
   }) {
     return PendingSwap(
       localId: localId,
@@ -103,6 +116,7 @@ class PendingSwap {
       breezTxId: breezTxId ?? this.breezTxId,
       errorMessage: errorMessage ?? this.errorMessage,
       swapAddress: swapAddress ?? this.swapAddress,
+      pegOrderId: pegOrderId ?? this.pegOrderId,
     );
   }
 
@@ -126,6 +140,7 @@ class PendingSwap {
         'breezTxId': breezTxId,
         'errorMessage': errorMessage,
         'swapAddress': swapAddress,
+        'pegOrderId': pegOrderId,
       };
 
   /// The stored swap, or `null` when one of its assets is not one Mooze
@@ -149,6 +164,7 @@ class PendingSwap {
       breezTxId: json['breezTxId'] as String?,
       errorMessage: json['errorMessage'] as String?,
       swapAddress: json['swapAddress'] as String?,
+      pegOrderId: json['pegOrderId'] as String?,
     );
   }
 }
@@ -174,6 +190,12 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
   // load (so a stale row from days ago doesn't haunt the home list)
   // and on every `reconcileWith` pass.
   static const _maxAge = Duration(hours: 6);
+
+  /// Phases a swap is in only while its funding call runs.
+  static const _interrupted = {
+    PendingSwapPhase.preparing,
+    PendingSwapPhase.broadcasting,
+  };
 
   // Monotonic counter on top of the timestamp so two starts within
   // the same millisecond get unique ids.
@@ -211,9 +233,16 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
           .whereType<PendingSwap>()
           .toList(growable: false);
       final now = DateTime.now();
-      return list
-          .where((s) => now.difference(s.createdAt) <= _maxAge)
-          .toList(growable: false);
+      return [
+        for (final s in list)
+          // A swap the app stopped in the middle of may have sent its
+          // funding: unknown, never dropped by age.
+          if (_interrupted.contains(s.phase))
+            s.copyWith(phase: PendingSwapPhase.unknown)
+          else if (s.phase == PendingSwapPhase.unknown ||
+              now.difference(s.createdAt) <= _maxAge)
+            s,
+      ];
     } catch (e, st) {
       // Schema change, partial write, or someone tampered with the
       // value — log + drop, never crash on a cold start.
@@ -266,6 +295,7 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
     String localId, {
     String? breezSwapId,
     String? breezTxId,
+    String? pegOrderId,
   }) {
     state = [
       for (final s in state)
@@ -274,11 +304,101 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
             phase: PendingSwapPhase.broadcasted,
             breezSwapId: breezSwapId,
             breezTxId: breezTxId,
+            pegOrderId: pegOrderId,
           )
         else
           s,
     ];
     _persist();
+  }
+
+  /// The funding may be on the network. The row stays until its outcome
+  /// is proven, whatever its age, and offers no retry.
+  void markUnknown(
+    String localId, {
+    String? pegOrderId,
+    String? fundingTxId,
+  }) {
+    state = [
+      for (final s in state)
+        if (s.localId == localId)
+          s.copyWith(
+            phase: PendingSwapPhase.unknown,
+            pegOrderId: pegOrderId,
+            breezTxId: fundingTxId,
+          )
+        else
+          s,
+    ];
+    _persist();
+  }
+
+  /// Settles the unknown rows against the peg orders the core stored.
+  ///
+  /// The core records an order before any of its funding goes out, so a
+  /// row with no order of its own proves nothing left the wallet. A failed
+  /// order fails its row; a completed one went out. A pending order keeps
+  /// its row unknown, with the funding txid it learns.
+  void settleUnknownPegs(List<StoredPeg> stored) {
+    if (!state.any((s) => s.phase == PendingSwapPhase.unknown)) return;
+    final claimed = {
+      for (final s in state)
+        if (s.pegOrderId != null) s.pegOrderId!,
+    };
+    final failed = <String, String?>{};
+    final next = <PendingSwap>[];
+    for (final row in state) {
+      if (row.phase != PendingSwapPhase.unknown) {
+        next.add(row);
+        continue;
+      }
+      final order = row.pegOrderId != null
+          ? stored.where((p) => p.orderId == row.pegOrderId).firstOrNull
+          : _orderOf(row, stored, claimed);
+      if (order == null) {
+        if (row.pegOrderId == null) {
+          failed[row.localId] = null;
+        }
+        next.add(row);
+        continue;
+      }
+      claimed.add(order.orderId);
+      final adopted = row.copyWith(
+        pegOrderId: order.orderId,
+        breezTxId: order.fundingTxId,
+      );
+      switch (order.status) {
+        case StoredPegStatus.pending:
+          next.add(adopted);
+        case StoredPegStatus.completed:
+          next.add(adopted.copyWith(phase: PendingSwapPhase.broadcasted));
+        case StoredPegStatus.failed:
+        case StoredPegStatus.insufficientAmount:
+          next.add(adopted);
+          failed[row.localId] = order.errorMessage;
+      }
+    }
+    state = next;
+    _persist();
+    failed.forEach((localId, error) => markFailed(localId, error: error));
+  }
+
+  /// The order stored for [row]: same direction and amount, created after
+  /// the row, and no other row's.
+  static StoredPeg? _orderOf(
+    PendingSwap row,
+    List<StoredPeg> stored,
+    Set<String> claimed,
+  ) {
+    const grace = Duration(seconds: 5);
+    for (final order in stored) {
+      if (claimed.contains(order.orderId)) continue;
+      if (order.direction.isPegIn != row.isPegIn) continue;
+      if (order.amountSat != row.sentAmount) continue;
+      if (order.createdAt.isBefore(row.createdAt.subtract(grace))) continue;
+      return order;
+    }
+    return null;
   }
 
   void markFailed(String localId, {String? error}) {
@@ -313,7 +433,20 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
 
     final now = DateTime.now();
     final survivors = <PendingSwap>[];
+    var changed = false;
     for (final pending in state) {
+      if (pending.phase == PendingSwapPhase.unknown) {
+        // Never by age: only proof settles it.
+        if (_isReconciled(pending, persisted)) continue;
+        if (_isFundingSeen(pending, persisted)) {
+          // The funding is in the wallet history: it went out.
+          survivors.add(pending.copyWith(phase: PendingSwapPhase.broadcasted));
+          changed = true;
+          continue;
+        }
+        survivors.add(pending);
+        continue;
+      }
       if (now.difference(pending.createdAt) > _maxAge) {
         continue;
       }
@@ -336,7 +469,7 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
       survivors.add(pending);
     }
 
-    if (survivors.length != state.length) {
+    if (changed || survivors.length != state.length) {
       state = survivors;
       _persist();
     }
@@ -378,6 +511,13 @@ bool _isRefundLanded(PendingSwap pending, List<Transaction> persisted) {
     if (_amountsApproxMatch(t.amount, pending.sentAmount, 0.30)) return true;
   }
   return false;
+}
+
+/// The funding transaction of [pending] is in the wallet history.
+bool _isFundingSeen(PendingSwap pending, List<Transaction> persisted) {
+  final txid = pending.breezTxId;
+  if (txid == null) return false;
+  return persisted.any((t) => t.id == txid || t.sendTxId == txid);
 }
 
 bool _isReconciled(PendingSwap pending, List<Transaction> persisted) {

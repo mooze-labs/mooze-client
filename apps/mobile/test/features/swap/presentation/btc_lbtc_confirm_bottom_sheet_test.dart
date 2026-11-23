@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/advanced_settings_provider.dart';
+import 'package:fpdart/fpdart.dart' hide State;
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/peg_error.dart';
 import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/btc_lbtc_confirm_bottom_sheet.dart';
 import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
@@ -29,6 +31,14 @@ PegQuote liveQuote(PegDirection direction, {required int networkFeeSat}) =>
       minimumSat: BigInt.from(direction.isPegIn ? 10000 : 25000),
     );
 
+/// A confirm that records its call and funds nothing.
+Future<Either<PegError, PegExecution>> Function(int?, PegQuote) recording(
+  void Function(int? feeRate, PegQuote quote) record,
+) => (feeRate, quote) async {
+  record(feeRate, quote);
+  return const Left(PegProviderRejected('not in tests'));
+};
+
 void main() {
   late FakePegOrchestrator peg;
 
@@ -38,7 +48,11 @@ void main() {
     WidgetTester tester, {
     required PegQuote quote,
     BitcoinFeeEstimate? feeEstimate,
-    Future<void> Function(int? feeRate, PegQuote quote)? onConfirm,
+    Future<Either<PegError, PegExecution>> Function(
+      int? feeRate,
+      PegQuote quote,
+    )?
+    onConfirm,
     bool lowFeeEnabled = false,
     FeeSpeed? feeSpeed,
   }) async {
@@ -69,7 +83,7 @@ void main() {
               quote: quote,
               feeEstimate: feeEstimate,
               feeSpeed: feeSpeed,
-              onConfirm: onConfirm ?? (feeRate, quote) async {},
+              onConfirm: onConfirm ?? recording((_, _) {}),
             ),
           ),
         ),
@@ -104,7 +118,7 @@ void main() {
         feeEstimate: fixedBitcoinFees(),
         feeSpeed: FeeSpeed.low,
         lowFeeEnabled: true,
-        onConfirm: (feeRate, quote) async => confirmed.add(feeRate),
+        onConfirm: recording((feeRate, _) => confirmed.add(feeRate)),
       );
 
       expect(
@@ -164,8 +178,9 @@ void main() {
         tester,
         quote: quote,
         feeEstimate: fixedBitcoinFees(),
-        onConfirm: (feeRate, quote) async =>
-            confirmed.add((feeRate: feeRate, quote: quote)),
+        onConfirm: recording(
+          (feeRate, quote) => confirmed.add((feeRate: feeRate, quote: quote)),
+        ),
       );
 
       await slideToConfirm(tester);

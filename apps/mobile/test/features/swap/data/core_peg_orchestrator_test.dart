@@ -25,6 +25,7 @@ PegExecutionDto _execution(PegDirectionDto direction) => PegExecutionDto(
         createdAtMs: BigInt.from(1700000000000),
       ),
       fundingTxId: 'funding-tx',
+      outcomeUnknown: false,
     );
 
 void main() {

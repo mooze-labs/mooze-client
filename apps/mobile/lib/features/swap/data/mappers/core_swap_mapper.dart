@@ -112,6 +112,24 @@ PegOrder pegOrderFromDto(PegOrderDto dto) => PegOrder(
 PegExecution pegExecutionFromDto(PegExecutionDto dto) => PegExecution(
       order: pegOrderFromDto(dto.order),
       fundingTxId: dto.fundingTxId,
+      outcomeUnknown: dto.outcomeUnknown,
+    );
+
+/// A stored peg. An unknown status reads as pending: nothing is settled
+/// on a guess.
+StoredPeg storedPegFromDto(PegRecordDto dto) => StoredPeg(
+      orderId: dto.orderId,
+      direction: pegDirectionFromDto(dto.direction),
+      amountSat: dto.amountSat,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(dto.createdAtMs.toInt()),
+      status: switch (dto.status) {
+        'completed' => StoredPegStatus.completed,
+        'failed' => StoredPegStatus.failed,
+        'insufficient_amount' => StoredPegStatus.insufficientAmount,
+        _ => StoredPegStatus.pending,
+      },
+      fundingTxId: dto.fundingTxId,
+      errorMessage: dto.errorMessage,
     );
 
 TrackedPeg trackedPegFromDto(TrackedPegDto dto) => TrackedPeg(

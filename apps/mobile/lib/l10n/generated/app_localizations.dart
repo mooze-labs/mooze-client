@@ -3268,6 +3268,18 @@ abstract class AppLocalizations {
   /// **'Fechar'**
   String get swap_close;
 
+  /// No description provided for @peg_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conversão sem confirmação'**
+  String get peg_unknown_title;
+
+  /// No description provided for @peg_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.'**
+  String get peg_unknown_body;
+
   /// No description provided for @wallet_send_all_info.
   ///
   /// In pt, this message translates to:
@@ -10168,6 +10180,12 @@ abstract class AppLocalizations {
   /// **'Reembolsável'**
   String get converting_details_phase_refundable;
 
+  /// No description provided for @converting_details_phase_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verificando o depósito'**
+  String get converting_details_phase_unknown;
+
   /// No description provided for @converting_details_direction.
   ///
   /// In pt, this message translates to:
@@ -10282,6 +10300,12 @@ abstract class AppLocalizations {
   /// **'A Boltz sinalizou o swap como reembolsável. Toque em \"Obter reembolso\" para enviar os fundos bloqueados de volta para sua carteira.'**
   String get converting_details_explanation_refundable;
 
+  /// No description provided for @converting_details_explanation_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.'**
+  String get converting_details_explanation_unknown;
+
   /// No description provided for @pending_swap_refund_available.
   ///
   /// In pt, this message translates to:
@@ -10317,6 +10341,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Toque para solicitar seu reembolso'**
   String get pending_swap_status_refundable;
+
+  /// No description provided for @pending_swap_status_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verificando se o depósito saiu…'**
+  String get pending_swap_status_unknown;
 
   /// No description provided for @pending_swap_refundable_amount.
   ///

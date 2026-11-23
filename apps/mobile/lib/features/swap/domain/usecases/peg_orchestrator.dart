@@ -34,11 +34,44 @@ class PegQuote {
   }
 }
 
-/// Result of a successfully funded peg.
+/// Result of a funded peg.
 class PegExecution {
-  const PegExecution({required this.order, required this.fundingTxId});
+  const PegExecution({
+    required this.order,
+    required this.fundingTxId,
+    this.outcomeUnknown = false,
+  });
   final PegOrder order;
   final String fundingTxId;
+
+  /// The broadcast of the funding got no answer that settles it: it may
+  /// be on the network. The order stays pending and tracked. Never fund it
+  /// again.
+  final bool outcomeUnknown;
+}
+
+/// Where a stored peg order stands.
+enum StoredPegStatus { pending, completed, failed, insufficientAmount }
+
+/// A peg order as the core stored it for the wallet.
+class StoredPeg {
+  const StoredPeg({
+    required this.orderId,
+    required this.direction,
+    required this.amountSat,
+    required this.createdAt,
+    required this.status,
+    this.fundingTxId,
+    this.errorMessage,
+  });
+
+  final String orderId;
+  final PegDirection direction;
+  final BigInt amountSat;
+  final DateTime createdAt;
+  final StoredPegStatus status;
+  final String? fundingTxId;
+  final String? errorMessage;
 }
 
 /// Drives a peg from quote through funding.
@@ -63,4 +96,8 @@ abstract class PegOrchestrator {
     bool drain = false,
     String? externalPayoutAddress,
   });
+
+  /// The peg orders stored for the wallet, oldest first. The core records
+  /// an order before any of its funding goes out.
+  TaskEither<PegError, List<StoredPeg>> storedPegs();
 }

@@ -267,6 +267,15 @@ class _Status extends StatelessWidget {
           TxStep(t.converting_details_phase_refundable, failed),
         ],
       ),
+      PendingSwapPhase.unknown => (
+        Icons.schedule_rounded,
+        context.appColors.warning,
+        [
+          TxStep(preparing, done),
+          TxStep(t.converting_details_phase_unknown, active),
+          TxStep(awaiting, upcoming),
+        ],
+      ),
     };
 
     return TxStatusPanel(
@@ -386,6 +395,8 @@ String _phaseLabel(AppLocalizations t, PendingSwapPhase phase) {
       return t.converting_details_phase_failed;
     case PendingSwapPhase.refundable:
       return t.converting_details_phase_refundable;
+    case PendingSwapPhase.unknown:
+      return t.converting_details_phase_unknown;
   }
 }
 
@@ -405,5 +416,7 @@ String _explanation(AppLocalizations t, PendingSwap swap) {
       return t.converting_details_explanation_failed;
     case PendingSwapPhase.refundable:
       return t.converting_details_explanation_refundable;
+    case PendingSwapPhase.unknown:
+      return t.converting_details_explanation_unknown;
   }
 }
