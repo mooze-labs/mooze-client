@@ -9,6 +9,7 @@ import 'package:mooze_mobile/features/wallet/di/providers/wallet_repository_prov
 import 'package:mooze_mobile/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 
 /// Coarse grouping of receive-flow failures, kept for logging/telemetry.
 enum ReceiveErrorCategory { connection, amount, asset, generation }
@@ -165,10 +166,12 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
     return const QRGenerationState();
   }
 
+  /// [amountUnits] is the requested amount in base units of [asset]
+  /// (sats for BTC and L-BTC), or null for a request without an amount.
   Future<void> generateQRCode({
     required NetworkType network,
     required Asset asset,
-    double? amount,
+    BigInt? amountUnits,
     String? description,
   }) async {
     state = const AsyncValue.loading();
@@ -181,15 +184,16 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
     log.info(
       'qrGenerationController',
       'generateQRCode network=${network.name} asset=${asset.ticker} '
-          'amountPresent=${amount != null} '
+          'amountPresent=${amountUnits != null} '
           'descriptionPresent=${description != null} '
           'origin=legacy(walletRepositoryProvider in features/wallet/di) '
           'targetRepo=WalletRepositoryImpl(legacy)',
     );
 
     try {
-      if (amount != null && amount > 0) {
-        final validationError = await _validateAmountLimits(amount, network);
+      if (amountUnits != null && amountUnits > BigInt.zero) {
+        final validationError =
+            await _validateAmountLimits(amountUnits, network);
         if (validationError != null) {
           log.warning(
             'qrGenerationController',
@@ -232,20 +236,20 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
       final result = switch (network) {
         NetworkType.bitcoin => _generateBitcoinPaymentRequest(
           walletRepository,
-          amount,
+          amountUnits,
           description,
         ),
         NetworkType.liquid =>
           asset == Asset.btc
               ? _generateLiquidBitcoinPaymentRequest(
                 walletRepository,
-                amount,
+                amountUnits,
                 description,
               )
               : _generateStablecoinPaymentRequest(
                 walletRepository,
                 asset,
-                amount,
+                amountUnits,
                 description,
               ),
         NetworkType.unknown => TaskEither<WalletError, QRGenerationState>.left(
@@ -304,12 +308,9 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
 
   TaskEither<WalletError, QRGenerationState> _generateBitcoinPaymentRequest(
     WalletRepository walletRepository,
-    double? amount,
+    BigInt? amountSats,
     String? description,
   ) {
-    final amountSats =
-        amount != null ? BigInt.from((amount * 100000000).round()) : null;
-
     return walletRepository
         .createBitcoinInvoice(
           Option.fromNullable(amountSats),
@@ -318,12 +319,18 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
         .map((paymentRequest) {
           String displayAddress = paymentRequest.address;
 
-          if (amount != null || description != null) {
+          if (amountSats != null || description != null) {
             final uri = StringBuffer('bitcoin:${paymentRequest.address}');
             final params = <String>[];
 
-            if (amount != null) {
-              final btcAmount = amount.toStringAsFixed(8);
+            if (amountSats != null) {
+              // Plain BTC with all 8 decimals, from the exact sats.
+              final btcAmount = MoneyParser.formatUnits(
+                amountSats,
+                decimals: MoneyParser.decimalsOf(Asset.btc),
+                locale: MoneyLocale.plain,
+                minFractionDigits: MoneyParser.decimalsOf(Asset.btc),
+              );
               params.add('amount=$btcAmount');
             }
 
@@ -350,12 +357,9 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
   TaskEither<WalletError, QRGenerationState>
   _generateLiquidBitcoinPaymentRequest(
     WalletRepository walletRepository,
-    double? amount,
+    BigInt? amountSats,
     String? description,
   ) {
-    final amountSats =
-        amount != null ? BigInt.from((amount * 100000000).round()) : null;
-
     return walletRepository
         .createLiquidBitcoinInvoice(
           Option.fromNullable(amountSats),
@@ -375,12 +379,9 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
   TaskEither<WalletError, QRGenerationState> _generateStablecoinPaymentRequest(
     WalletRepository walletRepository,
     Asset asset,
-    double? amount,
+    BigInt? amountSats,
     String? description,
   ) {
-    final amountSats =
-        amount != null ? BigInt.from((amount * 100000000).round()) : null;
-
     return walletRepository
         .createStablecoinInvoice(
           asset,
@@ -397,7 +398,7 @@ class QRGenerationAsyncNotifier extends AsyncNotifier<QRGenerationState> {
   }
 
   Future<WalletError?> _validateAmountLimits(
-    double amount,
+    BigInt amountUnits,
     NetworkType network,
   ) async {
     try {

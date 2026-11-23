@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_amount_units.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_providers.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_validation_controller.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/qr_generation_provider.dart';
@@ -64,10 +65,28 @@ class _GenerateQRButtonState extends ConsumerState<GenerateQRButton> {
         return;
       }
 
-      double? finalAmount;
+      // The request carries the exact base units of the plain amount. An
+      // amount that does not read is refused, never dropped from the
+      // request; zero is no amount.
+      BigInt? amountUnits;
       if (amountText.isNotEmpty) {
-        finalAmount = double.tryParse(amountText);
+        amountUnits = ReceiveAmountUnits.parsePlain(amountText, selectedAsset);
+        if (amountUnits == null) {
+          if (!mounted) return;
+          AppSnackBar.error(
+            context,
+            AppLocalizations.of(context).wallet_errors_invalid_amount,
+          );
+          return;
+        }
+        if (amountUnits == BigInt.zero) amountUnits = null;
       }
+      // Shown on the QR screen only.
+      final double? finalAmount = amountUnits == null
+          ? null
+          : double.parse(
+              ReceiveAmountUnits.formatPlain(amountUnits, selectedAsset),
+            );
 
       final String? finalDescription = description.isEmpty ? null : description;
 
@@ -76,7 +95,7 @@ class _GenerateQRButtonState extends ConsumerState<GenerateQRButton> {
       await qrController.generateQRCode(
         network: selectedNetwork,
         asset: selectedAsset,
-        amount: finalAmount,
+        amountUnits: amountUnits,
         description: finalDescription,
       );
 
