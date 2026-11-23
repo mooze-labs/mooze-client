@@ -36,8 +36,8 @@ class SendRequest {
   final FeePriority feePriority;
   final String? label;
 
-  /// When true, the absolute fee is deducted from [amountSat] instead of being
-  /// added on top — used for "send max" UX.
+  /// Not supported: the core refuses a request with it set (invalid input),
+  /// before anything is built. For "send max" use [drain].
   final bool subtractFeeFromAmount;
 
   /// Power-user override. When set, the service uses this rate instead of the
@@ -46,8 +46,8 @@ class SendRequest {
 
   /// Drain semantics — service computes max-spendable for `assetId` (or chain
   /// native asset when null) and ignores [amountSat]. The fee is deducted from
-  /// the drained amount the same way [subtractFeeFromAmount] does, but the
-  /// amount itself is service-resolved rather than caller-supplied.
+  /// the drained amount, which is service-resolved rather than
+  /// caller-supplied.
   final bool drain;
 }
 
