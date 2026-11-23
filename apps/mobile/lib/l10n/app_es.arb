@@ -1150,6 +1150,8 @@
   "wallet_delete_done_hint": "Puedes crear o importar una billetera cuando quieras.",
   "wallet_delete_error_title": "No pudimos eliminar tu billetera",
   "wallet_delete_error_body": "Algo salió mal en el camino. Inténtalo de nuevo en unos instantes.",
+  "wallet_delete_partial_title": "Algunos datos no se pudieron eliminar",
+  "wallet_delete_partial_body": "Tu billetera fue eliminada, pero parte de sus datos sigue en este dispositivo. Inténtalo de nuevo para eliminarlos.",
   "send_pix_appbar": "Enviar PIX",
   "send_pix_qr_title": "Escanear QR Code PIX",
   "send_pix_empty_key_error": "Escribe o escanea una clave PIX",

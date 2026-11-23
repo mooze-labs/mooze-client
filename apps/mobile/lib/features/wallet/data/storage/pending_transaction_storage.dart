@@ -64,12 +64,12 @@ class PendingTransactionStorage {
     }
   }
 
+  /// Removes every pending transaction. Throws if they may still be
+  /// stored: the wallet deletion reports it.
   Future<void> clearAll() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_storageKey);
-    } catch (e) {
-      // Silently fail
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.remove(_storageKey)) {
+      throw StateError('pending transactions were not removed');
     }
   }
 

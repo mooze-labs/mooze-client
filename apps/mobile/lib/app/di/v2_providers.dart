@@ -217,9 +217,11 @@ final deleteWalletUseCaseProvider =
     sessionCleanup: buildSessionCleanupHook(ref),
     pixCleanup: buildPixCleanupHook(ref),
     postDeleteHooks: [
+      ...buildWalletDataCleanupSteps(ref),
+      WalletCleanupStep('auth_reset', buildAuthResetHook(ref)),
+      WalletCleanupStep('onboarding', buildOnboardingResetHook(ref)),
+      // Last: the logs also take the lines of the steps above.
       ...buildLegacyCleanupHooks(),
-      buildAuthResetHook(ref),
-      buildOnboardingResetHook(ref),
     ],
   );
 });
@@ -322,7 +324,9 @@ final importWalletUseCaseProvider =
     notifiedTxRegistry: notifiedReg,
     directoryGuard: ref.read(walletDirectoryGuardProvider),
     workingDirs: const ['lwk-db', 'breez', 'bdk-db'],
-    preImportHooks: buildWalletCleanupHooks(ref),
+    preImportHooks: [
+      for (final step in buildWalletCleanupHooks(ref)) step.call,
+    ],
     logger: ref.read(loggerProvider),
   );
 });

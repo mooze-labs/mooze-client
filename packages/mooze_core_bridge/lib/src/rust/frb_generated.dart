@@ -75,7 +75,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1311646392;
+  int get rustContentHash => 1157946415;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -570,6 +570,8 @@ abstract class MoozeCoreLibApi extends BaseApi {
   Future<void> crateApiCoreMoozeCoreSideswapStopQuote({
     required MoozeCore that,
   });
+
+  Future<int> crateApiCoreMoozeCoreWalletForget({required MoozeCore that});
 
   PegAmountValidationDto crateApiSwapPegValidateAmount({
     required PegDirectionDto direction,
@@ -4501,6 +4503,40 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
+  Future<int> crateApiCoreMoozeCoreWalletForget({required MoozeCore that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreWalletForgetConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreWalletForgetConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_wallet_forget",
+        argNames: ["that"],
+      );
+
+  @override
   PegAmountValidationDto crateApiSwapPegValidateAmount({
     required PegDirectionDto direction,
     BigInt? amountSat,
@@ -4522,7 +4558,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 103,
           )!;
         },
         codec: SseCodec(
@@ -4566,7 +4602,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 104,
             port: port_,
           );
         },
@@ -4594,7 +4630,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 105,
           )!;
         },
         codec: SseCodec(
@@ -4628,7 +4664,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 106,
             port: port_,
           );
         },
@@ -4662,7 +4698,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 107,
           )!;
         },
         codec: SseCodec(
@@ -4691,7 +4727,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 108,
           )!;
         },
         codec: SseCodec(
@@ -4717,7 +4753,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 109,
           )!;
         },
         codec: SseCodec(
@@ -4748,7 +4784,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 110,
           )!;
         },
         codec: SseCodec(
@@ -4777,7 +4813,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 111,
           )!;
         },
         codec: SseCodec(
@@ -4804,7 +4840,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 112,
           )!;
         },
         codec: SseCodec(
@@ -4831,7 +4867,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 113,
           )!;
         },
         codec: SseCodec(
@@ -4858,7 +4894,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 114,
           )!;
         },
         codec: SseCodec(
@@ -4885,7 +4921,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 115,
           )!;
         },
         codec: SseCodec(
@@ -4912,7 +4948,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 116,
           )!;
         },
         codec: SseCodec(
@@ -10755,4 +10791,18 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
   /// Stops the quote subscription. Best-effort.
   Future<void> sideswapStopQuote() => MoozeCoreLib.instance.api
       .crateApiCoreMoozeCoreSideswapStopQuote(that: this);
+
+  /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
+  /// and the peg tracking, and deletes the wallet's data from the
+  /// key-value store (transactions, every outgoing operation, pegs, swaps,
+  /// PIX records, the BDK and LWK state). Settings, the merchant catalog
+  /// and the migration marker stay. An operation whose outcome is unknown
+  /// goes too, so it no longer gates the wallet if it is imported again.
+  /// Returns the count of keys deleted.
+  ///
+  /// Call it after the mnemonic is deleted: while one is stored it
+  /// throws `CoreErrorKind.invalidState`. It tries every namespace, then
+  /// throws `CoreErrorKind.storage` if one failed. Safe to call again.
+  Future<int> walletForget() =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreWalletForget(that: this);
 }

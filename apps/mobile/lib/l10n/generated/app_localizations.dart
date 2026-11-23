@@ -5704,6 +5704,18 @@ abstract class AppLocalizations {
   /// **'Algo deu errado no caminho. Tente de novo em instantes.'**
   String get wallet_delete_error_body;
 
+  /// No description provided for @wallet_delete_partial_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alguns dados não foram removidos'**
+  String get wallet_delete_partial_title;
+
+  /// No description provided for @wallet_delete_partial_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua carteira foi deletada, mas parte dos dados dela ainda está neste aparelho. Tente de novo para removê-los.'**
+  String get wallet_delete_partial_body;
+
   /// No description provided for @send_pix_appbar.
   ///
   /// In pt, this message translates to:

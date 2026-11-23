@@ -10,6 +10,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/di/providers/pix_repositor
 import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
+import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -44,7 +45,9 @@ import 'widgets/closing_scene.dart';
 ///
 /// The delete cannot stop halfway, so the screen cannot be left while it
 /// runs. If it fails, the coins come back to the orbit, and a glass panel
-/// offers to try again or to go back.
+/// offers to try again or to go back. If it removed the wallet but left
+/// some of its data, the coins stay gone, and the panel offers to try
+/// again or to go on to the onboarding.
 ///
 /// It deletes only with a valid [authorization], issued after the PIN in
 /// the same flow and redeemed once here. Opened any other way, it deletes
@@ -107,6 +110,12 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
   bool _rejected = false;
   bool _still = false;
   bool _failed = false;
+
+  /// The wallet is gone, but some of its data is still on the device.
+  bool _partial = false;
+
+  /// Set once a delete removed the wallet. A later failure leaves it gone.
+  bool _gone = false;
 
   /// Whether the caption tells that the wallet is deleted.
   bool _done = false;
@@ -212,7 +221,10 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
       final controller = await ref.read(appLifecycleControllerProvider.future);
       final result = await controller.deleteWalletAndReimport();
       if (!mounted) return;
-      result.match((failure) => _fail(failure), (_) => _finish());
+      result.match(
+        (failure) => _fail(failure),
+        (deleted) => deleted.isComplete ? _finish() : _leftBehind(deleted),
+      );
     } catch (error, stackTrace) {
       if (mounted) _fail(error, stackTrace);
     }
@@ -229,6 +241,11 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
         );
     _cancelTimers();
     _spin.stop();
+    if (_gone) {
+      // A retry failed, but the wallet was already removed.
+      setState(() => _partial = true);
+      return;
+    }
     // The wallet is still here: its coins come back to the orbit.
     for (final departure in _departures.values) {
       if (_still) {
@@ -240,9 +257,29 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
     setState(() => _failed = true);
   }
 
+  /// The wallet is deleted, but the steps of [deleted] may have left data.
+  /// The coins stay gone: there is no wallet to come back.
+  void _leftBehind(DeleteWalletResult deleted) {
+    ref.read(loggerProvider).warn('wallet.delete.screen_partial', {
+      'failed_steps': deleted.failedSteps,
+    });
+    _spin.stop();
+    _gone = true;
+    setState(() => _partial = true);
+  }
+
+  /// Leaves the data that could not be removed, and goes on to the end.
+  void _goOn() {
+    setState(() => _partial = false);
+    _finish();
+  }
+
   /// A new attempt, from the panel. It plays the departures again.
   void _tryAgain() {
-    setState(() => _failed = false);
+    setState(() {
+      _failed = false;
+      _partial = false;
+    });
     if (!_still) _spin.repeat();
     _depart();
     _delete();
@@ -340,7 +377,7 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
                   children: [
                     Expanded(
                       child: AnimatedOpacity(
-                        opacity: _failed ? 0.35 : 1,
+                        opacity: _failed || _partial ? 0.35 : 1,
                         duration: Motion.of(context, Motion.durationBase),
                         curve: Motion.curveMove,
                         child: AnimatedBuilder(
@@ -370,8 +407,20 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
                       child: _failed
                           ? _FailurePanel(
                               key: const ValueKey('failure'),
+                              title: t.wallet_delete_error_title,
+                              body: t.wallet_delete_error_body,
                               onRetry: _tryAgain,
-                              onBack: () => context.pop(),
+                              other: t.common_back,
+                              onOther: () => context.pop(),
+                            )
+                          : _partial
+                          ? _FailurePanel(
+                              key: const ValueKey('partial'),
+                              title: t.wallet_delete_partial_title,
+                              body: t.wallet_delete_partial_body,
+                              onRetry: _tryAgain,
+                              other: t.common_continue,
+                              onOther: _goOn,
                             )
                           : AnimatedOpacity(
                               key: const ValueKey('captions'),
@@ -463,12 +512,22 @@ class _Caption extends StatelessWidget {
 }
 
 /// What went wrong, in a glass panel, with the ways forward: try again,
-/// or go back to the delete screen.
+/// or [other]: go back to the delete screen, or on to the onboarding.
 class _FailurePanel extends StatelessWidget {
-  const _FailurePanel({super.key, required this.onRetry, required this.onBack});
+  const _FailurePanel({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.onRetry,
+    required this.other,
+    required this.onOther,
+  });
 
+  final String title;
+  final String body;
   final VoidCallback onRetry;
-  final VoidCallback onBack;
+  final String other;
+  final VoidCallback onOther;
 
   @override
   Widget build(BuildContext context) {
@@ -500,7 +559,7 @@ class _FailurePanel extends StatelessWidget {
             liveRegion: true,
             header: true,
             child: Text(
-              t.wallet_delete_error_title,
+              title,
               textAlign: TextAlign.center,
               style: context.textTheme.titleLarge?.copyWith(
                 color: context.colors.textPrimary,
@@ -510,7 +569,7 @@ class _FailurePanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            t.wallet_delete_error_body,
+            body,
             textAlign: TextAlign.center,
             style: context.textTheme.bodyMedium?.copyWith(
               color: context.colors.textSecondary,
@@ -521,13 +580,13 @@ class _FailurePanel extends StatelessWidget {
           PrimaryButton(text: t.common_retry, onPressed: onRetry),
           const SizedBox(height: 4),
           TextButton(
-            onPressed: onBack,
+            onPressed: onOther,
             style: TextButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
               foregroundColor: context.colors.textPrimary,
             ),
             child: Text(
-              t.common_back,
+              other,
               style: context.textTheme.bodyLarge?.copyWith(
                 fontWeight: FontWeight.w500,
               ),

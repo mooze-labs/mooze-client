@@ -6,7 +6,8 @@ import '../../database_test_helpers.dart';
 
 /// Pins the contract for the wallet-delete database sweep:
 ///   - Transactions, AppLogs and SyncMetadata are wiped clean
-///   - Swaps and Pegs are NOT touched (audit immutability per ADR-008)
+///   - Swaps and Pegs go with the wallet: they are immutable while it
+///     exists (audit immutability per ADR-008), and describe it
 ///   - Per-row deletes for unrelated DAO methods still work as before
 ///
 /// We exercise the DAO methods directly here. The actual `deleteWallet()`
@@ -75,8 +76,8 @@ void main() {
   }
 
   test(
-    'wallet-delete sweep wipes Transactions, AppLogs, SyncMetadata; '
-    'leaves Swaps and Pegs intact',
+    'wallet-delete sweep wipes Transactions, AppLogs, SyncMetadata, Swaps '
+    'and Pegs',
     () async {
       await seedAllTables();
 
@@ -87,26 +88,24 @@ void main() {
       expect(await db.getAllSwaps(walletId: 'wallet-A'), hasLength(1));
       expect(await db.getAllPegs(walletId: 'wallet-A'), hasLength(1));
 
-      // Run the same three calls that deleteWallet() now makes in step 8.
+      // The calls of the wallet deletion (the app database step and the
+      // logs step).
       await db.deleteAllTransactions();
       await db.deleteAllLogs();
       await db.deleteAllSyncMetadata();
+      await db.deleteAllSwaps();
+      await db.deleteAllPegs();
 
-      // Wiped:
       expect(await db.getAllTransactions(), isEmpty);
       expect(await db.getAllLogs(), isEmpty);
       expect(await db.getAllSyncMetadata(), isEmpty);
-
-      // Untouched (audit immutability — ADR-008): the row's walletId
-      // remains 'wallet-A'; a freshly created next wallet would receive a
-      // different walletId and not see this row through scoped queries.
-      expect(await db.getAllSwaps(walletId: 'wallet-A'), hasLength(1));
-      expect(await db.getAllPegs(walletId: 'wallet-A'), hasLength(1));
+      expect(await db.getAllSwaps(walletId: 'wallet-A'), isEmpty);
+      expect(await db.getAllPegs(walletId: 'wallet-A'), isEmpty);
     },
   );
 
   test(
-    'AppDatabase exposes no method that deletes Swaps or Pegs',
+    'AppDatabase deletes Swaps or Pegs only with the whole wallet',
     () {
       // This is a review-checklist test: if a future PR adds a delete
       // method on Swaps or Pegs, the test fails and forces the author to
@@ -127,9 +126,13 @@ void main() {
         'deleteAllLogs',
         'deleteSyncMetadata',
         'deleteAllSyncMetadata',
+        // The wallet deletion only: the rows describe the deleted wallet.
+        'deleteAllSwaps',
+        'deleteAllPegs',
       };
-      // Spot-check that the allowed list does not reference swaps/pegs.
-      for (final name in allowedDeleteMethods) {
+      const walletDeletion = {'deleteAllSwaps', 'deleteAllPegs'};
+      // Spot-check that no other method of the list reaches swaps/pegs.
+      for (final name in allowedDeleteMethods.difference(walletDeletion)) {
         expect(
           name.toLowerCase().contains('swap'),
           isFalse,

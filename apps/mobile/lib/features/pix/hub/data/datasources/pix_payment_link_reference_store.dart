@@ -32,4 +32,11 @@ class PixPaymentLinkReferenceStore {
   Future<void> save(String id, String reference) {
     return _prefs.setString(_key, jsonEncode({...load(), id: reference}));
   }
+
+  /// Forgets every reference, when the wallet is deleted.
+  Future<void> clear() async {
+    if (!await _prefs.remove(_key)) {
+      throw StateError('payment link references were not removed');
+    }
+  }
 }

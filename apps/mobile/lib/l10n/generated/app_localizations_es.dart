@@ -3197,6 +3197,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Algo salió mal en el camino. Inténtalo de nuevo en unos instantes.';
 
   @override
+  String get wallet_delete_partial_title =>
+      'Algunos datos no se pudieron eliminar';
+
+  @override
+  String get wallet_delete_partial_body =>
+      'Tu billetera fue eliminada, pero parte de sus datos sigue en este dispositivo. Inténtalo de nuevo para eliminarlos.';
+
+  @override
   String get send_pix_appbar => 'Enviar PIX';
 
   @override

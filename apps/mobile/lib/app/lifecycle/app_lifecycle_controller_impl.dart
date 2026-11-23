@@ -135,7 +135,7 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
   }
 
   @override
-  Future<Either<Failure, Unit>> deleteWalletAndReimport() async {
+  Future<Either<Failure, DeleteWalletResult>> deleteWalletAndReimport() async {
     logger.info('app.reimport.begin', {});
     // `DeleteWalletUseCase.call()` already runs `sync.stop()` then
     // `boot.shutdown()` before wiping. Calling them here too caused two
@@ -147,9 +147,11 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
       logger.error('app.reimport.delete_failed', {});
       return r;
     }
+    // A partial delete removed the wallet too: only some of its data is
+    // left, which a retry of the delete removes.
     _emit(const AppState(phase: AppPhase.uninitialized));
     logger.info('app.reimport.end', {});
-    return const Right(unit);
+    return r;
   }
 
   void _emit(AppState s) {

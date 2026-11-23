@@ -11,6 +11,7 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_lifecycle_controller.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/delete_wallet_screen.dart';
+import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/slide_to_confirm_button.dart';
 
@@ -27,7 +28,7 @@ void main() {
     lifecycle = _MockLifecycle();
     when(
       () => lifecycle.deleteWalletAndReimport(),
-    ).thenAnswer((_) async => const Right(unit));
+    ).thenAnswer((_) async => const Right(DeleteWalletResult.complete()));
     opened = OpenedRoutes();
   });
 

@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1311646392;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1157946415;
 
 // Section: executor
 
@@ -4860,6 +4860,51 @@ fn wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(
         },
     )
 }
+fn wire__crate__api__core__MoozeCore_wallet_forget_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_wallet_forget",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::core::MoozeCore::wallet_forget(&*api_that_guard).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__swap__peg_validate_amount_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -7641,8 +7686,9 @@ fn pde_ffi_dispatcher_primary_impl(
         99 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
         100 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
         101 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7655,18 +7701,18 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        102 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

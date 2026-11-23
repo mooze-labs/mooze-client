@@ -4,6 +4,7 @@
 //! `async fn`; the host decides which executor polls it. Each wallet sits
 //! behind its own async mutex, so calls on one wallet run one at a time.
 
+mod forget;
 mod ops;
 mod pix;
 mod swap;

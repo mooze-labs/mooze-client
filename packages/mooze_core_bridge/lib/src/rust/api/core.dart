@@ -487,4 +487,17 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Stops the quote subscription. Best-effort.
   Future<void> sideswapStopQuote();
+
+  /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
+  /// and the peg tracking, and deletes the wallet's data from the
+  /// key-value store (transactions, every outgoing operation, pegs, swaps,
+  /// PIX records, the BDK and LWK state). Settings, the merchant catalog
+  /// and the migration marker stay. An operation whose outcome is unknown
+  /// goes too, so it no longer gates the wallet if it is imported again.
+  /// Returns the count of keys deleted.
+  ///
+  /// Call it after the mnemonic is deleted: while one is stored it
+  /// throws `CoreErrorKind.invalidState`. It tries every namespace, then
+  /// throws `CoreErrorKind.storage` if one failed. Safe to call again.
+  Future<int> walletForget();
 }
