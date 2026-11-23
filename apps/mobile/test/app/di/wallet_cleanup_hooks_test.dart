@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/di/wallet_cleanup_hooks.dart';
+import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/database/database.dart';
 import 'package:mooze_mobile/features/setup/presentation/providers/onboarding_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
@@ -252,6 +253,19 @@ void main() {
       final pin = buildLegacyCleanupHooks().singleWhere((s) => s.name == 'pin');
       await expectLater(pin(), throwsStateError);
       expect(prefs.containsKey('lastAuthTime'), isFalse);
+    });
+
+    test('the previous install step ends a pending choice: the next wallet '
+        'is this installation\'s own', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(PreviousInstall.walletPendingKey, true);
+      final step = buildLegacyCleanupHooks().singleWhere(
+        (s) => s.name == 'previous_install',
+      );
+
+      await step();
+
+      expect(PreviousInstall(prefs).walletPending, isFalse);
     });
   });
 }

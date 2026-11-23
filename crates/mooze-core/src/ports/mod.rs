@@ -13,7 +13,9 @@ mod ws;
 
 pub use blocking::{run_blocking, BlockingSpawner};
 pub use clock::Clock;
-pub use http::{HttpClient, HttpMethod, HttpRequest, HttpResponse};
+pub use http::{
+    HttpClient, HttpMethod, HttpRequest, HttpResponse, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS,
+};
 pub use kv::{KvStore, SecureStore};
 pub use task::{Spawner, TaskFuture, Timer};
 pub use ws::{WsConnection, WsConnector, WsMessage};

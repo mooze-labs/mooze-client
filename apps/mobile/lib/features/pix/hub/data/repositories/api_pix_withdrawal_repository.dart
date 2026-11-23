@@ -4,6 +4,7 @@ import 'dart:io' show HttpDate, HttpException;
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/app/env.dart';
+import 'package:mooze_mobile/shared/network/http_timeouts.dart';
 import 'package:mooze_mobile/features/pix/hub/data/pix_api_log.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal.dart';
@@ -66,7 +67,7 @@ class ApiPixWithdrawalRepository implements PixWithdrawalRepository {
     return Dio(
       BaseOptions(
         baseUrl: baseUrl ?? Env.current.backendApiUrl,
-        connectTimeout: const Duration(seconds: 15),
+        connectTimeout: httpConnectTimeout,
         sendTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 30),
         responseType: ResponseType.plain,

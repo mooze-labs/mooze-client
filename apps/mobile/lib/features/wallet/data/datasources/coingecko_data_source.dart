@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:fpdart/fpdart.dart';
 import 'package:http/http.dart' as http;
+import 'package:mooze_mobile/shared/network/http_timeouts.dart';
 
 const coingeckoBaseUrl = 'https://api.coingecko.com/api/v3';
 
@@ -15,11 +16,13 @@ class CoingeckoDataSource {
     String currency,
   ) {
     return TaskEither.tryCatch(() async {
-      final response = await client.get(
-        Uri.parse(
-          '$coingeckoBaseUrl/simple/price?ids=${coins.join(',')}&vs_currencies=$currency',
-        ),
-      );
+      final response = await client
+          .get(
+            Uri.parse(
+              '$coingeckoBaseUrl/simple/price?ids=${coins.join(',')}&vs_currencies=$currency',
+            ),
+          )
+          .timeout(httpRequestTimeout);
       if (response.statusCode == 200) {
         final Map<String, dynamic> rawData = jsonDecode(response.body);
         final Map<String, Map<String, double>> data = {};

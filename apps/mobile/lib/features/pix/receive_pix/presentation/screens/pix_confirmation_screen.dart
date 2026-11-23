@@ -13,6 +13,8 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/pix_deposit_controller_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/pix_cpf_gate.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/pix_deposit_failure_feedback.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/pix_fee_info_card.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/info_tips_section.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/transaction_details_widget.dart';
@@ -116,11 +118,19 @@ class _PixConfirmationScreenState extends ConsumerState<PixConfirmationScreen>
       await minAnimationTime;
 
       result.fold(
-        (err) {
+        (failure) {
           if (!mounted) return;
           setState(() => _isLoading = false);
           loading.fail();
-          AppSnackBar.error(context, err);
+          // The charge may exist: no snack bar that invites a new slide.
+          if (failure.code == PixDepositErrorCode.outcomeUnknown) {
+            PixDepositUnknownDialog.show(context);
+            return;
+          }
+          AppSnackBar.error(
+            context,
+            pixDepositFailureText(AppLocalizations.of(context), failure),
+          );
         },
         (deposit) {
           if (!mounted) return;

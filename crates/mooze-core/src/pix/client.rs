@@ -7,13 +7,18 @@ use std::future::Future;
 use serde::Deserialize;
 
 use crate::api::with_backend_user_agent;
-use crate::ports::{HttpClient, HttpMethod, HttpRequest, MaybeSend, MaybeSync};
+use crate::domain::ChainId;
+use crate::ports::{HttpClient, HttpMethod, HttpRequest, MaybeSend, MaybeSync, DEFAULT_REQUEST_TIMEOUT_MS};
 use crate::{Error, Result};
 
 use super::entities::{NewDepositRequest, PixDepositResponse, PixTransactionDetails};
 
 /// Default backend base URL.
 pub const DEFAULT_BACKEND_URL: &str = "https://api.mooze.app";
+
+/// Timeout of both PIX calls. Set on the requests, so a host whose HTTP
+/// port has no default of its own still bounds them.
+pub const PIX_REQUEST_TIMEOUT_MS: u64 = DEFAULT_REQUEST_TIMEOUT_MS;
 
 /// Supplies the API session JWT. Integration wires it to the auth module.
 pub trait TokenProvider: MaybeSend + MaybeSync {
@@ -56,7 +61,8 @@ impl<H: HttpClient, T: TokenProvider> PixClient<H, T> {
     pub fn create_deposit_request(&self, req: &NewDepositRequest, token: &str) -> Result<HttpRequest> {
         Ok(with_backend_user_agent(
             HttpRequest::json(HttpMethod::Post, format!("{}/v2/transactions", self.base_url), req)?
-                .header("Authorization", format!("Bearer {token}")),
+                .header("Authorization", format!("Bearer {token}"))
+                .timeout_ms(PIX_REQUEST_TIMEOUT_MS),
         ))
     }
 
@@ -70,14 +76,29 @@ impl<H: HttpClient, T: TokenProvider> PixClient<H, T> {
             url.push_str("ids=");
             url.push_str(&percent_encode(id));
         }
-        with_backend_user_agent(HttpRequest::get(url).header("Authorization", format!("Bearer {token}")))
+        with_backend_user_agent(
+            HttpRequest::get(url).header("Authorization", format!("Bearer {token}")).timeout_ms(PIX_REQUEST_TIMEOUT_MS),
+        )
     }
 
     /// Creates a PIX deposit. Only status 200 counts as success.
+    ///
+    /// The request is not idempotent, and the server takes no key for it
+    /// yet. A timeout, the client's or the gateway's (504), can therefore
+    /// come after the server created the deposit: it fails with
+    /// [`Error::SubmissionUnknown`], never with a plain error, and the
+    /// caller must not send the request again on its own. A failure before
+    /// the request (the session token) keeps its own error.
     pub async fn create_deposit(&self, req: &NewDepositRequest) -> Result<PixDepositResponse> {
         let token = self.tokens.token().await?;
         let request = self.create_deposit_request(req, &token)?;
-        let resp = self.http.send(request).await?;
+        let resp = self.http.send(request).await.map_err(|e| match e {
+            Error::Timeout(m) => deposit_outcome_unknown(format!("timeout: {m}")),
+            other => other,
+        })?;
+        if resp.status == 504 {
+            return Err(deposit_outcome_unknown("gateway timeout (http 504)".into()));
+        }
         if resp.status != 200 {
             return Err(Error::Http { status: resp.status, body: resp.text() });
         }
@@ -97,14 +118,27 @@ impl<H: HttpClient, T: TokenProvider> PixClient<H, T> {
     }
 }
 
+/// A deposit request that may have created the deposit. The deposit pays
+/// DePix on Liquid, hence the chain.
+fn deposit_outcome_unknown(message: String) -> Error {
+    Error::SubmissionUnknown { chain: ChainId::Liquid, message: format!("pix deposit: {message}") }
+}
+
 /// User message for a failed deposit creation.
 ///
-// NOTE: the core has one `Timeout` variant, so a connect timeout also gets the "too slow" text.
+// NOTE: the core has one `Timeout` variant, so a connect timeout of the
+// deposit request also counts as unknown, although nothing left.
 pub fn create_deposit_error_message(error: &Error) -> String {
     match error {
         Error::Network(_) => {
             "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.".into()
         }
+        // Not "try again": a second request can create a second deposit.
+        Error::SubmissionUnknown { .. } => concat!(
+            "O servidor demorou muito para responder. O depósito pode ter sido criado, ",
+            "mas o código não chegou ao app. Espere alguns minutos antes de tentar de novo."
+        )
+        .into(),
         Error::Timeout(_) => "O servidor demorou muito para responder. Tente novamente.".into(),
         // A 2xx status other than 200 gets the generic text.
         Error::Http { status, .. } if !(200..300).contains(status) => match status {
@@ -148,6 +182,15 @@ pub(crate) mod tests {
     impl TokenProvider for StaticToken {
         fn token(&self) -> impl Future<Output = Result<String>> + MaybeSend {
             ready(Ok(self.0.to_owned()))
+        }
+    }
+
+    /// Token provider that fails.
+    struct FailingToken(Error);
+
+    impl TokenProvider for FailingToken {
+        fn token(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+            ready(Err(self.0.clone()))
         }
     }
 
@@ -202,6 +245,72 @@ pub(crate) mod tests {
 
         assert!(create_deposit_error_message(&Error::Http { status: 418, body: String::new() }).starts_with("Erro 418"));
         assert!(create_deposit_error_message(&Error::Network("x".into())).starts_with("Não foi possível conectar"));
+    }
+
+    const CREATE_URL: &str = "https://test/v2/transactions";
+
+    fn is_unknown_deposit(err: &Error) -> bool {
+        matches!(err, Error::SubmissionUnknown { chain: ChainId::Liquid, message } if message.starts_with("pix deposit"))
+    }
+
+    #[test]
+    fn both_pix_requests_carry_the_pix_timeout() {
+        assert_eq!(PIX_REQUEST_TIMEOUT_MS, 30_000);
+        let c = client(&MockHttp::new());
+        assert_eq!(c.create_deposit_request(&req(None), "t").unwrap().timeout_ms, Some(PIX_REQUEST_TIMEOUT_MS));
+        assert_eq!(c.deposits_status_request(&["a".into()], "t").timeout_ms, Some(PIX_REQUEST_TIMEOUT_MS));
+    }
+
+    #[test]
+    fn a_deposit_request_that_times_out_has_an_unknown_outcome_and_is_sent_once() {
+        let http = MockHttp::new();
+        http.on_error(HttpMethod::Post, CREATE_URL, Error::Timeout("operation timed out".into()));
+        let err = block_on(client(&http).create_deposit(&req(None))).unwrap_err();
+        assert!(is_unknown_deposit(&err), "{err:?}");
+        assert!(err.to_string().contains("operation timed out"), "the cause stays for the logs: {err}");
+        assert_eq!(http.requests().len(), 1, "never sent again");
+        let text = create_deposit_error_message(&err);
+        assert!(text.contains("pode ter sido criado"), "{text}");
+        assert!(!text.to_lowercase().contains("tente novamente"), "no retry prompt: {text}");
+    }
+
+    #[test]
+    fn a_gateway_timeout_has_an_unknown_outcome_and_other_server_errors_do_not() {
+        let http = MockHttp::new();
+        http.on_raw(HttpMethod::Post, CREATE_URL, 504, "<html>Gateway Timeout</html>");
+        let err = block_on(client(&http).create_deposit(&req(None))).unwrap_err();
+        assert!(is_unknown_deposit(&err), "{err:?}");
+        assert_eq!(http.requests().len(), 1);
+
+        for status in [500, 502, 503] {
+            http.on_json(HttpMethod::Post, CREATE_URL, status, json!({}));
+            let err = block_on(client(&http).create_deposit(&req(None))).unwrap_err();
+            assert!(matches!(err, Error::Http { status: s, .. } if s == status), "{status}: {err:?}");
+        }
+    }
+
+    #[test]
+    fn a_network_failure_and_a_session_timeout_keep_their_own_errors() {
+        let http = MockHttp::new();
+        http.on_error(HttpMethod::Post, CREATE_URL, Error::Network("connection refused".into()));
+        let err = block_on(client(&http).create_deposit(&req(None))).unwrap_err();
+        assert!(matches!(err, Error::Network(_)), "{err:?}");
+
+        // The token comes first: its timeout means nothing was sent.
+        let http = MockHttp::new();
+        let c = PixClient::new(http.clone(), FailingToken(Error::Timeout("auth".into())), "https://test");
+        let err = block_on(c.create_deposit(&req(None))).unwrap_err();
+        assert!(matches!(err, Error::Timeout(_)), "{err:?}");
+        assert!(http.requests().is_empty());
+        assert_eq!(create_deposit_error_message(&err), "O servidor demorou muito para responder. Tente novamente.");
+    }
+
+    #[test]
+    fn a_status_request_that_times_out_stays_a_timeout() {
+        let http = MockHttp::new();
+        http.on_error(HttpMethod::Get, "https://test/transactions/status?ids=d", Error::Timeout("slow".into()));
+        let err = block_on(client(&http).get_deposits_status(&["d".into()])).unwrap_err();
+        assert!(matches!(err, Error::Timeout(_)), "{err:?}");
     }
 
     #[test]

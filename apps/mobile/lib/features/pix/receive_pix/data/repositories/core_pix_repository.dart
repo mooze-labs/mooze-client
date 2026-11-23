@@ -7,6 +7,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/pix/data/mappers/core_pix_mapper.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/data/models/pix_status_event.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -46,13 +47,14 @@ class CorePixRepository implements PixRepository {
   bool get isPolling => _pollTimer?.isActive ?? false;
 
   @override
-  TaskEither<String, PixDeposit> newDeposit(
+  TaskEither<PixDepositFailure, PixDeposit> newDeposit(
     int amountInCents, {
     String? address,
     Asset asset = Asset.depix,
     String? taxIdNumber,
   }) {
-    return _guard((core) async {
+    return TaskEither.tryCatch(() async {
+      final core = await _core;
       final dto = await core.pixCreateDeposit(
         amountInCents: BigInt.from(amountInCents),
         assetId: asset.id,
@@ -71,7 +73,29 @@ class CorePixRepository implements PixRepository {
       );
       _startPolling();
       return deposit;
-    });
+    }, (e, _) => _depositFailure(e));
+  }
+
+  /// The core tags a deposit request that timed out after it left as
+  /// `submissionUnknown`: the deposit may exist on the server.
+  static PixDepositFailure _depositFailure(Object e) {
+    if (e is CoreError) {
+      switch (e.kind) {
+        case CoreErrorKind.submissionUnknown:
+          return PixDepositFailure(
+            PixDepositErrorCode.outcomeUnknown,
+            message: e.message,
+          );
+        case CoreErrorKind.timeout:
+          return PixDepositFailure(
+            PixDepositErrorCode.timeout,
+            message: e.message,
+          );
+        default:
+          break;
+      }
+    }
+    return PixDepositFailure.failed(coreErrorMessage(e));
   }
 
   @override
