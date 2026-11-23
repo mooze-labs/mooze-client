@@ -1,15 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/features/merchant/domain/entities/cart_item_entity.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_formatters.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_screen_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/motion/animated_amount.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-/// Returns [reais] in cents. Merchant Mode keeps sale amounts as doubles.
+/// Returns [reais] in cents, rounded to the nearest cent. Merchant Mode
+/// keeps product prices as doubles of reais typed with two decimals, so
+/// this is the cents typed.
 int merchantCents(double reais) => (reais * 100).round();
+
+/// Cents of the value typed on the Merchant Mode keypad (`20.06`), or 0.
+int merchantTypedCents(String typedValue) =>
+    MoneyParser.tryParseCents(typedValue, locale: MoneyLocale.plain) ?? 0;
+
+/// Cents of a sale of [items]: each line at its unit price in cents times
+/// its quantity, as the charge lists it, so the total is the sum of the
+/// lines shown.
+int merchantSaleCents(Iterable<CartItemEntity> items) => items.fold(
+  0,
+  (sum, item) => sum + merchantCents(item.price) * item.quantity,
+);
 
 /// Formats [amountInCents] as reais without the currency symbol, for
 /// example `1.234,56`. Reais always use the Brazilian format, whatever the

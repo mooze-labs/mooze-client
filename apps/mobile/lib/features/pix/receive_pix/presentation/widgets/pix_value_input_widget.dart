@@ -5,6 +5,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/models/user_levels.dart';
 
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -80,7 +81,7 @@ class _PixDepositAmountInputState extends ConsumerState<PixDepositAmountInput> {
         if (_focusNode.hasFocus) return;
         final formatted = next <= 0
             ? '0,00'
-            : FiatInputFormatter.formatValue(next);
+            : MoneyParser.formatCents(next, locale: MoneyLocale.ptBr);
         if (_controller.text != formatted) {
           _controller.value = TextEditingValue(
             text: formatted,
@@ -205,8 +206,9 @@ class _PixDepositAmountInputState extends ConsumerState<PixDepositAmountInput> {
                       ),
                       inputFormatters: [_PixFiatInputFormatter()],
                       onChanged: (val) {
-                        depositAmountNotifier.state =
-                            FiatInputFormatter.parseValue(val);
+                        depositAmountNotifier.state = depositCentsFromInput(
+                          val,
+                        );
                       },
                       onTapOutside: (_) {},
                       onSubmitted: (_) => _focusNode.unfocus(),

@@ -62,13 +62,14 @@ final depositValidationProvider = Provider<DepositValidation>((ref) {
   );
 });
 
-/// Checks [amountBrl] against the Pix receive limits of the account: the
-/// minimum and the limit per transaction of [levelsAsync].
+/// Checks [amountInCents] against the Pix receive limits of the account:
+/// the minimum and the limit per transaction of [levelsAsync], compared in
+/// whole cents.
 ///
 /// Every screen that receives a Pix uses it, the deposit and the payment
 /// links, so they share one rule.
 DepositValidation validatePixReceiveAmount(
-  double amountBrl,
+  int amountInCents,
   AsyncValue<UserLevelsData> levelsAsync,
 ) {
   final levels = levelsAsync.isLoading || levelsAsync.hasError
@@ -78,7 +79,7 @@ DepositValidation validatePixReceiveAmount(
   // While the levels load, or after a load error, the core treats every
   // positive amount as valid.
   final result = CoreSyncHelpers.instance.pixValidateAmount(
-    amountBrl: amountBrl,
+    amountInCents: amountInCents,
     limits: levels == null
         ? null
         : DepositLimitsDto(

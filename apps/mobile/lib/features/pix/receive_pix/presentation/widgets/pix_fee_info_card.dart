@@ -46,11 +46,11 @@ List<_FeeTier> _localizedTiers(AppLocalizations t) => [
   ),
 ];
 
-/// Index of the fee tier for [amount], or -1 for no amount. The tier rules
-/// run in mooze-core.
-int _activeTierIndex(double amount) =>
+/// Index of the fee tier for [amountInCents], or -1 for no amount. The tier
+/// rules run in mooze-core.
+int _activeTierIndex(int amountInCents) =>
     CoreSyncHelpers.instance
-        .pixFee(amountBrl: amount, hasReferral: false)
+        .pixFee(amountInCents: amountInCents, hasReferral: false)
         .activeTier ??
     -1;
 
@@ -83,7 +83,7 @@ class _PixFeeInfoCardState extends ConsumerState<PixFeeInfoCard> {
     final depositAmount = ref.watch(depositAmountProvider);
     final activeTier = _activeTierIndex(depositAmount);
     final hasReferral = ref.watch(hasReferralProvider).valueOrNull == true;
-    final isFixedFee = depositAmount <= fixedFeeRateThreshold;
+    final isFixedFee = depositAmount <= fixedFeeRateThresholdCents;
     // Discount only applies to percentage-based tiers, not the fixed-fee tier.
     final hasDiscount = hasReferral && !isFixedFee;
 

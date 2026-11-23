@@ -10,6 +10,7 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/add_edit_ite
 import 'package:mooze_mobile/features/merchant/presentation/widgets/items_list_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/keypad_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_confirm_dialog.dart';
+import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_flow_scaffold.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_glass_button.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_header_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_segmented_tabs.dart';
@@ -384,13 +385,13 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
 
   void _adicionarAoTotal() {
     setState(() {
-      double valorAdicionado = double.tryParse(valorDigitado) ?? 0.0;
-      if (valorAdicionado > 0) {
+      final typedCents = merchantTypedCents(valorDigitado);
+      if (typedCents > 0) {
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         final looseLabel = AppLocalizations.of(context).merchant_loose_value;
         ref
             .read(cartControllerProvider.notifier)
-            .updateQuantity(timestamp, looseLabel, valorAdicionado, true);
+            .updateQuantity(timestamp, looseLabel, typedCents / 100, true);
       }
       valorDigitado = '0.00';
     });
@@ -507,38 +508,38 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
 
   void _finalizarVenda() {
     final t = AppLocalizations.of(context);
-    final keypadValue = double.tryParse(valorDigitado) ?? 0.0;
-    final cartTotal = ref.read(cartTotalProvider);
-    final cartItems = ref.read(cartControllerProvider.notifier).cartItems;
-    final totalAmount = cartTotal + keypadValue;
-
-    if (totalAmount <= 0) {
-      AppSnackBar.warning(context, t.merchant_add_item_first);
-      return;
-    }
-
-    if (totalAmount < 20.0) {
-      AppSnackBar.error(context, t.merchant_min_sale_value);
-      return;
-    }
-
-    final items = [...cartItems];
-    if (keypadValue > 0) {
+    final typedCents = merchantTypedCents(valorDigitado);
+    final items = [...ref.read(cartControllerProvider.notifier).cartItems];
+    if (typedCents > 0) {
       items.add(
         CartItemEntity(
           productId: DateTime.now().millisecondsSinceEpoch,
           name: t.merchant_loose_value,
-          price: keypadValue,
+          price: typedCents / 100,
           quantity: 1,
         ),
       );
+    }
+    // The sale is charged in cents, the sum of the lines the charge lists.
+    final amountInCents = merchantSaleCents(items);
+
+    if (amountInCents <= 0) {
+      AppSnackBar.warning(context, t.merchant_add_item_first);
+      return;
+    }
+
+    if (amountInCents < FinalizarVendaButton.minSaleCents) {
+      AppSnackBar.error(context, t.merchant_min_sale_value);
+      return;
     }
 
     Navigator.of(context)
         .push(
           MaterialPageRoute(
-            builder: (context) =>
-                MerchantChargeScreen(totalAmount: totalAmount, items: items),
+            builder: (context) => MerchantChargeScreen(
+              amountInCents: amountInCents,
+              items: items,
+            ),
           ),
         )
         .then((_) {
@@ -677,12 +678,13 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
                   ),
                   Consumer(
                     builder: (context, ref, child) {
-                      final cartTotal = ref.watch(cartTotalProvider);
-                      final keypadValue = double.tryParse(valorDigitado) ?? 0.0;
-                      final effectiveAmount = cartTotal + keypadValue;
+                      final cart = ref.watch(cartControllerProvider);
+                      final saleCents =
+                          merchantSaleCents(cart.values) +
+                          merchantTypedCents(valorDigitado);
                       return FinalizarVendaButton(
                         onPressed: _finalizarVenda,
-                        totalOrderAmount: effectiveAmount,
+                        totalOrderAmount: saleCents / 100,
                         buttonKey: _finalizarVendaKey,
                       );
                     },

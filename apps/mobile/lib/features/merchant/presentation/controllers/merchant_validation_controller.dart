@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_flow_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
 
@@ -46,9 +47,11 @@ class MerchantValidation {
   }
 }
 
-final merchantValidationProvider = Provider.family<MerchantValidation, double>((
+/// Checks a sale of [amountInCents] against the Pix receive limits, compared
+/// in whole cents.
+final merchantValidationProvider = Provider.family<MerchantValidation, int>((
   ref,
-  totalAmount,
+  amountInCents,
 ) {
   final levelsAsync = ref.watch(levelsProvider);
 
@@ -60,20 +63,20 @@ final merchantValidationProvider = Provider.family<MerchantValidation, double>((
     return const MerchantValidation.valid();
   }
 
-  if (totalAmount <= 0) {
+  if (amountInCents <= 0) {
     return const MerchantValidation.valid();
   }
 
   return levelsAsync.when(
     data: (levels) {
-      if (totalAmount < levels.absoluteMinLimit) {
+      if (amountInCents < merchantCents(levels.absoluteMinLimit)) {
         return MerchantValidation.failure(
           MerchantValidationError.belowMinimum,
           levels.absoluteMinLimit,
         );
       }
 
-      if (totalAmount > levels.allowedSpending) {
+      if (amountInCents > merchantCents(levels.allowedSpending)) {
         return MerchantValidation.failure(
           MerchantValidationError.aboveTransaction,
           levels.allowedSpending,

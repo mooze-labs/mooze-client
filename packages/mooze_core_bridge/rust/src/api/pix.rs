@@ -22,18 +22,19 @@ pub fn pix_poll_interval_ms() -> u32 {
     rules::pix_poll_interval_ms()
 }
 
-/// Fee breakdown for `amount_brl`. Pass the asset price in BRL to get the
-/// estimated asset amount.
+/// Fee breakdown for a deposit of `amount_cents`. Pass the asset price in
+/// BRL to get the estimated asset amount.
 #[frb(sync)]
-pub fn pix_fee(amount_brl: f64, has_referral: bool, quote_brl: Option<f64>) -> PixFeeDto {
-    rules::pix_fee(amount_brl, has_referral, quote_brl)
+pub fn pix_fee(amount_cents: u64, has_referral: bool, quote_brl: Option<f64>) -> PixFeeDto {
+    rules::pix_fee(amount_cents, has_referral, quote_brl)
 }
 
-/// Validates a deposit amount in BRL. Pass `None` while the limits load:
-/// every positive amount is then valid, as in Dart.
+/// Validates a deposit amount in cents against the limits in BRL, compared
+/// in whole cents. Pass `None` while the limits load: every positive amount
+/// is then valid.
 #[frb(sync)]
-pub fn pix_validate_amount(amount_brl: f64, limits: Option<DepositLimitsDto>) -> DepositValidationDto {
-    rules::pix_validate_amount(amount_brl, limits)
+pub fn pix_validate_amount(amount_cents: u64, limits: Option<DepositLimitsDto>) -> DepositValidationDto {
+    rules::pix_validate_amount(amount_cents, limits)
 }
 
 /// Validates a CPF (11 digits) or CNPJ (14 digits), masked or raw.

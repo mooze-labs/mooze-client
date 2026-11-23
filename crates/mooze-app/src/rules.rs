@@ -14,9 +14,12 @@ pub fn pix_poll_interval_ms() -> u32 {
     DEPOSIT_POLL_INTERVAL_MS as u32
 }
 
-/// Fee breakdown for `amount_brl`. Pass the asset price in BRL to get the
-/// estimated asset amount.
-pub fn pix_fee(amount_brl: f64, has_referral: bool, quote_brl: Option<f64>) -> PixFeeDto {
+/// Fee breakdown for a deposit of `amount_cents`. Pass the asset price in
+/// BRL to get the estimated asset amount.
+pub fn pix_fee(amount_cents: u64, has_referral: bool, quote_brl: Option<f64>) -> PixFeeDto {
+    // The fee rules take reais. `cents / 100` is the `f64` of the typed
+    // decimal, the value they received before amounts moved to cents.
+    let amount_brl = amount_cents as f64 / 100.0;
     PixFeeDto {
         fee_rate_percent: rules::fee_rate_percent(amount_brl, has_referral),
         fee_amount: rules::fee_amount(amount_brl, has_referral),
@@ -25,16 +28,17 @@ pub fn pix_fee(amount_brl: f64, has_referral: bool, quote_brl: Option<f64>) -> P
             .filter(|q| *q > 0.0)
             .map(|q| rules::estimated_asset_units(amount_brl, has_referral, q)),
         active_tier: rules::active_fee_tier(amount_brl).map(|i| i as u32),
-        amount_in_cents: rules::amount_in_cents(amount_brl),
+        amount_in_cents: amount_cents,
     }
 }
 
-/// Validates a deposit amount in BRL. Pass `None` while the limits load:
-/// every positive amount is then valid, as in Dart.
-pub fn pix_validate_amount(amount_brl: f64, limits: Option<DepositLimitsDto>) -> DepositValidationDto {
+/// Validates a deposit amount in cents against the limits in BRL, compared
+/// in whole cents. Pass `None` while the limits load: every positive amount
+/// is then valid.
+pub fn pix_validate_amount(amount_cents: u64, limits: Option<DepositLimitsDto>) -> DepositValidationDto {
     let limits = limits
         .map(|l| DepositLimits { absolute_min_limit: l.absolute_min_limit, allowed_spending: l.allowed_spending });
-    let v = rules::validate_deposit_amount(amount_brl, limits.as_ref());
+    let v = rules::validate_deposit_amount(amount_cents, limits.as_ref());
     DepositValidationDto {
         is_valid: v.is_valid(),
         error: v.error.map(|e| match e {
@@ -128,8 +132,54 @@ mod tests {
         assert_eq!(tax_id_format("52998224725".into()), "529.982.247-25");
         assert_eq!(tax_id_mask_input("5299822472512345678".into()).len(), 18);
         assert_eq!(pix_poll_interval_ms(), 30_000);
-        assert!(pix_fee(100.0, false, Some(5.0)).estimated_asset_units.is_some());
-        assert!(!pix_validate_amount(0.0, None).is_valid);
+        assert!(pix_fee(10_000, false, Some(5.0)).estimated_asset_units.is_some());
+        assert!(!pix_validate_amount(0, None).is_valid);
         assert!(sideswap_default_url().starts_with("wss://"));
+    }
+
+    /// The fee of every deposit from R$ 0,01 to R$ 5.000,00 in cents is the
+    /// fee the rules give for its reais as typed, and the breakdown keeps
+    /// the cents asked for.
+    #[test]
+    fn pix_fee_in_cents_matches_the_fee_rules_in_reais() {
+        for cents in 1..=500_000u64 {
+            let reais: f64 = format!("{}.{:02}", cents / 100, cents % 100).parse().unwrap();
+            for has_referral in [false, true] {
+                let fee = pix_fee(cents, has_referral, Some(5.0));
+                assert_eq!(fee.amount_in_cents, cents);
+                assert_eq!(fee.fee_amount.to_bits(), rules::fee_amount(reais, has_referral).to_bits(), "{reais}");
+                assert_eq!(
+                    fee.discounted_amount.to_bits(),
+                    rules::discounted_deposit_amount(reais, has_referral).to_bits(),
+                    "{reais}"
+                );
+                assert_eq!(fee.fee_rate_percent, rules::fee_rate_percent(reais, has_referral));
+                assert_eq!(fee.active_tier, rules::active_fee_tier(reais).map(|i| i as u32));
+            }
+        }
+    }
+
+    #[test]
+    fn pix_fee_tiers_at_the_cent_boundaries() {
+        assert_eq!(pix_fee(0, false, None).active_tier, None);
+        assert_eq!(pix_fee(5499, false, None).active_tier, Some(0));
+        assert_eq!(pix_fee(5500, false, None).active_tier, Some(0));
+        assert_eq!(pix_fee(5501, false, None).active_tier, Some(1));
+        assert_eq!(pix_fee(5500, false, None).fee_amount, 2.0);
+        assert_eq!(pix_fee(49_999, false, None).active_tier, Some(1));
+        assert_eq!(pix_fee(50_000, false, None).active_tier, Some(2));
+    }
+
+    #[test]
+    fn pix_validate_amount_checks_the_limits_in_cents() {
+        let limits = Some(DepositLimitsDto { absolute_min_limit: 19.99, allowed_spending: 64.35 });
+        let v = pix_validate_amount(1998, limits);
+        assert_eq!((v.error, v.limit_amount), (Some(DepositValidationErrorDto::BelowMinimum), Some(19.99)));
+        assert!(pix_validate_amount(1999, limits).is_valid);
+        assert!(pix_validate_amount(6435, limits).is_valid);
+        let v = pix_validate_amount(6436, limits);
+        assert_eq!((v.error, v.limit_amount), (Some(DepositValidationErrorDto::AboveTransaction), Some(64.35)));
+        assert!(pix_validate_amount(1, None).is_valid);
+        assert_eq!(pix_validate_amount(0, limits).error, Some(DepositValidationErrorDto::InvalidAmount));
     }
 }

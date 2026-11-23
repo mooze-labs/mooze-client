@@ -115,7 +115,7 @@ impl From<PixStatusEvent> for PixStatusEventDto {
     }
 }
 
-/// Fee breakdown of a deposit amount in BRL (fee card and quote screen).
+/// Fee breakdown of a deposit amount (fee card and quote screen).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
 pub struct PixFeeDto {
@@ -129,7 +129,7 @@ pub struct PixFeeDto {
     pub estimated_asset_units: Option<f64>,
     /// Index into the fee tiers, or `None` for no amount.
     pub active_tier: Option<u32>,
-    /// The amount in cents, truncated like Dart.
+    /// The deposit amount in cents, as given.
     pub amount_in_cents: u64,
 }
 

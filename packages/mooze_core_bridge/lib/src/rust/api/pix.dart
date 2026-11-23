@@ -11,25 +11,26 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 int pixPollIntervalMs() =>
     MoozeCoreLib.instance.api.crateApiPixPixPollIntervalMs();
 
-/// Fee breakdown for `amount_brl`. Pass the asset price in BRL to get the
-/// estimated asset amount.
+/// Fee breakdown for a deposit of `amount_cents`. Pass the asset price in
+/// BRL to get the estimated asset amount.
 PixFeeDto pixFee({
-  required double amountBrl,
+  required BigInt amountCents,
   required bool hasReferral,
   double? quoteBrl,
 }) => MoozeCoreLib.instance.api.crateApiPixPixFee(
-  amountBrl: amountBrl,
+  amountCents: amountCents,
   hasReferral: hasReferral,
   quoteBrl: quoteBrl,
 );
 
-/// Validates a deposit amount in BRL. Pass `None` while the limits load:
-/// every positive amount is then valid, as in Dart.
+/// Validates a deposit amount in cents against the limits in BRL, compared
+/// in whole cents. Pass `None` while the limits load: every positive amount
+/// is then valid.
 DepositValidationDto pixValidateAmount({
-  required double amountBrl,
+  required BigInt amountCents,
   DepositLimitsDto? limits,
 }) => MoozeCoreLib.instance.api.crateApiPixPixValidateAmount(
-  amountBrl: amountBrl,
+  amountCents: amountCents,
   limits: limits,
 );
 

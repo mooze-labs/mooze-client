@@ -4809,13 +4809,13 @@ fn wire__crate__api__pix__pix_fee_impl(
                 flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
             };
             let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_amount_brl = <f64>::sse_decode(&mut deserializer);
+            let api_amount_cents = <u64>::sse_decode(&mut deserializer);
             let api_has_referral = <bool>::sse_decode(&mut deserializer);
             let api_quote_brl = <Option<f64>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok =
-                    Result::<_, ()>::Ok(crate::api::pix::pix_fee(api_amount_brl, api_has_referral, api_quote_brl))?;
+                    Result::<_, ()>::Ok(crate::api::pix::pix_fee(api_amount_cents, api_has_referral, api_quote_brl))?;
                 Ok(output_ok)
             })())
         },
@@ -4886,11 +4886,12 @@ fn wire__crate__api__pix__pix_validate_amount_impl(
                 flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
             };
             let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_amount_brl = <f64>::sse_decode(&mut deserializer);
+            let api_amount_cents = <u64>::sse_decode(&mut deserializer);
             let api_limits = <Option<mooze_app::dto::pix::DepositLimitsDto>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Result::<_, ()>::Ok(crate::api::pix::pix_validate_amount(api_amount_brl, api_limits))?;
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::pix::pix_validate_amount(api_amount_cents, api_limits))?;
                 Ok(output_ok)
             })())
         },

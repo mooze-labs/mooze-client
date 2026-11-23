@@ -17,12 +17,14 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/pix_deposit_controller_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/screens/pix_confirmation_screen.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/pix_value_input_widget.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/pix_charge_payer.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/pix_cpf_config.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_input_screen.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_qr_scene.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/slide_to_confirm_button.dart';
@@ -57,15 +59,15 @@ class _CoreHelpers extends FakeCoreSyncHelpers {
 
   @override
   PixFeeDto pixFee({
-    required double amountBrl,
+    required int amountInCents,
     required bool hasReferral,
     double? quoteBrl,
   }) => PixFeeDto(
     feeRatePercent: 0,
     feeAmount: 0,
-    discountedAmount: amountBrl,
-    activeTier: amountBrl > 0 ? 0 : null,
-    amountInCents: BigInt.from((amountBrl * 100).truncate()),
+    discountedAmount: amountInCents / 100,
+    activeTier: amountInCents > 0 ? 0 : null,
+    amountInCents: BigInt.from(amountInCents),
   );
 }
 
@@ -82,6 +84,19 @@ class _NoPayers implements FavoritePayersRepository {
   @override
   Future<void> clearAll() async {}
 }
+
+/// An account that receives from R$ 20,00 to R$ 3.000,00 per Pix.
+const _levels = UserLevelsData(
+  spendingLevel: 1,
+  levelProgress: 0,
+  allowedSpending: 3000,
+  dailySpending: 0,
+  currentLevelMinLimit: 0,
+  currentLevelMaxLimit: 3000,
+  absoluteMinLimit: 20,
+  absoluteMaxLimit: 3000,
+  remainingLimit: 5000,
+);
 
 /// A sample charge. Its code is not a real Pix code.
 final _deposit = PixDeposit(
@@ -100,13 +115,15 @@ void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
   const step = Duration(milliseconds: 16);
 
-  /// Opens the review of a deposit of R$ 100,00.
+  /// Opens the review of a deposit of R$ 100,00, or, with [amountField],
+  /// an empty amount field with a button to the review.
   Future<void> open(
     WidgetTester tester, {
     required _FakePixRepository repository,
     PixChargePayer payer = PixChargePayer.self,
     bool cpfRequired = false,
     DepositValidation validation = const DepositValidation.valid(),
+    bool amountField = false,
   }) async {
     // The test font draws each glyph as a full square, so the fee rows need
     // more than the width of a phone.
@@ -116,8 +133,22 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final router = GoRouter(
-      initialLocation: '/pix/confirm',
+      initialLocation: amountField ? '/pix' : '/pix/confirm',
       routes: [
+        GoRoute(
+          path: '/pix',
+          builder: (context, _) => Scaffold(
+            body: Column(
+              children: [
+                const PixDepositAmountInput(),
+                TextButton(
+                  onPressed: () => context.push('/pix/confirm'),
+                  child: const Text('review'),
+                ),
+              ],
+            ),
+          ),
+        ),
         GoRoute(
           path: '/pix/confirm',
           builder: (_, _) => PixConfirmationScreen(payer: payer),
@@ -134,13 +165,14 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
-          depositAmountProvider.overrideWith((ref) => 100.0),
+          if (!amountField) depositAmountProvider.overrideWith((ref) => 10000),
+          levelsProvider.overrideWith((ref) async => _levels),
           depositValidationProvider.overrideWithValue(validation),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
           feeRateProvider.overrideWith((ref, amount) async => 0),
           feeAmountProvider.overrideWith((ref, amount) async => 0),
           discountedFeesDepositProvider.overrideWith(
-            (ref, amount) async => amount,
+            (ref, amount) async => amount / 100,
           ),
           hasReferralProvider.overrideWith((ref) async => false),
           pixCpfRequiredProvider.overrideWithValue(cpfRequired),
@@ -211,6 +243,30 @@ void main() {
     await advance(tester, const Duration(seconds: 4));
     expect(find.text('payment deposit-1'), findsOneWidget);
     expect(find.byType(PixQrScene), findsNothing);
+  });
+
+  // 64.35 * 100 is 6434.999… as a double: the old path charged 6434.
+  testWidgets('the charge asks for the cents typed in the amount field', (
+    tester,
+  ) async {
+    final repository = _FakePixRepository(right(_deposit));
+    await open(tester, repository: repository, amountField: true);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '6435');
+    await tester.pump();
+    expect(find.text('64,35'), findsOneWidget);
+    await tester.tap(find.text('review'));
+    await advance(tester, const Duration(seconds: 1));
+    // The review shows the amount that the charge asks for.
+    expect(find.text(t.pix_of_amount('64,35')), findsOneWidget);
+
+    await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
+    await tester.pump();
+    await tester.pump();
+    expect(repository.requests, [(amountInCents: 6435, taxIdNumber: null)]);
+    await advance(tester, const Duration(seconds: 4));
+    expect(find.text('payment deposit-1'), findsOneWidget);
   });
 
   testWidgets('a failed charge shows the error and gives the thumb back, so '

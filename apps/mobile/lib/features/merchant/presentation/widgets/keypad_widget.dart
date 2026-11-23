@@ -63,7 +63,7 @@ class KeypadWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cents = merchantCents(double.tryParse(typedValue) ?? 0);
+    final cents = merchantTypedCents(typedValue);
     final display = Padding(
       key: valueInputKey,
       padding: const EdgeInsets.symmetric(horizontal: gutter),

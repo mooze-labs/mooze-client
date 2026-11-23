@@ -5,24 +5,24 @@ import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'deposit_amount_provider.dart';
 import 'referral_provider.dart';
 
-/// Upper bound of the fixed-fee tier, in BRL. The UI uses it to pick the
-/// fee wording. The fee math runs in mooze-core (`pixFee`).
-const fixedFeeRateThreshold = 55.00;
+/// Upper bound of the fixed-fee tier, in cents (R$ 55,00). The UI uses it
+/// to pick the fee wording. The fee math runs in mooze-core (`pixFee`).
+const fixedFeeRateThresholdCents = 5500;
 
-/// Fee breakdown from mooze-core for a deposit amount in BRL.
-final pixFeeProvider = FutureProvider.autoDispose.family<PixFeeDto, double>((
+/// Fee breakdown from mooze-core for a deposit amount in cents.
+final pixFeeProvider = FutureProvider.autoDispose.family<PixFeeDto, int>((
   ref,
   depositAmount,
 ) async {
   final hasReferral = await ref.read(hasReferralProvider.future);
   return CoreSyncHelpers.instance.pixFee(
-    amountBrl: depositAmount,
+    amountInCents: depositAmount,
     hasReferral: hasReferral,
   );
 });
 
-/// Percent fee rate, after the referral discount.
-final feeRateProvider = FutureProvider.autoDispose.family<double, double>((
+/// Percent fee rate, after the referral discount, for a deposit in cents.
+final feeRateProvider = FutureProvider.autoDispose.family<double, int>((
   ref,
   depositAmount,
 ) async {
@@ -30,8 +30,8 @@ final feeRateProvider = FutureProvider.autoDispose.family<double, double>((
   return fee.feeRatePercent;
 });
 
-/// Fee in BRL.
-final feeAmountProvider = FutureProvider.autoDispose.family<double, double>((
+/// Fee in BRL for a deposit in cents.
+final feeAmountProvider = FutureProvider.autoDispose.family<double, int>((
   ref,
   depositAmount,
 ) async {
@@ -39,9 +39,9 @@ final feeAmountProvider = FutureProvider.autoDispose.family<double, double>((
   return fee.feeAmount;
 });
 
-/// BRL left after fees.
+/// BRL left after fees, for a deposit in cents.
 final discountedFeesDepositProvider = FutureProvider.autoDispose
-    .family<double, double>((ref, depositAmount) async {
+    .family<double, int>((ref, depositAmount) async {
       final fee = await ref.read(pixFeeProvider(depositAmount).future);
       return fee.discountedAmount;
     });

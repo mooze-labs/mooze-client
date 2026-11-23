@@ -36,22 +36,27 @@ class CoreSyncHelpers {
 
   int pixPollIntervalMs() => bridge.pixPollIntervalMs();
 
+  /// Fee breakdown of a deposit of [amountInCents].
   bridge.PixFeeDto pixFee({
-    required double amountBrl,
+    required int amountInCents,
     required bool hasReferral,
     double? quoteBrl,
   }) =>
       bridge.pixFee(
-        amountBrl: amountBrl,
+        amountCents: BigInt.from(amountInCents),
         hasReferral: hasReferral,
         quoteBrl: quoteBrl,
       );
 
+  /// Checks a deposit of [amountInCents] against [limits], in whole cents.
   bridge.DepositValidationDto pixValidateAmount({
-    required double amountBrl,
+    required int amountInCents,
     bridge.DepositLimitsDto? limits,
   }) =>
-      bridge.pixValidateAmount(amountBrl: amountBrl, limits: limits);
+      bridge.pixValidateAmount(
+        amountCents: BigInt.from(amountInCents),
+        limits: limits,
+      );
 
   bridge.PegAmountValidationDto pegValidateAmount({
     required bridge.PegDirectionDto direction,

@@ -50,15 +50,16 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 ///
 
 class MerchantChargeScreen extends ConsumerStatefulWidget {
-  /// Total amount to charge (in BRL)
-  final double totalAmount;
+  /// The sale amount in BRL cents. The QR Code and the payment link charge
+  /// exactly these cents.
+  final int amountInCents;
 
   /// List of cart items being purchased
   final List<CartItemEntity> items;
 
   const MerchantChargeScreen({
     super.key,
-    required this.totalAmount,
+    required this.amountInCents,
     required this.items,
   });
 
@@ -87,7 +88,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkFirstTimeAccess();
       if (mounted) {
-        ref.read(depositAmountProvider.notifier).state = widget.totalAmount;
+        ref.read(depositAmountProvider.notifier).state = widget.amountInCents;
       }
     });
   }
@@ -140,7 +141,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
   }
 
   /// The confirmed sale amount in BRL cents.
-  int get _amountInCents => (widget.totalAmount * 100).round();
+  int get _amountInCents => widget.amountInCents;
 
   /// The link attempt of this sale. Keeping it alive while the screen is
   /// open lets a retry or a second visit reuse the same link.
@@ -269,10 +270,10 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
       text: AppLocalizations.of(context).pix_generating_qr,
     );
 
-    final depositAmount = ref.read(depositAmountProvider);
     final selectedAsset = ref.read(selectedAssetProvider);
 
-    final amountInCents = (depositAmount * 100).toInt();
+    // The sale amount itself: the charge must equal the amount shown.
+    final amountInCents = _amountInCents;
 
     final minAnimationTime = Future.delayed(Duration(milliseconds: 1500));
 
@@ -315,7 +316,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
             context.push("/pix/payment/${deposit.depositId}").then((_) {
               if (mounted) {
                 ref.read(depositAmountProvider.notifier).state =
-                    widget.totalAmount;
+                    _amountInCents;
                 ref.invalidate(pixDepositControllerProvider);
                 ref.invalidate(feeRateProvider);
                 ref.invalidate(feeAmountProvider);
@@ -345,7 +346,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final validation = ref.watch(
-      merchantValidationProvider(widget.totalAmount),
+      merchantValidationProvider(_amountInCents),
     );
     final notice = validation.isValid ? null : validation.localizedMessage(t);
 
@@ -368,7 +369,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
           onBack: () => context.pop(),
           onRetry: () {
             ref.invalidate(pixDepositControllerProvider);
-            ref.invalidate(depositAmountProvider);
+            ref.read(depositAmountProvider.notifier).state = _amountInCents;
           },
           customMessage: t.pix_processing_unavailable,
         ),
