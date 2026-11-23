@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_amount_units.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_providers.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_validation_controller.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
@@ -7,6 +8,7 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 
 /// Controller to manage all conversion logic when receiving
 class ReceiveConversionController extends StateNotifier<void> {
@@ -72,8 +74,15 @@ class ReceiveConversionController extends StateNotifier<void> {
 
       case ReceiveConversionType.sats:
         if (selectedAsset == Asset.btc || selectedAsset == Asset.lbtc) {
-          final btcValue = inputDouble / 100000000;
-          finalValue = btcValue.toString();
+          // Plain digits, never `5e-7`: the request reads this text as
+          // exact base units.
+          final sats = BigInt.tryParse(inputValue);
+          if (sats == null) {
+            ref.read(receiveAmountProvider.notifier).state = '';
+            _clearOtherValueProviders(conversionType);
+            return;
+          }
+          finalValue = ReceiveAmountUnits.formatPlain(sats, selectedAsset);
         } else {
           finalValue = inputValue;
         }
@@ -151,14 +160,16 @@ class ReceiveConversionController extends StateNotifier<void> {
     }
   }
 
-  /// Changes the conversion type and syncs the values
+  /// Changes the conversion type and syncs the values. A stablecoin amount
+  /// shows in the asset field the [locale] way.
   void changeConversionType(
     ReceiveConversionType newType,
-    Asset selectedAsset,
-  ) {
+    Asset selectedAsset, {
+    required MoneyLocale locale,
+  }) {
     ref.read(receiveConversionLoadingProvider.notifier).state = false;
     ref.read(receiveConversionTypeProvider.notifier).state = newType;
-    _syncValuesOnTypeChange(newType, selectedAsset);
+    _syncValuesOnTypeChange(newType, selectedAsset, locale);
   }
 
   void resetForAssetChange() {
@@ -209,6 +220,7 @@ class ReceiveConversionController extends StateNotifier<void> {
   void _syncValuesOnTypeChange(
     ReceiveConversionType newType,
     Asset selectedAsset,
+    MoneyLocale locale,
   ) {
     final currentAssetValue = ref.read(receiveAmountProvider);
     if (currentAssetValue.isEmpty) {
@@ -229,8 +241,12 @@ class ReceiveConversionController extends StateNotifier<void> {
               .read(receiveAssetValueProvider.notifier)
               .state = BtcInputFormatter.formatValue(assetDouble);
         } else {
-          ref.read(receiveAssetValueProvider.notifier).state =
-              currentAssetValue;
+          // The amount is plain (`10.5`); the field shows `10,5` in pt-BR.
+          final units =
+              ReceiveAmountUnits.parsePlain(currentAssetValue, selectedAsset);
+          ref.read(receiveAssetValueProvider.notifier).state = units == null
+              ? ''
+              : ReceiveAmountUnits.formatField(units, selectedAsset, locale);
         }
         break;
 

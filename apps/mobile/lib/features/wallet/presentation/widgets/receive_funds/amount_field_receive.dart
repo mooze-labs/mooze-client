@@ -7,6 +7,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/asset_selector_receive.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/receive_conversion_widgets.dart';
+import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_amount_units.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_controller.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_providers.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_validation_controller.dart';
@@ -14,7 +15,9 @@ import 'package:mooze_mobile/features/wallet/providers/receive_funds/selected_re
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -83,6 +86,7 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
   List<TextInputFormatter> _getInputFormatters(
     Asset? selectedAsset,
     ReceiveConversionType conversionType,
+    MoneyLocale moneyLocale,
   ) {
     if (conversionType == ReceiveConversionType.asset &&
         (selectedAsset == Asset.btc || selectedAsset == Asset.lbtc)) {
@@ -94,12 +98,21 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
     if (conversionType == ReceiveConversionType.fiat) {
       return [FiatInputFormatter()];
     }
-    return [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))];
+    // The field is disabled without an asset.
+    if (selectedAsset == null) return const [];
+    // A stablecoin is typed as the locale writes it: `10,50` in pt-BR.
+    return [
+      DecimalAmountInputFormatter(
+        locale: moneyLocale,
+        decimals: MoneyParser.decimalsOf(selectedAsset),
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    final moneyLocale = MoneyLocale.of(t.localeName);
 
     // Sync the controller from the active value provider whenever it
     // changes (e.g. async fiat→asset conversion completes, or the user
@@ -186,7 +199,11 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
           isError: hasAmountError,
           isLoadingConversion: isConversionLoading,
           hintText: conversionType == ReceiveConversionType.fiat ? '0,00' : '0',
-          inputFormatters: _getInputFormatters(selectedAsset, conversionType),
+          inputFormatters: _getInputFormatters(
+            selectedAsset,
+            conversionType,
+            moneyLocale,
+          ),
           onChanged: (value) {
             if (selectedAsset == null) return;
             final type = ref.read(receiveConversionTypeProvider);
@@ -198,6 +215,18 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
             } else if (type == ReceiveConversionType.fiat) {
               final doubleValue = FiatInputFormatter.parseValue(value);
               valueForController = doubleValue.toString();
+            } else if (selectedAsset != Asset.btc &&
+                selectedAsset != Asset.lbtc) {
+              // The request amount is plain: `10,50` typed in pt-BR is
+              // `10.5`. Half-typed text is no amount yet.
+              final units = ReceiveAmountUnits.parseField(
+                value,
+                selectedAsset,
+                moneyLocale,
+              );
+              valueForController = units == null
+                  ? ''
+                  : ReceiveAmountUnits.formatPlain(units, selectedAsset);
             }
 
             controller.updateCurrentValueProvider(type, value);

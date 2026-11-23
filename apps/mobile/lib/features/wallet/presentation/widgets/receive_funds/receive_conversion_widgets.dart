@@ -5,6 +5,7 @@ import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_con
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/receive_conversion_providers.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/widgets/glass/glass_segmented_control.dart';
@@ -41,8 +42,11 @@ class ReceiveConversionOptionsRow extends ConsumerWidget {
         GlassSegment(value: ReceiveConversionType.fiat, label: fiatCurrency),
       ],
       selected: conversionType,
-      onChanged: (type) =>
-          controller.changeConversionType(type, selectedAsset!),
+      onChanged: (type) => controller.changeConversionType(
+        type,
+        selectedAsset!,
+        locale: MoneyLocale.of(AppLocalizations.of(context).localeName),
+      ),
     );
   }
 }
