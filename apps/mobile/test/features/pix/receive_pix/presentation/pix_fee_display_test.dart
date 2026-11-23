@@ -217,6 +217,28 @@ void main() {
       expect(find.text(t.pix_fee_referral_discount), findsOneWidget);
       expect(find.text(t.pix_fee_savings('0,29')), findsOneWidget);
     });
+
+    // The rate used to read 2,97%. The review shows no zero a rate does
+    // not have, as for 3,5%.
+    testWidgets('the referral rate with its three decimals', (tester) async {
+      await pumpReview(tester, 5501, hasReferral: true);
+
+      expectRow(t.pix_fee_mooze, '2,975%');
+      expect(find.textContaining('2,97%'), findsNothing);
+    });
+
+    testWidgets('a whole rate with no decimals', (tester) async {
+      fees = (amountInCents, hasReferral) => fakePixFee(
+        amountInCents: amountInCents,
+        fixedFee: false,
+        moozeFeeCents: 1500,
+        feeRatePercent: 3,
+        activeTier: 2,
+      );
+      await pumpReview(tester, 50000);
+
+      expectRow(t.pix_fee_mooze, '3%');
+    });
   });
 
   // The boundary at R$ 55,00 still waits for the backend team. When the
