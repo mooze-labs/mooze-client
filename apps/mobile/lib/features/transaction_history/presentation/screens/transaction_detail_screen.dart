@@ -11,6 +11,11 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/fee_bump.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/screens/fee_bump/speed_up_transaction_screen.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/conversion_strip.dart';
@@ -141,7 +146,10 @@ class _TransactionDetailScreenState
     final t = AppLocalizations.of(context);
     final tx = widget.transaction;
     final currencySymbol = ref.watch(currencySymbolProvider);
-    final failed = tx.status == TransactionStatus.failed;
+    // Neither moved money.
+    final failed =
+        tx.status == TransactionStatus.failed ||
+        tx.status == TransactionStatus.replaced;
 
     if (_usesSwapHero) {
       // An unfinished or refunded swap never brought the amount in, so it
@@ -220,9 +228,11 @@ class _TransactionDetailScreenState
         tx.type == TransactionType.submarine;
 
     final details = [_formatLocalizedDateTime(tx.createdAt)];
-    // A Bitcoin transaction counts its confirmations until it settles.
+    // A Bitcoin transaction counts its confirmations until it settles. A
+    // replaced one never will.
     if (tx.blockchain == Blockchain.bitcoin &&
         tx.status != TransactionStatus.confirmed &&
+        tx.status != TransactionStatus.replaced &&
         !_isRefundableOrFailed) {
       final confirmations = _getConfirmations();
       details.add(
@@ -241,6 +251,7 @@ class _TransactionDetailScreenState
         TransactionStatus.refundable => Icons.priority_high_rounded,
         TransactionStatus.failed =>
           isSwapLike ? Icons.undo_rounded : Icons.close_rounded,
+        TransactionStatus.replaced => Icons.swap_horiz_rounded,
       },
       title: isSwapLike ? tx.status.swapLabel(t) : tx.status.label(t),
       color: tx.statusColor(context),
@@ -279,6 +290,12 @@ class _TransactionDetailScreenState
           TxStepState.failed,
         ),
         TxStep(last, TxStepState.upcoming),
+      ],
+      // It reached the network, then another transaction took its coins.
+      TransactionStatus.replaced => [
+        TxStep(first, TxStepState.done),
+        TxStep(middle, TxStepState.done),
+        TxStep(tx.status.label(t), TxStepState.failed),
       ],
     };
   }
@@ -345,6 +362,16 @@ class _TransactionDetailScreenState
       _assetCell(tx.asset),
       ?_feeCell(t),
     ];
+
+    if (tx.status == TransactionStatus.replaced) {
+      banners.add(
+        InfoBanner(
+          icon: Icons.swap_horiz_rounded,
+          color: context.colors.textSecondary,
+          message: t.tx_detail_replaced_note,
+        ),
+      );
+    }
 
     if (tx.id.isNotEmpty) {
       ids.add(
@@ -485,6 +512,7 @@ class _TransactionDetailScreenState
     final t = AppLocalizations.of(context);
     final tx = widget.transaction;
     return [
+      ?_buildSpeedUpAction(t),
       InCardActionButton(
         label: t.pix_deposit_view_explorer,
         subtitle: _effectiveExplorerBlockchain().networkLabel,
@@ -501,6 +529,28 @@ class _TransactionDetailScreenState
           onPressed: () => _openValidationUrl(),
         ),
     ];
+  }
+
+  /// "Speed up", on an unconfirmed Bitcoin send of this wallet that
+  /// signals replaceability: the core quotes a bump only for those. Off
+  /// while a payment of the wallet has an unknown outcome.
+  Widget? _buildSpeedUpAction(AppLocalizations t) {
+    final tx = widget.transaction;
+    if (!mayBumpFee(tx)) return null;
+    final FeeBumpQuote? quote = ref
+        .watch(feeBumpQuoteProvider(tx.id))
+        .valueOrNull;
+    if (quote == null) return null;
+    final blocked =
+        ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null;
+    return InCardActionButton(
+      label: t.tx_speed_up_action,
+      subtitle: blocked ? t.tx_speed_up_blocked : t.tx_speed_up_subtitle,
+      icon: Icons.bolt_rounded,
+      onPressed: blocked
+          ? null
+          : () => SpeedUpTransactionScreen.show(context, quote),
+    );
   }
 
   /// The date in its short form, so it fits one line of the status panel.

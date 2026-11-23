@@ -1,6 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
 import '../entities/bitcoin_fee_rates.dart';
+import '../entities/broadcast_result.dart';
+import '../entities/fee_bump.dart';
 import '../entities/transaction.dart';
 import '../failures/failure.dart';
 import 'spendable_wallet_service.dart';
@@ -32,6 +34,32 @@ abstract interface class BitcoinWalletService
   /// public fee APIs fail. A failure when the backend is unreachable or
   /// has no rate for one of the speeds; the core never makes one up.
   Future<Either<ServiceFailure, BitcoinFeeRates>> feeRates();
+
+  /// What a fee bump of the unconfirmed send [txid] starts from: its fee
+  /// and rate, the lowest rate a bump may pay, and the change that pays the
+  /// extra fee. A [ServiceFailureKind.feeBumpRefused] failure when the
+  /// wallet does not bump it (confirmed, not replaceable, not a send of
+  /// this wallet, a peg-in funding, or one whose change a later send
+  /// already spends).
+  Future<Either<ServiceFailure, FeeBumpQuote>> feeBumpQuote(String txid);
+
+  /// Builds a fee bump of [txid] at [feeRateSatPerVByte] for review: the
+  /// same recipients and amounts from the same coins, the extra fee taken
+  /// from the change. The core keeps the unsigned transaction, for ten
+  /// minutes, until [confirmFeeBump] signs it.
+  Future<Either<ServiceFailure, FeeBumpDraft>> prepareFeeBump(
+    String txid,
+    double feeRateSatPerVByte,
+  );
+
+  /// Signs and broadcasts the reviewed fee bump [draftId] exactly as it was
+  /// built. Fails as [sendDraft] does, and with
+  /// [ServiceFailureKind.feeBumpRefused] while a payment of the wallet has
+  /// an unknown outcome. Once it is accepted, the transaction it replaces
+  /// reads [TransactionStatus.replaced].
+  Future<Either<ServiceFailure, BroadcastResult>> confirmFeeBump(
+    String draftId,
+  );
 
   /// Register a transaction that was broadcast *outside* this service
   /// (e.g. through the legacy `BitcoinWallet.sendOnchainBitcoinPayment`

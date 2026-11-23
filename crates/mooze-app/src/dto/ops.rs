@@ -14,6 +14,8 @@ pub enum OperationKindDto {
     AssetSwap,
     PegIn,
     PegOut,
+    /// A fee bump of a Bitcoin send.
+    BtcFeeBump,
 }
 
 impl From<o::OperationKind> for OperationKindDto {
@@ -24,6 +26,7 @@ impl From<o::OperationKind> for OperationKindDto {
             o::OperationKind::AssetSwap => Self::AssetSwap,
             o::OperationKind::PegIn => Self::PegIn,
             o::OperationKind::PegOut => Self::PegOut,
+            o::OperationKind::BtcFeeBump => Self::BtcFeeBump,
         }
     }
 }
@@ -79,6 +82,8 @@ pub struct OutgoingOperationDto {
     pub amount_sat: u64,
     pub fee_sat: u64,
     pub txid: Option<String>,
+    /// For a fee bump: the transaction it replaces.
+    pub replaces_txid: Option<String>,
     pub last_checked_ms: Option<u64>,
     pub detail: Option<String>,
 }
@@ -97,6 +102,7 @@ impl From<&o::OutgoingOperation> for OutgoingOperationDto {
             amount_sat: op.summary.amount_sat,
             fee_sat: op.summary.fee_sat,
             txid: op.txid.clone(),
+            replaces_txid: op.replaces_txid.clone(),
             last_checked_ms: op.last_checked_ms,
             detail: op.detail.clone(),
         }

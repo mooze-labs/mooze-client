@@ -43,6 +43,9 @@ macro_rules! for_each_app_method {
             bitcoin_fee_rates() -> BitcoinFeeRatesDto;
             bitcoin_prepare_send(request: SendRequestDto) -> SendDraftDto;
             bitcoin_confirm_send(draft_id: String) -> BroadcastResultDto;
+            bitcoin_fee_bump_quote(txid: String) -> FeeBumpQuoteDto;
+            bitcoin_prepare_fee_bump(txid: String, fee_rate_sat_per_vbyte: f64) -> FeeBumpDraftDto;
+            bitcoin_confirm_fee_bump(draft_id: String) -> BroadcastResultDto;
             bitcoin_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
             liquid_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
             bitcoin_send(request: SendRequestDto) -> BroadcastResultDto;

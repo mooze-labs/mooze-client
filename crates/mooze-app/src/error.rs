@@ -58,7 +58,7 @@ impl From<mooze_core::Error> for AppError {
             E::Credential(_) => ErrorCode::Credential,
             E::Network(_) | E::Http { .. } => ErrorCode::Network,
             E::InvalidInput(_) | E::FeeRateRequired | E::InvalidFeeRate { .. } => ErrorCode::InvalidInput,
-            E::InvalidState(_) | E::DraftStale { .. } => ErrorCode::InvalidState,
+            E::InvalidState(_) | E::DraftStale { .. } | E::FeeBumpRefused { .. } => ErrorCode::InvalidState,
             E::Timeout(_) => ErrorCode::Timeout,
             E::Session(_) => ErrorCode::Session,
             _ => ErrorCode::Other,
@@ -72,6 +72,7 @@ impl From<mooze_core::Error> for AppError {
             E::FeeRateRequired => Some("fee_rate_required".into()),
             E::InvalidFeeRate { .. } => Some("invalid_fee_rate".into()),
             E::SwapPsetRejected { .. } => Some("swap_pset_rejected".into()),
+            E::FeeBumpRefused { .. } => Some("fee_bump_refused".into()),
             _ => None,
         };
         Self { code, message: e.to_string(), details }
@@ -106,6 +107,12 @@ mod tests {
         // The mobile app reads this prefix (`swapExecutionError`); the reason
         // code stays in the message for the logs.
         assert_eq!(rejected.message, "swap offer rejected: receive_too_low");
+        // The hosts read the reason of a refused fee bump from the message.
+        let refused = AppError::from(mooze_core::Error::FeeBumpRefused {
+            reason: mooze_core::wallet::fee_bump::FeeBumpRefusal::ChangeTooSmall,
+        });
+        assert_eq!((refused.code, refused.details.as_deref()), (ErrorCode::InvalidState, Some("fee_bump_refused")));
+        assert_eq!(refused.message, "fee bump refused: change_too_small");
     }
 
     #[test]

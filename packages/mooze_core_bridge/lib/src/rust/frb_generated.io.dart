@@ -238,6 +238,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  FeeBumpDraftDto dco_decode_fee_bump_draft_dto(dynamic raw);
+
+  @protected
+  FeeBumpQuoteDto dco_decode_fee_bump_quote_dto(dynamic raw);
+
+  @protected
   FeeEstimateDto dco_decode_fee_estimate_dto(dynamic raw);
 
   @protected
@@ -748,6 +754,12 @@ abstract class MoozeCoreLibApiImplPlatform
   FavoritePayerSaveErrorDto sse_decode_favorite_payer_save_error_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  FeeBumpDraftDto sse_decode_fee_bump_draft_dto(SseDeserializer deserializer);
+
+  @protected
+  FeeBumpQuoteDto sse_decode_fee_bump_quote_dto(SseDeserializer deserializer);
 
   @protected
   FeeEstimateDto sse_decode_fee_estimate_dto(SseDeserializer deserializer);
@@ -1417,6 +1429,18 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_favorite_payer_save_error_dto(
     FavoritePayerSaveErrorDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fee_bump_draft_dto(
+    FeeBumpDraftDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_fee_bump_quote_dto(
+    FeeBumpQuoteDto self,
     SseSerializer serializer,
   );
 

@@ -6,7 +6,7 @@
 //! it is signed, and each step is written before the next one starts:
 //!
 //! ```text
-//! preparing → signed → submitting → submitted → succeeded
+//! preparing → signed → submitting → submitted → succeeded → replaced
 //!                          ↘ unknown → (succeeded | not_sent | replaced)
 //!                          ↘ rejected → (succeeded | not_sent | replaced)
 //! failed_before_submit
@@ -16,6 +16,11 @@
 //! record found at start is read as `unknown`. Only the reconciler
 //! (`sync::reconcile`) moves an unknown operation on, and only `not_sent`
 //! frees its inputs for a new send.
+//!
+//! `succeeded` means the transaction reached the network, not that it
+//! confirmed: a fee bump, or another spend of its coins, can still replace
+//! it. The Bitcoin wallet records `replaced` once the transaction that
+//! replaced it confirms.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,13 +42,16 @@ pub enum OperationKind {
     AssetSwap,
     PegIn,
     PegOut,
+    /// A fee bump of a Bitcoin send: it replaces that send's transaction
+    /// with one that pays a higher fee from the same coins.
+    BtcFeeBump,
 }
 
 impl OperationKind {
     /// The wallet whose coins the operation spends.
     pub fn wallet(self) -> ChainId {
         match self {
-            Self::BtcSend | Self::PegIn => ChainId::Bitcoin,
+            Self::BtcSend | Self::PegIn | Self::BtcFeeBump => ChainId::Bitcoin,
             Self::LiquidSend | Self::AssetSwap | Self::PegOut => ChainId::Liquid,
         }
     }
@@ -62,14 +70,16 @@ pub enum OperationState {
     Submitting,
     /// A backend accepted the broadcast.
     Submitted,
-    /// The transaction is in the wallet history or a mempool.
+    /// The transaction is in the wallet history or a mempool. Until it
+    /// confirms, another transaction can still replace it.
     Succeeded,
     /// The broadcast may or may not have reached the network.
     Unknown,
     /// Proven not sent: inputs unspent and the txid absent from two
     /// backends for the whole window. Its inputs are free again.
     NotSent,
-    /// An input was spent by another transaction.
+    /// An input was spent by another transaction: a fee bump of it, or
+    /// another spend of its coins.
     Replaced,
     /// Failed before anything was broadcast (build, fee bound, signing).
     FailedBeforeSubmit,
@@ -81,7 +91,7 @@ pub enum OperationState {
 impl OperationState {
     /// No later state exists.
     pub fn is_final(self) -> bool {
-        matches!(self, Self::Succeeded | Self::NotSent | Self::Replaced | Self::FailedBeforeSubmit)
+        matches!(self, Self::NotSent | Self::Replaced | Self::FailedBeforeSubmit)
     }
 
     /// The reconciler still has to settle it.
@@ -110,6 +120,7 @@ impl OperationState {
                 | (Submitting, Rejected)
                 | (Submitted, Succeeded)
                 | (Submitted, Replaced)
+                | (Succeeded, Replaced)
                 | (Unknown, Submitted)
                 | (Unknown, Succeeded)
                 | (Unknown, NotSent)
@@ -147,6 +158,9 @@ pub struct OutgoingOperation {
     pub raw_signed_tx: Option<String>,
     pub quote_id: Option<String>,
     pub peg_order_id: Option<String>,
+    /// For a fee bump: the txid of the transaction it replaces.
+    #[serde(default)]
+    pub replaces_txid: Option<String>,
     /// When the last broadcast started.
     pub last_attempt_ms: Option<u64>,
     /// Successful wallet syncs since the last broadcast.
@@ -209,6 +223,7 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
             raw_signed_tx: None,
             quote_id: None,
             peg_order_id: None,
+            replaces_txid: None,
             last_attempt_ms: None,
             syncs_since_attempt: 0,
             last_checked_ms: None,
@@ -320,6 +335,16 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
         Ok(op)
     }
 
+    /// The transaction a fee bump replaces. Written before the bump is
+    /// signed, so the record of a bump always names what it replaces.
+    pub async fn record_replaces(&self, local_id: &str, txid: &str) -> Result<OutgoingOperation> {
+        let mut op = self.load(local_id).await?;
+        op.replaces_txid = Some(txid.to_owned());
+        op.updated_at_ms = self.clock.now_ms();
+        put_json(&self.kv, &key(local_id), &op).await?;
+        Ok(op)
+    }
+
     /// A settled outcome of the reconciler.
     pub async fn record_outcome(&self, local_id: &str, state: OperationState) -> Result<OutgoingOperation> {
         self.step(local_id, state, |_, _| {}).await
@@ -419,6 +444,7 @@ mod tests {
             (Submitting, Rejected),
             (Submitted, Succeeded),
             (Submitted, Replaced),
+            (Succeeded, Replaced),
             (Unknown, Submitted),
             (Unknown, Succeeded),
             (Unknown, NotSent),
@@ -542,6 +568,54 @@ mod tests {
             assert_eq!(j.get(&btc.local_id).await.unwrap().unwrap().syncs_since_attempt, 2);
             assert_eq!(j.get(&liquid.local_id).await.unwrap().unwrap().syncs_since_attempt, 0);
         });
+    }
+
+    // A send that reached the network can still lose to a fee bump of it
+    // (or to another spend of its coins) until it confirms.
+    #[test]
+    fn a_succeeded_send_can_still_be_replaced() {
+        let (j, _, _) = journal();
+        block_on(async {
+            let op = j.begin(OperationKind::BtcSend, summary()).await.unwrap();
+            j.record_signed(&op.local_id, "t0", vec!["p:0".into()], "00".into()).await.unwrap();
+            j.record_submitting(&op.local_id).await.unwrap();
+            j.record_submitted(&op.local_id).await.unwrap();
+            j.record_outcome(&op.local_id, Succeeded).await.unwrap();
+
+            let replaced = j.record_outcome(&op.local_id, Replaced).await.unwrap();
+
+            assert_eq!(replaced.state, Replaced);
+            assert!(!Succeeded.is_final() && Replaced.is_final());
+            assert!(!Succeeded.needs_reconcile() && !Succeeded.blocks_wallet() && !Succeeded.reserves_inputs());
+        });
+    }
+
+    #[test]
+    fn a_fee_bump_names_the_transaction_it_replaces() {
+        let (j, kv, clock) = journal();
+        block_on(async {
+            let op = j.begin(OperationKind::BtcFeeBump, summary()).await.unwrap();
+            assert_eq!(op.kind.wallet(), ChainId::Bitcoin);
+            assert_eq!(op.replaces_txid, None);
+
+            j.record_replaces(&op.local_id, "t0").await.unwrap();
+
+            let stored = OperationJournal::new(kv, clock).get(&op.local_id).await.unwrap().unwrap();
+            assert_eq!((stored.state, stored.replaces_txid.as_deref()), (Preparing, Some("t0")));
+            assert!(j.record_replaces("missing", "t0").await.is_err());
+        });
+    }
+
+    // Records written before the field existed still read.
+    #[test]
+    fn a_record_without_a_replaced_txid_reads_as_none() {
+        let (j, _, _) = journal();
+        let op = block_on(j.begin(OperationKind::BtcSend, summary())).unwrap();
+        let mut json = serde_json::to_value(&op).unwrap();
+        json.as_object_mut().unwrap().remove("replaces_txid");
+        let old: OutgoingOperation = serde_json::from_value(json).unwrap();
+        assert_eq!(old.replaces_txid, None);
+        assert_eq!(serde_json::to_value(OperationKind::BtcFeeBump).unwrap(), "btc_fee_bump");
     }
 
     #[test]

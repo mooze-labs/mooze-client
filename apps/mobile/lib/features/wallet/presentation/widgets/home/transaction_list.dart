@@ -496,6 +496,8 @@ class SuccessfulTransactionList extends ConsumerWidget {
         return t.tx_status_failed;
       case TransactionStatus.refundable:
         return t.tx_status_refundable;
+      case TransactionStatus.replaced:
+        return t.tx_status_replaced;
     }
   }
 }
@@ -903,7 +905,9 @@ class HomeTransactionItem extends StatelessWidget {
   /// uses the primary text color.
   Widget _buildAmount(BuildContext context, {required bool showValue}) {
     var style = _amountStyle(context);
-    if (amountStruck) {
+    // A replaced send moved no money either: another transaction spent
+    // its coins.
+    if (amountStruck || transaction?.status == TransactionStatus.replaced) {
       final muted = context.colors.textTertiary;
       style = style?.copyWith(
         color: muted,
