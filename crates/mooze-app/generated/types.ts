@@ -130,6 +130,51 @@ masked_cpf: string, };
 
 export type FavoritePayerSaveErrorDto = "DuplicateCpf";
 
+export type FeeBumpDraftDto = { draft_id: string, 
+/**
+ * The transaction the bump replaces.
+ */
+replaces_txid: string, destination: string, 
+/**
+ * What the recipients receive: the same as before the bump.
+ */
+amount_sat: number, 
+/**
+ * The fee of the transaction it replaces.
+ */
+original_fee_sat: number, 
+/**
+ * The fee of the bump.
+ */
+fee_sat: number, fee_rate_sat_per_vbyte: number, 
+/**
+ * The coins it spends, as `txid:vout`: those of the transaction it
+ * replaces.
+ */
+inputs: Array<string>, expires_at_ms: number, };
+
+export type FeeBumpQuoteDto = { txid: string, 
+/**
+ * The address of the first recipient.
+ */
+destination: string, 
+/**
+ * What the recipients receive. A bump keeps it.
+ */
+amount_sat: number, fee_sat: number, vsize: number, fee_rate_sat_per_vbyte: number, 
+/**
+ * The lowest rate a bump may pay, in tenths of a sat/vB.
+ */
+min_fee_rate_sat_per_vbyte: number, 
+/**
+ * The change the extra fee comes from; 0 without change.
+ */
+change_sat: number, 
+/**
+ * The highest rate the change can pay; `None` without change.
+ */
+max_fee_rate_sat_per_vbyte: number | null, };
+
 export type FeeEstimateDto = { chain: ChainDto, priority: FeePriorityDto, absolute_fee_sat: number, fee_rate_sat_per_vbyte: number | null, estimated_blocks: number | null, };
 
 export type FeePriorityDto = "Low" | "Medium" | "High";
@@ -347,7 +392,7 @@ started: boolean, quote_sub_id: number | null,
  */
 base_asset_id: string | null, quote_asset_id: string | null, };
 
-export type StatusDto = "Pending" | "Confirmed" | "Failed";
+export type StatusDto = "Pending" | "Confirmed" | "Failed" | "Replaced";
 
 export type SyncOutcomeDto = { chain: ChainDto, fetched: number, changed: number, duration_ms: number, };
 
