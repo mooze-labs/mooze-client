@@ -40,8 +40,8 @@ void main() {
       for (final text in [
         '1,123456789', // a ninth decimal
         '1,1,2',
-        '1.000,50', // grouped
-        '1,000.5',
+        '1,000.5', // grouped the English way
+        '1.00,5', // badly grouped
         '-1',
         '+1',
         '1e5',
@@ -106,6 +106,191 @@ void main() {
     });
   });
 
+  group('a pasted amount grouped by thousands', () {
+    /// [pasted] read the [locale] way and as the field keeps it: the same
+    /// base units either way.
+    void expectKept(MoneyLocale locale, String pasted, String kept) {
+      final formatter = DecimalAmountInputFormatter(
+        locale: locale,
+        decimals: 8,
+      );
+      expect(edit(formatter, '7', pasted), kept, reason: pasted);
+      expect(
+        MoneyParser.parseUnits(kept, decimals: 8, locale: locale),
+        MoneyParser.parseUnits(pasted, decimals: 8, locale: locale),
+        reason: pasted,
+      );
+    }
+
+    test('pt-BR and Spanish read dot groups and the decimal comma, and the '
+        'field drops the groups, as typed', () {
+      for (final locale in [MoneyLocale.ptBr, MoneyLocale.of('es_ES')]) {
+        expectKept(locale, '1.000,50', '1000,50');
+        expectKept(locale, '1.000.000', '1000000');
+        expectKept(locale, '12.345,6789', '12345,6789');
+        expectKept(locale, '1.234.567,12345678', '1234567,12345678');
+        expectKept(locale, '9.999.999.999,99999999', '9999999999,99999999');
+      }
+    });
+
+    test('English reads comma groups and the decimal point', () {
+      expectKept(MoneyLocale.en, '1,000.50', '1000.50');
+      expectKept(MoneyLocale.en, '1,000,000', '1000000');
+      expectKept(MoneyLocale.en, '12,345.6789', '12345.6789');
+    });
+
+    test('a single separator is still the decimal one, as typed', () {
+      expect(
+        edit(
+          DecimalAmountInputFormatter(locale: MoneyLocale.ptBr, decimals: 8),
+          '',
+          '1.000',
+        ),
+        '1,000',
+      );
+      expect(
+        edit(
+          DecimalAmountInputFormatter(locale: MoneyLocale.en, decimals: 8),
+          '',
+          '1,000',
+        ),
+        '1.000',
+      );
+    });
+
+    test('badly grouped text, or text that is not an amount in the '
+        'language, keeps the field as it was', () {
+      const refused = {
+        MoneyLocale.ptBr: [
+          '1.00,5',
+          '1.0000,5',
+          '0.000,5',
+          '1.000.00',
+          '1,000.50', // the English way
+          '1.000,', // half-typed
+          '1.000,123456789', // a ninth decimal
+          '10.000.000.000', // 11 whole digits
+          '1.000,5,0',
+          ' 1.000,50',
+          '1.000,50 ',
+          r'R$ 1.000,50',
+          '-1.000,50',
+        ],
+        MoneyLocale.en: [
+          '1,0000.5',
+          '1,00.5',
+          '1.000,50', // the Portuguese way
+          '1,000.',
+          '10,000,000,000',
+          r'$1,000.50',
+        ],
+      };
+      for (final MapEntry(key: locale, value: texts) in refused.entries) {
+        final formatter = DecimalAmountInputFormatter(
+          locale: locale,
+          decimals: 8,
+        );
+        for (final text in texts) {
+          expect(edit(formatter, '7', text), '7', reason: text);
+        }
+      }
+    });
+
+    test('the caret stays after the pasted text, the groups taken out', () {
+      final formatter = DecimalAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        decimals: 8,
+      );
+      // `1.000,5` pasted before the `9` of the field.
+      final out = formatter.formatEditUpdate(
+        const TextEditingValue(
+          text: '9',
+          selection: TextSelection.collapsed(offset: 0),
+        ),
+        const TextEditingValue(
+          text: '1.000,59',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      expect(out.text, '1000,59');
+      expect(out.selection, const TextSelection.collapsed(offset: 6));
+
+      final whole = formatter.formatEditUpdate(value('7,5'), value('1.000,50'));
+      expect(whole.text, '1000,50');
+      expect(whole.selection, const TextSelection.collapsed(offset: 7));
+    });
+
+    test('a key typed into the field gives exactly what it gave before', () {
+      for (final locale in [MoneyLocale.ptBr, MoneyLocale.en]) {
+        final formatter = DecimalAmountInputFormatter(
+          locale: locale,
+          decimals: 8,
+        );
+        final point = locale.decimalSeparator;
+        // The rule for typing: either separator is the decimal one, and an
+        // edit that does not fit keeps the field as it was.
+        final shape = RegExp(
+          '^[0-9]{0,10}(?:${RegExp.escape(point)}[0-9]{0,8})?\$',
+        );
+        TextEditingValue typed(TextEditingValue old, TextEditingValue next) {
+          final text = next.text.replaceAll(RegExp('[.,]'), point);
+          return shape.hasMatch(text) ? next.copyWith(text: text) : old;
+        }
+
+        final fields = [
+          '',
+          '0',
+          '7',
+          '1000',
+          '1000${point}5',
+          '10$point',
+          '${point}5',
+          '1${point}12345678',
+          '9999999999',
+          '123456${point}78',
+          '1000000',
+        ];
+        for (final field in fields) {
+          for (var start = 0; start <= field.length; start++) {
+            for (var end = start; end <= field.length; end++) {
+              final old = TextEditingValue(
+                text: field,
+                selection: TextSelection(baseOffset: start, extentOffset: end),
+              );
+              final head = field.substring(0, start);
+              final tail = field.substring(end);
+              final edits = [
+                for (final key in '0123456789.,a-'.split(''))
+                  TextEditingValue(
+                    text: '$head$key$tail',
+                    selection: TextSelection.collapsed(offset: start + 1),
+                  ),
+                // Backspace.
+                if (start < end)
+                  TextEditingValue(
+                    text: '$head$tail',
+                    selection: TextSelection.collapsed(offset: start),
+                  )
+                else if (start > 0)
+                  TextEditingValue(
+                    text: '${field.substring(0, start - 1)}$tail',
+                    selection: TextSelection.collapsed(offset: start - 1),
+                  ),
+              ];
+              for (final next in edits) {
+                expect(
+                  formatter.formatEditUpdate(old, next),
+                  typed(old, next),
+                  reason: '${locale.name}: "$field" to "${next.text}"',
+                );
+              }
+            }
+          }
+        }
+      }
+    });
+  });
+
   test('with 2 decimals, a third is refused', () {
     final formatter = DecimalAmountInputFormatter(
       locale: MoneyLocale.ptBr,
@@ -122,5 +307,8 @@ void main() {
     );
     expect(edit(formatter, '', '150'), '150');
     expect(edit(formatter, '150', '150,'), '150');
+    // With no decimal to take, a separator pasted can only group.
+    expect(edit(formatter, '', '1.000'), '1000');
+    expect(edit(formatter, '', '1.000,5'), '');
   });
 }
