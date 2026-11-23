@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
-import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -41,7 +41,7 @@ class ReviewButton extends ConsumerWidget {
     );
     // A send of the same wallet with an unknown outcome could be spent a
     // second time: Review stays off until the core settles it.
-    final wallet = ref.watch(selectedNetworkProvider) == Blockchain.bitcoin
+    final wallet = ref.watch(selectedNetworkProvider) == PaymentNetwork.bitcoin
         ? ChainId.bitcoin
         : ChainId.liquid;
     final blocked = ref.watch(blockingOperationProvider(wallet)) != null;
@@ -85,7 +85,7 @@ class ReviewButton extends ConsumerWidget {
     final asset = ref.read(selectedAssetProvider);
     final blockchain = ref.read(selectedNetworkProvider);
 
-    if (asset == Asset.btc && blockchain == Blockchain.bitcoin) {
+    if (asset == Asset.btc && blockchain == PaymentNetwork.bitcoin) {
       final preparationController = ref.read(
         transactionPreparationControllerProvider.notifier,
       );
@@ -206,7 +206,7 @@ class ReviewButton extends ConsumerWidget {
     final blockchain = ref.read(selectedNetworkProvider);
 
     if ((asset == Asset.depix || asset == Asset.usdt) &&
-        blockchain == Blockchain.liquid) {
+        blockchain == PaymentNetwork.liquid) {
       final router = GoRouter.of(context);
 
       try {
@@ -260,7 +260,7 @@ class ReviewButton extends ConsumerWidget {
       final blockchain = ref.read(selectedNetworkProvider);
 
       if ((asset == Asset.depix || asset == Asset.usdt) &&
-          blockchain == Blockchain.liquid) {
+          blockchain == PaymentNetwork.liquid) {
         try {
           final lbtcBalanceResult = await ref.read(
             balanceProvider(Asset.lbtc).future,

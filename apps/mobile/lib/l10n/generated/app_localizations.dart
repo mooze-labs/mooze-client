@@ -5086,30 +5086,6 @@ abstract class AppLocalizations {
   /// **'Formato de QR code não reconhecido'**
   String get qr_validation_unrecognized;
 
-  /// No description provided for @qr_validation_lightning_unsupported_symbols.
-  ///
-  /// In pt, this message translates to:
-  /// **'Lightning não é suportado. Use um endereço Bitcoin ou Liquid.'**
-  String get qr_validation_lightning_unsupported_symbols;
-
-  /// No description provided for @qr_validation_lnurl_bip353_unsupported.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereços Lightning e LNURL não são suportados. Use um endereço Bitcoin ou Liquid.'**
-  String get qr_validation_lnurl_bip353_unsupported;
-
-  /// No description provided for @qr_validation_boltz_invalid.
-  ///
-  /// In pt, this message translates to:
-  /// **'Invoice BOLTZ inválido'**
-  String get qr_validation_boltz_invalid;
-
-  /// No description provided for @qr_validation_boltz_no_amount.
-  ///
-  /// In pt, this message translates to:
-  /// **'Invoice BOLTZ sem valor não é suportado. Por favor, gere um invoice com valor definido'**
-  String get qr_validation_boltz_no_amount;
-
   /// No description provided for @qr_validation_liquid_invalid.
   ///
   /// In pt, this message translates to:
@@ -5137,14 +5113,8 @@ abstract class AppLocalizations {
   /// No description provided for @qr_validation_lightning_unsupported.
   ///
   /// In pt, this message translates to:
-  /// **'Lightning não é suportado para envio. Use um endereço Bitcoin ou Liquid.'**
+  /// **'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.'**
   String get qr_validation_lightning_unsupported;
-
-  /// No description provided for @qr_validation_lnurl_unsupported.
-  ///
-  /// In pt, this message translates to:
-  /// **'LNURL não é suportado. Use um endereço Bitcoin ou Liquid.'**
-  String get qr_validation_lnurl_unsupported;
 
   /// No description provided for @qr_validation_unsupported_asset.
   ///
@@ -5157,6 +5127,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'O valor deste pedido de pagamento não é válido.'**
   String get qr_validation_invalid_amount;
+
+  /// No description provided for @qr_validation_unsupported_requirement.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este pedido de pagamento exige uma condição que a Mooze não suporta.'**
+  String get qr_validation_unsupported_requirement;
 
   /// No description provided for @qr_validation_invalid_default.
   ///

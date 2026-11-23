@@ -58,20 +58,21 @@ void main() {
         expect(amountResult.label, 'Payment');
       });
 
-      test('Lightning invoice with value - should validate and detect', () {
+      test('Lightning invoice with value - is refused and asks for nothing', () {
         const qrData =
             'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2';
 
         final validationResult = QrValidationService.validateQrData(qrData);
-        expect(validationResult.isValid, true);
-
-        final amountResult = AmountDetectionService.detectAmount(
-          validationResult.cleanedData!,
+        expect(validationResult.isValid, false);
+        expect(
+          validationResult.errorCode,
+          QrValidationErrorCode.lightningUnsupported,
         );
-        expect(amountResult.hasAmount, true);
-        expect(amountResult.amountInSats, 50000); // 500 uBTC
-        // O envio Lightning sai de L-BTC, portanto o servico reporta lbtc.
-        expect(amountResult.asset, Asset.lbtc);
+
+        // Lightning is never read as an L-BTC payment with an amount.
+        final amountResult = AmountDetectionService.detectAmount(qrData);
+        expect(amountResult.hasAmount, false);
+        expect(amountResult.asset, isNull);
       });
 
       test('Plain Bitcoin address - should validate without amount', () {
@@ -88,7 +89,7 @@ void main() {
     });
 
     group('Complete QR Flow - Invalid Cases', () {
-      test('BOLTZ invoice without value - should reject in validation', () {
+      test('Lightning invoice without value - should reject in validation', () {
         const qrData =
             'lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq8rkx3yf5tcsyz3d73gafnh3cax9rn449d9p5uxz9ezhhypd0elx87sjle52x86fux2ypatgddc6k63n7erqz25le42c4u4ecky03ylcqca784w';
 
@@ -96,7 +97,7 @@ void main() {
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.boltzNoAmount,
+          QrValidationErrorCode.lightningUnsupported,
         );
       });
 
@@ -107,7 +108,7 @@ void main() {
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lightningUnsupportedSymbols,
+          QrValidationErrorCode.lightningUnsupported,
         );
       });
 
@@ -118,7 +119,7 @@ void main() {
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lnurlBip353Unsupported,
+          QrValidationErrorCode.lightningUnsupported,
         );
       });
 
@@ -204,7 +205,7 @@ void main() {
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lnurlUnsupported,
+          QrValidationErrorCode.lightningUnsupported,
         );
       });
     });
@@ -238,17 +239,16 @@ void main() {
         final validationResult = QrValidationService.validateQrData(qrData);
         expect(
           validationResult.isValid,
-          true,
-          reason: 'BOLTZ invoice with value should be valid',
+          false,
+          reason: 'Mooze pays on-chain only',
+        );
+        expect(
+          validationResult.errorCode,
+          QrValidationErrorCode.lightningUnsupported,
         );
 
         final amountResult = AmountDetectionService.detectAmount(qrData);
-        expect(
-          amountResult.hasAmount,
-          true,
-          reason: 'Should detect 50000 sats',
-        );
-        expect(amountResult.amountInSats, 50000);
+        expect(amountResult.hasAmount, false);
       });
     });
   });

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -51,7 +51,7 @@ final bitcoinSendFeeEstimateProvider = FutureProvider<BitcoinFeeEstimate>((
 final bitcoinSendFeeRateProvider = FutureProvider<double?>((ref) async {
   final asset = ref.watch(selectedAssetProvider);
   final blockchain = ref.watch(selectedNetworkProvider);
-  if (asset != Asset.btc || blockchain != Blockchain.bitcoin) return null;
+  if (asset != Asset.btc || blockchain != PaymentNetwork.bitcoin) return null;
 
   final custom = ref.watch(customFeeRateProvider);
   if (custom != null) return custom;

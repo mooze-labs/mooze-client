@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/models/bitcoin_fee_estimate.dart';
@@ -40,7 +41,7 @@ class _RecordingController extends WalletController {
   TaskEither<String, PartiallySignedTransaction> beginNewTransaction({
     required String destination,
     required Asset asset,
-    required Blockchain blockchain,
+    required PaymentNetwork blockchain,
     required BigInt amount,
     double? feeRateSatPerVByte,
     bool drain = false,
@@ -53,7 +54,7 @@ class _RecordingController extends WalletController {
   TaskEither<String, PartiallySignedTransaction> beginDrainTransaction({
     required String destination,
     required Asset asset,
-    required Blockchain blockchain,
+    required PaymentNetwork blockchain,
     required BigInt amount,
     double? feeRateSatPerVByte,
   }) {
@@ -82,7 +83,7 @@ void main() {
           (ref) async => Right<WalletError, WalletController>(wallet),
         ),
         selectedAssetProvider.overrideWith((ref) => Asset.btc),
-        selectedNetworkProvider.overrideWithValue(Blockchain.bitcoin),
+        selectedNetworkProvider.overrideWithValue(PaymentNetwork.bitcoin),
         cleanAddressProvider.overrideWithValue('bc1qdestination'),
         finalAmountProvider.overrideWithValue(10000),
         isDrainTransactionProvider.overrideWithValue(drain),

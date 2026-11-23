@@ -3,111 +3,69 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/q
 
 void main() {
   group('QrValidationService', () {
-    group('BOLTZ Invoice Validation', () {
-      test('should accept BOLTZ invoice with value', () {
-        // Invoice com 50000 sats (500u1)
-        const invoice =
-            'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2';
+    group('Lightning', () {
+      // Mooze pays on-chain only: every form of Lightning is refused at
+      // validation, with its own message, before anything is applied.
+      const invoices = [
+        // A Boltz invoice with an amount, once accepted as valid.
+        'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2',
+        // A Boltz invoice with no amount.
+        'lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq8rkx3yf5tcsyz3d73gafnh3cax9rn449d9p5uxz9ezhhypd0elx87sjle52x86fux2ypatgddc6k63n7erqz25le42c4u4ecky03ylcqca784w',
+        'lnbc10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm',
+        'LNBC10U1P0XLKHKPP5TEST123456789QWERTYUIOPASDFGHJKLZXCVBNM',
+        'lnbc1p0xlkhkpp5test',
+        'lnbc1p0xl',
+        'lntb10u1p0xlkhkpp5test',
+        'lnbcrt10u1p0xlkhkpp5test',
+        'lightning:lnbc10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm',
+        'LIGHTNING:LNBC10U1P0XLKHKPP5TEST',
+        'lno1qcp4256ypqpq86q2pucnq42ngssx2an9wfujqerp0y2pqun4wd68jtn00fkxzcnn9ehhyec',
+      ];
+      const lnurls = [
+        'LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS',
+        'lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns',
+        'lnurlp://pay.example.com/lnurlp/satoshi',
+        'lnurl1user@otherprovider.com',
+        'keyauth://example.com/login?k1=00',
+      ];
+      const addresses = [
+        'user@walletofsatoshi.com',
+        'user@phoenixwallet.me',
+        'Satoshi@Example.com',
+        '₿satoshi@example.com',
+        'user₿@domain.com',
+        'user#tag@domain.com',
+        'user\$payment@domain.com',
+      ];
 
-        final result = QrValidationService.validateQrData(invoice);
+      for (final input in [...invoices, ...lnurls, ...addresses]) {
+        test('refuses $input', () {
+          final result = QrValidationService.validateQrData(input);
 
-        expect(result.isValid, true);
-        expect(result.errorCode, isNull);
-        expect(result.cleanedData, invoice);
-      });
+          expect(result.isValid, false);
+          expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
+          expect(result.cleanedData, isNull);
+        });
+      }
 
-      test('should reject BOLTZ invoice without value', () {
-        // Invoice sem valor (apenas 1 após lnbc)
-        const invoice =
-            'lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq8rkx3yf5tcsyz3d73gafnh3cax9rn449d9p5uxz9ezhhypd0elx87sjle52x86fux2ypatgddc6k63n7erqz25le42c4u4ecky03ylcqca784w';
-
-        final result = QrValidationService.validateQrData(invoice);
-
-        expect(result.isValid, false);
-        expect(result.errorCode, QrValidationErrorCode.boltzNoAmount);
-      });
-
-      test('should reject short invoice as unsupported Lightning', () {
-        // Curto demais para a heuristica BOLTZ, cai na rejeicao de Lightning
-        const invoice = 'lnbc1p0xlkhkpp5test';
-
-        final result = QrValidationService.validateQrData(invoice);
+      test('a BIP21 request that offers only Lightning is refused as '
+          'Lightning', () {
+        final result = QrValidationService.validateQrData(
+          'bitcoin:?amount=0.001&lightning=lnbc10u1p0xlkhkpp5test',
+        );
 
         expect(result.isValid, false);
         expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
       });
-    });
 
-    group('Lightning with Special Symbols', () {
-      test('should reject Lightning address with ₿ symbol', () {
-        const address = 'user₿@domain.com';
+      test('a BIP21 request with a Lightning fallback is paid on-chain', () {
+        const request =
+            'bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.001&lightning=lnbc10u1p0xlkhkpp5test';
 
-        final result = QrValidationService.validateQrData(address);
+        final result = QrValidationService.validateQrData(request);
 
-        expect(result.isValid, false);
-        expect(
-          result.errorCode,
-          QrValidationErrorCode.lightningUnsupportedSymbols,
-        );
-      });
-
-      test('should reject Lightning address with # symbol', () {
-        const address = 'user#tag@domain.com';
-
-        final result = QrValidationService.validateQrData(address);
-
-        expect(result.isValid, false);
-        expect(
-          result.errorCode,
-          QrValidationErrorCode.lightningUnsupportedSymbols,
-        );
-      });
-
-      test('should reject Lightning address with \$ symbol', () {
-        const address = 'user\$payment@domain.com';
-
-        final result = QrValidationService.validateQrData(address);
-
-        expect(result.isValid, false);
-        expect(
-          result.errorCode,
-          QrValidationErrorCode.lightningUnsupportedSymbols,
-        );
-      });
-    });
-
-    group('BIP 353 LNURL Validation', () {
-      test('should reject phoenixwallet.me BIP 353', () {
-        const address = 'user@phoenixwallet.me';
-
-        final result = QrValidationService.validateQrData(address);
-
-        expect(result.isValid, false);
-        expect(
-          result.errorCode,
-          QrValidationErrorCode.lnurlBip353Unsupported,
-        );
-      });
-
-      test('should reject walletofsatoshi.com LNURL', () {
-        const address = 'user@walletofsatoshi.com';
-
-        final result = QrValidationService.validateQrData(address);
-
-        expect(result.isValid, false);
-        expect(result.errorCode, QrValidationErrorCode.lnurlUnsupported);
-      });
-
-      test('should reject generic LNURL with @ (not walletofsatoshi)', () {
-        const address = 'lnurl1user@otherprovider.com';
-
-        final result = QrValidationService.validateQrData(address);
-
-        expect(result.isValid, false);
-        expect(
-          result.errorCode,
-          QrValidationErrorCode.lnurlBip353Unsupported,
-        );
+        expect(result.isValid, true);
+        expect(result.cleanedData, request);
       });
     });
 
@@ -190,37 +148,6 @@ void main() {
       });
     });
 
-    group('Lightning Invoice Validation', () {
-      test('should reject Lightning invoice', () {
-        const invoice =
-            'lnbc10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm';
-
-        final result = QrValidationService.validateQrData(invoice);
-
-        expect(result.isValid, false);
-        expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
-      });
-
-      test('should reject Lightning invoice with lightning: prefix', () {
-        const invoice =
-            'lightning:lnbc10u1p0xlkhkpp5test123456789qwertyuiopasdfghjklzxcvbnm';
-
-        final result = QrValidationService.validateQrData(invoice);
-
-        expect(result.isValid, false);
-        expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
-      });
-
-      test('should reject very short Lightning invoice', () {
-        const invoice = 'lnbc1p0xl';
-
-        final result = QrValidationService.validateQrData(invoice);
-
-        expect(result.isValid, false);
-        expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
-      });
-    });
-
     group('Plain Address Validation', () {
       test('should accept Bitcoin bc1 address', () {
         const address = 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh';
@@ -282,6 +209,32 @@ void main() {
 
         expect(result.isValid, false);
         expect(result.errorCode, QrValidationErrorCode.unrecognized);
+      });
+
+      test('should reject free text that starts like an address', () {
+        for (final data in ['Hello world', 'Hello', '1 apple', 'my notes']) {
+          final result = QrValidationService.validateQrData(data);
+
+          expect(result.isValid, false, reason: data);
+          expect(
+            result.errorCode,
+            QrValidationErrorCode.unrecognized,
+            reason: data,
+          );
+        }
+      });
+
+      test('should reject a payment scheme with no address in it', () {
+        for (final (data, code) in [
+          ('bitcoin:hello', QrValidationErrorCode.bitcoinInvalid),
+          ('liquidnetwork:hello', QrValidationErrorCode.liquidInvalid),
+          ('https://pay.mooze.app/abc', QrValidationErrorCode.unrecognized),
+        ]) {
+          final result = QrValidationService.validateQrData(data);
+
+          expect(result.isValid, false, reason: data);
+          expect(result.errorCode, code, reason: data);
+        }
       });
     });
   });

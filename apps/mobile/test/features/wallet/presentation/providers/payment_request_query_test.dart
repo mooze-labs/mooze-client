@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_detection_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_query.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/qr_validation_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
@@ -82,6 +82,29 @@ final List<_Vector> _vectors = [
   ('bitcoin:$_bitcoin?amount=1e-3', QrValidationErrorCode.invalidAmount),
   ('bitcoin:$_bitcoin?amount=0.123456789', QrValidationErrorCode.invalidAmount),
   ('$_bitcoin?amount=-1', QrValidationErrorCode.invalidAmount),
+  // BIP21: a `req-` parameter is a condition of the payment. Mooze knows
+  // none, so the request is refused; other unknown parameters are ignored.
+  (
+    'bitcoin:$_bitcoin?amount=1&req-foo=1',
+    QrValidationErrorCode.unsupportedRequirement,
+  ),
+  ('bitcoin:$_bitcoin?REQ-Foo=1', QrValidationErrorCode.unsupportedRequirement),
+  ('bitcoin:$_bitcoin?req-=1', QrValidationErrorCode.unsupportedRequirement),
+  ('$_bitcoin?req-pj=1', QrValidationErrorCode.unsupportedRequirement),
+  (
+    'liquidnetwork:$_liquid?assetid=$usdtAssetId&req-x',
+    QrValidationErrorCode.unsupportedRequirement,
+  ),
+  ('bitcoin:$_bitcoin?foo=1&pj=https://example.com', null),
+  ('bitcoin:$_bitcoin?request-id=1', null),
+  // A Lightning fallback in a BIP21 request: paid on-chain. With no
+  // address, the request is Lightning only.
+  ('bitcoin:$_bitcoin?amount=0.001&lightning=lnbc10u1p0xlkhk', null),
+  (
+    'bitcoin:?amount=0.001&lightning=lnbc10u1p0xlkhk',
+    QrValidationErrorCode.lightningUnsupported,
+  ),
+  ('bitcoin:?lno=lno1qcp4256ypq', QrValidationErrorCode.lightningUnsupported),
 ];
 
 void main() {
