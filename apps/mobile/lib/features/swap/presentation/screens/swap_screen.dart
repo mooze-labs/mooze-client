@@ -69,6 +69,11 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   /// The rules of mooze-core for a peg amount, with the request they
   /// checked. A check of another amount does not count.
   ({PegQuoteRequest request, PegAmountValidation validation})? _pegCheck;
+
+  /// Set from a tap on Swap for a peg until its sheet closes. The checks
+  /// before the sheet take a moment, and a second tap in it must not start
+  /// a second peg.
+  bool _pegSwapInFlight = false;
   bool _hasCheckedBtcLbtcWarning = false;
   bool _isFiatMode = false;
   double? _cachedFromPrice;
@@ -1253,6 +1258,17 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   }
 
   Future<void> _handleBtcLbtcSwap() async {
+    // Taken before the first await, so a double tap opens one sheet.
+    if (_pegSwapInFlight) return;
+    _pegSwapInFlight = true;
+    try {
+      await _startBtcLbtcSwap();
+    } finally {
+      _pegSwapInFlight = false;
+    }
+  }
+
+  Future<void> _startBtcLbtcSwap() async {
     final text = _fromAmountController.text.trim();
     final amount = BigInt.tryParse(text);
 
