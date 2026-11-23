@@ -11,6 +11,8 @@ import 'package:mooze_mobile/features/swap/domain/repositories/swap_repository.d
 import 'package:mooze_mobile/features/swap/di/providers/swap_repository_provider.dart';
 import 'package:mooze_mobile/features/swap/data/models.dart';
 
+import 'swap_execution_provider.dart';
+
 /// Lifecycle of a quote subscription against the SideSwap stream.
 ///
 /// - [idle]        : no quote, no subscription.
@@ -22,6 +24,13 @@ import 'package:mooze_mobile/features/swap/data/models.dart';
 /// - [stale]       : we've been [refreshing] long enough that no new push
 ///                   arrived — surface a manual retry to the user.
 enum QuoteStatus { idle, fetching, valid, refreshing, stale }
+
+/// Runs a confirmed swap to its end. See [SwapExecutionNotifier.run].
+typedef SwapExecutor =
+    Future<Either<SwapError, String>> Function(
+      SwapRepository repository,
+      SwapTerms terms,
+    );
 
 /// Stable error categories for swap failures, decoupled from user-facing copy
 enum SwapErrorCode {
@@ -35,6 +44,10 @@ enum SwapErrorCode {
 
   /// The swap offer did not match the accepted quote. Nothing was signed.
   psetRejected,
+
+  /// The signed swap may have reached SideSwap, so it may still complete.
+  /// Never offered as a retry: the core settles it.
+  outcomeUnknown,
 }
 
 /// How the core words a refused swap offer: `swap offer rejected: <reason>`
@@ -92,6 +105,8 @@ class SwapError {
         return rawMessage ?? t.swap_error_unexpected('');
       case SwapErrorCode.psetRejected:
         return t.swap_error_pset_rejected;
+      case SwapErrorCode.outcomeUnknown:
+        return t.swap_unknown_body;
     }
   }
 }
@@ -343,9 +358,19 @@ class SwapController extends StateNotifier<SwapState> {
   @override
   bool get mounted => _mounted;
 
-  SwapController({required Future<SwapRepository> repositoryFuture})
-    : _repositoryFuture = repositoryFuture,
-      super(SwapState.initial);
+  /// [execute] runs a confirmed swap; the app passes the keep-alive
+  /// [swapExecutionProvider], so the outcome outlives this controller.
+  SwapController({
+    required Future<SwapRepository> repositoryFuture,
+    SwapExecutor? execute,
+  }) : _repositoryFuture = repositoryFuture,
+       _execute =
+           execute ??
+           ((repository, terms) =>
+               executeSwapOutcome(repository, terms.quoteId)),
+       super(SwapState.initial);
+
+  final SwapExecutor _execute;
 
   Future<void> loadMetadata() async {
     _log.debug(_tag, 'Loading swap metadata (assets and markets)');
@@ -1194,6 +1219,9 @@ class SwapController extends StateNotifier<SwapState> {
     state = state.copyWith(status: QuoteStatus.idle);
   }
 
+  /// Confirms the quote on screen. The swap runs through [_execute] to its
+  /// end, however long SideSwap takes: a slow answer is never a failure, and
+  /// the outcome comes back even when this controller is gone meanwhile.
   Future<Either<SwapError, String>> confirmSwap() async {
     _log.info(
       _tag,
@@ -1222,129 +1250,37 @@ class SwapController extends StateNotifier<SwapState> {
       _log.warning(_tag, 'confirmSwap: no active quote found');
       return Either.left(const SwapError(code: SwapErrorCode.noActiveQuote));
     }
-    final signingQuoteId = quote.quoteId;
-    _log.debug(_tag, 'Confirming swap with quote id=$signingQuoteId');
+    final terms = SwapTerms(
+      quoteId: quote.quoteId,
+      sendAssetId: state.lastSendAssetId,
+      sendAmount: state.sendAmount,
+      receiveAssetId: state.lastReceiveAssetId,
+      receiveAmount: state.receiveAmount,
+    );
+    _log.debug(_tag, 'Confirming swap with quote id=${terms.quoteId}');
     state = state.copyWith(loading: true, error: null);
 
-    try {
-      _log.debug(
-        _tag,
-        'Executing swap with 60s timeout — quoteId=$signingQuoteId',
-      );
-      final result = await Future.any([
-        _performSwap(repository, signingQuoteId),
-        Future.delayed(const Duration(seconds: 60), () {
-          _log.error(
-            _tag,
-            'Swap confirmation timed out after 60s — quoteId=${quote.quoteId}',
-          );
-          return Either.left(const SwapError(code: SwapErrorCode.timeout))
-              as Either<SwapError, String>;
-        }),
-      ]);
-
-      if (!mounted) {
-        _log.warning(
-          _tag,
-          'confirmSwap: controller disposed after swap execution',
-        );
-        return Either.left(
-          const SwapError(
-            code: SwapErrorCode.upstream,
-            rawMessage: 'Controller disposed',
-          ),
-        );
-      }
-
-      return result.match(
-        (err) {
-          _log.error(_tag, 'Swap confirmation failed: ${err.rawMessage}');
-          if (!mounted) return Either.left(err);
-          state = state.copyWith(
-            loading: false,
-            error: err,
-            currentQuote: null,
-            ttlMilliseconds: null,
-            millisecondsRemaining: null,
-            lastSendAssetId: null,
-            lastReceiveAssetId: null,
-            lastAmount: null,
-            isInverseMarket: null,
-            feeAssetId: null,
-          );
-          return Either.left(err);
-        },
-        (txid) {
-          _log.info(_tag, 'Swap completed successfully — txid: $txid');
-          if (!mounted) return Either.right(txid);
-          state = state.copyWith(
-            loading: false,
-            currentQuote: null,
-            ttlMilliseconds: null,
-            millisecondsRemaining: null,
-            lastSendAssetId: null,
-            lastReceiveAssetId: null,
-            lastAmount: null,
-            isInverseMarket: null,
-            feeAssetId: null,
-            error: null,
-          );
-          return Either.right(txid);
-        },
-      );
-    } catch (e, stackTrace) {
-      _log.critical(
-        _tag,
-        'Unhandled exception during swap confirmation',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      final unexpected = SwapError(
-        code: SwapErrorCode.unexpected,
-        rawMessage: e.toString(),
-      );
-      if (!mounted) return Either.left(unexpected);
-      state = state.copyWith(
-        loading: false,
-        error: unexpected,
-        currentQuote: null,
-        ttlMilliseconds: null,
-        millisecondsRemaining: null,
-        lastSendAssetId: null,
-        lastReceiveAssetId: null,
-        lastAmount: null,
-        isInverseMarket: null,
-        feeAssetId: null,
-      );
-      return Either.left(unexpected);
-    }
-  }
-
-  Future<Either<SwapError, String>> _performSwap(
-    SwapRepository repository,
-    int quoteId,
-  ) async {
-    _log.debug(_tag, 'Executing swap for quoteId=$quoteId');
-    final txidRes = await repository.executeSwap(quoteId).run();
-    if (!mounted) {
-      _log.warning(_tag, '_performSwap: controller disposed after executeSwap');
-      return Either.left(
-        const SwapError(
-          code: SwapErrorCode.upstream,
-          rawMessage: 'Controller disposed',
-        ),
-      );
-    }
-    return txidRes.match(
-      (err) {
-        _log.error(_tag, 'executeSwap failed for quoteId=$quoteId: $err');
-        return Either.left(swapExecutionError(err));
-      },
-      (txid) {
-        _log.info(_tag, 'executeSwap succeeded — txid: $txid');
-        return Either.right(txid);
-      },
+    final result = await _execute(repository, terms);
+    result.match(
+      (err) => _log.error(_tag, 'Swap confirmation failed: ${err.rawMessage}'),
+      (txid) => _log.info(_tag, 'Swap completed successfully — txid: $txid'),
     );
+    // Gone meanwhile: the outcome still goes back to the caller, and the
+    // execution provider keeps it.
+    if (!mounted) return result;
+    state = state.copyWith(
+      loading: false,
+      error: result.getLeft().toNullable(),
+      currentQuote: null,
+      ttlMilliseconds: null,
+      millisecondsRemaining: null,
+      lastSendAssetId: null,
+      lastReceiveAssetId: null,
+      lastAmount: null,
+      isInverseMarket: null,
+      feeAssetId: null,
+    );
+    return result;
   }
 
   @override
@@ -1377,6 +1313,9 @@ class SwapController extends StateNotifier<SwapState> {
 final swapControllerProvider =
     StateNotifierProvider.autoDispose<SwapController, SwapState>((ref) {
       final repoFuture = ref.watch(swapRepositoryProvider.future);
-      final controller = SwapController(repositoryFuture: repoFuture);
+      final controller = SwapController(
+        repositoryFuture: repoFuture,
+        execute: ref.read(swapExecutionProvider.notifier).run,
+      );
       return controller;
     });

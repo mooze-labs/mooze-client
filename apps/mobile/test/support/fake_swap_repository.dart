@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/swap/data/models.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/swap_failure.dart';
 import 'package:mooze_mobile/features/swap/domain/repositories/swap_repository.dart';
 
 /// SideSwap, with the markets of the test and a quote stream that the test
@@ -79,11 +80,11 @@ class FakeSwapRepository implements SwapRepository {
 
   /// What [executeSwap] answers, by default the txid `signed`. A test sets
   /// it to fail, or to wait on a completer for a signature in flight.
-  Future<Either<String, String>> Function(int quoteId) onExecute = (_) async =>
-      right('signed');
+  Future<Either<SwapFailure, String>> Function(int quoteId) onExecute =
+      (_) async => right('signed');
 
   @override
-  TaskEither<String, String> executeSwap(int quoteId) {
+  TaskEither<SwapFailure, String> executeSwap(int quoteId) {
     signed.add(quoteId);
     return TaskEither(() => onExecute(quoteId));
   }

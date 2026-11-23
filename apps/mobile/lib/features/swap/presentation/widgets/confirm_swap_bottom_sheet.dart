@@ -3,7 +3,6 @@ import 'package:mooze_mobile/shared/analytics/events.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:mooze_mobile/features/swap/presentation/utils/post_swap_refresh.dart';
 import 'package:mooze_mobile/features/swap/presentation/utils/swap_rate_format.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
@@ -15,7 +14,8 @@ import 'package:mooze_mobile/features/swap/data/models.dart' show SideswapQuote;
 import 'package:mooze_mobile/shared/entities/asset.dart' as core;
 import 'package:mooze_mobile/shared/widgets/buttons/slide_to_confirm_button.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
-import '../screens/swap_success_screen.dart';
+import '../providers/swap_execution_provider.dart';
+import '../screens/swap_outcome_unknown_screen.dart';
 import 'swap_deal_card.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
@@ -45,9 +45,14 @@ class ConfirmSwapBottomSheet extends ConsumerStatefulWidget {
     if (_isOpen) return false;
     _isOpen = true;
     try {
+      // Never closed by a tap outside or a drag: while a swap runs, closing
+      // would look like a failure and invite a second swap. The close
+      // button and back close it when no swap runs.
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        isDismissible: false,
+        enableDrag: false,
         backgroundColor: Colors.transparent,
         builder:
             (context) =>
@@ -82,13 +87,24 @@ class _ConfirmSwapBottomSheetState
     });
   }
 
+  /// No swap runs: back and the close button may close the sheet.
+  bool get _canLeave =>
+      !_isConfirming && !ref.watch(sc.swapControllerProvider).loading;
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(canPop: _canLeave, child: _sheet(context));
+  }
+
+  Widget _sheet(BuildContext context) {
     final t = AppLocalizations.of(context);
     final state = ref.watch(sc.swapControllerProvider);
     final controller = ref.read(sc.swapControllerProvider.notifier);
     final quote = state.currentQuote?.quote;
     final status = state.status;
+    final slow =
+        _isConfirming &&
+        ref.watch(swapExecutionProvider)?.phase == SwapExecutionPhase.slow;
 
     final isFetching = status == sc.QuoteStatus.fetching;
     final isRefreshing = status == sc.QuoteStatus.refreshing;
@@ -115,7 +131,10 @@ class _ConfirmSwapBottomSheetState
             children: [
               _DragHandle(),
               const SizedBox(height: 16),
-              _Header(t: t),
+              _Header(
+                t: t,
+                onClose: _canLeave ? () => Navigator.of(context).pop() : null,
+              ),
               const SizedBox(height: 20),
               AnimatedOpacity(
                 opacity: isRefreshing ? 0.55 : 1.0,
@@ -202,9 +221,13 @@ class _ConfirmSwapBottomSheetState
                 isLoading: _isConfirming || state.loading || isFetching,
                 onSlideComplete:
                     canConfirm
-                        ? () => _confirmSwap(context, controller)
+                        ? () => _confirmSwap(controller)
                         : () {},
               ),
+              if (slow) ...[
+                const SizedBox(height: 12),
+                _SlowNotice(message: t.swap_slow_notice),
+              ],
               const SizedBox(height: 14),
               _PoweredBy(),
               const SizedBox(height: 4),
@@ -215,78 +238,73 @@ class _ConfirmSwapBottomSheetState
     );
   }
 
-  Future<void> _confirmSwap(
-    BuildContext context,
-    sc.SwapController controller,
-  ) async {
+  /// Runs the swap to its end, then closes the sheet and shows the
+  /// outcome. When the sheet is gone first, the root `SwapOutcomeListener`
+  /// shows it; the success already reached the balances either way.
+  Future<void> _confirmSwap(sc.SwapController controller) async {
     setState(() => _isConfirming = true);
-
-    final currentState = ref.read(sc.swapControllerProvider);
-    final sendId = currentState.lastSendAssetId;
-    final receiveId = currentState.lastReceiveAssetId;
-    final sendAmount = currentState.sendAmount;
-    final receiveAmount = currentState.receiveAmount;
-
     try {
       final result = await controller.confirmSwap();
       if (!mounted) return;
+      final execution = ref.read(swapExecutionProvider);
+      ref.read(swapExecutionProvider.notifier).markHandled();
+      final navigator = Navigator.of(context);
+      final route = ModalRoute.of(context);
+      final t = AppLocalizations.of(context);
+      // This sheet only: never a route pushed on top of it.
+      if (route != null && route.isCurrent) {
+        navigator.pop();
+      } else if (route != null && route.isActive) {
+        navigator.removeRoute(route);
+      }
       result.match(
-        (err) {
-          Navigator.of(context).pop();
-          widget.onError?.call();
-          AppSnackBar.error(context, err.localize(context));
-        },
-        (txid) {
-          Navigator.of(context).pop();
-
-          // Instant optimistic balance update: SideSwap broadcasts via
-          // its own server, so neither Breez nor LWK see the new tx
-          // until their electrum endpoints index the mempool entry.
-          // Apply the known deltas to the cached `_lastBalance` on
-          // both services so the home shows the post-swap numbers
-          // immediately. The next successful sync overwrites with
-          // truth.
-          if (sendId != null &&
-              receiveId != null &&
-              sendAmount != null &&
-              receiveAmount != null) {
-            triggerPostSwapOptimisticBalanceUpdate(
-              ref,
-              sendAssetId: sendId,
-              sendAmountSat: sendAmount,
-              receiveAssetId: receiveId,
-              receiveAmountSat: receiveAmount,
-            );
-          }
-
-          // Staggered post-swap refresh — see `post_swap_refresh.dart`.
-          // Fires immediately + at +3s + +15s so the home stream
-          // catches the new tx whether it lands during the SDK call
-          // or during the next chain backend reconciliation.
-          triggerPostSwapRefresh(ref);
-
-          widget.onSuccess?.call();
-
-          final sendAsset = _pickedAsset(sendId, core.Asset.btc);
-          final receiveAsset = _pickedAsset(receiveId, core.Asset.usdt);
-
-          if (sendAmount != null && receiveAmount != null) {
-            final amountSent = sendAmount.toDouble() / 100000000;
-            final amountReceived = receiveAmount.toDouble() / 100000000;
-            SwapSuccessScreen.show(
-              context,
-              fromAsset: sendAsset,
-              toAsset: receiveAsset,
-              amountSent: amountSent,
-              amountReceived: amountReceived,
-              txid: txid,
-            );
-          }
-        },
+        (_) => widget.onError?.call(),
+        (_) => widget.onSuccess?.call(),
       );
+      if (execution != null && !execution.running) {
+        showSwapOutcome(navigator.context, execution);
+      } else {
+        // Refused before any swap ran, for example no quote on screen.
+        result.match(
+          (err) => AppSnackBar.error(
+            navigator.context,
+            err.code == sc.SwapErrorCode.noActiveQuote
+                ? t.swap_error_no_active_quote
+                : err.rawMessage ?? t.swap_error_unexpected(''),
+          ),
+          (_) {},
+        );
+      }
     } finally {
       if (mounted) setState(() => _isConfirming = false);
     }
+  }
+}
+
+/// Says the swap is taking longer than expected, while it keeps running.
+class _SlowNotice extends StatelessWidget {
+  const _SlowNotice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.appColors.warning;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.schedule, size: 18, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -310,15 +328,32 @@ class _DragHandle extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   final AppLocalizations t;
-  const _Header({required this.t});
+
+  /// `null` while a swap runs: the sheet stays until its outcome.
+  final VoidCallback? onClose;
+  const _Header({required this.t, required this.onClose});
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      t.swap_confirm_title,
-      style: Theme.of(
-        context,
-      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    return Row(
+      children: [
+        // Balances the close button, so the title stays centred.
+        const SizedBox(width: 48),
+        Expanded(
+          child: Text(
+            t.swap_confirm_title,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          onPressed: onClose,
+          tooltip: t.swap_close,
+          icon: const Icon(Icons.close),
+        ),
+      ],
     );
   }
 }

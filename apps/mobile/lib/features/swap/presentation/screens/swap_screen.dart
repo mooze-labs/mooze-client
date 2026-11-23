@@ -9,6 +9,10 @@ import 'package:fpdart/fpdart.dart' show Either;
 import 'package:mooze_mobile/shared/prices/models.dart' show Currency;
 
 import '../providers/swap_controller.dart';
+import '../providers/swap_execution_provider.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 import '../widgets/confirm_swap_bottom_sheet.dart';
 import '../widgets/btc_lbtc_swap_warning_sheet.dart';
 import '../widgets/no_liquidity_dialog.dart';
@@ -214,6 +218,14 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     final isLoading = swapState.loading;
     final error = swapState.error;
+    // A swap or a send whose outcome is unknown may still spend these
+    // coins, and a swap still running may still complete: no new swap
+    // from this wallet until they settle.
+    final spendWallet =
+        _fromAsset == core.Asset.btc ? ChainId.bitcoin : ChainId.liquid;
+    final blocked =
+        ref.watch(blockingOperationProvider(spendWallet)) != null ||
+        (ref.watch(swapExecutionProvider)?.running ?? false);
 
     if (error != null &&
         error.code == SwapErrorCode.noLiquidity &&
@@ -346,7 +358,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                   ),
                 ],
                 if (error != null) const SizedBox(height: 8),
-                if (error != null && error.code != SwapErrorCode.noLiquidity)
+                if (error != null &&
+                    error.code != SwapErrorCode.noLiquidity &&
+                    // The pending banner says it, with its check.
+                    error.code != SwapErrorCode.outcomeUnknown)
                   FutureBuilder<bool>(
                     future: _hasInsufficientBalance(),
                     builder: (context, snapshot) {
@@ -425,9 +440,11 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                 hasQuote &&
                                 isQuoteValid &&
                                 !isLoading;
+                    final canSwap = canProceed && !blocked;
 
                     return Column(
                       children: [
+                        PendingOperationBanner(wallet: spendWallet),
                         if (pegIssue != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -439,9 +456,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                           ),
                         PrimaryButton(
                           text: t.swap_title,
-                          isEnabled: canProceed,
+                          isEnabled: canSwap,
                           onPressed:
-                              canProceed
+                              canSwap
                                   ? () async {
                                     if (_isBtcLbtcSwap) {
                                       _handleBtcLbtcSwap();
