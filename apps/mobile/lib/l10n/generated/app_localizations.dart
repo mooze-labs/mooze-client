@@ -358,6 +358,12 @@ abstract class AppLocalizations {
   /// **'Sem conexão com a internet. Verifique sua conexão.'**
   String get error_no_internet;
 
+  /// No description provided for @error_server_timeout.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais para responder.'**
+  String get error_server_timeout;
+
   /// No description provided for @error_server_unavailable.
   ///
   /// In pt, this message translates to:
@@ -1054,6 +1060,18 @@ abstract class AppLocalizations {
   /// **'Entendi'**
   String get screenshot_blocked_acknowledge;
 
+  /// No description provided for @screen_protection_failed_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível proteger a tela'**
+  String get screen_protection_failed_title;
+
+  /// No description provided for @screen_protection_failed_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.'**
+  String get screen_protection_failed_message;
+
   /// No description provided for @seed_reveal.
   ///
   /// In pt, this message translates to:
@@ -1299,6 +1317,60 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Essa não é a frase de recuperação desta carteira.'**
   String get pin_recover_mismatch;
+
+  /// No description provided for @previous_wallet_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma carteira de uma instalação anterior foi encontrada'**
+  String get previous_wallet_title;
+
+  /// No description provided for @previous_wallet_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.'**
+  String get previous_wallet_body;
+
+  /// No description provided for @previous_wallet_use.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar'**
+  String get previous_wallet_use;
+
+  /// No description provided for @previous_wallet_remove.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover'**
+  String get previous_wallet_remove;
+
+  /// No description provided for @previous_wallet_remove_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover a carteira anterior'**
+  String get previous_wallet_remove_title;
+
+  /// No description provided for @previous_wallet_remove_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem a frase de recuperação, os fundos desta carteira se perdem para sempre. Remova só se você tem a frase guardada, ou se a carteira não tem fundos.'**
+  String get previous_wallet_remove_warning;
+
+  /// No description provided for @previous_wallet_remove_word.
+  ///
+  /// In pt, this message translates to:
+  /// **'REMOVER'**
+  String get previous_wallet_remove_word;
+
+  /// No description provided for @previous_wallet_remove_prompt.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para confirmar, digite {word}'**
+  String previous_wallet_remove_prompt(String word);
+
+  /// No description provided for @previous_wallet_remove_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover carteira'**
+  String get previous_wallet_remove_confirm;
 
   /// No description provided for @pin_digits_entered.
   ///
@@ -4107,6 +4179,24 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Gerando QR Code...'**
   String get pix_generating_qr;
+
+  /// No description provided for @pix_deposit_timeout.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais para responder. Tente de novo.'**
+  String get pix_deposit_timeout;
+
+  /// No description provided for @pix_deposit_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais'**
+  String get pix_deposit_unknown_title;
+
+  /// No description provided for @pix_deposit_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.'**
+  String get pix_deposit_unknown_body;
 
   /// No description provided for @pix_processing_unavailable.
   ///

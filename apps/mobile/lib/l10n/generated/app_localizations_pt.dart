@@ -144,6 +144,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Sem conexão com a internet. Verifique sua conexão.';
 
   @override
+  String get error_server_timeout =>
+      'O servidor demorou demais para responder.';
+
+  @override
   String get error_server_unavailable =>
       'Servidor temporariamente indisponível. Tente novamente.';
 
@@ -535,6 +539,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get screenshot_blocked_acknowledge => 'Entendi';
 
   @override
+  String get screen_protection_failed_title =>
+      'Não foi possível proteger a tela';
+
+  @override
+  String get screen_protection_failed_message =>
+      'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.';
+
+  @override
   String get seed_reveal => 'Toque para revelar';
 
   @override
@@ -672,6 +684,38 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'Essa não é a frase de recuperação desta carteira.';
+
+  @override
+  String get previous_wallet_title =>
+      'Uma carteira de uma instalação anterior foi encontrada';
+
+  @override
+  String get previous_wallet_body =>
+      'Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.';
+
+  @override
+  String get previous_wallet_use => 'Usar';
+
+  @override
+  String get previous_wallet_remove => 'Remover';
+
+  @override
+  String get previous_wallet_remove_title => 'Remover a carteira anterior';
+
+  @override
+  String get previous_wallet_remove_warning =>
+      'Sem a frase de recuperação, os fundos desta carteira se perdem para sempre. Remova só se você tem a frase guardada, ou se a carteira não tem fundos.';
+
+  @override
+  String get previous_wallet_remove_word => 'REMOVER';
+
+  @override
+  String previous_wallet_remove_prompt(String word) {
+    return 'Para confirmar, digite $word';
+  }
+
+  @override
+  String get previous_wallet_remove_confirm => 'Remover carteira';
 
   @override
   String pin_digits_entered(int count, int total) {
@@ -2270,6 +2314,17 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_generating_qr => 'Gerando QR Code...';
+
+  @override
+  String get pix_deposit_timeout =>
+      'O servidor demorou demais para responder. Tente de novo.';
+
+  @override
+  String get pix_deposit_unknown_title => 'O servidor demorou demais';
+
+  @override
+  String get pix_deposit_unknown_body =>
+      'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.';
 
   @override
   String get pix_processing_unavailable =>

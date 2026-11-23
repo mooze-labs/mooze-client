@@ -145,6 +145,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get error_no_internet => 'Sin conexión a internet. Verifica tu red.';
 
   @override
+  String get error_server_timeout =>
+      'El servidor tardó demasiado en responder.';
+
+  @override
   String get error_server_unavailable =>
       'Servidor temporalmente no disponible. Inténtalo de nuevo.';
 
@@ -537,6 +541,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get screenshot_blocked_acknowledge => 'Entendido';
 
   @override
+  String get screen_protection_failed_title =>
+      'No se pudo proteger la pantalla';
+
+  @override
+  String get screen_protection_failed_message =>
+      'Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Esta pantalla muestra tu frase de recuperación, así que solo se abre con esa protección activa.';
+
+  @override
   String get seed_reveal => 'Toca para revelar';
 
   @override
@@ -674,6 +686,38 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'Esta no es la frase de recuperación de esta billetera.';
+
+  @override
+  String get previous_wallet_title =>
+      'Se encontró una billetera de una instalación anterior';
+
+  @override
+  String get previous_wallet_body =>
+      'Este dispositivo todavía guarda una billetera de una instalación anterior de Mooze. Para usarla, confirma su PIN. Si no es tuya, o ya no quieres usarla, elimínala.';
+
+  @override
+  String get previous_wallet_use => 'Usar';
+
+  @override
+  String get previous_wallet_remove => 'Eliminar';
+
+  @override
+  String get previous_wallet_remove_title => 'Eliminar la billetera anterior';
+
+  @override
+  String get previous_wallet_remove_warning =>
+      'Sin su frase de recuperación, los fondos de esta billetera se pierden para siempre. Elimínala solo si tienes la frase guardada, o si la billetera no tiene fondos.';
+
+  @override
+  String get previous_wallet_remove_word => 'ELIMINAR';
+
+  @override
+  String previous_wallet_remove_prompt(String word) {
+    return 'Para confirmar, escribe $word';
+  }
+
+  @override
+  String get previous_wallet_remove_confirm => 'Eliminar billetera';
 
   @override
   String pin_digits_entered(int count, int total) {
@@ -2277,6 +2321,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pix_generating_qr => 'Generando código QR...';
+
+  @override
+  String get pix_deposit_timeout =>
+      'El servidor tardó demasiado en responder. Inténtalo de nuevo.';
+
+  @override
+  String get pix_deposit_unknown_title => 'El servidor tardó demasiado';
+
+  @override
+  String get pix_deposit_unknown_body =>
+      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Revisa tu historial de Pix y espera unos minutos antes de intentarlo de nuevo.';
 
   @override
   String get pix_processing_unavailable =>

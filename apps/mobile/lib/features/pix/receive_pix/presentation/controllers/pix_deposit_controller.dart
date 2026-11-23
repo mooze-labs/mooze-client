@@ -4,6 +4,7 @@ import 'package:mooze_mobile/shared/analytics/product_flows.dart';
 
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class PixDepositController {
@@ -20,8 +21,8 @@ class PixDepositController {
        _observe = observe;
 
   /// Creates a deposit that pays to a new Liquid wallet address. The core
-  /// generates the address.
-  TaskEither<String, PixDeposit> newDeposit(
+  /// generates the address. Never sends the request again on its own.
+  TaskEither<PixDepositFailure, PixDeposit> newDeposit(
     int amountInCents,
     Asset asset, {
     String? taxIdNumber,

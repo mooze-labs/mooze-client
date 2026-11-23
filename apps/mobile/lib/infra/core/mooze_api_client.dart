@@ -147,9 +147,11 @@ class MoozeApiHttpAdapter implements HttpClientAdapter {
             data: e.message,
           ),
         );
+      // The core gave up waiting for the answer: the request may have
+      // reached the server, which a connection timeout would deny.
       case CoreErrorKind.timeout:
-        return DioException.connectionTimeout(
-          timeout: options.connectTimeout ?? Duration.zero,
+        return DioException.receiveTimeout(
+          timeout: options.receiveTimeout ?? Duration.zero,
           requestOptions: options,
           error: e,
         );

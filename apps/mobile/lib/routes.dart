@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/router/route_policy.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
+import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/merchant/external/datasources/merchant_mode_local_datasource.dart';
 import 'package:mooze_mobile/features/address_explorer/routes.dart';
 import 'package:mooze_mobile/features/favorite_payers/routes.dart';
@@ -137,6 +138,8 @@ RouteAccess _routeAccess(
     pinChangeAuthorized:
         token != null &&
         container.read(pinChangeAuthorizationProvider.notifier).accepts(token),
+    previousWalletPending:
+        container.read(previousInstallProvider).walletPending,
     debugBuild: kDebugMode,
   );
 }

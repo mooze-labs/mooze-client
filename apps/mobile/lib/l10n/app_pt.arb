@@ -57,6 +57,7 @@
   "error_load_data_short": "Erro ao carregar dados",
   "error_load_data_title": "Erro ao Carregar Dados",
   "error_no_internet": "Sem conexão com a internet. Verifique sua conexão.",
+  "error_server_timeout": "O servidor demorou demais para responder.",
   "error_server_unavailable": "Servidor temporariamente indisponível. Tente novamente.",
   "error_server_communication": "Erro de comunicação com o servidor. Tente novamente.",
   "error_authentication_failed": "Não foi possível autenticar.",
@@ -222,6 +223,8 @@
   "screenshot_blocked_message": "Esta tela contém informações sensíveis da sua carteira e não pode ser capturada.",
   "screenshot_blocked_warning": "Para sua segurança, nunca tire capturas de tela da sua frase de recuperação (seed phrase). Qualquer pessoa com acesso à sua frase de recuperação pode obter controle total da sua carteira.",
   "screenshot_blocked_acknowledge": "Entendi",
+  "screen_protection_failed_title": "Não foi possível proteger a tela",
+  "screen_protection_failed_message": "O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.",
   "seed_reveal": "Toque para revelar",
   "seed_hide": "Ocultar frase",
   "seed_view_words": "Palavras",
@@ -284,6 +287,22 @@
   "pin_recover_hint": "palavra1 palavra2 palavra3 …",
   "pin_recover_confirm": "Confirmar frase",
   "pin_recover_mismatch": "Essa não é a frase de recuperação desta carteira.",
+  "previous_wallet_title": "Uma carteira de uma instalação anterior foi encontrada",
+  "previous_wallet_body": "Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.",
+  "previous_wallet_use": "Usar",
+  "previous_wallet_remove": "Remover",
+  "previous_wallet_remove_title": "Remover a carteira anterior",
+  "previous_wallet_remove_warning": "Sem a frase de recuperação, os fundos desta carteira se perdem para sempre. Remova só se você tem a frase guardada, ou se a carteira não tem fundos.",
+  "previous_wallet_remove_word": "REMOVER",
+  "previous_wallet_remove_prompt": "Para confirmar, digite {word}",
+  "@previous_wallet_remove_prompt": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "previous_wallet_remove_confirm": "Remover carteira",
   "pin_digits_entered": "{count} de {total} dígitos digitados",
   "@pin_digits_entered": {
     "placeholders": {
@@ -1005,6 +1024,9 @@
   },
   "pix_confirm_title": "Confirmar transação",
   "pix_generating_qr": "Gerando QR Code...",
+  "pix_deposit_timeout": "O servidor demorou demais para responder. Tente de novo.",
+  "pix_deposit_unknown_title": "O servidor demorou demais",
+  "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.",
   "pix_processing_unavailable": "Não é possível processar transações PIX no momento. Por favor, tente novamente mais tarde.",
   "pix_select_asset": "Selecione um ativo",
   "pix_floating_rate_title": "Câmbio Flutuante",

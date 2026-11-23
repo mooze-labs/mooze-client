@@ -1,5 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:no_screenshot/no_screenshot.dart';
+
+/// The platform did not confirm that screen protection is on: the plugin
+/// failed, answered `false`, or did not answer in time.
+class ScreenProtectionUnavailable implements Exception {
+  const ScreenProtectionUnavailable([this.cause]);
+
+  /// The error or timeout of the native call; null for a `false` answer.
+  final Object? cause;
+
+  @override
+  String toString() => 'ScreenProtectionUnavailable($cause)';
+}
 
 /// Centralized, reference-counted controller for OS-level screenshot/screen-
 /// recording protection (Android `FLAG_SECURE`, iOS secure-layer).
@@ -22,6 +36,16 @@ import 'package:no_screenshot/no_screenshot.dart';
 /// async native round-trips can never interleave and land the OS in a state
 /// that disagrees with the counter.
 ///
+/// What the future of [enable] confirms: the plugin call ran on the platform
+/// thread and answered `true`. That is as far as the plugin can tell:
+///   - Android adds `FLAG_SECURE` to the activity window before it answers.
+///     It answers `true` even with no activity attached, and the window
+///     manager receives the flag on the next traversal of the window, after
+///     the answer (`ProtectedContent` waits one more frame for it).
+///   - iOS always answers `true`. It hosts the window in the layer of a
+///     secure text field, bound to the window of the app delegate when the
+///     plugin registers; whether that window existed is not reported.
+///
 /// This is the ONLY place in the app allowed to call the `no_screenshot`
 /// plugin. Screens opt in by wrapping themselves in `SecureScreen`.
 class ScreenSecurityController {
@@ -31,10 +55,20 @@ class ScreenSecurityController {
   /// a single shared counter is the correct model.
   static final ScreenSecurityController instance = ScreenSecurityController._();
 
+  /// Longest wait for the answer of one plugin call. A call that never
+  /// answers fails its claim instead of holding the queue forever.
+  static const Duration confirmationTimeout = Duration(seconds: 3);
+
   final NoScreenshot _noScreenshot = NoScreenshot.instance;
 
   /// Number of currently-visible secure screens. Protection is ON iff > 0.
   int _refCount = 0;
+
+  /// The `screenshotOff` call of the current protection, shared by every
+  /// claim taken while it runs or after it succeeded. Null while no claim is
+  /// held, and after a failure, so that the next claim asks the platform
+  /// again.
+  Future<void>? _applied;
 
   /// Serializes native plugin calls. Each enable/disable/reset appends to this
   /// chain so a rapid enable→disable can't race into an inconsistent OS state.
@@ -47,16 +81,30 @@ class ScreenSecurityController {
   bool get isProtected => _refCount > 0;
 
   /// Take a protection claim. Enables the OS flag on the first claim (0 → 1);
-  /// subsequent claims only bump the counter. Idempotent at the OS level.
+  /// subsequent claims share that call.
+  ///
+  /// Completes once the platform confirmed protection, and fails with
+  /// [ScreenProtectionUnavailable] otherwise. A claim taken while the call is
+  /// in flight waits for it rather than completing at once. The claim counts
+  /// either way: release it with [disable].
   Future<void> enable() {
-    final wasUnprotected = _refCount == 0;
     _refCount++;
     _log('ENABLED');
-    if (wasUnprotected) {
-      // screenshotOff() == "screenshots off" == protection ON (FLAG_SECURE set).
-      return _enqueue(() => _noScreenshot.screenshotOff());
-    }
-    return Future<void>.value();
+    return _applied ??= _apply();
+  }
+
+  Future<void> _apply() {
+    // screenshotOff() == "screenshots off" == protection ON (FLAG_SECURE set).
+    final applied = _enqueue('screenshotOff', _noScreenshot.screenshotOff);
+    // Also keeps a refusal from being an uncaught error when no claim waits
+    // for the answer; the claims that wait still get it.
+    applied.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_applied, applied)) _applied = null;
+      },
+    );
+    return applied;
   }
 
   /// Release a protection claim. Disables the OS flag only when the last claim
@@ -70,8 +118,12 @@ class ScreenSecurityController {
     _refCount--;
     _log('DISABLED');
     if (_refCount == 0) {
+      _applied = null;
       // screenshotOn() == "screenshots on" == protection OFF (FLAG_SECURE clear).
-      return _enqueue(() => _noScreenshot.screenshotOn());
+      return _enqueue(
+        'screenshotOn',
+        _noScreenshot.screenshotOn,
+      ).catchError((Object _) {});
     }
     return Future<void>.value();
   }
@@ -80,23 +132,41 @@ class ScreenSecurityController {
   /// clears any stale persisted `FLAG_SECURE` left by a previously leaked
   /// session (the plugin re-applies persisted state on Activity attach). Call
   /// this once early in `main()`.
+  ///
+  /// The reset starts a new queue: no call is in flight before the first
+  /// screen claims protection, and the reset must not wait behind a chain
+  /// that will never complete.
   Future<void> reset() {
     _refCount = 0;
+    _applied = null;
+    _queue = Future<void>.value();
     _log('RESET');
-    return _enqueue(() => _noScreenshot.screenshotOn());
+    return _enqueue(
+      'screenshotOn',
+      _noScreenshot.screenshotOn,
+    ).catchError((Object _) {});
   }
 
-  Future<void> _enqueue(Future<bool> Function() op) {
+  /// Runs [op] after the calls queued before it. The returned future fails
+  /// with [ScreenProtectionUnavailable] unless the plugin answers `true` in
+  /// time; the queue itself never fails.
+  Future<void> _enqueue(String name, Future<bool> Function() op) {
+    final outcome = Completer<void>();
     _queue = _queue.then((_) async {
       try {
-        await op();
+        final confirmed = await op().timeout(confirmationTimeout);
+        if (!confirmed) throw const ScreenProtectionUnavailable();
+        outcome.complete();
       } catch (e) {
         // A failed native call must not break the chain or crash navigation;
-        // the worst case is the OS flag lagging the counter by one transition.
-        debugPrint('[ScreenSecurity] plugin call failed: $e');
+        // the claims that wait for it hear about it.
+        debugPrint('[ScreenSecurity] $name failed: $e');
+        outcome.completeError(
+          e is ScreenProtectionUnavailable ? e : ScreenProtectionUnavailable(e),
+        );
       }
     });
-    return _queue;
+    return outcome.future;
   }
 
   void _log(String transition) {

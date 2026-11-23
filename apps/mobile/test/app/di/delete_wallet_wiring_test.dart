@@ -47,6 +47,7 @@ void main() {
       'user_level',
       'support_id',
       'user_data',
+      'previous_install',
       'logs',
     ]);
   });
