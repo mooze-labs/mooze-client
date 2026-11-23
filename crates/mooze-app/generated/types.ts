@@ -251,7 +251,7 @@ estimated_asset_units: number | null,
  */
 active_tier: number | null, 
 /**
- * The amount in cents, truncated like Dart.
+ * The deposit amount in cents, as given.
  */
 amount_in_cents: number, };
 

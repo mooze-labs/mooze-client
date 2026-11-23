@@ -75,7 +75,7 @@ class _PixPaymentLinkCreateScreenState
   /// The amount against the Pix receive limits of the account. The build
   /// watches the levels, so a change of the limits checks it again.
   DepositValidation get _receiveValidation =>
-      validatePixReceiveAmount(_amountInCents / 100, ref.read(levelsProvider));
+      validatePixReceiveAmount(_amountInCents, ref.read(levelsProvider));
 
   bool get _amountIsValid =>
       FixedPaymentLinkAmount(_amountInCents).isWithinBounds &&

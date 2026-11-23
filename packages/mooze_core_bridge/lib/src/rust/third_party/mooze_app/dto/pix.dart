@@ -195,7 +195,7 @@ class PixDepositDto {
           assetAmount == other.assetAmount;
 }
 
-/// Fee breakdown of a deposit amount in BRL (fee card and quote screen).
+/// Fee breakdown of a deposit amount (fee card and quote screen).
 class PixFeeDto {
   /// Percent rate, after the referral discount.
   final double feeRatePercent;
@@ -212,7 +212,7 @@ class PixFeeDto {
   /// Index into the fee tiers, or `None` for no amount.
   final int? activeTier;
 
-  /// The amount in cents, truncated like Dart.
+  /// The deposit amount in cents, as given.
   final BigInt amountInCents;
 
   const PixFeeDto({

@@ -97,9 +97,8 @@ class _PixConfirmationScreenState extends ConsumerState<PixConfirmationScreen>
       text: AppLocalizations.of(context).pix_generating_qr,
     );
 
-    final depositAmount = ref.read(depositAmountProvider);
+    final amountInCents = ref.read(depositAmountProvider);
     final selectedAsset = ref.read(selectedAssetProvider);
-    final amountInCents = (depositAmount * 100).toInt();
     final minAnimationTime = Future.delayed(const Duration(milliseconds: 1500));
 
     try {
@@ -128,7 +127,7 @@ class _PixConfirmationScreenState extends ConsumerState<PixConfirmationScreen>
 
           setState(() => _isLoading = false);
 
-          ref.read(depositAmountProvider.notifier).state = 0.0;
+          ref.read(depositAmountProvider.notifier).state = 0;
           ref.invalidate(feeRateProvider);
           ref.invalidate(feeAmountProvider);
           ref.invalidate(discountedFeesDepositProvider);

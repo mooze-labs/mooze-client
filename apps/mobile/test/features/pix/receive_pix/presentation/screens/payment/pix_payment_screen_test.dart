@@ -59,7 +59,7 @@ void main() {
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
           feeRateProvider.overrideWith((ref, amount) async => 0),
           discountedFeesDepositProvider.overrideWith(
-            (ref, amount) async => amount,
+            (ref, amount) async => amount / 100,
           ),
         ],
         child: MaterialApp(

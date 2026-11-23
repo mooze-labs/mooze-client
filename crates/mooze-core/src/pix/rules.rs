@@ -1,7 +1,8 @@
 //! Pure PIX business rules: fees, amount validation, polling policy,
 //! status notifications, history refresh, filters and paging.
 //!
-//! BRL amounts are `f64` reais. Stored amounts use integer cents.
+//! Deposit amounts are integer cents, as typed and as stored. Fees and the
+//! level limits are still `f64` reais.
 
 use std::collections::BTreeSet;
 
@@ -73,13 +74,14 @@ pub fn active_fee_tier(amount: f64) -> Option<usize> {
     (1..FEE_TIER_BOUNDS.len()).find(|&i| i == last || amount < FEE_TIER_BOUNDS[i].1)
 }
 
-/// BRL amount to cents, truncated toward zero.
+/// BRL amount to cents, rounded to the nearest cent.
 ///
-// NOTE: truncation can lose one cent (e.g. 0.29 * 100 = 28.999...).
-// Negative or NaN input returns 0.
+/// For reais that stand for whole cents, such as the level limits:
+/// `0.29 * 100.0` is 28.999…, so truncation would lose a cent. Negative or
+/// NaN input returns 0, and values past `u64::MAX` saturate.
 pub fn amount_in_cents(amount_brl: f64) -> u64 {
-    let c = amount_brl * 100.0;
-    if c.is_finite() && c > 0.0 {
+    let c = (amount_brl * 100.0).round();
+    if c > 0.0 {
         c as u64
     } else {
         0
@@ -134,19 +136,22 @@ impl DepositValidation {
     }
 }
 
-/// Validates a deposit amount in BRL.
+/// Validates a deposit amount in cents.
+///
+/// The limits are compared in whole cents too, so an amount equal to a
+/// limit is always within it.
 ///
 /// Pass `None` for `limits` while levels load or after they fail. Every
 /// positive amount is then valid.
-pub fn validate_deposit_amount(amount: f64, limits: Option<&DepositLimits>) -> DepositValidation {
-    if amount <= 0.0 || amount.is_nan() {
+pub fn validate_deposit_amount(amount_cents: u64, limits: Option<&DepositLimits>) -> DepositValidation {
+    if amount_cents == 0 {
         return DepositValidation::err(DepositValidationError::InvalidAmount, None);
     }
     let Some(l) = limits else { return DepositValidation::valid() };
-    if amount < l.absolute_min_limit {
+    if amount_cents < amount_in_cents(l.absolute_min_limit) {
         return DepositValidation::err(DepositValidationError::BelowMinimum, Some(l.absolute_min_limit));
     }
-    if amount > l.allowed_spending {
+    if amount_cents > amount_in_cents(l.allowed_spending) {
         return DepositValidation::err(DepositValidationError::AboveTransaction, Some(l.allowed_spending));
     }
     DepositValidation::valid()
@@ -534,21 +539,56 @@ mod tests {
     #[test]
     fn cents() {
         assert_eq!(amount_in_cents(10.0), 1000);
-        assert_eq!(amount_in_cents(0.29), 28);
+        assert_eq!(amount_in_cents(0.29), 29);
+        assert_eq!(amount_in_cents(64.35), 6435);
+        assert_eq!(amount_in_cents(20.06), 2006);
         assert_eq!(amount_in_cents(-1.0), 0);
+        assert_eq!(amount_in_cents(f64::NAN), 0);
+        assert_eq!(amount_in_cents(f64::INFINITY), u64::MAX);
+    }
+
+    /// Every amount from R$ 0,01 to R$ 5.000,00, as reais read from its
+    /// decimal text, comes back to its cents.
+    #[test]
+    fn every_cent_round_trips() {
+        for cents in 1..=500_000u64 {
+            let reais: f64 = format!("{}.{:02}", cents / 100, cents % 100).parse().unwrap();
+            assert_eq!(amount_in_cents(reais), cents, "{reais}");
+            assert_eq!(amount_in_cents(cents as f64 / 100.0), cents);
+        }
     }
 
     #[test]
     fn validation() {
         let l = DepositLimits { absolute_min_limit: 20.0, allowed_spending: 3000.0 };
-        assert_eq!(validate_deposit_amount(0.0, Some(&l)).error, Some(DepositValidationError::InvalidAmount));
-        assert!(validate_deposit_amount(1.0, None).is_valid());
-        let v = validate_deposit_amount(19.99, Some(&l));
+        assert_eq!(validate_deposit_amount(0, Some(&l)).error, Some(DepositValidationError::InvalidAmount));
+        assert_eq!(validate_deposit_amount(0, None).error, Some(DepositValidationError::InvalidAmount));
+        assert!(validate_deposit_amount(1, None).is_valid());
+        let v = validate_deposit_amount(1999, Some(&l));
         assert_eq!(v.error, Some(DepositValidationError::BelowMinimum));
         assert_eq!(v.limit_amount, Some(20.0));
-        assert!(validate_deposit_amount(20.0, Some(&l)).is_valid());
-        assert!(validate_deposit_amount(3000.0, Some(&l)).is_valid());
-        assert_eq!(validate_deposit_amount(3000.01, Some(&l)).error, Some(DepositValidationError::AboveTransaction));
+        assert!(validate_deposit_amount(2000, Some(&l)).is_valid());
+        assert!(validate_deposit_amount(300_000, Some(&l)).is_valid());
+        let v = validate_deposit_amount(300_001, Some(&l));
+        assert_eq!(v.error, Some(DepositValidationError::AboveTransaction));
+        assert_eq!(v.limit_amount, Some(3000.0));
+    }
+
+    /// Limits whose reais are not exact in `f64` hold at their exact cents:
+    /// the amount equal to a limit is in, one cent past it is out.
+    #[test]
+    fn validation_limits_at_exact_cents() {
+        for (min, min_cents, max, max_cents) in
+            [(0.29, 29, 0.57, 57), (1.13, 113, 64.35, 6435), (19.99, 1999, 20.06, 2006), (20.0, 2000, 4999.99, 499_999)]
+        {
+            let l = DepositLimits { absolute_min_limit: min, allowed_spending: max };
+            let v = validate_deposit_amount(min_cents - 1, Some(&l));
+            assert_eq!((v.error, v.limit_amount), (Some(DepositValidationError::BelowMinimum), Some(min)), "{min}");
+            assert!(validate_deposit_amount(min_cents, Some(&l)).is_valid(), "{min}");
+            assert!(validate_deposit_amount(max_cents, Some(&l)).is_valid(), "{max}");
+            let v = validate_deposit_amount(max_cents + 1, Some(&l));
+            assert_eq!((v.error, v.limit_amount), (Some(DepositValidationError::AboveTransaction), Some(max)), "{max}");
+        }
     }
 
     fn details(status: &str) -> PixTransactionDetails {

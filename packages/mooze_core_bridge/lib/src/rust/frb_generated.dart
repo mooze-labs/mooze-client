@@ -590,7 +590,7 @@ abstract class MoozeCoreLibApi extends BaseApi {
   });
 
   PixFeeDto crateApiPixPixFee({
-    required double amountBrl,
+    required BigInt amountCents,
     required bool hasReferral,
     double? quoteBrl,
   });
@@ -600,7 +600,7 @@ abstract class MoozeCoreLibApi extends BaseApi {
   int crateApiPixPixPollIntervalMs();
 
   DepositValidationDto crateApiPixPixValidateAmount({
-    required double amountBrl,
+    required BigInt amountCents,
     DepositLimitsDto? limits,
   });
 
@@ -4648,7 +4648,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
 
   @override
   PixFeeDto crateApiPixPixFee({
-    required double amountBrl,
+    required BigInt amountCents,
     required bool hasReferral,
     double? quoteBrl,
   }) {
@@ -4656,7 +4656,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_f_64(amountBrl, serializer);
+          sse_encode_u_64(amountCents, serializer);
           sse_encode_bool(hasReferral, serializer);
           sse_encode_opt_box_autoadd_f_64(quoteBrl, serializer);
           return pdeCallFfi(
@@ -4670,7 +4670,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiPixPixFeeConstMeta,
-        argValues: [amountBrl, hasReferral, quoteBrl],
+        argValues: [amountCents, hasReferral, quoteBrl],
         apiImpl: this,
       ),
     );
@@ -4678,7 +4678,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
 
   TaskConstMeta get kCrateApiPixPixFeeConstMeta => const TaskConstMeta(
     debugName: "pix_fee",
-    argNames: ["amountBrl", "hasReferral", "quoteBrl"],
+    argNames: ["amountCents", "hasReferral", "quoteBrl"],
   );
 
   @override
@@ -4736,14 +4736,14 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
 
   @override
   DepositValidationDto crateApiPixPixValidateAmount({
-    required double amountBrl,
+    required BigInt amountCents,
     DepositLimitsDto? limits,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_f_64(amountBrl, serializer);
+          sse_encode_u_64(amountCents, serializer);
           sse_encode_opt_box_autoadd_deposit_limits_dto(limits, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
@@ -4756,7 +4756,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiPixPixValidateAmountConstMeta,
-        argValues: [amountBrl, limits],
+        argValues: [amountCents, limits],
         apiImpl: this,
       ),
     );
@@ -4765,7 +4765,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiPixPixValidateAmountConstMeta =>
       const TaskConstMeta(
         debugName: "pix_validate_amount",
-        argNames: ["amountBrl", "limits"],
+        argNames: ["amountCents", "limits"],
       );
 
   @override

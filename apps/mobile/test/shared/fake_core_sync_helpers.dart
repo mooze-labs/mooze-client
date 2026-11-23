@@ -66,27 +66,28 @@ class FakeCoreSyncHelpers extends CoreSyncHelpers {
 
   /// The Pix receive limits, as `validate_deposit_amount` of the core:
   /// a positive amount, at least the minimum, at most the limit per
-  /// transaction. Without limits, every positive amount is valid.
+  /// transaction, compared in whole cents. Without limits, every positive
+  /// amount is valid.
   @override
   DepositValidationDto pixValidateAmount({
-    required double amountBrl,
+    required int amountInCents,
     DepositLimitsDto? limits,
   }) {
-    if (amountBrl <= 0 || amountBrl.isNaN) {
+    if (amountInCents <= 0) {
       return const DepositValidationDto(
         isValid: false,
         error: DepositValidationErrorDto.invalidAmount,
       );
     }
     if (limits == null) return const DepositValidationDto(isValid: true);
-    if (amountBrl < limits.absoluteMinLimit) {
+    if (amountInCents < (limits.absoluteMinLimit * 100).round()) {
       return DepositValidationDto(
         isValid: false,
         error: DepositValidationErrorDto.belowMinimum,
         limitAmount: limits.absoluteMinLimit,
       );
     }
-    if (amountBrl > limits.allowedSpending) {
+    if (amountInCents > (limits.allowedSpending * 100).round()) {
       return DepositValidationDto(
         isValid: false,
         error: DepositValidationErrorDto.aboveTransaction,

@@ -41,9 +41,9 @@ class PaymentDetailsDisplay extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final depositAmountInReais = deposit.amountInCents.toDouble() / 100;
     final assetQuote = ref.read(assetQuoteProvider(deposit.asset).future);
-    final feeRate = ref.read(feeRateProvider(depositAmountInReais).future);
+    final feeRate = ref.read(feeRateProvider(deposit.amountInCents).future);
     final discountedAmount = ref.read(
-      discountedFeesDepositProvider(depositAmountInReais).future,
+      discountedFeesDepositProvider(deposit.amountInCents).future,
     );
     final locale = Localizations.localeOf(context).toString();
     final assetQuantity = discountedAmount.then(

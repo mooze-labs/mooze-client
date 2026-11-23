@@ -28,8 +28,11 @@ class FinalizarVendaButton extends StatelessWidget {
     this.buttonKey,
   });
 
+  /// Smallest amount of a sale, in cents.
+  static const int minSaleCents = 2000;
+
   /// Smallest amount of a sale, in BRL.
-  static const double minSaleAmount = 20.0;
+  static const double minSaleAmount = minSaleCents / 100;
 
   @override
   Widget build(BuildContext context) {

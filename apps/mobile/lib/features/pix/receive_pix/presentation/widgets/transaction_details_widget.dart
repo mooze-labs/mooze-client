@@ -14,6 +14,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/dep
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
@@ -155,11 +156,12 @@ class TransactionDisplayWidget extends ConsumerWidget {
     );
   }
 
-  Widget _buildReaisAmount(BuildContext context, double amount) {
+  /// The deposit in reais, written as the amount field writes it.
+  Widget _buildReaisAmount(BuildContext context, int amountInCents) {
     return Text(
-      AppLocalizations.of(
-        context,
-      ).pix_of_amount(amount.toStringAsFixed(2).replaceAll('.', ',')),
+      AppLocalizations.of(context).pix_of_amount(
+        MoneyParser.formatCents(amountInCents, locale: MoneyLocale.ptBr),
+      ),
       style: context.textTheme.bodyMedium?.copyWith(
         color: context.colors.textSecondary,
         fontFeatures: _tabular,
@@ -183,13 +185,13 @@ class TransactionDisplayWidget extends ConsumerWidget {
   Widget _buildFeeBreakdown(
     BuildContext context,
     WidgetRef ref,
-    double depositAmount,
+    int depositAmount,
   ) {
     final t = AppLocalizations.of(context);
     final feeAmount = ref.watch(feeAmountProvider(depositAmount));
     final feeRate = ref.watch(feeRateProvider(depositAmount));
     final hasReferral = ref.watch(hasReferralProvider);
-    final isFixedFee = depositAmount <= fixedFeeRateThreshold;
+    final isFixedFee = depositAmount <= fixedFeeRateThresholdCents;
 
     // Derive the percent label from the live fee rate (already includes the
     // 15% referral discount when applicable).
