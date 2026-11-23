@@ -13,6 +13,7 @@ pub mod backend;
 pub mod bitcoin;
 pub mod broadcast;
 pub mod descriptors;
+pub mod drafts;
 pub mod endpoints;
 pub mod explorer;
 pub mod fees;
