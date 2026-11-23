@@ -5860,6 +5860,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'We didn\'t get a confirmation of the deposit. It may already be on the network: don\'t convert again. We keep checking and will update this screen.';
 
   @override
+  String get converting_details_phase_needs_attention => 'Not completed';
+
+  @override
+  String get converting_details_attention_title =>
+      'This conversion needs your attention';
+
+  @override
+  String get converting_details_attention_below_minimum_peg_in =>
+      'The deposit reached SideSwap below its minimum, and SideSwap does not return BTC automatically in that case. Contact support and share the order ID.';
+
+  @override
+  String get converting_details_attention_below_minimum_peg_out =>
+      'The deposit reached SideSwap below its minimum. SideSwap returns the L-BTC to your wallet, less the network fee. If it does not arrive, contact support and share the order ID.';
+
+  @override
+  String get converting_details_attention_failed =>
+      'SideSwap did not complete this conversion. Contact support and share the order ID.';
+
+  @override
+  String get converting_details_order_id => 'SideSwap order ID';
+
+  @override
+  String get converting_details_dismiss => 'Remove from the list';
+
+  @override
   String get pending_swap_refund_available => 'Swap refund available';
 
   @override
@@ -5881,6 +5906,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pending_swap_status_unknown =>
       'Checking whether the deposit went out…';
+
+  @override
+  String get pending_swap_needs_attention_title => 'Conversion not completed';
+
+  @override
+  String get pending_swap_status_below_minimum =>
+      'Deposit below the SideSwap minimum';
+
+  @override
+  String pending_swap_status_peg_detected(int confirmations, int required) {
+    return 'Deposit seen: $confirmations of $required confirmations';
+  }
+
+  @override
+  String get pending_swap_status_peg_processing =>
+      'SideSwap is sending the conversion';
 
   @override
   String pending_swap_refundable_amount(String amount) {

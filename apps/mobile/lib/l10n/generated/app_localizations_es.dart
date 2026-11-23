@@ -5907,6 +5907,31 @@ class AppLocalizationsEs extends AppLocalizations {
       'No recibimos la confirmación del depósito. Puede que ya esté en la red: no hagas otra conversión. Seguimos verificando y actualizaremos esta pantalla.';
 
   @override
+  String get converting_details_phase_needs_attention => 'No completada';
+
+  @override
+  String get converting_details_attention_title =>
+      'Esta conversión necesita tu atención';
+
+  @override
+  String get converting_details_attention_below_minimum_peg_in =>
+      'El depósito llegó a SideSwap por debajo de su mínimo, y SideSwap no devuelve BTC automáticamente en ese caso. Habla con soporte e indica el ID de la orden.';
+
+  @override
+  String get converting_details_attention_below_minimum_peg_out =>
+      'El depósito llegó a SideSwap por debajo de su mínimo. SideSwap devuelve el L-BTC a tu billetera, menos la comisión de red. Si no llega, habla con soporte e indica el ID de la orden.';
+
+  @override
+  String get converting_details_attention_failed =>
+      'SideSwap no completó esta conversión. Habla con soporte e indica el ID de la orden.';
+
+  @override
+  String get converting_details_order_id => 'ID de la orden de SideSwap';
+
+  @override
+  String get converting_details_dismiss => 'Quitar de la lista';
+
+  @override
   String get pending_swap_refund_available => 'Reembolso de swap disponible';
 
   @override
@@ -5928,6 +5953,22 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pending_swap_status_unknown => 'Verificando si el depósito salió…';
+
+  @override
+  String get pending_swap_needs_attention_title => 'Conversión no completada';
+
+  @override
+  String get pending_swap_status_below_minimum =>
+      'Depósito por debajo del mínimo de SideSwap';
+
+  @override
+  String pending_swap_status_peg_detected(int confirmations, int required) {
+    return 'Depósito visto: $confirmations de $required confirmaciones';
+  }
+
+  @override
+  String get pending_swap_status_peg_processing =>
+      'SideSwap está enviando la conversión';
 
   @override
   String pending_swap_refundable_amount(String amount) {

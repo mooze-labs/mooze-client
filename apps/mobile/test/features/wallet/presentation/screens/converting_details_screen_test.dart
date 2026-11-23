@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
+import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
+import 'package:mooze_mobile/features/swap/domain/usecases/peg_tracker.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/conversion_strip.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_status_panel.dart';
@@ -40,17 +43,25 @@ class _FakeSwaps extends PendingSwapsNotifier {
 
   /// The reconciler retires every swap: their credits reached the wallet.
   void retireAll() => state = [];
+
+  @override
+  void clear(String localId) => state = [
+    for (final s in state)
+      if (s.localId != localId) s,
+  ];
 }
 
-/// A peg-in of 100 000 sats in [phase].
+/// A peg-in of 100 000 sats in [phase], or a peg-out with [pegOut].
 PendingSwap _swap(
   PendingSwapPhase phase, {
   String? txId,
   String? errorMessage,
+  String? pegOrderId,
+  bool pegOut = false,
 }) => PendingSwap(
   localId: 'local-1',
-  fromAsset: Asset.btc,
-  toAsset: Asset.lbtc,
+  fromAsset: pegOut ? Asset.lbtc : Asset.btc,
+  toAsset: pegOut ? Asset.btc : Asset.lbtc,
   sentAmount: BigInt.from(100000),
   estimatedReceivedAmount: BigInt.from(99000),
   destination: 'lq1qqdestination',
@@ -59,6 +70,7 @@ PendingSwap _swap(
   breezSwapId: 'swap-1',
   breezTxId: txId,
   errorMessage: errorMessage,
+  pegOrderId: pegOrderId,
 );
 
 void main() {
@@ -71,6 +83,7 @@ void main() {
     WidgetTester tester,
     List<PendingSwap> swaps, {
     Locale locale = const Locale('pt'),
+    List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = const Size(390, 844) * 3;
     tester.view.devicePixelRatio = 3;
@@ -82,6 +95,7 @@ void main() {
           priceQuotesProvider.overrideWith((ref) => _FakeQuotes()),
           currencySymbolProvider.overrideWithValue(r'R$'),
           localeStringProvider.overrideWithValue('pt_BR'),
+          ...overrides,
         ],
         child: MaterialApp.router(
           locale: locale,
@@ -93,6 +107,10 @@ void main() {
             initialLocation: '/details',
             routes: [
               GoRoute(path: '/home', builder: (_, _) => const Text('home')),
+              GoRoute(
+                path: '/settings/support',
+                builder: (_, _) => const Text('support'),
+              ),
               GoRoute(
                 path: '/details',
                 builder: (_, _) =>
@@ -271,5 +289,149 @@ void main() {
     expect(find.text(en.converting_details_title), findsOneWidget);
     expect(find.text(en.tx_detail_expected), findsOneWidget);
     expect(find.text(en.converting_details_help_footer), findsOneWidget);
+  });
+
+  // SideSwap ended the peg without paying it out. The screen says what
+  // becomes of the deposit, gives the order id and leads to support, and
+  // never tells the funds are not lost.
+  group('a peg that needs attention', () {
+    String? statusTitle(WidgetTester tester) =>
+        tester.widget<TxStatusPanel>(find.byType(TxStatusPanel)).title;
+
+    testWidgets('below the minimum, a peg-in says SideSwap does not return '
+        'the BTC', (tester) async {
+      await pump(tester, [
+        _swap(
+          PendingSwapPhase.needsAttention,
+          txId: 'tx-1',
+          pegOrderId: 'order-1',
+        ),
+      ]);
+
+      expect(statusTitle(tester), t.converting_details_phase_needs_attention);
+      expect(steps(tester), [
+        TxStepState.done,
+        TxStepState.done,
+        TxStepState.failed,
+      ]);
+      expect(
+        tester.widget<HeroAmount>(find.byType(HeroAmount)).struckThrough,
+        isTrue,
+      );
+      expect(find.text(t.converting_details_attention_title), findsOneWidget);
+      expect(
+        find.text(t.converting_details_attention_below_minimum_peg_in),
+        findsOneWidget,
+      );
+      expect(find.text(t.converting_details_order_id), findsOneWidget);
+      expect(find.text(t.converting_details_help_footer), findsNothing);
+    });
+
+    testWidgets('below the minimum, a peg-out says the L-BTC comes back', (
+      tester,
+    ) async {
+      await pump(tester, [
+        _swap(
+          PendingSwapPhase.needsAttention,
+          pegOrderId: 'order-1',
+          pegOut: true,
+        ),
+      ]);
+
+      expect(
+        find.text(t.converting_details_attention_below_minimum_peg_out),
+        findsOneWidget,
+      );
+      expect(
+        find.text(t.converting_details_attention_below_minimum_peg_in),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a failed order shows its reason', (tester) async {
+      await pump(tester, [
+        _swap(
+          PendingSwapPhase.needsAttention,
+          pegOrderId: 'order-1',
+          errorMessage: 'Ordem não encontrada',
+        ),
+      ]);
+
+      expect(find.text('Ordem não encontrada'), findsOneWidget);
+      expect(find.text(t.converting_details_attention_failed), findsOneWidget);
+      expect(
+        find.text(t.converting_details_attention_below_minimum_peg_in),
+        findsNothing,
+      );
+    });
+
+    testWidgets('its support action opens the support screen', (tester) async {
+      await pump(tester, [
+        _swap(PendingSwapPhase.needsAttention, pegOrderId: 'order-1'),
+      ]);
+
+      await tester.ensureVisible(find.text(t.support_contact_button));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text(t.support_contact_button));
+      await tester.pumpAndSettle();
+
+      expect(find.text('support'), findsOneWidget);
+      // Still there when the user comes back.
+      expect(store.state, hasLength(1));
+    });
+
+    testWidgets('taking it out of the list leaves the screen, without the '
+        'completed scene', (tester) async {
+      await pump(tester, [
+        _swap(PendingSwapPhase.needsAttention, pegOrderId: 'order-1'),
+      ]);
+
+      await tester.ensureVisible(find.text(t.converting_details_dismiss));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text(t.converting_details_dismiss));
+      await tester.pump();
+
+      expect(store.state, isEmpty);
+      expect(find.byType(ConvertingCompletedView), findsNothing);
+      expect(find.text(t.converting_details_completed_title), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a funded peg shows the progress the tracker last saw', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      [
+        _swap(
+          PendingSwapPhase.broadcasted,
+          txId: 'tx-1',
+          pegOrderId: 'order-1',
+        ),
+      ],
+      overrides: [
+        activePegsProvider.overrideWith(
+          (ref) => Stream.value([
+            TrackedPeg(
+              orderId: 'order-1',
+              direction: PegDirection.pegIn,
+              phase: PegPhase.detected,
+              amountSat: BigInt.from(100000),
+              depositAddress: 'bc1-deposit',
+              confirmations: 3,
+              requiredConfirmations: 102,
+            ),
+          ]),
+        ),
+      ],
+    );
+
+    expect(
+      tester.widget<TxStatusPanel>(find.byType(TxStatusPanel)).details,
+      contains(t.pending_swap_status_peg_detected(3, 102)),
+    );
+    expect(find.text(t.converting_details_order_id), findsOneWidget);
   });
 }

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/conversion_strip.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
@@ -26,6 +27,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
 
 import '../widgets/converting_completed_view.dart';
+import '../widgets/home/pending_swap_item.dart';
 import '../widgets/send_funds/send_flow_parts.dart';
 
 /// Detail surface for an in-progress peg-in / peg-out.
@@ -57,6 +59,19 @@ class _ConvertingDetailsScreenState
   /// the completed state shows.
   PendingSwap? _lastSwap;
 
+  /// The user took the swap out of the list: it did not complete.
+  bool _dismissed = false;
+
+  void _dismiss() {
+    setState(() => _dismissed = true);
+    ref.read(pendingSwapsProvider.notifier).clear(widget.localId);
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final swap = ref.watch(
@@ -72,7 +87,9 @@ class _ConvertingDetailsScreenState
       switchInCurve: Motion.curveEnter,
       switchOutCurve: Motion.curveExit,
       child: switch ((swap, last)) {
-        (final swap?, _) => _ActiveView(swap: swap),
+        (final swap?, _) => _ActiveView(swap: swap, onDismiss: _dismiss),
+        // Stays as it was while the screen leaves.
+        (null, final last?) when _dismissed => _ActiveView(swap: last),
         (null, final last?) => ConvertingCompletedView(
           fromAsset: last.fromAsset,
           toAsset: last.toAsset,
@@ -85,23 +102,34 @@ class _ConvertingDetailsScreenState
 
 class _ActiveView extends ConsumerWidget {
   final PendingSwap swap;
-  const _ActiveView({required this.swap});
+
+  /// Takes a swap that needs attention out of the list.
+  final VoidCallback? onDismiss;
+
+  const _ActiveView({required this.swap, this.onDismiss});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final isFailed = swap.phase == PendingSwapPhase.failed;
-    // A refundable swap explains its state instead of the phase. Boltz
-    // refunds no longer exist, so the note has no action.
-    final isRefundable = swap.phase == PendingSwapPhase.refundable;
+    final needsAttention = swap.phase == PendingSwapPhase.needsAttention;
     final errorMessage = swap.errorMessage;
+    final orderId = swap.pegOrderId;
+    final progress =
+        swap.phase == PendingSwapPhase.broadcasted && orderId != null
+        ? pegProgressLabel(t, ref.watch(trackedPegProvider(orderId)))
+        : null;
 
     return TxDetailScaffold(
       title: t.converting_details_title,
       entranceKey: 'converting-${swap.localId}',
       hero: _Hero(swap: swap),
       sections: [
-        _Status(swap: swap, started: _formatDateTime(context, ref)),
+        _Status(
+          swap: swap,
+          started: _formatDateTime(context, ref),
+          progress: progress,
+        ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: ConversionStrip(
@@ -117,7 +145,7 @@ class _ActiveView extends ConsumerWidget {
             ),
           ),
         ),
-        if (isFailed && errorMessage != null)
+        if ((isFailed || needsAttention) && errorMessage != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: SendNotice(
@@ -128,29 +156,58 @@ class _ActiveView extends ConsumerWidget {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: isRefundable
-              ? SendNotice(
-                  icon: PixIcons.warning,
-                  tone: PixTone.warning,
-                  title: t.converting_details_refund_title,
-                  message: t.converting_details_refund_message,
-                )
-              : SendNotice(icon: PixIcons.info, message: _explanation(t, swap)),
+          child: switch (swap.phase) {
+            // A refundable swap explains its state instead of the phase.
+            // Boltz refunds no longer exist, so the note has no action.
+            PendingSwapPhase.refundable => SendNotice(
+              icon: PixIcons.warning,
+              tone: PixTone.warning,
+              title: t.converting_details_refund_title,
+              message: t.converting_details_refund_message,
+            ),
+            // SideSwap ended the peg without paying it out: the note says
+            // what becomes of the deposit, and leads to support.
+            PendingSwapPhase.needsAttention => SendNotice(
+              icon: PixIcons.warning,
+              tone: PixTone.warning,
+              title: t.converting_details_attention_title,
+              message: _explanation(t, swap),
+              body: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => context.push('/settings/support'),
+                    child: Text(t.support_contact_button),
+                  ),
+                  TextButton(
+                    onPressed: onDismiss,
+                    child: Text(t.converting_details_dismiss),
+                  ),
+                ],
+              ),
+            ),
+            _ => SendNotice(
+              icon: PixIcons.info,
+              message: _explanation(t, swap),
+            ),
+          },
         ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: _Details(swap: swap),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
-          child: Text(
-            t.converting_details_help_footer,
-            style: context.textTheme.bodySmall?.copyWith(
-              color: context.colors.textSecondary,
-              height: 1.5,
+        // It tells the funds are not lost, which may not hold here.
+        if (!needsAttention)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+            child: Text(
+              t.converting_details_help_footer,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.colors.textSecondary,
+                height: 1.5,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -168,7 +225,8 @@ class _ActiveView extends ConsumerWidget {
 }
 
 /// The two coins, "Expected", and the amount the swap should bring in. A
-/// failed swap shows the amount struck through.
+/// failed swap, or one SideSwap did not pay out, shows the amount struck
+/// through.
 class _Hero extends ConsumerWidget {
   final PendingSwap swap;
   const _Hero({required this.swap});
@@ -196,19 +254,23 @@ class _Hero extends ConsumerWidget {
           asset: swap.toAsset,
           amountInSats: swap.estimatedReceivedAmount,
           currencySymbol: ref.watch(currencySymbolProvider),
-          struckThrough: swap.phase == PendingSwapPhase.failed,
+          struckThrough:
+              swap.phase == PendingSwapPhase.failed ||
+              swap.phase == PendingSwapPhase.needsAttention,
         ),
       ],
     );
   }
 }
 
-/// The phase as a title, the start below it, and the track of the three
-/// phases. A failure or a refund takes the place of the step it stopped.
+/// The phase as a title, the start and the tracker's progress below it, and
+/// the track of the three phases. A failure or a refund takes the place of
+/// the step it stopped.
 class _Status extends StatelessWidget {
   final PendingSwap swap;
   final String started;
-  const _Status({required this.swap, required this.started});
+  final String? progress;
+  const _Status({required this.swap, required this.started, this.progress});
 
   @override
   Widget build(BuildContext context) {
@@ -276,13 +338,23 @@ class _Status extends StatelessWidget {
           TxStep(awaiting, upcoming),
         ],
       ),
+      PendingSwapPhase.needsAttention => (
+        Icons.priority_high_rounded,
+        context.appColors.warning,
+        [
+          TxStep(preparing, done),
+          TxStep(broadcasting, done),
+          TxStep(t.converting_details_phase_needs_attention, failed),
+        ],
+      ),
     };
 
+    final progress = this.progress;
     return TxStatusPanel(
       icon: icon,
       title: _phaseLabel(t, swap.phase),
       color: color,
-      details: [started],
+      details: [started, if (progress != null) progress],
       steps: steps,
     );
   }
@@ -298,6 +370,7 @@ class _Details extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final destination = swap.destination;
     final swapId = swap.breezSwapId;
+    final orderId = swap.pegOrderId;
     final txId = swap.breezTxId;
     // The lockup tx lives on the source chain.
     final sourceChain = swap.isPegIn ? Blockchain.bitcoin : Blockchain.liquid;
@@ -326,6 +399,14 @@ class _Details extends StatelessWidget {
             value: truncateHashId(swapId),
             copyable: true,
             copyValue: swapId,
+          ),
+        // What support asks for.
+        if (orderId != null)
+          DetailRow(
+            label: t.converting_details_order_id,
+            value: truncateHashId(orderId),
+            copyable: true,
+            copyValue: orderId,
           ),
         if (txId != null)
           DetailRow(
@@ -397,6 +478,8 @@ String _phaseLabel(AppLocalizations t, PendingSwapPhase phase) {
       return t.converting_details_phase_refundable;
     case PendingSwapPhase.unknown:
       return t.converting_details_phase_unknown;
+    case PendingSwapPhase.needsAttention:
+      return t.converting_details_phase_needs_attention;
   }
 }
 
@@ -418,5 +501,14 @@ String _explanation(AppLocalizations t, PendingSwap swap) {
       return t.converting_details_explanation_refundable;
     case PendingSwapPhase.unknown:
       return t.converting_details_explanation_unknown;
+    case PendingSwapPhase.needsAttention:
+      // A failed order has the core's reason; without one, the deposit was
+      // below SideSwap's minimum, which returns only L-BTC.
+      if (swap.errorMessage != null) {
+        return t.converting_details_attention_failed;
+      }
+      return swap.isPegIn
+          ? t.converting_details_attention_below_minimum_peg_in
+          : t.converting_details_attention_below_minimum_peg_out;
   }
 }

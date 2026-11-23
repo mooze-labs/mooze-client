@@ -29,6 +29,7 @@ import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
+import 'package:mooze_mobile/features/swap/presentation/providers/peg_follow_up_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 
@@ -110,6 +111,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       });
     }
     ref.read(connectivityProvider);
+    // Resumes the stored pegs once the wallet is open.
+    ref.watch(pegFollowUpProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     return LevelChangeListener(

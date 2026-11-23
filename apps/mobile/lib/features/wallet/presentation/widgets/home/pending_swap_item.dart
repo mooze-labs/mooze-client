@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
+import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
+import 'package:mooze_mobile/features/swap/domain/usecases/peg_tracker.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -27,13 +30,22 @@ class PendingSwapItem extends ConsumerWidget {
     final isVisible = ref.watch(isVisibleProvider);
     final isFailed = swap.phase == PendingSwapPhase.failed;
     final isRefundable = swap.phase == PendingSwapPhase.refundable;
+    final needsAttention = swap.phase == PendingSwapPhase.needsAttention;
+    // The tracker's progress of a funded peg.
+    final orderId = swap.pegOrderId;
+    final tracked =
+        swap.phase == PendingSwapPhase.broadcasted && orderId != null
+            ? ref.watch(trackedPegProvider(orderId))
+            : null;
     // The icon and the live dot carry the status color. The status text
     // stays readable: on the panels, the brand pink and the error red fail
     // 4.5:1 as small text.
     final statusColor =
         isFailed
             ? context.colorScheme.error
-            : (isRefundable ? context.appColors.warning : colors.primaryColor);
+            : (isRefundable || needsAttention
+                ? context.appColors.warning
+                : colors.primaryColor);
     final statusTextColor =
         isFailed ? context.colorScheme.onErrorContainer : colors.textSecondary;
     final secondaryStyle = context.textTheme.bodySmall?.copyWith(
@@ -68,7 +80,7 @@ class PendingSwapItem extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      if (isFailed)
+                      if (isFailed || needsAttention)
                         Icon(Icons.error_outline, size: 12, color: statusColor)
                       else if (isRefundable)
                         Icon(
@@ -81,10 +93,11 @@ class PendingSwapItem extends ConsumerWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          isFailed
+                          isFailed || needsAttention
                               ? (swap.errorMessage ??
-                                  t.pending_swap_status_failed)
-                              : _subtitle(t, swap.phase),
+                                  _subtitle(t, swap.phase))
+                              : (pegProgressLabel(t, tracked) ??
+                                  _subtitle(t, swap.phase)),
                           style: context.textTheme.bodySmall?.copyWith(
                             color: statusTextColor,
                             fontWeight: FontWeight.w500,
@@ -165,6 +178,9 @@ String _title(AppLocalizations t, PendingSwap swap) {
   if (swap.phase == PendingSwapPhase.refundable) {
     return t.pending_swap_refund_available;
   }
+  if (swap.phase == PendingSwapPhase.needsAttention) {
+    return t.pending_swap_needs_attention_title;
+  }
   return t.converting_details_converting_label(
     swap.fromAsset.ticker,
     swap.toAsset.ticker,
@@ -185,7 +201,23 @@ String _subtitle(AppLocalizations t, PendingSwapPhase phase) {
       return t.pending_swap_status_refundable;
     case PendingSwapPhase.unknown:
       return t.pending_swap_status_unknown;
+    case PendingSwapPhase.needsAttention:
+      return t.pending_swap_status_below_minimum;
   }
+}
+
+/// The progress of a funded peg as the tracker last saw it, or null when
+/// it adds nothing to "waiting for confirmations".
+String? pegProgressLabel(AppLocalizations t, TrackedPeg? peg) {
+  if (peg == null) return null;
+  final confirmations = peg.confirmations;
+  final required = peg.requiredConfirmations;
+  return switch (peg.phase) {
+    PegPhase.detected when confirmations != null && required != null =>
+      t.pending_swap_status_peg_detected(confirmations, required),
+    PegPhase.processing => t.pending_swap_status_peg_processing,
+    _ => null,
+  };
 }
 
 String _formatAmount(Asset asset, BigInt amount) {

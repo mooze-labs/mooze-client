@@ -53,6 +53,12 @@ enum PendingSwapPhase {
   /// [failed] once the core proves nothing left the wallet (see
   /// [PendingSwapsNotifier.settleUnknownPegs]).
   unknown,
+
+  /// The deposit reached SideSwap, which ended the peg without paying it
+  /// out: below its minimum (no [PendingSwap.errorMessage]), or failed
+  /// (the core's reason in [PendingSwap.errorMessage]). Never evicted by
+  /// time or by the wallet history: the user dismisses it.
+  needsAttention,
 }
 
 class PendingSwap {
@@ -197,6 +203,14 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
     PendingSwapPhase.broadcasting,
   };
 
+  /// Rows that proof or the user ends, never their age: an unknown row, a
+  /// row that needs the user's attention, and the row of a funded peg,
+  /// which the core follows until SideSwap ends it (see [settlePegs]).
+  static bool _outlivesMaxAge(PendingSwap s) =>
+      s.phase == PendingSwapPhase.unknown ||
+      s.phase == PendingSwapPhase.needsAttention ||
+      (s.phase == PendingSwapPhase.broadcasted && s.pegOrderId != null);
+
   // Monotonic counter on top of the timestamp so two starts within
   // the same millisecond get unique ids.
   int _seq = 0;
@@ -248,7 +262,7 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
           // funding: unknown, never dropped by age.
           if (_interrupted.contains(s.phase))
             s.copyWith(phase: PendingSwapPhase.unknown)
-          else if (s.phase == PendingSwapPhase.unknown ||
+          else if (_outlivesMaxAge(s) ||
               now.difference(s.createdAt) <= _maxAge)
             s,
       ];
@@ -346,8 +360,9 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
   ///
   /// The core records an order before any of its funding goes out, so a
   /// row with no order of its own proves nothing left the wallet. A failed
-  /// order fails its row; a completed one went out. A pending order keeps
-  /// its row unknown, with the funding txid it learns.
+  /// order fails its row; a completed one went out, and so did one below
+  /// SideSwap's minimum, which needs the user's attention. A pending order
+  /// keeps its row unknown, with the funding txid it learns.
   void settleUnknownPegs(List<StoredPeg> stored) {
     if (!state.any((s) => s.phase == PendingSwapPhase.unknown)) return;
     final claimed = {
@@ -381,8 +396,10 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
           next.add(adopted);
         case StoredPegStatus.completed:
           next.add(adopted.copyWith(phase: PendingSwapPhase.broadcasted));
-        case StoredPegStatus.failed:
         case StoredPegStatus.insufficientAmount:
+          // The deposit went out and reached SideSwap.
+          next.add(adopted.copyWith(phase: PendingSwapPhase.needsAttention));
+        case StoredPegStatus.failed:
           next.add(adopted);
           failed[row.localId] = order.errorMessage;
       }
@@ -408,6 +425,51 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
       return order;
     }
     return null;
+  }
+
+  /// Settles the rows of funded pegs against the orders the core stored.
+  ///
+  /// Such a row outlives [_maxAge] while its order is pending: the core
+  /// follows it until SideSwap ends it. A completed order takes the row
+  /// out. One SideSwap ended without paying out turns it into a row that
+  /// needs the user's attention, with the reason of a failed order. A row
+  /// whose order the core does not have ages out as before.
+  void settlePegs(List<StoredPeg> stored) {
+    final now = DateTime.now();
+    final next = <PendingSwap>[];
+    var changed = false;
+    for (final row in state) {
+      final orderId = row.pegOrderId;
+      if (row.phase != PendingSwapPhase.broadcasted || orderId == null) {
+        next.add(row);
+        continue;
+      }
+      final order = stored.where((p) => p.orderId == orderId).firstOrNull;
+      switch (order?.status) {
+        case StoredPegStatus.pending:
+          next.add(row);
+        case null:
+          if (now.difference(row.createdAt) <= _maxAge) {
+            next.add(row);
+          } else {
+            changed = true;
+          }
+        case StoredPegStatus.completed:
+          changed = true;
+        case StoredPegStatus.insufficientAmount:
+          next.add(row.copyWith(phase: PendingSwapPhase.needsAttention));
+          changed = true;
+        case StoredPegStatus.failed:
+          next.add(row.copyWith(
+            phase: PendingSwapPhase.needsAttention,
+            errorMessage: order!.errorMessage,
+          ));
+          changed = true;
+      }
+    }
+    if (!changed) return;
+    state = next;
+    _persist();
   }
 
   void markFailed(String localId, {String? error}) {
@@ -436,7 +498,7 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
   /// Called by [pendingSwapsReconciliationProvider] every time the
   /// persisted transaction list updates. Drops any optimistic row
   /// that the real store has caught up to, and any row that has
-  /// outlived [_maxAge].
+  /// outlived [_maxAge] (see [_outlivesMaxAge]).
   void reconcileWith(List<Transaction> persisted) {
     if (state.isEmpty) return;
 
@@ -456,7 +518,13 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
         survivors.add(pending);
         continue;
       }
-      if (now.difference(pending.createdAt) > _maxAge) {
+      if (pending.phase == PendingSwapPhase.needsAttention) {
+        // Only the user dismisses it.
+        survivors.add(pending);
+        continue;
+      }
+      if (now.difference(pending.createdAt) > _maxAge &&
+          !_outlivesMaxAge(pending)) {
         continue;
       }
       if (pending.phase == PendingSwapPhase.failed) {
