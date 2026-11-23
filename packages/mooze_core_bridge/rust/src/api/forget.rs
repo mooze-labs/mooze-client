@@ -56,4 +56,27 @@ mod tests {
         let err = runtime().block_on(core.bitcoin_balance()).unwrap_err();
         assert_eq!(err.kind, CoreErrorKind::InvalidState);
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_key_the_disk_keeps_is_reported_and_a_retry_deletes_it() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let core = open_core("forget-stuck");
+        with_memory_store(&core);
+        runtime().block_on(core.bitcoin_connect(ABANDON.into())).unwrap();
+        let kv =
+            std::env::temp_dir().join(format!("mooze-ffi-core-forget-stuck-{}", std::process::id())).join("core_kv");
+        let set_mode = |mode| std::fs::set_permissions(&kv, std::fs::Permissions::from_mode(mode)).unwrap();
+
+        // No file can leave a read-only directory.
+        set_mode(0o555);
+        let err = runtime().block_on(core.wallet_forget());
+        set_mode(0o755);
+        let err = err.unwrap_err();
+        assert_eq!(err.kind, CoreErrorKind::Storage);
+        assert!(err.message.contains("wallet/bitcoin/"), "{}", err.message);
+
+        assert!(runtime().block_on(core.wallet_forget()).unwrap() > 0);
+    }
 }
