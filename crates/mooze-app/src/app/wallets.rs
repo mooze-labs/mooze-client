@@ -520,6 +520,46 @@ mod tests {
         }
     }
 
+    // A rate that is no rate is refused on both chains, through every host
+    // entry point, and the hosts can tell why from the tag.
+    #[test]
+    fn a_send_at_an_invalid_fee_rate_says_so_on_both_chains() {
+        let (app, _plat) = open_test_app();
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        let liquid_dest =
+            block_on(app.liquid_derived_addresses(KeychainDto::External, 1, 1)).unwrap()[0].address.clone();
+        let request = |destination: &str, rate: f64| SendRequestDto {
+            destination: destination.to_owned(),
+            amount_sat: 1_000,
+            asset_id: None,
+            fee_priority: FeePriorityDto::Medium,
+            label: None,
+            subtract_fee_from_amount: false,
+            fee_rate_override_sat_per_vbyte: Some(rate),
+            drain: false,
+        };
+        let check = |err: AppError| {
+            assert_eq!(
+                (err.code, err.details.as_deref()),
+                (ErrorCode::InvalidInput, Some("invalid_fee_rate")),
+                "{err}"
+            );
+        };
+
+        for rate in [f64::NAN, -1.0, 0.0, f64::INFINITY, 1e6] {
+            let btc = request("bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g", rate);
+            let lbtc = request(&liquid_dest, rate);
+            check(block_on(app.bitcoin_prepare_send(btc.clone())).unwrap_err());
+            check(block_on(app.bitcoin_estimate_fee(btc.clone())).unwrap_err());
+            check(block_on(app.prepare_desktop_send(ChainDto::Bitcoin, btc)).unwrap_err());
+            check(block_on(app.liquid_prepare_send(lbtc.clone())).unwrap_err());
+            check(block_on(app.liquid_estimate_fee(lbtc.clone())).unwrap_err());
+            check(block_on(app.prepare_desktop_send(ChainDto::Liquid, lbtc)).unwrap_err());
+            check(block_on(app.liquid_build_lbtc_send(liquid_dest.clone(), 30_000, Some(rate), false)).unwrap_err());
+        }
+    }
+
     // The hosts pass the flag through untouched; the core refuses it on
     // both chains, before anything is built, as an invalid input.
     #[test]
