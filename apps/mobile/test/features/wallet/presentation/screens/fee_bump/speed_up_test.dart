@@ -167,20 +167,22 @@ void main() {
 
     testWidgets('never shows on a confirmed send, a receive, or a Liquid '
         'send, and does not ask the core', (tester) async {
-      final wallet = await FakeWallet.connect();
-      wallet.core.returns(#bitcoinFeeBumpQuote, _quoteDto());
-
       for (final tx in [
         _tx(status: TransactionStatus.confirmed),
         _tx(type: TransactionType.receive),
         _tx(blockchain: Blockchain.liquid),
         _tx(status: TransactionStatus.replaced),
       ]) {
+        // A wallet per screen: closing the app disposes its wallet.
+        final wallet = await FakeWallet.connect();
+        wallet.core.returns(#bitcoinFeeBumpQuote, _quoteDto());
+
         final app = await openDetails(tester, wallet, tx);
+
         expect(speedUp, findsNothing, reason: '$tx');
+        expect(wallet.core.count(#bitcoinFeeBumpQuote), 0, reason: '$tx');
         await app.close(tester);
       }
-      expect(wallet.core.count(#bitcoinFeeBumpQuote), 0);
     });
 
     testWidgets('is off while a payment of the wallet has an unknown '
