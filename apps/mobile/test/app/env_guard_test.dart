@@ -271,6 +271,16 @@ void main() {
     final guardAt = body.indexOf('EnvGuard(Env.current, AppLoggerService())');
 
     expect(guardAt, greaterThan(0));
+    // Its stop is what main returns.
+    expect(
+      body,
+      matches(
+        RegExp(
+          r'final (\w+) = EnvGuard\(Env\.current, AppLoggerService\(\)\)'
+          r'\.check\(\);\s*if \(\1 != null\) return \1;',
+        ),
+      ),
+    );
     expect(guardAt, greaterThan(body.indexOf('CrashCapture.install(')));
     for (final later in [
       'BootTracer.start()',

@@ -1,9 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart' show MoozeCore;
 import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/features/pix/hub/data/repositories/api_pix_payment_link_repository.dart';
+import 'package:mooze_mobile/features/pix/hub/data/repositories/api_pix_withdrawal_repository.dart';
+import 'package:mooze_mobile/features/swap/data/services/core_sideswap_session.dart';
+import 'package:mooze_mobile/infra/core/mooze_api_client.dart';
 
 /// Stands for a key wherever a build passes one. A test never holds a real
 /// key.
@@ -304,6 +310,29 @@ void main() {
       'BACKEND_API_URL: uses http, not https',
       'BLOCKCHAIN_NETWORK_TYPE: not mainnet; the app runs on mainnet only',
     ]);
+  });
+
+  group('the code takes its values from Env', () {
+    test('the backend and payment-link clients', () {
+      final client = MoozeApiClient(() => Completer<MoozeCore>().future);
+
+      expect(client.dio().options.baseUrl, Env.current.backendApiUrl);
+      expect(
+        ApiPixWithdrawalRepository.createDio().options.baseUrl,
+        Env.current.backendApiUrl,
+      );
+      expect(
+        ApiPixPaymentLinkRepository.createDio().options.baseUrl,
+        Env.current.paymentLinkApiUrl,
+      );
+    });
+
+    test('the SideSwap session', () {
+      final session = CoreSideswapSession(core: Completer<MoozeCore>().future);
+
+      expect(session.apiKey, Env.current.sideswapApiKey);
+      expect(session.url, Env.current.sideswapUrl);
+    });
   });
 
   test('only lib/app/env.dart reads a define', () {
