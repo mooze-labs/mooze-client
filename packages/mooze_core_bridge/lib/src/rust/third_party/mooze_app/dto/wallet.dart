@@ -6,7 +6,7 @@
 import '../../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Derivation of an address the wallet owns.
 class AddressOwnershipDto {
@@ -303,6 +303,132 @@ class DeviceMetricsDto {
 
 /// Transaction direction.
 enum DirectionDto { incoming, outgoing, internal, selfTransfer, swap }
+
+/// A fee bump built for review. Confirming `draft_id` signs exactly this
+/// transaction.
+class FeeBumpDraftDto {
+  final String draftId;
+
+  /// The transaction the bump replaces.
+  final String replacesTxid;
+  final String destination;
+
+  /// What the recipients receive: the same as before the bump.
+  final BigInt amountSat;
+
+  /// The fee of the transaction it replaces.
+  final BigInt originalFeeSat;
+
+  /// The fee of the bump.
+  final BigInt feeSat;
+  final double feeRateSatPerVbyte;
+
+  /// The coins it spends, as `txid:vout`: those of the transaction it
+  /// replaces.
+  final List<String> inputs;
+  final BigInt expiresAtMs;
+
+  const FeeBumpDraftDto({
+    required this.draftId,
+    required this.replacesTxid,
+    required this.destination,
+    required this.amountSat,
+    required this.originalFeeSat,
+    required this.feeSat,
+    required this.feeRateSatPerVbyte,
+    required this.inputs,
+    required this.expiresAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      draftId.hashCode ^
+      replacesTxid.hashCode ^
+      destination.hashCode ^
+      amountSat.hashCode ^
+      originalFeeSat.hashCode ^
+      feeSat.hashCode ^
+      feeRateSatPerVbyte.hashCode ^
+      inputs.hashCode ^
+      expiresAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FeeBumpDraftDto &&
+          runtimeType == other.runtimeType &&
+          draftId == other.draftId &&
+          replacesTxid == other.replacesTxid &&
+          destination == other.destination &&
+          amountSat == other.amountSat &&
+          originalFeeSat == other.originalFeeSat &&
+          feeSat == other.feeSat &&
+          feeRateSatPerVbyte == other.feeRateSatPerVbyte &&
+          inputs == other.inputs &&
+          expiresAtMs == other.expiresAtMs;
+}
+
+/// What a fee bump of one unconfirmed Bitcoin send starts from.
+class FeeBumpQuoteDto {
+  final String txid;
+
+  /// The address of the first recipient.
+  final String destination;
+
+  /// What the recipients receive. A bump keeps it.
+  final BigInt amountSat;
+  final BigInt feeSat;
+  final BigInt vsize;
+  final double feeRateSatPerVbyte;
+
+  /// The lowest rate a bump may pay, in tenths of a sat/vB.
+  final double minFeeRateSatPerVbyte;
+
+  /// The change the extra fee comes from; 0 without change.
+  final BigInt changeSat;
+
+  /// The highest rate the change can pay; `None` without change.
+  final double? maxFeeRateSatPerVbyte;
+
+  const FeeBumpQuoteDto({
+    required this.txid,
+    required this.destination,
+    required this.amountSat,
+    required this.feeSat,
+    required this.vsize,
+    required this.feeRateSatPerVbyte,
+    required this.minFeeRateSatPerVbyte,
+    required this.changeSat,
+    this.maxFeeRateSatPerVbyte,
+  });
+
+  @override
+  int get hashCode =>
+      txid.hashCode ^
+      destination.hashCode ^
+      amountSat.hashCode ^
+      feeSat.hashCode ^
+      vsize.hashCode ^
+      feeRateSatPerVbyte.hashCode ^
+      minFeeRateSatPerVbyte.hashCode ^
+      changeSat.hashCode ^
+      maxFeeRateSatPerVbyte.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FeeBumpQuoteDto &&
+          runtimeType == other.runtimeType &&
+          txid == other.txid &&
+          destination == other.destination &&
+          amountSat == other.amountSat &&
+          feeSat == other.feeSat &&
+          vsize == other.vsize &&
+          feeRateSatPerVbyte == other.feeRateSatPerVbyte &&
+          minFeeRateSatPerVbyte == other.minFeeRateSatPerVbyte &&
+          changeSat == other.changeSat &&
+          maxFeeRateSatPerVbyte == other.maxFeeRateSatPerVbyte;
+}
 
 /// Fee estimate for one send.
 class FeeEstimateDto {
@@ -661,7 +787,15 @@ class SkippedRowDto {
 enum SourceDto { lwk, breez, bdk }
 
 /// Transaction status.
-enum StatusDto { pending, confirmed, failed }
+enum StatusDto {
+  pending,
+  confirmed,
+  failed,
+
+  /// Another transaction spent its coins, such as a fee bump of it. It
+  /// moved no money.
+  replaced,
+}
 
 /// Result of one sync.
 class SyncOutcomeDto {

@@ -54,7 +54,8 @@ class WalletError {
       WalletErrorType.draftStale,
       failure.message,
     ),
-    ServiceFailureKind.general => general(failure.message),
+    ServiceFailureKind.general ||
+    ServiceFailureKind.feeBumpRefused => general(failure.message),
   };
 
   /// Nothing was signed because the send differs from its review: the

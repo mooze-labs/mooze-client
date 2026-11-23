@@ -3447,5 +3447,68 @@
       }
     }
   },
-  "human_verification_payment_label": "Pagamento de verificação"
+  "human_verification_payment_label": "Pagamento de verificação",
+  "tx_status_replaced": "Substituído",
+  "tx_status_replaced_fem": "Substituída",
+  "tx_detail_replaced_note": "Outra transação que gasta as mesmas moedas substituiu esta, como uma aceleração. Esta não moveu dinheiro: o pagamento sai uma vez só.",
+  "tx_speed_up_action": "Acelerar",
+  "tx_speed_up_subtitle": "Pagar uma taxa maior",
+  "tx_speed_up_blocked": "Outro pagamento está em verificação",
+  "speed_up_title": "Acelerar transação",
+  "speed_up_intro": "Pague uma taxa maior para a rede confirmar este pagamento antes. O destinatário e o valor continuam os mesmos; a taxa extra sai do seu troco.",
+  "speed_up_current_fee": "Taxa atual",
+  "speed_up_new_fee": "Nova taxa",
+  "speed_up_extra_fee": "Taxa extra",
+  "speed_up_fee_rate": "Taxa por vbyte",
+  "speed_up_recipient_gets": "O destinatário recebe",
+  "speed_up_min_rate": "Mínimo para acelerar: {rate} sat/vB",
+  "@speed_up_min_rate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "speed_up_rate_too_low": "A nova taxa precisa ser de pelo menos {rate} sat/vB para substituir esta transação.",
+  "@speed_up_rate_too_low": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "speed_up_use_rate": "Usar {rate} sat/vB",
+  "@speed_up_use_rate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "speed_up_change_too_small": "O troco desta transação não paga essa taxa. O máximo é {rate} sat/vB.",
+  "@speed_up_change_too_small": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "speed_up_no_change": "Esta transação não tem troco para pagar a taxa extra, então não pode ser acelerada.",
+  "speed_up_unavailable": "Esta transação não pode mais ser acelerada: ela já foi confirmada ou substituída.",
+  "speed_up_pending_operation": "Outro pagamento desta carteira está sem confirmação. Acelere depois que ele for verificado.",
+  "speed_up_has_descendants": "Outro envio desta carteira já usa o troco desta transação. Acelerá-la cancelaria esse envio.",
+  "speed_up_review_again": "A revisão expirou ou a carteira mudou. Revise a aceleração de novo.",
+  "speed_up_review": "Revisar aceleração",
+  "speed_up_change_rate": "Alterar taxa",
+  "speed_up_extra_from_change": "A taxa extra sai do troco desta transação. Nenhuma outra moeda é usada.",
+  "speed_up_sent_title": "Transação acelerada",
+  "speed_up_sent_body": "A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.",
+  "speed_up_failed": "Não foi possível acelerar: {error}",
+  "@speed_up_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

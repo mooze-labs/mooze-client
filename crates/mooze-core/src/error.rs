@@ -34,6 +34,10 @@ pub enum Error {
     /// quote is not the accepted one any more. Nothing was signed.
     #[error("swap offer rejected: {reason}")]
     SwapPsetRejected { reason: crate::sideswap::verify::SwapRejectReason },
+    /// The wallet does not bump the fee of this transaction, or not at this
+    /// rate (see [`crate::wallet::fee_bump`]). Nothing was signed.
+    #[error("fee bump refused: {reason}")]
+    FeeBumpRefused { reason: crate::wallet::fee_bump::FeeBumpRefusal },
     /// The app could not finish a boot phase.
     #[error("boot failed in phase {phase}: {message}")]
     Boot { phase: String, message: String },

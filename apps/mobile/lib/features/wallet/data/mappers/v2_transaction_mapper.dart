@@ -70,6 +70,7 @@ legacy.Transaction? legacyTransactionFromV2(v2.Transaction t) {
     v2.TransactionStatus.pending => legacy.TransactionStatus.pending,
     v2.TransactionStatus.confirmed => legacy.TransactionStatus.confirmed,
     v2.TransactionStatus.failed => legacy.TransactionStatus.failed,
+    v2.TransactionStatus.replaced => legacy.TransactionStatus.replaced,
   };
 
   // Swap-pair pass-through. A leg in an asset Mooze does not know stays

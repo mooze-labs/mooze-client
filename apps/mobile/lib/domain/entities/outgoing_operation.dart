@@ -1,7 +1,8 @@
 import 'chain.dart';
 
-/// What an outgoing operation does.
-enum OperationKind { btcSend, liquidSend, assetSwap, pegIn, pegOut }
+/// What an outgoing operation does. [btcFeeBump] replaces a Bitcoin send
+/// with one that pays a higher fee from the same coins.
+enum OperationKind { btcSend, liquidSend, assetSwap, pegIn, pegOut, btcFeeBump }
 
 /// Where an outgoing operation stands, as the core's journal records it.
 enum OperationState {
@@ -35,6 +36,7 @@ class OutgoingOperation {
     required this.feeSat,
     this.assetId,
     this.txid,
+    this.replacesTxid,
     this.lastCheckedAt,
     this.detail,
   });
@@ -55,6 +57,9 @@ class OutgoingOperation {
   final int amountSat;
   final int feeSat;
   final String? txid;
+
+  /// For a fee bump: the transaction it replaces.
+  final String? replacesTxid;
   final DateTime? lastCheckedAt;
   final String? detail;
 
