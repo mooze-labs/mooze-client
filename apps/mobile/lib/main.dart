@@ -89,6 +89,8 @@ void main() async {
   PlatformWarmup.start();
   BootTracer.mark('main.platform_warmup_started');
 
+  // The mock-location check stays off: the Android manifest removes the
+  // location permissions it needs.
   SafeDevice.init(SafeDeviceConfig(mockLocationCheckEnabled: false));
   BootTracer.mark('main.safe_device_init');
   final sharedPreferences = await preferences;
