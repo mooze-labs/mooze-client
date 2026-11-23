@@ -24,8 +24,11 @@ import '../../domain/usecases/peg_amount_validation.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_quote_controller.dart';
 import '../providers/swap_onboarding_provider.dart';
+import '../utils/swap_amount_units.dart';
 import '../utils/swap_rate_format.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' as core;
+import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -74,6 +77,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   /// (e.g. [_syncDecimalFromAmount]). Refreshed in
   /// [didChangeDependencies] whenever Flutter's locale changes.
   String _locale = 'en_US';
+
+  /// How the app language writes a stablecoin amount: `10,5` in pt and es.
+  MoneyLocale get _moneyLocale => MoneyLocale.of(_locale);
 
   bool _lifecycleArmed = true;
 
@@ -167,7 +173,13 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
           // produce on user keystrokes.
           newValue = NumberFormat('#,##0', _locale).format(amount.toInt());
         } else {
-          newValue = (amount.toDouble() / 100000000).toStringAsFixed(2);
+          // Cut down, so Max never shows more than the balance; the
+          // exact base units stay in `_fromAmountController`.
+          newValue = SwapAmountUnits.formatField(
+            amount,
+            _fromAsset,
+            _moneyLocale,
+          );
         }
 
         if (_fromAmountDecimalController.text != newValue) {
@@ -720,7 +732,16 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                       ).toString(),
                                     ),
                                   ]
-                                  : null,
+                                  : [
+                                    // A stablecoin is typed as the app
+                                    // language writes it: `10,50` in pt-BR.
+                                    DecimalAmountInputFormatter(
+                                      locale: _moneyLocale,
+                                      decimals: MoneyParser.decimalsOf(
+                                        _fromAsset,
+                                      ),
+                                    ),
+                                  ],
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -774,7 +795,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                               final isBtcOrLbtc =
                                   _fromAsset == core.Asset.btc ||
                                   _fromAsset == core.Asset.lbtc;
-                              BigInt sats;
+                              BigInt? sats;
                               if (isBtcOrLbtc) {
                                 // Field is formatted with thousands separators
                                 // (`1,253,048`), so strip everything but digits
@@ -785,18 +806,18 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                 );
                                 sats = BigInt.tryParse(digits) ?? BigInt.zero;
                               } else {
-                                final parsed =
-                                    double.tryParse(
-                                      value.replaceAll(',', '.'),
-                                    ) ??
-                                    0;
-                                sats = BigInt.from(
-                                  (parsed * 100000000).round(),
+                                // Exact base units, read the app language's
+                                // way. Half-typed text (`10,`) is no amount
+                                // yet, as an empty field.
+                                sats = SwapAmountUnits.parseField(
+                                  value,
+                                  _fromAsset,
+                                  _moneyLocale,
                                 );
                               }
-                              if (_fromAmountController.text !=
-                                  sats.toString()) {
-                                _fromAmountController.text = sats.toString();
+                              final units = sats?.toString() ?? '';
+                              if (_fromAmountController.text != units) {
+                                _fromAmountController.text = units;
                               }
                             }
                             _isSyncingDecimal = false;
@@ -1355,8 +1376,11 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
               _locale,
             ).format(amount.toInt());
           } else {
-            _fromAmountDecimalController.text = (amount.toDouble() / 100000000)
-                .toStringAsFixed(2);
+            _fromAmountDecimalController.text = SwapAmountUnits.formatField(
+              amount,
+              _fromAsset,
+              _moneyLocale,
+            );
           }
         } else {
           _fromAmountDecimalController.text = '';
