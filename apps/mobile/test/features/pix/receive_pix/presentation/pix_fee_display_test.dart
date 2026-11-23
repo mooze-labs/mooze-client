@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/dep
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_validation_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/screens/payment/widgets/payment_details_display.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/pix_fee_info_card.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/transaction_details_widget.dart';
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -230,6 +231,7 @@ void main() {
         fixedFee: false,
         moozeFeeCents: 4321,
         processorFeeCents: 250,
+        referralSavingsCents: hasReferral ? 777 : 0,
         activeTier: 1,
       ),
       _ => fakePixFee(
@@ -247,6 +249,10 @@ void main() {
     expectRow(t.pix_fee_mooze, 'R\$ 43,21');
     expectRow(t.pix_fee_processor, 'R\$ 2,50');
 
+    await pumpReview(tester, 5500, hasReferral: true);
+    expectRow(t.pix_fee_mooze, 'R\$ 43,21');
+    expect(find.text(t.pix_fee_savings('7,77')), findsOneWidget);
+
     await pumpPanel(tester, 9999);
     expectRow(t.pix_fee_fixed_label, 'R\$ 1,75');
     expectRow(t.pix_fee_processor, 'R\$ 0,80');
@@ -254,6 +260,51 @@ void main() {
     await pumpReview(tester, 9999);
     expectRow(t.pix_fee_fixed_mooze, 'R\$ 1,75');
     expectRow(t.pix_fee_processor, 'R\$ 0,80');
+  });
+
+  // The referral discount applies to the percent fee only. The fee card
+  // takes the fixed fees from the core.
+  testWidgets('the fee card shows the referral discount off the fixed fees', (
+    tester,
+  ) async {
+    final t = lookupAppLocalizations(const Locale('pt'));
+    final badge = find.text(t.pix_fee_discount_active_short);
+
+    await pump(
+      tester,
+      const PixFeeInfoCard(),
+      amountInCents: 5500,
+      hasReferral: true,
+    );
+    expect(badge, findsNothing);
+
+    await pump(
+      tester,
+      const PixFeeInfoCard(),
+      amountInCents: 5501,
+      hasReferral: true,
+    );
+    expect(badge, findsOneWidget);
+
+    fees = (amountInCents, hasReferral) => fakePixFee(
+      amountInCents: amountInCents,
+      fixedFee: amountInCents != 5500,
+      activeTier: 1,
+    );
+    await pump(
+      tester,
+      const PixFeeInfoCard(),
+      amountInCents: 5500,
+      hasReferral: true,
+    );
+    expect(badge, findsOneWidget);
+    await pump(
+      tester,
+      const PixFeeInfoCard(),
+      amountInCents: 5501,
+      hasReferral: true,
+    );
+    expect(badge, findsNothing);
   });
 
   // Like the amount of the deposit, reais keep the Brazilian format in
