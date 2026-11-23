@@ -63,10 +63,21 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
     this.drain = false,
   });
 
+  /// The sheet [show] has open, if any. One at a time: a double tap on Swap
+  /// would otherwise stack two sheets, each able to fund a peg.
+  static Object? _openSheet;
+
+  /// Frees the guard of [sheet], unless a newer sheet holds it.
+  static void _release(Object sheet) {
+    if (identical(_openSheet, sheet)) _openSheet = null;
+  }
+
   /// Opens the sheet. Its future completes with the result of the peg the
   /// user confirmed, or `null` when the sheet closed without one.
   ///
   /// While the peg runs, nothing closes the sheet: it waits for the result.
+  /// While a sheet is open, a second call opens nothing and completes with
+  /// `null` at once.
   static Future<Either<PegError, PegExecution>?> show(
     BuildContext context, {
     required BigInt amount,
@@ -82,27 +93,41 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
     onConfirm,
     VoidCallback? onCancel,
     bool drain = false,
-  }) {
-    return showModalBottomSheet<Either<PegError, PegExecution>>(
-      context: context,
-      isScrollControlled: true,
-      // Closed with its button: a tap outside or a drag could end it
-      // while the peg runs.
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (context) => BtcLbtcConfirmBottomSheet(
-        amount: amount,
-        isPegIn: isPegIn,
-        orchestrator: orchestrator,
-        quote: quote,
-        feeEstimate: feeEstimate,
-        feeSpeed: feeSpeed,
-        onConfirm: onConfirm,
-        onCancel: onCancel,
-        drain: drain,
-      ),
-    ).whenComplete(() => onCancel?.call());
+  }) async {
+    // Taken before the first await, so a second call in the same frame
+    // finds it.
+    if (_openSheet != null) return null;
+    final sheet = Object();
+    _openSheet = sheet;
+    try {
+      return await showModalBottomSheet<Either<PegError, PegExecution>>(
+        context: context,
+        isScrollControlled: true,
+        // Closed with its button: a tap outside or a drag could end it
+        // while the peg runs.
+        isDismissible: false,
+        enableDrag: false,
+        backgroundColor: Colors.transparent,
+        builder: (context) => _ReleaseOnDispose(
+          sheet: sheet,
+          child: BtcLbtcConfirmBottomSheet(
+            amount: amount,
+            isPegIn: isPegIn,
+            orchestrator: orchestrator,
+            quote: quote,
+            feeEstimate: feeEstimate,
+            feeSpeed: feeSpeed,
+            onConfirm: onConfirm,
+            onCancel: onCancel,
+            drain: drain,
+          ),
+        ),
+      ).whenComplete(() => onCancel?.call());
+    } finally {
+      // Every close pops the route and lands here, as does a sheet that
+      // failed to open.
+      _release(sheet);
+    }
   }
 
   @override
@@ -487,6 +512,31 @@ class _BtcLbtcConfirmBottomSheetState
       navigator.removeRoute(route, result);
     }
   }
+}
+
+/// Frees the guard of [BtcLbtcConfirmBottomSheet.show] when the sheet
+/// leaves the tree. A sheet whose navigator goes away is disposed without a
+/// pop, so its future never completes: the guard would stay taken, and no
+/// peg sheet would open again.
+class _ReleaseOnDispose extends StatefulWidget {
+  const _ReleaseOnDispose({required this.sheet, required this.child});
+
+  final Object sheet;
+  final Widget child;
+
+  @override
+  State<_ReleaseOnDispose> createState() => _ReleaseOnDisposeState();
+}
+
+class _ReleaseOnDisposeState extends State<_ReleaseOnDispose> {
+  @override
+  void dispose() {
+    BtcLbtcConfirmBottomSheet._release(widget.sheet);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Inline notice for a failed quote, so the sheet explains itself instead of

@@ -17,11 +17,15 @@ import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/repositories/swap_repository.dart';
 import 'package:mooze_mobile/features/swap/presentation/screens/swap_screen.dart';
+import 'package:mooze_mobile/features/swap/presentation/widgets/btc_lbtc_confirm_bottom_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_selector.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/analytics/analytics.dart';
+import 'package:mooze_mobile/shared/analytics/events.dart';
+import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
@@ -87,8 +91,13 @@ void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
   late FakePegOrchestrator peg;
 
+  /// When set, the peg limits wait for it: the checks of a tap on Swap
+  /// take that long.
+  Completer<void>? limitsHold;
+
   setUp(() {
     peg = FakePegOrchestrator();
+    limitsHold = null;
     SharedPreferences.setMockInitialValues({
       // The BTC / L-BTC warning was already seen.
       SwapOnboardingService.btcLbtcSwapWarningKey: true,
@@ -115,7 +124,10 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           swapRepositoryProvider.overrideWith((ref) async => _NoMarkets()),
           pegOrchestratorProvider.overrideWithValue(peg),
-          pegLimitsProvider.overrideWith((ref) async => testPegLimits),
+          pegLimitsProvider.overrideWith((ref) async {
+            await limitsHold?.future;
+            return testPegLimits;
+          }),
           bitcoinFeeServiceProvider.overrideWithValue(
             FixedFeeProvider().service,
           ),
@@ -431,6 +443,132 @@ void main() {
       expect(find.text('230 sats'), findsOneWidget);
     });
   });
+
+  group('a double tap on Swap', () {
+    final sheets = find.byType(BtcLbtcConfirmBottomSheet);
+
+    /// The screen, with the reviews it records.
+    Future<_Reviews> openRecording(WidgetTester tester) async {
+      final reviews = _Reviews();
+      await open(
+        tester,
+        widthPt: 600,
+        overrides: [
+          analyticsProvider.overrideWith(
+            (ref) => AnalyticsController(
+              configured: true,
+              store: _Consent(),
+              load: (_) async => reviews,
+            ),
+          ),
+        ],
+      );
+      await ProviderScope.containerOf(
+        tester.element(find.byType(SwapScreen)),
+      ).read(analyticsProvider).start();
+      return reviews;
+    }
+
+    // Once the sheet is pushed, the navigator and then the sheet's barrier
+    // take the taps. Before, while the checks of the first tap run, Swap
+    // still takes them.
+    for (final (name, swapType, pick) in [
+      ('peg-in', 'peg_in', pegIn),
+      ('peg-out', 'peg_out', pegOut),
+    ]) {
+      testWidgets('for a $name opens one sheet while the checks run', (
+        tester,
+      ) async {
+        peg = FakePegOrchestrator(liquidBalanceSat: 50000);
+        final reviews = await openRecording(tester);
+        await pick(tester);
+        await type(tester, '30000');
+        final checks = Completer<void>();
+        limitsHold = checks;
+        ProviderScope.containerOf(
+          tester.element(find.byType(SwapScreen)),
+        ).invalidate(pegLimitsProvider);
+
+        await tester.tap(swapButton);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(swapButton);
+        await tester.pump(const Duration(milliseconds: 100));
+        checks.complete();
+        await settle(tester);
+
+        expect(sheets, findsOneWidget);
+        // The second tap started nothing, not even a review.
+        expect(reviews.opened, [swapType]);
+      });
+    }
+
+    testWidgets('in one batch of pointer events opens one sheet', (
+      tester,
+    ) async {
+      final reviews = await openRecording(tester);
+      await pegIn(tester);
+      await type(tester, '30000');
+      final at = tester.getCenter(swapButton);
+
+      // As the engine hands over a batch: no microtask runs between the
+      // taps, so the flag must be taken before the first await.
+      for (final pointer in [101, 102]) {
+        tester.binding.handlePointerEvent(
+          PointerDownEvent(pointer: pointer, position: at),
+        );
+        tester.binding.handlePointerEvent(
+          PointerUpEvent(pointer: pointer, position: at),
+        );
+      }
+      await settle(tester);
+
+      expect(sheets, findsOneWidget);
+      expect(reviews.opened, ['peg_in']);
+    });
+
+    testWidgets('after the sheet closes, Swap opens it again', (tester) async {
+      final reviews = await openRecording(tester);
+      await pegIn(tester);
+      await type(tester, '30000');
+      await tester.tap(swapButton);
+      await settle(tester);
+      expect(sheets, findsOneWidget);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.close));
+      await settle(tester);
+      expect(sheets, findsNothing);
+
+      await tester.tap(swapButton);
+      await settle(tester);
+      expect(sheets, findsOneWidget);
+      expect(reviews.opened, ['peg_in', 'peg_in']);
+    });
+  });
+}
+
+/// Consent given.
+class _Consent implements ConsentStore {
+  @override
+  bool read() => true;
+
+  @override
+  Future<void> write(bool enabled) async {}
+}
+
+/// The analytics of the screen, as far as a peg review goes.
+class _Reviews implements AnalyticsSink {
+  /// The swap types of the reviews opened, in order.
+  final opened = <Object>[];
+
+  @override
+  Future<void> capture(AnalyticsEvent event) async {
+    if (event.name == 'swap_review_opened') {
+      opened.add(event.properties['swap_type']!);
+    }
+  }
+
+  @override
+  Future<void> stop() async {}
 }
 
 /// Pumps frames for the debounce, the quote and the shimmer. The screen
