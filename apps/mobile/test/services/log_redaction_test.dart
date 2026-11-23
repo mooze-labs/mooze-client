@@ -132,7 +132,8 @@ void main() {
     });
 
     test('does not chain phrase words across sentences', () {
-      const text = 'Try again. Check the network. Ability above.';
+      // Six words of the list in a row, three on each side of a full stop.
+      const text = 'Please try again. Check network access.';
 
       expect(redactUntrustedText(text), text);
     });
