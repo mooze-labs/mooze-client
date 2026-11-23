@@ -28,6 +28,7 @@ import '../../shared/user/providers/user_service_provider.dart';
 import '../../shared/user/services/user_data_cache_service.dart';
 import '../../shared/user/services/user_id_storage_service.dart';
 import '../../shared/user/services/user_level_storage_service.dart';
+import '../session/previous_install.dart';
 import 'v2_providers.dart' show moozeCoreProvider;
 
 /// Runs [task] and throws its failure, so the deletion reports the step.
@@ -217,6 +218,14 @@ List<WalletCleanupStep> buildLegacyCleanupHooks() {
       // The saved level, progress, and limits of the removed wallet.
       final prefs = await SharedPreferences.getInstance();
       await UserDataCacheService(prefs).clear();
+    }),
+    WalletCleanupStep('previous_install', () async {
+      // The wallet of an earlier installation, if it was this one, is gone:
+      // the next wallet is this installation's own.
+      final prefs = await SharedPreferences.getInstance();
+      if (!await PreviousInstall(prefs).resolve()) {
+        throw StateError('${PreviousInstall.walletPendingKey} was not removed');
+      }
     }),
     WalletCleanupStep('logs', () async {
       // The logs and support exports: they describe the removed wallet.

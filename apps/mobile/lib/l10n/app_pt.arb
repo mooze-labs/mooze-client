@@ -284,6 +284,22 @@
   "pin_recover_hint": "palavra1 palavra2 palavra3 …",
   "pin_recover_confirm": "Confirmar frase",
   "pin_recover_mismatch": "Essa não é a frase de recuperação desta carteira.",
+  "previous_wallet_title": "Uma carteira de uma instalação anterior foi encontrada",
+  "previous_wallet_body": "Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.",
+  "previous_wallet_use": "Usar",
+  "previous_wallet_remove": "Remover",
+  "previous_wallet_remove_title": "Remover a carteira anterior",
+  "previous_wallet_remove_warning": "Sem a frase de recuperação, os fundos desta carteira se perdem para sempre. Remova só se você tem a frase guardada, ou se a carteira não tem fundos.",
+  "previous_wallet_remove_word": "REMOVER",
+  "previous_wallet_remove_prompt": "Para confirmar, digite {word}",
+  "@previous_wallet_remove_prompt": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "previous_wallet_remove_confirm": "Remover carteira",
   "pin_digits_entered": "{count} de {total} dígitos digitados",
   "@pin_digits_entered": {
     "placeholders": {

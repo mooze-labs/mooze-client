@@ -676,6 +676,38 @@ class AppLocalizationsEs extends AppLocalizations {
       'Esta no es la frase de recuperación de esta billetera.';
 
   @override
+  String get previous_wallet_title =>
+      'Se encontró una billetera de una instalación anterior';
+
+  @override
+  String get previous_wallet_body =>
+      'Este dispositivo todavía guarda una billetera de una instalación anterior de Mooze. Para usarla, confirma su PIN. Si no es tuya, o ya no quieres usarla, elimínala.';
+
+  @override
+  String get previous_wallet_use => 'Usar';
+
+  @override
+  String get previous_wallet_remove => 'Eliminar';
+
+  @override
+  String get previous_wallet_remove_title => 'Eliminar la billetera anterior';
+
+  @override
+  String get previous_wallet_remove_warning =>
+      'Sin su frase de recuperación, los fondos de esta billetera se pierden para siempre. Elimínala solo si tienes la frase guardada, o si la billetera no tiene fondos.';
+
+  @override
+  String get previous_wallet_remove_word => 'ELIMINAR';
+
+  @override
+  String previous_wallet_remove_prompt(String word) {
+    return 'Para confirmar, escribe $word';
+  }
+
+  @override
+  String get previous_wallet_remove_confirm => 'Eliminar billetera';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count de $total dígitos ingresados';
   }

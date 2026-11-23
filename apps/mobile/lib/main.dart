@@ -11,6 +11,7 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/app/env_guard.dart';
 import 'package:mooze_mobile/app/lifecycle/app_foreground_observer.dart';
+import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/theme_mode_provider.dart';
@@ -92,6 +93,9 @@ void main() async {
   BootTracer.mark('main.safe_device_init');
   final sharedPreferences = await preferences;
   BootTracer.mark('main.shared_prefs_ready');
+  // Before anything writes the preferences: what they hold now tells a
+  // reinstall from an update.
+  await PreviousInstall(sharedPreferences).recordLaunch();
 
   runApp(
     ProviderScope(
