@@ -43,6 +43,7 @@ pub fn classify_error(error: &Error) -> ErrorKind {
         | Error::SubmissionUnknown { .. }
         | Error::DraftStale { .. }
         | Error::FeeRateRequired
+        | Error::InvalidFeeRate { .. }
         | Error::SwapPsetRejected { .. }
         | Error::Boot { .. }
         | Error::Protocol(_)

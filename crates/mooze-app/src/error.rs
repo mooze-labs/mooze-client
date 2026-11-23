@@ -57,7 +57,7 @@ impl From<mooze_core::Error> for AppError {
             E::Storage(_) => ErrorCode::Storage,
             E::Credential(_) => ErrorCode::Credential,
             E::Network(_) | E::Http { .. } => ErrorCode::Network,
-            E::InvalidInput(_) | E::FeeRateRequired => ErrorCode::InvalidInput,
+            E::InvalidInput(_) | E::FeeRateRequired | E::InvalidFeeRate { .. } => ErrorCode::InvalidInput,
             E::InvalidState(_) | E::DraftStale { .. } => ErrorCode::InvalidState,
             E::Timeout(_) => ErrorCode::Timeout,
             E::Session(_) => ErrorCode::Session,
@@ -70,6 +70,7 @@ impl From<mooze_core::Error> for AppError {
             E::SubmissionUnknown { .. } => Some("submission_unknown".into()),
             E::DraftStale { .. } => Some("draft_stale".into()),
             E::FeeRateRequired => Some("fee_rate_required".into()),
+            E::InvalidFeeRate { .. } => Some("invalid_fee_rate".into()),
             E::SwapPsetRejected { .. } => Some("swap_pset_rejected".into()),
             _ => None,
         };
@@ -95,6 +96,9 @@ mod tests {
         assert_eq!((stale.code, stale.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")));
         let no_rate = AppError::from(mooze_core::Error::FeeRateRequired);
         assert_eq!((no_rate.code, no_rate.details.as_deref()), (ErrorCode::InvalidInput, Some("fee_rate_required")));
+        let bad_rate =
+            AppError::from(mooze_core::Error::InvalidFeeRate { chain: ChainId::Bitcoin, reason: "x".into() });
+        assert_eq!((bad_rate.code, bad_rate.details.as_deref()), (ErrorCode::InvalidInput, Some("invalid_fee_rate")));
         let rejected = AppError::from(mooze_core::Error::SwapPsetRejected {
             reason: mooze_core::sideswap::SwapRejectReason::ReceiveTooLow,
         });

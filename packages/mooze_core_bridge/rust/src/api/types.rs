@@ -126,6 +126,10 @@ mod tests {
     fn other_errors_keep_their_code_kinds() {
         assert_eq!(kind(E::InvalidInput("x".into())), CoreErrorKind::InvalidInput);
         assert_eq!(kind(E::FeeRateRequired), CoreErrorKind::InvalidInput);
+        assert_eq!(
+            kind(E::InvalidFeeRate { chain: ChainId::Liquid, reason: "NaN sat/vB".into() }),
+            CoreErrorKind::InvalidInput
+        );
         assert_eq!(kind(E::Timeout("x".into())), CoreErrorKind::Timeout);
         assert_eq!(kind(E::InsufficientFeeAsset { missing_sat: 1 }), CoreErrorKind::Other);
     }

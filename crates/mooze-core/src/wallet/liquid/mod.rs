@@ -596,6 +596,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
 
     /// Builds an unsigned L-BTC send. A drain sends the whole L-BTC balance
     /// minus the fee. Syncs first (best effort).
+    ///
+    /// A fee rate outside [`liquid_fee_rate`]'s bounds fails with
+    /// [`Error::InvalidFeeRate`] before the sync.
     pub async fn build_lbtc_send(
         &mut self,
         destination: &str,
@@ -609,9 +612,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         if destination.trim().is_empty() {
             return Err(svc("destination is empty"));
         }
+        let fee_rate = liquid_fee_rate::from_sat_per_vb(fee_rate_sat_per_vb)?;
         // Best effort: a failed pre-sync builds on the last known state.
         let _ = self.sync().await;
-        let fee_rate = liquid_fee_rate::from_sat_per_vb(fee_rate_sat_per_vb);
         let spendable = self.spendable_outpoints().await?;
         let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), String> {
             let address = Address::from_str(destination).map_err(|e| e.to_string())?;
@@ -659,7 +662,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// `subtract_fee_from_amount` fails with [`Error::InvalidInput`] before
     /// anything is built: LWK cannot take the fee out of one recipient's
     /// amount, and building it as a drain sent the whole L-BTC balance
-    /// instead of the amount asked.
+    /// instead of the amount asked. A fee rate outside
+    /// [`liquid_fee_rate`]'s bounds fails with [`Error::InvalidFeeRate`],
+    /// also before anything is built or synced.
     pub async fn build_send(&mut self, request: &SendRequest) -> Result<BuiltLiquidSend> {
         if request.chain != CHAIN {
             return Err(svc(format!("liquid service only handles Liquid sends (got: {})", request.chain.as_str())));
@@ -693,8 +698,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                 });
             }
         };
+        let fee_rate = liquid_fee_rate::from_sat_per_vb(request.fee_rate_override_sat_per_vbyte)?;
         let _ = self.sync().await;
-        let fee_rate = liquid_fee_rate::from_sat_per_vb(request.fee_rate_override_sat_per_vbyte);
         let amount = if request.drain {
             let balance = self.asset_balance(&asset_id).map_err(|e| svc(format!("lwk buildAssetTx failed: {e}")))?;
             if balance == 0 {
@@ -1266,6 +1271,29 @@ mod tests {
             assert!(op.inputs.iter().all(|i| !i.starts_with('[')), "plain txid:vout: {:?}", op.inputs);
         }
 
+        // Refused before the sync that precedes every build: nothing
+        // reaches the server, and nothing is journaled.
+        #[test]
+        fn a_send_at_an_invalid_fee_rate_reaches_no_server() {
+            let mut s = setup();
+            let mut bad = request(&s.w);
+            bad.fee_rate_override_sat_per_vbyte = Some(f64::NAN);
+            let err = block_on(s.w.send_onchain(&bad, ABANDON)).unwrap_err();
+            assert!(matches!(err, Error::InvalidFeeRate { .. }), "{err:?}");
+            let peg = block_on(s.w.build_lbtc_send(&bad.destination, 30_000, Some(0.0), false)).unwrap_err();
+            assert!(matches!(peg, Error::InvalidFeeRate { .. }), "{peg:?}");
+            let mut asset = bad.clone();
+            asset.asset_id = Some(crate::domain::USDT_ASSET_ID.into());
+            let err = block_on(s.w.build_send(&asset)).unwrap_err();
+            assert!(matches!(err, Error::InvalidFeeRate { .. }), "{err:?}");
+
+            assert!(s.electrum.requests().is_empty(), "{:?}", s.electrum.methods());
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            // The same send at a valid rate syncs, then goes out.
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap();
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+        }
+
         #[test]
         fn the_wallet_itself_knows_a_sent_coin_is_spent_before_any_sync() {
             let mut s = setup();
@@ -1577,6 +1605,44 @@ mod tests {
         request.subtract_fee_from_amount = false;
         let draft = block_on(w.prepare_draft(&request)).unwrap();
         assert_eq!((draft.amount_sat, draft.drain), (10_000, false));
+    }
+
+    // NaN, -1, 0 and infinity were built at the default 0.1 sat/vB, as if
+    // the caller had given no rate, and 10^6 sat/vB at that rate. Every path
+    // refuses them now, for L-BTC and for other assets, before anything is
+    // built or journaled.
+    #[test]
+    fn a_send_at_an_invalid_fee_rate_is_refused() {
+        let kv = MemoryKv::new();
+        let mut w = funded_testnet(kv.clone(), EndpointResolver::new(Default::default(), 1));
+        let destination = w.wollet.address(Some(1)).unwrap().address().to_string();
+        let invalid = |e: Error| matches!(e, Error::InvalidFeeRate { chain: ChainId::Liquid, .. });
+
+        for rate in [f64::NAN, -1.0, 0.0, f64::INFINITY, 1e6] {
+            let mut request = SendRequest::new(CHAIN, destination.clone(), 10_000);
+            request.fee_rate_override_sat_per_vbyte = Some(rate);
+            let mut drain = request.clone();
+            drain.drain = true;
+            let mut asset = request.clone();
+            asset.asset_id = Some(crate::domain::USDT_ASSET_ID.into());
+            for r in [&request, &drain, &asset] {
+                assert!(invalid(block_on(w.build_send(r)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.estimate_fee(r)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.prepare_draft(r)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.send_onchain(r, ABANDON)).unwrap_err()), "{rate}");
+            }
+            // A peg-out funding.
+            assert!(invalid(block_on(w.build_lbtc_send(&destination, 30_000, Some(rate), false)).unwrap_err()));
+        }
+        assert!(block_on(OperationJournal::new(kv, At(1_000)).list()).unwrap().is_empty());
+
+        // No rate is the default, 0.1 sat/vB. A rate from the app's Bitcoin
+        // editor is no invalid rate, though this wallet cannot pay 9,999.
+        let mut request = SendRequest::new(CHAIN, destination, 10_000);
+        assert_eq!(block_on(w.prepare_draft(&request)).unwrap().amount_sat, 10_000);
+        request.fee_rate_override_sat_per_vbyte = Some(9_999.0);
+        let err = block_on(w.prepare_draft(&request)).unwrap_err();
+        assert!(!invalid(err.clone()), "{err:?}");
     }
 
     #[test]

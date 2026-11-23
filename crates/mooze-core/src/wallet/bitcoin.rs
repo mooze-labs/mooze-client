@@ -30,7 +30,7 @@ use super::endpoints::EndpointResolver;
 use super::explorer::{
     hex, index_range, AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo,
 };
-use super::fees::BitcoinFeeEstimate;
+use super::fees::{bitcoin_fee_rate, BitcoinFeeEstimate};
 use super::tracker::{sort_newest_first, TxTracker};
 use crate::domain::{
     AppNetwork, AssetBalance, Balance, BroadcastResult, ChainId, FeeEstimate, ReceiveAddress, SendDraft, SendRequest,
@@ -334,7 +334,9 @@ fn check_request(request: &SendRequest, verb: &str) -> Result<()> {
 /// `amount_sat`. The fee rate keeps its fraction
 /// (see [`fee_rate_from_sat_per_vb`]). A request without one fails with
 /// [`Error::FeeRateRequired`] before anything is built: BDK would use its
-/// default of 1 sat/vB, a rate the user never saw.
+/// default of 1 sat/vB, a rate the user never saw. A rate outside
+/// [`bitcoin_fee_rate`]'s bounds fails with [`Error::InvalidFeeRate`], also
+/// before anything is built.
 ///
 /// `subtract_fee_from_amount` fails with [`Error::InvalidInput`] before
 /// anything is built. BDK cannot take the fee out of one recipient's
@@ -353,6 +355,7 @@ pub fn build_psbt(
     }
     let script = destination_script(wallet, request)?;
     let rate = request.fee_rate_override_sat_per_vbyte.ok_or(Error::FeeRateRequired)?;
+    let rate = fee_rate_from_sat_per_vb(rate)?;
     let mut builder = wallet.build_tx();
     if !reserved.is_empty() {
         builder.unspendable(reserved.to_vec());
@@ -362,7 +365,7 @@ pub fn build_psbt(
     } else {
         builder.add_recipient(script, Amount::from_sat(request.amount_sat));
     }
-    builder.fee_rate(fee_rate_from_sat_per_vb(rate));
+    builder.fee_rate(rate);
     builder.finish().map_err(|e| svc(format!("bdk build PSBT failed: {e}")))
 }
 
@@ -415,11 +418,12 @@ impl BitcoinDraft {
 /// units: 1 sat/vB is 250 sat/kwu.
 ///
 /// The rate goes to the nearest sat/kwu, so a fraction below 1 sat/vB
-/// stays: 0.1 sat/vB is 25 sat/kwu. BDK takes any rate here. Whether the
+/// stays: 0.1 sat/vB is 25 sat/kwu. BDK takes any rate, so the bounds are
+/// checked here (see [`bitcoin_fee_rate::to_sat_per_kwu`]). Whether the
 /// network relays a rate below 1 sat/vB depends on its nodes: Bitcoin Core
 /// relays down to 0.1 sat/vB from version 29.1, and older nodes refuse it.
-fn fee_rate_from_sat_per_vb(rate: f64) -> FeeRate {
-    FeeRate::from_sat_per_kwu((rate * 250.0).round().clamp(0.0, u64::MAX as f64) as u64)
+fn fee_rate_from_sat_per_vb(rate: f64) -> Result<FeeRate> {
+    Ok(FeeRate::from_sat_per_kwu(bitcoin_fee_rate::to_sat_per_kwu(rate)?))
 }
 
 /// The backend's rates per target, or an error when a speed has none.
@@ -1473,6 +1477,38 @@ mod tests {
         assert!(block_on(w.prepare_draft(&rated)).is_ok());
     }
 
+    // BDK takes any rate: NaN and 0 built a send with no fee, and 0.05
+    // sat/vB one that no node relays. Every way of building refuses a rate
+    // outside the bounds, with an error of its own.
+    #[test]
+    fn a_send_at_an_invalid_fee_rate_builds_nothing() {
+        let mut w = connect(MemoryKv::new());
+        fund(&mut w, 2_000_000);
+        let invalid = |e: Error| matches!(e, Error::InvalidFeeRate { chain: ChainId::Bitcoin, .. });
+        for rate in [f64::NAN, -1.0, 0.0, f64::INFINITY, 1e6, 0.05] {
+            let mut send = SendRequest::new(ChainId::Bitcoin, ADDR1, 10_000);
+            send.fee_rate_override_sat_per_vbyte = Some(rate);
+            let mut drain = send.clone();
+            drain.drain = true;
+            for request in [&send, &drain] {
+                assert!(invalid(block_on(w.estimate_fee(request)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.prepare_exact_send(request)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.prepare_draft(request)).unwrap_err()), "{rate}");
+                assert!(invalid(block_on(w.build_signed_bounded(request, u64::MAX)).unwrap_err()), "{rate}");
+            }
+        }
+        // A peg-in funding quoted at 0 or at 10^6 sat/vB.
+        assert!(invalid(block_on(w.prepare_send(ADDR1, 10_000, false, Some(0))).unwrap_err()));
+        assert!(invalid(block_on(w.prepare_send(ADDR1, 0, true, Some(1_000_000))).unwrap_err()));
+
+        // Both ends of the app's rate editor build.
+        for rate in [0.1, 9_999.0] {
+            let mut send = SendRequest::new(ChainId::Bitcoin, ADDR1, 10_000);
+            send.fee_rate_override_sat_per_vbyte = Some(rate);
+            assert!(block_on(w.prepare_draft(&send)).is_ok(), "{rate}");
+        }
+    }
+
     #[test]
     fn register_external_broadcast_is_idempotent() {
         let mut w = connect(MemoryKv::new());
@@ -1751,6 +1787,20 @@ mod tests {
             assert!(s.electrum.broadcasts().is_empty());
         }
 
+        #[test]
+        fn a_send_at_an_invalid_fee_rate_records_and_broadcasts_nothing() {
+            let mut s = setup();
+            for rate in [f64::NAN, 0.0, 1e6] {
+                let mut bad = request(30_000);
+                bad.fee_rate_override_sat_per_vbyte = Some(rate);
+                let err = block_on(s.w.send_onchain(&bad)).unwrap_err();
+                assert!(matches!(err, Error::InvalidFeeRate { .. }), "{rate}: {err:?}");
+            }
+
+            assert!(block_on(journal(&s.kv).list()).unwrap().is_empty());
+            assert!(s.electrum.broadcasts().is_empty());
+        }
+
         /// A server whose estimate for `target` blocks is `rates(target)`
         /// sat/vB, or "no estimate" (-1) for `None`.
         fn quote_fees(electrum: &FakeElectrum, rates: fn(u64) -> Option<f64>) {
@@ -2016,10 +2066,10 @@ mod tests {
 
     #[test]
     fn keeps_a_fee_rate_below_one_sat_per_vbyte() {
-        assert_eq!(fee_rate_from_sat_per_vb(0.1).to_sat_per_kwu(), 25);
-        assert_eq!(fee_rate_from_sat_per_vb(0.5).to_sat_per_kwu(), 125);
-        assert_eq!(fee_rate_from_sat_per_vb(1.0).to_sat_per_kwu(), 250);
-        assert_eq!(fee_rate_from_sat_per_vb(2.7).to_sat_per_kwu(), 675);
+        assert_eq!(fee_rate_from_sat_per_vb(0.1).unwrap().to_sat_per_kwu(), 25);
+        assert_eq!(fee_rate_from_sat_per_vb(0.5).unwrap().to_sat_per_kwu(), 125);
+        assert_eq!(fee_rate_from_sat_per_vb(1.0).unwrap().to_sat_per_kwu(), 250);
+        assert_eq!(fee_rate_from_sat_per_vb(2.7).unwrap().to_sat_per_kwu(), 675);
 
         let mut w = connect(MemoryKv::new());
         fund(&mut w, 100_000);

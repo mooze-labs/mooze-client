@@ -5,6 +5,7 @@ use std::future::Future;
 use super::entities::{PegDirection, PegError, PegOrder, PegPhase};
 use super::repository::PegRepository;
 use crate::ports::{MaybeSend, MaybeSync};
+use crate::wallet::fees::{bitcoin_fee_rate, liquid_fee_rate};
 use crate::Result;
 
 /// A sized, unbroadcast funding transaction.
@@ -183,6 +184,7 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
         fee_rate_sat_per_vbyte: Option<u32>,
         drain: bool,
     ) -> std::result::Result<PegQuote, PegError> {
+        ensure_fee_rate(direction, fee_rate_sat_per_vbyte)?;
         let limits = self.repository.get_limits().await?;
         let minimum = limits.minimum_for(direction);
         if !drain && amount_sat < minimum {
@@ -234,7 +236,8 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
     ///
     /// It never broadcasts an amount below the minimum of SideSwap, which
     /// does not process such a peg: the funds could be lost. The check does
-    /// not rely on a previous [`Self::quote`].
+    /// not rely on a previous [`Self::quote`]. Nor does it create an order
+    /// at a fee rate the funding wallet would refuse.
     ///
     /// A peg-out also gets a return address before any L-BTC leaves (see
     /// [`Self::register_return_address`]): if the deposit still falls below
@@ -247,6 +250,7 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
         drain: bool,
         external_payout_address: Option<&str>,
     ) -> std::result::Result<PegExecution, PegError> {
+        ensure_fee_rate(direction, fee_rate_sat_per_vbyte)?;
         let minimum = self.repository.get_limits().await?.minimum_for(direction);
         if !drain {
             ensure_minimum(amount_sat, minimum)?;
@@ -365,6 +369,21 @@ fn ensure_minimum(amount_sat: u64, minimum_sat: u64) -> std::result::Result<(), 
         return Err(PegError::BelowMinimum { minimum_sat, actual_sat: amount_sat });
     }
     Ok(())
+}
+
+/// Refuses a fee rate that the funding wallet would refuse, before an
+/// address is revealed or an order created. A missing rate is the wallet's
+/// call: Bitcoin refuses it, Liquid pays its default.
+fn ensure_fee_rate(direction: PegDirection, sat_per_vbyte: Option<u32>) -> std::result::Result<(), PegError> {
+    let Some(rate) = sat_per_vbyte.map(f64::from) else {
+        return Ok(());
+    };
+    let checked = if direction.is_peg_in() {
+        bitcoin_fee_rate::to_sat_per_kwu(rate).map(drop)
+    } else {
+        liquid_fee_rate::from_sat_per_vb(Some(rate)).map(drop)
+    };
+    checked.map_err(PegError::from_wallet)
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -675,6 +694,30 @@ pub(crate) mod tests {
         let d = block_on(o.quote(PegDirection::PegOut, 0, None, true)).unwrap();
         assert_eq!((d.amount_sat, d.service_fee_sat, d.estimated_receive_sat()), (199_974, 200, 199_748));
         assert!(!log.lock().unwrap().iter().any(|l| l.starts_with("create")));
+    }
+
+    // A rate the funding wallet would refuse is refused first: no funding is
+    // sized and no order is created, where the order used to be created and
+    // then fail at its funding.
+    #[test]
+    fn a_peg_at_an_invalid_fee_rate_creates_no_order() {
+        // The funding chain's rule decides, and the message names that chain.
+        for (direction, rule) in
+            [(PegDirection::PegIn, "invalid Bitcoin fee rate"), (PegDirection::PegOut, "invalid Liquid fee rate")]
+        {
+            for rate in [0, 10_001, u32::MAX] {
+                let (mut o, log) = orch(false, false, false);
+                let quoted = block_on(o.quote(direction, 100_000, Some(rate), false)).unwrap_err();
+                assert!(matches!(&quoted, PegError::WalletFailure(m) if m.contains(rule)), "{quoted:?}");
+                let executed = block_on(o.execute(direction, 100_000, Some(rate), false, None)).unwrap_err();
+                assert_eq!(executed, quoted);
+                assert!(log.lock().unwrap().is_empty(), "{direction:?} {rate}: {:?}", log.lock().unwrap());
+            }
+            for rate in [1, 10_000] {
+                let (mut o, _) = orch(false, false, false);
+                assert!(block_on(o.quote(direction, 100_000, Some(rate), false)).is_ok(), "{direction:?} {rate}");
+            }
+        }
     }
 
     // SideSwap returns a peg-out deposit below its minimum to the return
