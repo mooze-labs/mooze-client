@@ -3,21 +3,23 @@ import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/w
 
 /// The words to choose from, three per row.
 ///
+/// The same word can show more than once, one for each position that needs
+/// it, so a word is known by its index in [shuffledWords].
+///
 /// The grid does not scroll: the page around it scrolls when the words do
 /// not fit, for example with large text.
 class WordSelectionGrid extends StatelessWidget {
   final List<String> shuffledWords;
 
-  final Map<int, String> selectedWords;
+  final void Function(int index) onWordSelected;
 
-  final Function(String) onWordSelected;
-
-  final int? Function(String) getWordPosition;
+  /// The position that the word at an index fills, or null while it is not
+  /// chosen.
+  final int? Function(int index) getWordPosition;
 
   const WordSelectionGrid({
     super.key,
     required this.shuffledWords,
-    required this.selectedWords,
     required this.onWordSelected,
     required this.getWordPosition,
   });
@@ -37,12 +39,12 @@ class WordSelectionGrid extends StatelessWidget {
       ),
       itemCount: shuffledWords.length,
       itemBuilder: (context, index) {
-        final word = shuffledWords[index];
+        final position = getWordPosition(index);
         return WordSelectionItem(
-          word: word,
-          isSelected: selectedWords.containsValue(word),
-          position: getWordPosition(word),
-          onTap: () => onWordSelected(word),
+          word: shuffledWords[index],
+          isSelected: position != null,
+          position: position,
+          onTap: () => onWordSelected(index),
         );
       },
     );

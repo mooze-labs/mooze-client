@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/setup/domain/seed_check.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/selected_words_row.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/title_and_subtitle_create_wallet.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_grid_selector.dart';
@@ -26,14 +27,16 @@ class ConfirmMnemonicScreen extends ConsumerStatefulWidget {
 }
 
 class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
-  late List<int> positions;
+  String? _mnemonic;
   late List<String> words;
-  late List<String> shuffledWords;
+  late SeedCheck check;
   final Random random = Random();
   bool _isLoading = true;
   bool _hasValidData = false;
 
-  Map<int, String> selectedWords = {};
+  /// The word chosen for each asked position, as its index in the grid: a
+  /// repeated word can show more than once there.
+  Map<int, int> chosen = {};
 
   @override
   void didChangeDependencies() {
@@ -47,39 +50,18 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
       return;
     }
 
+    // Dependencies change again, for example when a route opens over this
+    // one. The check stays the same, so the chosen words keep their slots.
+    if (mnemonic == _mnemonic) return;
+    _mnemonic = mnemonic;
     words = mnemonic.split(" ");
-
-    positions = [];
-    while (positions.length < 3) {
-      int pos = random.nextInt(words.length) + 1;
-      if (!positions.contains(pos)) {
-        positions.add(pos);
-      }
-    }
-    positions.sort();
-
-    _createShuffledWords();
+    check = SeedCheck.create(words, random);
+    chosen = {};
 
     setState(() {
       _isLoading = false;
       _hasValidData = true;
     });
-  }
-
-  void _createShuffledWords() {
-    Set<String> wordSet = {};
-
-    for (int pos in positions) {
-      wordSet.add(words[pos - 1]);
-    }
-
-    while (wordSet.length < 12) {
-      String randomWord = words[random.nextInt(words.length)];
-      wordSet.add(randomWord);
-    }
-
-    shuffledWords = wordSet.toList();
-    shuffledWords.shuffle(random);
   }
 
   @override
@@ -121,15 +103,18 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
             ),
             const SizedBox(height: 24),
             SelectedWordsRow(
-              positions: positions,
-              selectedWords: selectedWords,
+              positions: check.positions,
+              selectedWords: {
+                for (final MapEntry(key: position, value: index)
+                    in chosen.entries)
+                  position: check.choices[index],
+              },
             ),
             const SizedBox(height: 20),
             GlassPanel(
               padding: const EdgeInsets.all(12),
               child: WordSelectionGrid(
-                shuffledWords: shuffledWords,
-                selectedWords: selectedWords,
+                shuffledWords: check.choices,
                 onWordSelected: _selectWord,
                 getWordPosition: _getWordPosition,
               ),
@@ -140,25 +125,25 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
     );
   }
 
-  int? _getWordPosition(String word) {
-    for (var entry in selectedWords.entries) {
-      if (entry.value == word) {
+  int? _getWordPosition(int index) {
+    for (var entry in chosen.entries) {
+      if (entry.value == index) {
         return entry.key;
       }
     }
     return null;
   }
 
-  void _selectWord(String word) {
+  void _selectWord(int index) {
     setState(() {
-      if (selectedWords.containsValue(word)) {
-        selectedWords.removeWhere((key, value) => value == word);
+      if (chosen.containsValue(index)) {
+        chosen.removeWhere((key, value) => value == index);
         return;
       }
 
-      for (int position in positions) {
-        if (!selectedWords.containsKey(position)) {
-          selectedWords[position] = word;
+      for (int position in check.positions) {
+        if (!chosen.containsKey(position)) {
+          chosen[position] = index;
           break;
         }
       }
@@ -166,24 +151,11 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
   }
 
   bool _canConfirm() {
-    return selectedWords.length == positions.length;
-  }
-
-  bool _checkInputs() {
-    for (int position in positions) {
-      final selectedWord = selectedWords[position];
-      final correctWord = words[position - 1];
-
-      if (selectedWord == null ||
-          selectedWord.trim().toLowerCase() != correctWord.toLowerCase()) {
-        return false;
-      }
-    }
-    return true;
+    return chosen.length == check.positions.length;
   }
 
   void _confirm() async {
-    if (_checkInputs()) {
+    if (check.accepts(chosen)) {
       // A PIN left by a previous wallet would block the first PIN of this
       // one: the PIN store writes an initial PIN only while none is stored.
       // The import flow drops it in its pre-import hooks; creating a wallet
@@ -204,7 +176,7 @@ class _ConfirmMnemonicScreenState extends ConsumerState<ConfirmMnemonicScreen> {
 
       if (mounted) {
         ref.read(analyticsSetupMethodProvider.notifier).state = 'create';
-        selectedWords.clear();
+        chosen.clear();
         context.push("/setup/pin/new");
       }
     } else {
