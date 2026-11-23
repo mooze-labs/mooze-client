@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,12 +7,15 @@ import 'package:flutter_svg/svg.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
+import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/merchant/presentation/providers/usecase_providers.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../../../shared/key_management/providers/mnemonic_provider.dart';
 import '../../../shared/key_management/providers/has_pin_provider.dart';
+import '../../../shared/key_management/providers/key_store_provider.dart';
+import '../../../shared/storage/mnemonic_prefetch.dart';
 import '../../settings/presentation/actions/navigation_action.dart';
 import '../../setup/presentation/providers/onboarding_provider.dart';
 import '../../../routes.dart';
@@ -125,6 +130,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           () {
             // The route guard opens the onboarding only without a wallet.
             auth.setNoWallet();
+            unawaited(_settlePreviousInstall());
             // No mnemonic found: the onboarding shows until it is done, on
             // the first launch and again after the wallet is deleted.
             if (!hasCompletedOnboarding) {
@@ -159,6 +165,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             // A wallet exists: nothing of it opens before the PIN. Merchant
             // mode keeps the kiosk open, and its exit asks for the PIN.
             auth.lock();
+            // A wallet left by an earlier installation of the app opens
+            // only by the user's choice.
+            if (ref.read(previousInstallProvider).walletPending) {
+              context.go('/setup/previous-wallet');
+              return;
+            }
             if (wasInMerchantMode) {
               if (kDebugMode) {
                 debugPrint(
@@ -173,6 +185,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         );
       }
     });
+  }
+
+  /// No wallet is stored, so a later one is this installation's own. Only a
+  /// read that found nothing settles it: after a failed read the question
+  /// stays for the next launch.
+  Future<void> _settlePreviousInstall() async {
+    final previous = ref.read(previousInstallProvider);
+    if (!previous.walletPending) return;
+    final keys = ref.read(keyStoreProvider);
+    final stored = await keys.getKey(MnemonicPrefetch.key).run();
+    if (stored case Right(value: None())) await previous.resolve();
   }
 
   /// Checks if PIN exists and navigates accordingly

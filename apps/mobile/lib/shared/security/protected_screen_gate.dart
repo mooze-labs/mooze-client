@@ -10,10 +10,14 @@ import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import 'screen_security_controller.dart';
+import 'protected_content.dart';
 
 /// Shows a notice before a screen with sensitive wallet data, such as the
 /// recovery phrase, and shows the screen once the user acknowledges it.
+///
+/// The notice itself stays capturable. Screen protection is claimed on the
+/// acknowledgement, and the screen is built only once it is confirmed (see
+/// [ProtectedContent]).
 ///
 /// The notice sits on the screen backdrop: the logo, a glass emblem with a
 /// shield and a crossed-out camera, the title and the message, and the
@@ -54,21 +58,17 @@ class _ProtectedScreenGateState extends State<ProtectedScreenGate>
     }
   }
 
-  void _reveal() {
-    ScreenSecurityController.instance.enable();
-    setState(() => _revealed = true);
-  }
+  void _reveal() => setState(() => _revealed = true);
 
   @override
   void dispose() {
-    if (_revealed) ScreenSecurityController.instance.disable();
     _entrance.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_revealed) return widget.child;
+    if (_revealed) return ProtectedContent(child: widget.child);
 
     final t = AppLocalizations.of(context);
     Widget section(int index, Widget child) => FadeSlideIn(

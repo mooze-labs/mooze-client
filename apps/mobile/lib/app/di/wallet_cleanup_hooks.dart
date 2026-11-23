@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFlagDto;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +28,7 @@ import '../../shared/user/providers/user_service_provider.dart';
 import '../../shared/user/services/user_data_cache_service.dart';
 import '../../shared/user/services/user_id_storage_service.dart';
 import '../../shared/user/services/user_level_storage_service.dart';
+import '../session/previous_install.dart';
 import 'v2_providers.dart' show moozeCoreProvider;
 
 /// Runs [task] and throws its failure, so the deletion reports the step.
@@ -186,8 +186,10 @@ List<WalletCleanupStep> buildLegacyCleanupHooks() {
     }),
     WalletCleanupStep('wallet_id', () async {
       // walletId secure-storage entry. Audit-log scoping (Swaps/Pegs)
-      // re-scopes onto the next generated id on first read.
-      await WalletIdService(storage: const FlutterSecureStorage()).clear();
+      // re-scopes onto the next generated id on first read. Through the
+      // app's storage: on iOS a delete under other Keychain options misses
+      // the item.
+      await WalletIdService().clear();
     }),
     WalletCleanupStep('balance_snapshots', () async {
       // Persisted balance snapshots. Wipe ALL of them (not just the current
@@ -216,6 +218,14 @@ List<WalletCleanupStep> buildLegacyCleanupHooks() {
       // The saved level, progress, and limits of the removed wallet.
       final prefs = await SharedPreferences.getInstance();
       await UserDataCacheService(prefs).clear();
+    }),
+    WalletCleanupStep('previous_install', () async {
+      // The wallet of an earlier installation, if it was this one, is gone:
+      // the next wallet is this installation's own.
+      final prefs = await SharedPreferences.getInstance();
+      if (!await PreviousInstall(prefs).resolve()) {
+        throw StateError('${PreviousInstall.walletPendingKey} was not removed');
+      }
     }),
     WalletCleanupStep('logs', () async {
       // The logs and support exports: they describe the removed wallet.

@@ -1,9 +1,15 @@
 import 'package:flutter/widgets.dart';
 
+import 'protected_content.dart';
 import 'protected_screen_gate.dart';
-import 'screen_security_controller.dart';
 
-class SecureScreen extends StatefulWidget {
+/// A screen that shows or takes the recovery phrase.
+///
+/// [child] is built only once the platform confirmed that screenshots and
+/// screen recording are blocked, and the protection lasts as long as the
+/// screen (see [ProtectedContent]). With [showSecurityNotice], a notice comes
+/// first, and the protection is claimed once the user acknowledges it.
+class SecureScreen extends StatelessWidget {
   const SecureScreen({
     super.key,
     required this.child,
@@ -15,25 +21,7 @@ class SecureScreen extends StatefulWidget {
   final bool showSecurityNotice;
 
   @override
-  State<SecureScreen> createState() => _SecureScreenState();
-}
-
-class _SecureScreenState extends State<SecureScreen> {
-  bool get _gated => widget.showSecurityNotice;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_gated) ScreenSecurityController.instance.enable();
-  }
-
-  @override
-  void dispose() {
-    if (!_gated) ScreenSecurityController.instance.disable();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      _gated ? ProtectedScreenGate(child: widget.child) : widget.child;
+  Widget build(BuildContext context) => showSecurityNotice
+      ? ProtectedScreenGate(child: child)
+      : ProtectedContent(child: child);
 }

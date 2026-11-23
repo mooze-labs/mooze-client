@@ -7,15 +7,17 @@ import '../../domain/failures/failure.dart';
 import '../../domain/repositories/secure_credential_store.dart';
 import '../../shared/diagnostics/boot_tracer.dart';
 import '../../shared/storage/mnemonic_prefetch.dart';
+import '../../shared/storage/secure_storage.dart';
 
 class FlutterSecureCredentialStore implements SecureCredentialStore {
   // Audit (V2_PHASE2_PARITY_AND_MIGRATION §0 Phase 2.0):
   //
   // Legacy `MnemonicStoreImpl` (lib/shared/key_management/store/
   // mnemonic_store_impl.dart) saves the user's mnemonic under
-  // `'mnemonic_mainWallet'` via `SecureStorageProvider.instance` with the
-  // SAME Android/iOS options we use here (`encryptedSharedPreferences`,
-  // `KeychainAccessibility.first_unlock`).
+  // `'mnemonic_mainWallet'` via `SecureStorageProvider.instance`, the
+  // SAME storage we use here (`encryptedSharedPreferences` on Android,
+  // `KeychainAccessibility.first_unlock_this_device` on iOS, moved from
+  // `first_unlock` by `KeychainMigration`).
   //
   // V2 must point at the same key + options so the existing wallet on a
   // device upgrading from a legacy build is loaded transparently with no
@@ -34,12 +36,7 @@ class FlutterSecureCredentialStore implements SecureCredentialStore {
     FlutterSecureStorage? storage,
     this.network = AppNetwork.mainnet,
     this.mnemonicKey = 'mnemonic_mainWallet',
-  }) : _storage = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-              iOptions: IOSOptions(
-                  accessibility: KeychainAccessibility.first_unlock),
-            );
+  }) : _storage = storage ?? SecureStorageProvider.instance;
 
   final FlutterSecureStorage _storage;
   final AppNetwork network;
