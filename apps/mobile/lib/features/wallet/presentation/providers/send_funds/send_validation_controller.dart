@@ -4,6 +4,7 @@ import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart'
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import '../balance_provider.dart';
 import 'selected_asset_provider.dart';
 import 'amount_provider.dart';
 import 'clean_address_provider.dart';
@@ -43,6 +44,11 @@ enum SendValidationErrorCode {
   validationFailed,
   amountExceedsBalance,
   insufficientWithFees,
+
+  /// A token send (USDt, DePix) whose L-BTC balance does not cover the
+  /// network fee. The token balance may cover the amount.
+  /// `params['asset']` holds the ticker of the token.
+  insufficientLbtcForFee,
   feeCalcFailed,
   validateBalanceFees,
   minUsdt,
@@ -110,6 +116,10 @@ class SendValidationError {
           params['satText'] as String? ?? '',
           params['balance']?.toString() ?? '',
         );
+      case SendValidationErrorCode.insufficientLbtcForFee:
+        return t.wallet_send_error_insufficient_lbtc_fee(
+          params['asset'] as String? ?? '',
+        );
       case SendValidationErrorCode.feeCalcFailed:
         return t.wallet_send_error_fee_calc_failed(
           params['error'] as String? ?? '',
@@ -159,6 +169,50 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         params: {'reason': error},
       ),
     };
+  }
+
+  /// A token (USDt, DePix) pays its network fee in L-BTC. Its amount comes
+  /// out of the token balance and its fee out of the L-BTC balance: the two
+  /// are checked apart and never added up.
+  static bool _paysFeeInLbtc(Asset asset) =>
+      asset != Asset.btc && asset != Asset.lbtc;
+
+  static SendValidationError _lbtcFeeError(Asset asset) => SendValidationError(
+    code: SendValidationErrorCode.insufficientLbtcForFee,
+    category: SendValidationErrorCategory.balance,
+    params: {'asset': asset.ticker},
+  );
+
+  /// True when [lbtcBalance] cannot pay the fee of a token send: the core
+  /// said so, the fee it built is above the balance, or there is no L-BTC
+  /// at all (a Liquid fee is never zero). An unknown balance is no proof.
+  static bool _lbtcShortForFee(FeeEstimation fee, BigInt? lbtcBalance) {
+    if (fee.errorMessage == FeeEstimation.insufficientFeeAsset) return true;
+    if (lbtcBalance == null) return false;
+    if (fee.isValid) return fee.fees > lbtcBalance;
+    return lbtcBalance <= BigInt.zero;
+  }
+
+  /// The L-BTC balance, or null when it cannot be read.
+  Future<BigInt?> _lbtcBalance() async {
+    final result = await ref.read(balanceProvider(Asset.lbtc).future);
+    return result.toNullable();
+  }
+
+  /// Adds the L-BTC error of a token send whose fee the L-BTC balance does
+  /// not cover.
+  void _checkLbtcForFee(
+    Asset asset,
+    FeeEstimation fee,
+    BigInt? lbtcBalance,
+    List<SendValidationError> errors,
+  ) {
+    if (!_lbtcShortForFee(fee, lbtcBalance)) return;
+    _log.warning(
+      _tag,
+      'L-BTC balance does not cover the network fee of the ${asset.ticker} send',
+    );
+    errors.add(_lbtcFeeError(asset));
   }
 
   Future<void> validateTransaction() async {
@@ -269,6 +323,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         );
 
         final feeEstimation = await ref.read(feeEstimationProvider.future);
+        // Max on a token sends the whole token balance: the fee comes from
+        // L-BTC, never out of the token.
+        final paysFeeInLbtc = _paysFeeInLbtc(asset);
+        final lbtcBalance = paysFeeInLbtc ? await _lbtcBalance() : null;
 
         balanceResult.fold(
           (error) {
@@ -300,6 +358,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
           },
         );
 
+        if (paysFeeInLbtc) {
+          _checkLbtcForFee(asset, feeEstimation, lbtcBalance, errors);
+        }
+
         if (feeEstimation.hasError) {
           _log.warning(
             _tag,
@@ -330,6 +392,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
               FeeEstimation.feeUnavailable) {
             // Nothing the user entered is wrong. The fee choice says that
             // the rate is missing, and Review stops there and asks again.
+          } else if (feeEstimation.errorMessage ==
+              FeeEstimation.insufficientFeeAsset) {
+            // Only a token send gets it, and the L-BTC check above reports
+            // it.
           } else if (feeEstimation.errorMessage != 'INSUFFICIENT_FUNDS') {
             errors.add(
               SendValidationError(
@@ -416,6 +482,8 @@ class SendValidationController extends StateNotifier<SendValidationState> {
       );
 
       final feeEstimation = await ref.read(feeEstimationProvider.future);
+      final paysFeeInLbtc = _paysFeeInLbtc(asset);
+      final lbtcBalance = paysFeeInLbtc ? await _lbtcBalance() : null;
 
       balanceResult.fold(
         (error) {
@@ -432,7 +500,8 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         },
         (balance) {
           _log.debug(_tag, '${asset.ticker} balance fetched');
-          if (amount > balance.toInt()) {
+          final exceedsBalance = BigInt.from(amount) > balance;
+          if (exceedsBalance) {
             _log.warning(
               _tag,
               'Insufficient ${asset.ticker} balance for the requested amount',
@@ -443,10 +512,17 @@ class SendValidationController extends StateNotifier<SendValidationState> {
                 category: SendValidationErrorCategory.balance,
               ),
             );
-            return;
           }
+          // Each balance has its own check and its own message, so a token
+          // short of both says both.
+          if (paysFeeInLbtc) {
+            _checkLbtcForFee(asset, feeEstimation, lbtcBalance, errors);
+          }
+          if (exceedsBalance) return;
 
           if (feeEstimation.isValid) {
+            // Only an L-BTC send pays its fee out of the balance it sends.
+            if (paysFeeInLbtc) return;
             final totalNeeded = BigInt.from(amount) + feeEstimation.fees;
             _log.debug(_tag, 'Fee estimated');
 
@@ -477,7 +553,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
               _tag,
               'Fee estimation error during balance validation: ${feeEstimation.errorMessage}',
             );
-            if (feeEstimation.errorMessage == 'INSUFFICIENT_FUNDS') {
+            if (feeEstimation.errorMessage == 'INSUFFICIENT_FUNDS' ||
+                feeEstimation.errorMessage ==
+                    FeeEstimation.insufficientFeeAsset) {
+              // The balance checks above report what they can tell.
             } else if (feeEstimation.errorMessage == 'INVALID_ADDRESS') {
               errors.add(
                 const SendValidationError(

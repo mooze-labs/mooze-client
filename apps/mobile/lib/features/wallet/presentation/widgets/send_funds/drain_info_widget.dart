@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
@@ -19,6 +20,10 @@ class DrainInfoWidget extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final isDrainTransaction = ref.watch(isDrainTransactionProvider);
     final selectedAsset = ref.watch(selectedAssetProvider);
+    // A token sends its whole balance and pays the fee in L-BTC. Only
+    // Bitcoin and L-BTC take the fee out of what they send.
+    final feeFromBalance =
+        selectedAsset == Asset.btc || selectedAsset == Asset.lbtc;
 
     return SizeFadeSwitcher(
       child: !isDrainTransaction
@@ -34,7 +39,9 @@ class DrainInfoWidget extends ConsumerWidget {
                 body: Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    t.wallet_send_drain_ready,
+                    feeFromBalance
+                        ? t.wallet_send_drain_ready
+                        : t.wallet_send_drain_ready_token,
                     style: context.textTheme.bodySmall?.copyWith(
                       color: context.colors.textPrimary,
                       fontWeight: FontWeight.w600,

@@ -261,6 +261,12 @@ class ReviewButton extends ConsumerWidget {
 
       if ((asset == Asset.depix || asset == Asset.usdt) &&
           blockchain == PaymentNetwork.liquid) {
+        final assetName = asset == Asset.depix ? 'DePIX' : 'USDT';
+        // The core says when the L-BTC balance cannot pay the fee, even a
+        // balance above zero. The token balance is not what is short.
+        if (error.toLowerCase().contains('insufficient l-btc')) {
+          return t.wallet_send_review_lbtc_insufficient_error(assetName);
+        }
         try {
           final lbtcBalanceResult = await ref.read(
             balanceProvider(Asset.lbtc).future,
@@ -272,7 +278,6 @@ class ReviewButton extends ConsumerWidget {
           );
 
           if (!hasLbtcBalance) {
-            final assetName = asset == Asset.depix ? 'DePIX' : 'USDT';
             return t.wallet_send_review_lbtc_insufficient_error(assetName);
           }
         } catch (_) {}
