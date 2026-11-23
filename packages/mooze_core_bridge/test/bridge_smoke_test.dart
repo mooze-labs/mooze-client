@@ -336,6 +336,38 @@ void main() {
     skip: library == null ? 'native library not built' : false,
   );
 
+  // The fee screen of the app shows these fees and rates in its table and
+  // its examples, and its widget test uses the same numbers. R$ 300,00
+  // leaves R$ 288,50: R$ 10,50 for Mooze and R$ 1,00 for the processor.
+  test(
+    'gives the Pix fees of the fee screen',
+    () {
+      (int, int, int, double) fees(int cents, {bool referral = false}) {
+        final fee = pixFee(
+          amountCents: BigInt.from(cents),
+          hasReferral: referral,
+        );
+        expect(fee.fixedFee, cents <= 5500, reason: '$cents');
+        return (
+          fee.moozeFeeCents.toInt(),
+          fee.processorFeeCents.toInt(),
+          fee.referralSavingsCents.toInt(),
+          fee.feeRatePercent,
+        );
+      }
+
+      expect(fees(3000).$1 + fees(3000).$2, 200);
+      expect(fees(30000), (1050, 100, 0, 3.5));
+      expect(fees(30000, referral: true), (893, 100, 157, 3.5 * 0.85));
+      expect(fees(49900), (1747, 100, 0, 3.5));
+      expect(fees(49900, referral: true), (1485, 100, 262, 3.5 * 0.85));
+      expect(fees(100000), (3000, 100, 0, 3.0));
+      expect(fees(300000), (9000, 100, 0, 3.0));
+      expect(fees(300000, referral: true), (7650, 100, 1350, 3.0 * 0.85));
+    },
+    skip: library == null ? 'native library not built' : false,
+  );
+
   test(
     'sideswap calls before connect throw invalidState',
     () async {

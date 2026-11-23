@@ -1448,7 +1448,7 @@
   "pix_fees_screen_header_subtitle": "Learn about our PIX deposit fees",
   "pix_fees_screen_fixed_fee_title": "Fixed Fee",
   "pix_fees_screen_fixed_fee_subtitle": "For deposits up to R$ 55.00",
-  "pix_fees_screen_fixed_fee_breakdown": "R$ 1.00 Mooze + R$ 1.00 Processor",
+  "pix_fees_screen_fixed_fee_breakdown": "R$ {mooze} Mooze + R$ {processor} Processor",
   "pix_fees_screen_percentage_title": "Percentage Fees",
   "pix_fees_screen_percentage_subtitle": "For deposits above R$ 55.00",
   "pix_fees_screen_tab_no_discount": "No Discount",

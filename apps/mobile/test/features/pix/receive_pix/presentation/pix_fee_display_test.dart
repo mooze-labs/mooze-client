@@ -217,6 +217,28 @@ void main() {
       expect(find.text(t.pix_fee_referral_discount), findsOneWidget);
       expect(find.text(t.pix_fee_savings('0,29')), findsOneWidget);
     });
+
+    // The rate used to read 2,97%. The review shows no zero a rate does
+    // not have, as for 3,5%.
+    testWidgets('the referral rate with its three decimals', (tester) async {
+      await pumpReview(tester, 5501, hasReferral: true);
+
+      expectRow(t.pix_fee_mooze, '2,975%');
+      expect(find.textContaining('2,97%'), findsNothing);
+    });
+
+    testWidgets('a whole rate with no decimals', (tester) async {
+      fees = (amountInCents, hasReferral) => fakePixFee(
+        amountInCents: amountInCents,
+        fixedFee: false,
+        moozeFeeCents: 1500,
+        feeRatePercent: 3,
+        activeTier: 2,
+      );
+      await pumpReview(tester, 50000);
+
+      expectRow(t.pix_fee_mooze, '3%');
+    });
   });
 
   // The boundary at R$ 55,00 still waits for the backend team. When the
@@ -341,9 +363,10 @@ void main() {
     expectRow(t.pix_fee_processor, t.common_error);
   });
 
-  // The fee rules live in mooze-core alone: no fee amount, fee boundary or
-  // referral factor is written in the Dart of the deposit screens.
-  test('the deposit screens write no fee of their own', () {
+  // The fee rules live in mooze-core alone: no fee amount, fee boundary,
+  // rate or referral factor is written in the Dart of the deposit screens
+  // or of the fee screen.
+  test('the deposit screens and the fee screen write no fee of their own', () {
     final patterns = [
       RegExp(r'R\\?\$ ?1,00'),
       RegExp(r'55 \* 100'),
@@ -351,19 +374,29 @@ void main() {
       RegExp(r'/ ?0\.85\b'),
       RegExp('fixedFeeRateThreshold'),
       RegExp('minimumAmountForVariableFee'),
+      // An amount in reais or a decimal written in a string. The empty
+      // amount, 0,00, may stay.
+      RegExp(r'R\\\$ ?\d'),
+      RegExp(r"'[1-9][\d.]*,\d"),
+      // The referral factor and the rates.
+      RegExp(r'= ?0\.85\b'),
+      RegExp('0,85'),
+      RegExp(r'\b(3\.5|3\.0|2\.975|2\.55)\b'),
     ];
-    final found = [
+    final files = [
       for (final dir in [
         'lib/features/pix/receive_pix',
         'lib/features/merchant',
       ])
-        for (final file in Directory(
-          dir,
-        ).listSync(recursive: true).whereType<File>())
-          if (file.path.endsWith('.dart'))
-            for (final (i, line) in file.readAsLinesSync().indexed)
-              if (patterns.any((p) => p.hasMatch(line)))
-                '${file.path}:${i + 1}: $line',
+        ...Directory(dir).listSync(recursive: true).whereType<File>(),
+      File('lib/features/pix/shared/presentation/screens/pix_fees_screen.dart'),
+    ];
+    final found = [
+      for (final file in files)
+        if (file.path.endsWith('.dart'))
+          for (final (i, line) in file.readAsLinesSync().indexed)
+            if (patterns.any((p) => p.hasMatch(line)))
+              '${file.path}:${i + 1}: $line',
     ];
 
     expect(found, isEmpty);
