@@ -1054,6 +1054,18 @@ abstract class AppLocalizations {
   /// **'Entendi'**
   String get screenshot_blocked_acknowledge;
 
+  /// No description provided for @screen_protection_failed_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível proteger a tela'**
+  String get screen_protection_failed_title;
+
+  /// No description provided for @screen_protection_failed_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.'**
+  String get screen_protection_failed_message;
+
   /// No description provided for @seed_reveal.
   ///
   /// In pt, this message translates to:

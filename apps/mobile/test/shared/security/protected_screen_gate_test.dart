@@ -28,10 +28,10 @@ void main() {
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async => true);
-    // Reset synchronously (don't await): the controller's plugin-call queue
-    // never completes inside a FakeAsync test zone, so awaiting it here would
-    // deadlock on the prior test's leaked call. The assertions read the
-    // synchronous refcount, which reset() zeroes immediately.
+    // Reset synchronously (don't await): a queue started here never moves
+    // inside the FakeAsync zone of the test. The assertions read the
+    // synchronous refcount, which reset() zeroes immediately; a test that
+    // needs the platform's answer resets again in its own zone.
     controller.reset();
   });
 
@@ -43,6 +43,7 @@ void main() {
   testWidgets(
       'protection stays OFF (warning capturable) until reveal, then ON',
       (tester) async {
+    controller.reset();
     await tester.pumpWidget(_gate(const Text('TOP-SECRET-SEED')));
     await tester.pump();
 
@@ -52,9 +53,16 @@ void main() {
     expect(find.text('TOP-SECRET-SEED'), findsNothing);
     expect(find.text('Screenshot Blocked'), findsOneWidget);
 
-    // Acknowledge → secret revealed AND protection turns ON.
+    // Acknowledge → protection turns ON; the secret is built only once the
+    // platform has confirmed it.
     await tester.tap(find.text('I understand'));
     await tester.pump();
+    expect(controller.isProtected, true);
+    expect(find.text('TOP-SECRET-SEED'), findsNothing);
+
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
     expect(find.text('TOP-SECRET-SEED'), findsOneWidget);
     expect(controller.isProtected, true);
   });
