@@ -312,9 +312,13 @@ void main() {
     expect(find.byType(PixQrScene), findsNothing);
     expect(repository.requests, hasLength(1));
 
-    // Nothing sends it again while the user reads, nor after.
+    // Nothing sends it again while the user reads, nor after. A tap
+    // outside does not close it: the user acknowledges it.
     await advance(tester, const Duration(seconds: 40));
     expect(repository.requests, hasLength(1));
+    await tester.tapAt(const Offset(4, 4));
+    await advance(tester, const Duration(seconds: 1));
+    expect(find.text(t.pix_deposit_unknown_title), findsOneWidget);
     await tester.tap(find.text(t.common_understood));
     await advance(tester, const Duration(seconds: 1));
     expect(find.text(t.pix_deposit_unknown_title), findsNothing);
