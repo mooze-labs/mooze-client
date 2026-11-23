@@ -11,6 +11,7 @@ import '../../domain/entities/fee_estimate.dart' as domain;
 import '../../domain/entities/liquid_send_draft.dart';
 import '../../domain/entities/liquid_utxo.dart' as domain;
 import '../../domain/entities/receive_address.dart' as domain;
+import '../../domain/entities/send_draft.dart' as domain;
 import '../../domain/entities/send_request.dart' as domain;
 import '../../domain/entities/transaction.dart' as domain;
 import '../../domain/entities/wallet_credentials.dart';
@@ -380,6 +381,38 @@ class CoreLiquidWalletService implements LiquidWalletService {
           expectedAmount: BigInt.from(expectedAmountSat),
         ),
       );
+
+  @override
+  Future<Either<ServiceFailure, domain.SendDraft>> prepareSendDraft(
+    domain.SendRequest request,
+  ) async {
+    final invalid = _validateSend(request);
+    if (invalid != null) return Left(invalid);
+    return _guard('lwk prepareSend', (core) async {
+      final dto =
+          await core.liquidPrepareSend(request: sendRequestToDto(request));
+      // The build runs after a pre-sync. Emit what it found.
+      await _drainEvents(core);
+      return sendDraftFromDto(dto);
+    });
+  }
+
+  /// The core signs with the mnemonic of the secure store.
+  @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendDraft(
+    String draftId,
+  ) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _guard('lwk confirmSend', (core) async {
+      final dto = await core.liquidConfirmSend(draftId: draftId);
+      // The created event of the new transaction, plus any change the
+      // post-sync found.
+      await _drainEvents(core);
+      return broadcastResultFromDto(dto);
+    });
+  }
 
   /// A send whose mnemonic the core reads from the secure store itself.
   Future<Either<ServiceFailure, domain.BroadcastResult>> _sendInCore(

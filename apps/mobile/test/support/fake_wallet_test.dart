@@ -11,6 +11,7 @@ const _lqDestination =
 
 PreparedOnchainBitcoinTransaction _btcSend() =>
     PreparedOnchainBitcoinTransaction(
+      draftId: 'btc-draft',
       destination: _btcDestination,
       amount: BigInt.from(100000),
       networkFees: BigInt.from(150),
@@ -19,6 +20,7 @@ PreparedOnchainBitcoinTransaction _btcSend() =>
 
 PreparedLayer2BitcoinTransaction _liquidSend() =>
     PreparedLayer2BitcoinTransaction(
+      draftId: 'lq-draft',
       destination: _lqDestination,
       amount: BigInt.from(25000),
       networkFees: BigInt.from(26),
@@ -43,10 +45,10 @@ void main() {
     }
   });
 
-  test('a Bitcoin send reaches the core once, with the reviewed destination '
-      'and amount, and comes back as the broadcast transaction', () async {
+  test('a Bitcoin send reaches the core once, with the reviewed draft, and '
+      'comes back as the broadcast transaction', () async {
     wallet.core.returns(
-      #bitcoinSend,
+      #bitcoinConfirmSend,
       broadcastDto(
         txid: 'btc-txid',
         destination: _btcDestination,
@@ -59,31 +61,26 @@ void main() {
         .run();
 
     expect(sent.getRight().toNullable()?.id, 'btc-txid');
-    final request = wallet.core
-        .callsTo(#bitcoinSend)
-        .single
-        .arg<SendRequestDto>('request');
-    expect(request.destination, _btcDestination);
-    expect(request.amountSat, BigInt.from(100000));
-    expect(request.drain, isFalse);
+    final call = wallet.core.callsTo(#bitcoinConfirmSend).single;
+    expect(call.arg<String>('draftId'), 'btc-draft');
   });
 
   for (final kind in CoreErrorKind.values) {
     test('a Bitcoin broadcast failing with ${kind.name} comes back as a '
         'wallet error, after one broadcast', () async {
-      wallet.core.fails(#bitcoinSend, kind);
+      wallet.core.fails(#bitcoinConfirmSend, kind);
 
       final sent = await wallet.repository
           .sendOnchainBitcoinPayment(_btcSend())
           .run();
 
       expect(sent.isLeft(), isTrue);
-      expect(wallet.core.count(#bitcoinSend), 1);
+      expect(wallet.core.count(#bitcoinConfirmSend), 1);
     });
   }
 
   test('a held broadcast keeps the send open until the core answers', () async {
-    final broadcast = wallet.core.hold<BroadcastResultDto>(#bitcoinSend);
+    final broadcast = wallet.core.hold<BroadcastResultDto>(#bitcoinConfirmSend);
     var done = false;
     final sending = wallet.repository
         .sendOnchainBitcoinPayment(_btcSend())
@@ -105,38 +102,39 @@ void main() {
     expect(sent.getRight().toNullable()?.id, 'late-txid');
   });
 
-  test('a Liquid send reads the mnemonic from the credential store and '
-      'reaches the core once', () async {
-    wallet.core.returns(
-      #liquidSend,
-      broadcastDto(
-        txid: 'lq-txid',
-        destination: _lqDestination,
-        amountSat: 25000,
-        chain: ChainDto.liquid,
-      ),
-    );
+  test(
+    'a Liquid send reaches the core once, with the reviewed draft',
+    () async {
+      wallet.core.returns(
+        #liquidConfirmSend,
+        broadcastDto(
+          txid: 'lq-txid',
+          destination: _lqDestination,
+          amountSat: 25000,
+          chain: ChainDto.liquid,
+        ),
+      );
 
-    final sent = await wallet.repository
-        .sendL2BitcoinPayment(_liquidSend())
-        .run();
+      final sent = await wallet.repository
+          .sendL2BitcoinPayment(_liquidSend())
+          .run();
 
-    expect(sent.getRight().toNullable()?.id, 'lq-txid');
-    final call = wallet.core.callsTo(#liquidSend).single;
-    expect(call.arg<String>('mnemonic'), FakeWallet.testMnemonic);
-    expect(call.arg<SendRequestDto>('request').amountSat, BigInt.from(25000));
-  });
+      expect(sent.getRight().toNullable()?.id, 'lq-txid');
+      final call = wallet.core.callsTo(#liquidConfirmSend).single;
+      expect(call.arg<String>('draftId'), 'lq-draft');
+    },
+  );
 
   test('a Liquid broadcast that times out comes back as a wallet error, '
       'after one broadcast', () async {
-    wallet.core.fails(#liquidSend, CoreErrorKind.timeout);
+    wallet.core.fails(#liquidConfirmSend, CoreErrorKind.timeout);
 
     final sent = await wallet.repository
         .sendL2BitcoinPayment(_liquidSend())
         .run();
 
     expect(sent.isLeft(), isTrue);
-    expect(wallet.core.count(#liquidSend), 1);
+    expect(wallet.core.count(#liquidConfirmSend), 1);
   });
 
   test(

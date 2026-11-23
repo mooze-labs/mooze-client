@@ -132,13 +132,17 @@ void main() {
         await service.getBlockHeight(),
         await service.estimateFee(req),
         await service.nextReceiveAddress(),
-        await service.sendOnchain(req),
+        await service.prepareSendDraft(req),
+        await service.sendDraft('draft-1'),
       ];
       for (final r in results) {
         expect(r.getLeft().toNullable()?.message, 'not connected');
       }
       verifyNever(() => core.bitcoinSync());
-      verifyNever(() => core.bitcoinSend(request: any(named: 'request')));
+      verifyNever(
+          () => core.bitcoinPrepareSend(request: any(named: 'request')));
+      verifyNever(
+          () => core.bitcoinConfirmSend(draftId: any(named: 'draftId')));
     });
   });
 
@@ -216,7 +220,7 @@ void main() {
     });
 
     test('rejects other chains and assets before the core', () async {
-      final liquid = await service.sendOnchain(const SendRequest(
+      final liquid = await service.prepareSendDraft(const SendRequest(
           chain: ChainId.liquid, destination: 'x', amountSat: 1));
       expect(liquid.getLeft().toNullable()!.message,
           'bitcoin service only handles Bitcoin on-chain sends (got: liquid)');
@@ -229,7 +233,38 @@ void main() {
           'bitcoin service does not handle asset receives (got assetId: a)');
     });
 
-    test('sendOnchain returns the result and emits the created event',
+    test('prepareSendDraft returns the draft the core keeps', () async {
+      when(() => core.bitcoinPrepareSend(request: any(named: 'request')))
+          .thenAnswer((_) async => SendDraftDto(
+                draftId: 'draft-1',
+                chain: ChainDto.bitcoin,
+                destination: 'bc1q',
+                amountSat: BigInt.from(5000),
+                feeSat: BigInt.from(141),
+                drain: false,
+                inputs: const ['coin:0'],
+                expiresAtMs: BigInt.from(600000),
+              ));
+
+      final r = await service.prepareSendDraft(const SendRequest(
+          chain: ChainId.bitcoin, destination: 'bc1q', amountSat: 5000));
+
+      final draft = r.getOrElse((_) => throw StateError('left'));
+      expect(draft.draftId, 'draft-1');
+      expect(draft.chain, ChainId.bitcoin);
+      expect(draft.amountSat, BigInt.from(5000));
+      expect(draft.feeSat, BigInt.from(141));
+      expect(draft.inputs, ['coin:0']);
+      expect(draft.expiresAt.millisecondsSinceEpoch, 600000);
+      final captured = verify(() =>
+              core.bitcoinPrepareSend(request: captureAny(named: 'request')))
+          .captured
+          .single as SendRequestDto;
+      expect(captured.destination, 'bc1q');
+      expect(captured.amountSat, BigInt.from(5000));
+    });
+
+    test('sendDraft returns the result and emits the created event',
         () async {
       final tx = txDto(
         id: 'sent',
@@ -238,7 +273,7 @@ void main() {
         amountSat: 5000,
         feeSat: 141,
       );
-      when(() => core.bitcoinSend(request: any(named: 'request')))
+      when(() => core.bitcoinConfirmSend(draftId: any(named: 'draftId')))
           .thenAnswer((_) async => BroadcastResultDto(
                 chain: ChainDto.bitcoin,
                 txId: 'sent',
@@ -250,8 +285,7 @@ void main() {
       final events = <TransactionEvent>[];
       final sub = service.transactions.listen(events.add);
 
-      final r = await service.sendOnchain(const SendRequest(
-          chain: ChainId.bitcoin, destination: 'bc1q', amountSat: 5000));
+      final r = await service.sendDraft('draft-1');
       await Future<void>.delayed(Duration.zero);
 
       final res = r.getOrElse((_) => throw StateError('left'));
@@ -259,12 +293,7 @@ void main() {
       expect(res.feePaidSat, 141);
       expect(res.transaction.direction, TransactionDirection.outgoing);
       expect(events.single.transaction.id, 'sent');
-      final captured = verify(
-              () => core.bitcoinSend(request: captureAny(named: 'request')))
-          .captured
-          .single as SendRequestDto;
-      expect(captured.destination, 'bc1q');
-      expect(captured.amountSat, BigInt.from(5000));
+      verify(() => core.bitcoinConfirmSend(draftId: 'draft-1')).called(1);
       await sub.cancel();
     });
 

@@ -7,6 +7,11 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 /// and the stored record read only these fields, never the live send form,
 /// so what the user reviews is what is signed.
 sealed class PartiallySignedTransaction {
+  /// The core's draft of this transaction. Confirming signs that draft as
+  /// it was built, never a new build. `null` for a transaction the core did
+  /// not build, which cannot be confirmed.
+  String? get draftId;
+
   String get destination;
   Asset get asset;
   Blockchain get blockchain;
@@ -20,6 +25,8 @@ sealed class PartiallySignedTransaction {
 }
 
 class PreparedStablecoinTransaction implements PartiallySignedTransaction {
+  @override
+  final String? draftId;
   @override
   final String destination;
   @override
@@ -40,6 +47,7 @@ class PreparedStablecoinTransaction implements PartiallySignedTransaction {
   }
 
   PreparedStablecoinTransaction({
+    this.draftId,
     required this.destination,
     required this.asset,
     required this.amount,
@@ -49,6 +57,8 @@ class PreparedStablecoinTransaction implements PartiallySignedTransaction {
 }
 
 class PreparedLayer2BitcoinTransaction implements PartiallySignedTransaction {
+  @override
+  final String? draftId;
   @override
   final String destination;
   @override
@@ -65,6 +75,7 @@ class PreparedLayer2BitcoinTransaction implements PartiallySignedTransaction {
   BigInt get satoshi => amount;
 
   PreparedLayer2BitcoinTransaction({
+    this.draftId,
     required this.destination,
     required this.amount,
     required this.networkFees,
@@ -74,6 +85,8 @@ class PreparedLayer2BitcoinTransaction implements PartiallySignedTransaction {
 }
 
 class PreparedOnchainBitcoinTransaction implements PartiallySignedTransaction {
+  @override
+  final String? draftId;
   @override
   final String destination;
   @override
@@ -92,6 +105,7 @@ class PreparedOnchainBitcoinTransaction implements PartiallySignedTransaction {
   BigInt get satoshi => amount;
 
   PreparedOnchainBitcoinTransaction({
+    this.draftId,
     required this.destination,
     required this.amount,
     required this.networkFees,

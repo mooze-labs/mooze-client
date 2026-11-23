@@ -2116,6 +2116,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El monto cambió desde la revisión. Revisa el envío de nuevo.';
 
   @override
+  String get wallet_errors_draft_stale =>
+      'La revisión de este envío ya no es válida. Revisa el envío de nuevo.';
+
+  @override
   String get wallet_errors_internal => 'Error interno';
 
   @override

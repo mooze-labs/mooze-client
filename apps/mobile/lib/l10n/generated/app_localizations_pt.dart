@@ -2109,6 +2109,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'O valor mudou desde a revisão. Revise o envio de novo.';
 
   @override
+  String get wallet_errors_draft_stale =>
+      'A revisão deste envio não vale mais. Revise o envio de novo.';
+
+  @override
   String get wallet_errors_internal => 'Falha interna';
 
   @override

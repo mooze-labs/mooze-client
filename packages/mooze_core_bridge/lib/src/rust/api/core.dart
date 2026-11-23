@@ -75,6 +75,13 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Chain tip height.
   Future<int> bitcoinBlockHeight();
 
+  /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
+  /// built: same coins, same amount, same fee. A draft that expired, that
+  /// another wallet or run built, or whose coins are spent or reserved
+  /// fails with `DraftStale` before anything is signed. A broadcast whose
+  /// outcome is not known fails with `SubmissionUnknown`.
+  Future<BroadcastResultDto> bitcoinConfirmSend({required String draftId});
+
   /// Loads or creates the Bitcoin wallet for `mnemonic`.
   Future<void> bitcoinConnect({required String mnemonic});
 
@@ -98,6 +105,10 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Next receive address with no history. Reveals up to it and persists.
   Future<NextUnusedAddressDto> bitcoinNextUnusedAddress();
 
+  /// Builds a send for review. The wallet keeps the unsigned transaction,
+  /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it.
+  Future<SendDraftDto> bitcoinPrepareSend({required SendRequestDto request});
+
   /// Next unused receive address.
   Future<ReceiveAddressDto> bitcoinReceiveAddress({String? label});
 
@@ -106,12 +117,9 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required TransactionDto transaction,
   });
 
-  /// Builds, signs and broadcasts a send.
-  Future<BroadcastResultDto> bitcoinSend({required SendRequestDto request});
-
-  /// [`Self::bitcoin_send`] that refuses, before signing, a fee above
-  /// `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose outcome is not
-  /// known fails with `SubmissionUnknown`.
+  /// Builds, signs and broadcasts a send, and refuses, before signing, a
+  /// fee above `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose
+  /// outcome is not known fails with `SubmissionUnknown`.
   Future<BroadcastResultDto> bitcoinSendBounded({
     required SendRequestDto request,
     required BigInt maxFeeSat,
@@ -178,6 +186,11 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required bool drain,
   });
 
+  /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
+  /// built, with the stored mnemonic. Fails as
+  /// [`Self::bitcoin_confirm_send`] does.
+  Future<BroadcastResultDto> liquidConfirmSend({required String draftId});
+
   /// Loads or creates the Liquid wallet for `mnemonic`.
   Future<void> liquidConnect({required String mnemonic});
 
@@ -205,6 +218,10 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// LWK's last unused receive address, with a history check.
   Future<NextUnusedAddressDto> liquidNextUnusedAddress();
 
+  /// Builds a send for review. The wallet keeps the unsigned PSET, for
+  /// ten minutes, until [`Self::liquid_confirm_send`] signs it.
+  Future<SendDraftDto> liquidPrepareSend({required SendRequestDto request});
+
   /// Receive address, optionally for one asset.
   Future<ReceiveAddressDto> liquidReceiveAddress({
     String? assetId,
@@ -216,6 +233,9 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Builds, signs and broadcasts a send. Signing reads the stored
   /// mnemonic; see `with_mnemonic` for the parameter rule.
+  ///
+  /// NOTE: unbounded. Only the Pix withdrawal still calls it; the send
+  /// screens confirm drafts.
   Future<BroadcastResultDto> liquidSend({
     required SendRequestDto request,
     required String mnemonic,

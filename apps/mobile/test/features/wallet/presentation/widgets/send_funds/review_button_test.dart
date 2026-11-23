@@ -51,13 +51,13 @@ void main() {
   testWidgets('Review builds the transaction on the wallet and opens the '
       'on-chain review with it', (tester) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.answer<FeeEstimateDto>(
-      #bitcoinEstimateFee,
-      (_) => FeeEstimateDto(
-        chain: ChainDto.bitcoin,
-        priority: FeePriorityDto.medium,
-        absoluteFeeSat: BigInt.from(282),
-        feeRateSatPerVbyte: 2,
+    wallet.core.returns(
+      #bitcoinPrepareSend,
+      draftDto(
+        id: 'draft-1',
+        destination: _btcDestination,
+        amountSat: 100000,
+        feeSat: 282,
       ),
     );
     final app = await open(tester, wallet);
@@ -66,7 +66,7 @@ void main() {
     await app.settle(tester);
 
     final request = wallet.core
-        .callsTo(#bitcoinEstimateFee)
+        .callsTo(#bitcoinPrepareSend)
         .last
         .arg<SendRequestDto>('request');
     expect(request.destination, _btcDestination);
@@ -77,7 +77,8 @@ void main() {
     expect(prepared.destination, _btcDestination);
     expect(prepared.satoshi, BigInt.from(100000));
     expect(prepared.networkFees, BigInt.from(282));
-    expect(wallet.core.count(#bitcoinSend), 0);
+    expect(prepared.draftId, 'draft-1');
+    expect(wallet.core.count(#bitcoinConfirmSend), 0);
     await app.close(tester);
   });
 
@@ -85,7 +86,7 @@ void main() {
     tester,
   ) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.fails(#bitcoinEstimateFee, CoreErrorKind.network);
+    wallet.core.fails(#bitcoinPrepareSend, CoreErrorKind.network);
     final app = await open(tester, wallet);
 
     await tester.tap(find.text(t.wallet_send_review_transaction));

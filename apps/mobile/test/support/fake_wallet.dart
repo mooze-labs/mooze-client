@@ -176,6 +176,30 @@ class MemoryCredentialStore implements SecureCredentialStore {
       Right(credentials != null);
 }
 
+/// The [SendDraftDto] the core keeps for a review of [amountSat] to
+/// [destination]: confirming [id] signs that draft.
+SendDraftDto draftDto({
+  required String id,
+  required String destination,
+  required int amountSat,
+  int feeSat = 150,
+  ChainDto chain = ChainDto.bitcoin,
+  String? assetId,
+  bool drain = false,
+}) => SendDraftDto(
+  draftId: id,
+  chain: chain,
+  destination: destination,
+  assetId: assetId ?? (chain == ChainDto.liquid ? Asset.lbtc.id : null),
+  amountSat: BigInt.from(amountSat),
+  feeSat: BigInt.from(feeSat),
+  drain: drain,
+  inputs: const [
+    '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b:0',
+  ],
+  expiresAtMs: BigInt.from(4102444800000),
+);
+
 /// The [BroadcastResultDto] of a send of [amountSat] to [destination].
 BroadcastResultDto broadcastDto({
   required String txid,

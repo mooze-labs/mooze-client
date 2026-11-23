@@ -270,14 +270,24 @@ impl MoozeCore {
         delegate!(self.bitcoin_estimate_fee(request))
     }
 
-    /// Builds, signs and broadcasts a send.
-    pub async fn bitcoin_send(&self, request: SendRequestDto) -> Result<BroadcastResultDto, CoreError> {
-        delegate!(self.bitcoin_send(request))
+    /// Builds a send for review. The wallet keeps the unsigned transaction,
+    /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it.
+    pub async fn bitcoin_prepare_send(&self, request: SendRequestDto) -> Result<SendDraftDto, CoreError> {
+        delegate!(self.bitcoin_prepare_send(request))
     }
 
-    /// [`Self::bitcoin_send`] that refuses, before signing, a fee above
-    /// `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose outcome is not
-    /// known fails with `SubmissionUnknown`.
+    /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
+    /// built: same coins, same amount, same fee. A draft that expired, that
+    /// another wallet or run built, or whose coins are spent or reserved
+    /// fails with `DraftStale` before anything is signed. A broadcast whose
+    /// outcome is not known fails with `SubmissionUnknown`.
+    pub async fn bitcoin_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.bitcoin_confirm_send(draft_id))
+    }
+
+    /// Builds, signs and broadcasts a send, and refuses, before signing, a
+    /// fee above `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose
+    /// outcome is not known fails with `SubmissionUnknown`.
     pub async fn bitcoin_send_bounded(
         &self,
         request: SendRequestDto,
@@ -455,8 +465,24 @@ impl MoozeCore {
         delegate!(self.liquid_build_lbtc_send(destination, amount_sat, fee_rate_sat_per_vb, drain))
     }
 
+    /// Builds a send for review. The wallet keeps the unsigned PSET, for
+    /// ten minutes, until [`Self::liquid_confirm_send`] signs it.
+    pub async fn liquid_prepare_send(&self, request: SendRequestDto) -> Result<SendDraftDto, CoreError> {
+        delegate!(self.liquid_prepare_send(request))
+    }
+
+    /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
+    /// built, with the stored mnemonic. Fails as
+    /// [`Self::bitcoin_confirm_send`] does.
+    pub async fn liquid_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.liquid_confirm_send(draft_id))
+    }
+
     /// Builds, signs and broadcasts a send. Signing reads the stored
     /// mnemonic; see `with_mnemonic` for the parameter rule.
+    ///
+    /// NOTE: unbounded. Only the Pix withdrawal still calls it; the send
+    /// screens confirm drafts.
     pub async fn liquid_send(
         &self,
         request: SendRequestDto,
@@ -634,6 +660,22 @@ pub(crate) mod tests {
         // A stored mnemonic wins over the parameter.
         let _ = runtime().block_on(core.liquid_send(bad_send(), "other words".into()));
         assert_eq!(map.lock().unwrap().get("mnemonic_mainWallet").map(String::as_str), Some(ABANDON));
+    }
+
+    // Dart reads a draft that can no longer be signed as reviewed by its
+    // own kind, and sends the user back to the review.
+    #[test]
+    fn confirming_a_draft_the_wallet_did_not_build_is_stale() {
+        let core = open_core("stale-draft");
+        let map = with_memory_store(&core);
+        map.lock().unwrap().insert("mnemonic_mainWallet".into(), ABANDON.into());
+        runtime().block_on(core.bitcoin_connect(ABANDON.into())).unwrap();
+        runtime().block_on(core.liquid_connect(ABANDON.into())).unwrap();
+
+        let bitcoin = runtime().block_on(core.bitcoin_confirm_send("not-a-draft".into())).unwrap_err();
+        let liquid = runtime().block_on(core.liquid_confirm_send("not-a-draft".into())).unwrap_err();
+
+        assert_eq!((bitcoin.kind, liquid.kind), (CoreErrorKind::DraftStale, CoreErrorKind::DraftStale));
     }
 
     #[test]

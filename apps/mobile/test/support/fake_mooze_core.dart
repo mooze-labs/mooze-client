@@ -24,7 +24,7 @@ class CoreCall {
   String toString() => '$name($named)';
 }
 
-/// The text of [symbol], as `#bitcoinSend` → `bitcoinSend`.
+/// The text of [symbol], as `#bitcoinPrepareSend` → `bitcoinPrepareSend`.
 String symbolName(Symbol symbol) {
   final text = symbol.toString();
   const prefix = 'Symbol("';

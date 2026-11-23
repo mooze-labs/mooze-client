@@ -3838,6 +3838,12 @@ abstract class AppLocalizations {
   /// **'O valor mudou desde a revisão. Revise o envio de novo.'**
   String get wallet_errors_amount_changed;
 
+  /// No description provided for @wallet_errors_draft_stale.
+  ///
+  /// In pt, this message translates to:
+  /// **'A revisão deste envio não vale mais. Revise o envio de novo.'**
+  String get wallet_errors_draft_stale;
+
   /// No description provided for @wallet_errors_internal.
   ///
   /// In pt, this message translates to:

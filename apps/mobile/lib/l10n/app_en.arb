@@ -707,6 +707,7 @@
   "wallet_errors_submission_unknown": "We couldn't confirm whether the transaction was sent. Don't send it again.",
   "wallet_errors_fee_changed": "The fee changed since the review. Review the send again.",
   "wallet_errors_amount_changed": "The amount changed since the review. Review the send again.",
+  "wallet_errors_draft_stale": "This review is no longer valid. Review the send again.",
   "wallet_errors_internal": "Internal error",
   "swap_title": "Swap",
   "swap_you_send": "You send",

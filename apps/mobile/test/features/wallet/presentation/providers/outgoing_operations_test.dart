@@ -217,15 +217,16 @@ void main() {
 
     await tester.tap(find.text(t.wallet_send_review_transaction));
     await app.settle(tester);
-    expect(wallet.core.count(#bitcoinEstimateFee), 0, reason: 'nothing built');
+    expect(wallet.core.count(#bitcoinPrepareSend), 0, reason: 'nothing built');
 
     // Once the core settles the payment, Review works again.
-    wallet.core.answer<FeeEstimateDto>(
-      #bitcoinEstimateFee,
-      (_) => FeeEstimateDto(
-        chain: ChainDto.bitcoin,
-        priority: FeePriorityDto.medium,
-        absoluteFeeSat: BigInt.from(282),
+    wallet.core.returns(
+      #bitcoinPrepareSend,
+      draftDto(
+        id: 'draft-1',
+        destination: _btcDestination,
+        amountSat: 100000,
+        feeSat: 282,
       ),
     );
     wallet.core.returns(#opsList, [_op(state: OperationStateDto.succeeded)]);
@@ -233,7 +234,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text(t.wallet_send_review_transaction));
     await app.settle(tester);
-    expect(wallet.core.count(#bitcoinEstimateFee), 1);
+    expect(wallet.core.count(#bitcoinPrepareSend), 1);
     expect(app.stubs.locations, ['/send-funds/review-onchain']);
     await app.close(tester);
   });
@@ -251,6 +252,7 @@ void main() {
       ],
       before: (c) => c.read(preparedPsbtProvider.notifier).state =
           PreparedOnchainBitcoinTransaction(
+            draftId: 'btc-draft',
             destination: _btcDestination,
             amount: BigInt.from(100000),
             networkFees: BigInt.from(150),
@@ -267,7 +269,7 @@ void main() {
     );
     await slideToConfirm(tester);
     await app.settle(tester);
-    expect(wallet.core.count(#bitcoinSend), 0);
+    expect(wallet.core.count(#bitcoinConfirmSend), 0);
     await app.close(tester);
   });
 }

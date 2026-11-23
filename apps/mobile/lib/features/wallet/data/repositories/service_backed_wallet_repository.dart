@@ -193,9 +193,11 @@ class ServiceBackedWalletRepository extends WalletRepository {
       );
     }
 
+    // The core keeps what it built for the review, and the confirm signs
+    // that: the same coins, amount and fee.
     return _withBitcoin(
       (btc) => _service(
-        () => btc.estimateFee(
+        () => btc.prepareSendDraft(
           _bitcoinRequest(
             destination: destination,
             amountSat: amount,
@@ -204,10 +206,11 @@ class ServiceBackedWalletRepository extends WalletRepository {
         ),
         _bitcoinBuildError,
       ).map(
-        (fee) => PreparedOnchainBitcoinTransaction(
+        (draft) => PreparedOnchainBitcoinTransaction(
+          draftId: draft.draftId,
           destination: destination,
-          amount: amount,
-          networkFees: BigInt.from(fee.absoluteFeeSat),
+          amount: draft.amountSat,
+          networkFees: draft.feeSat,
           drain: false,
           feeRateSatPerVByte: feeRateSatPerVByte,
         ),
@@ -256,18 +259,12 @@ class ServiceBackedWalletRepository extends WalletRepository {
       );
     }
 
-    return _withBitcoin((btc) {
-      // NOTE(core): the old impl read `sentAndReceived(...).sent` from the
-      // built drain PSBT (the value of every wallet input). The service has
-      // no such call. A drain spends every wallet UTXO, so the total wallet
-      // balance is the same value.
-      final total = _service(
-        () => btc.getBalance(),
-        (m) => WalletError(WalletErrorType.transactionFailed, m),
-      ).map((b) => BigInt.from(b.totalSatForChain(ChainId.bitcoin)));
-
-      final fee = _service(
-        () => btc.estimateFee(
+    // The amount is what the built drain pays: the coins it spends minus
+    // the fee, fixed at review. The confirm signs that transaction, so a
+    // deposit that arrives meanwhile stays in the wallet.
+    return _withBitcoin(
+      (btc) => _service(
+        () => btc.prepareSendDraft(
           _bitcoinRequest(
             destination: destination,
             amountSat: BigInt.zero,
@@ -276,32 +273,24 @@ class ServiceBackedWalletRepository extends WalletRepository {
           ),
         ),
         _bitcoinBuildError,
-      );
-
-      // The amount is what the recipient gets: the balance minus the fee.
-      // The core drains every input whatever amount it is given, so this
-      // only sets what the review, the success screen and the record show.
-      return fee.flatMap(
-        (estimate) => total.flatMap((balance) {
-          final fees = BigInt.from(estimate.absoluteFeeSat);
-          final recipient = balance - fees;
-          if (recipient <= BigInt.zero) {
-            return TaskEither.left(
-              const WalletError(WalletErrorType.insufficientFunds),
-            );
-          }
-          return TaskEither.right(
-            PreparedOnchainBitcoinTransaction(
-              destination: destination,
-              amount: recipient,
-              networkFees: fees,
-              drain: true,
-              feeRateSatPerVByte: feeRateSatPerVbyte,
-            ),
+      ).flatMap((draft) {
+        if (draft.amountSat <= BigInt.zero) {
+          return TaskEither.left(
+            const WalletError(WalletErrorType.insufficientFunds),
           );
-        }),
-      );
-    });
+        }
+        return TaskEither.right(
+          PreparedOnchainBitcoinTransaction(
+            draftId: draft.draftId,
+            destination: destination,
+            amount: draft.amountSat,
+            networkFees: draft.feeSat,
+            drain: true,
+            feeRateSatPerVByte: feeRateSatPerVbyte,
+          ),
+        );
+      }),
+    );
   }
 
   // ─────────────────────────────────────────── send
@@ -351,18 +340,15 @@ class ServiceBackedWalletRepository extends WalletRepository {
       );
     }
 
+    final draftId = psbt.draftId;
+    if (draftId == null) return TaskEither.left(WalletError.noDraft);
+
     return _withBitcoin(
       (btc) => _service(
-        // The service builds, signs and broadcasts. It also emits the
-        // `created` event, so no `registerExternalBroadcast` call is needed.
-        () => btc.sendOnchain(
-          _bitcoinRequest(
-            destination: psbt.destination,
-            amountSat: psbt.amount,
-            drain: psbt.drain,
-            feeRateSatPerVByte: psbt.feeRateSatPerVByte,
-          ),
-        ),
+        // The service signs and broadcasts the reviewed draft as it was
+        // built. It also emits the `created` event, so no
+        // `registerExternalBroadcast` call is needed.
+        () => btc.sendDraft(draftId),
         _bitcoinSendError,
       ).flatMap(
         (result) => TaskEither(() async {

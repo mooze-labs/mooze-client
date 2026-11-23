@@ -30,6 +30,10 @@ const _typed = {
     ServiceFailureKind.amountChanged,
     WalletErrorType.amountChanged,
   ),
+  CoreErrorKind.draftStale: (
+    ServiceFailureKind.draftStale,
+    WalletErrorType.draftStale,
+  ),
 };
 
 void main() {
@@ -59,11 +63,12 @@ void main() {
         'a Bitcoin broadcast failing with ${kind.name} reaches the app '
         '${expected == null ? 'as a plain failure' : 'as ${expected.name}'}',
         () async {
-          wallet.core.fails(#bitcoinSend, kind);
+          wallet.core.fails(#bitcoinConfirmSend, kind);
 
           final sent = await wallet.repository
               .sendOnchainBitcoinPayment(
                 PreparedOnchainBitcoinTransaction(
+                  draftId: 'btc-draft',
                   destination: _btc,
                   amount: BigInt.from(100000),
                   networkFees: BigInt.from(150),
@@ -85,11 +90,12 @@ void main() {
         'a Liquid broadcast failing with ${kind.name} reaches the app '
         '${expected == null ? 'as a plain failure' : 'as ${expected.name}'}',
         () async {
-          wallet.core.fails(#liquidSend, kind);
+          wallet.core.fails(#liquidConfirmSend, kind);
 
           final sent = await wallet.repository
               .sendL2BitcoinPayment(
                 PreparedLayer2BitcoinTransaction(
+                  draftId: 'lq-draft',
                   destination: _lq,
                   amount: BigInt.from(25000),
                   networkFees: BigInt.from(26),
@@ -133,7 +139,6 @@ void main() {
           call.arg<SendRequestDto>('request').amountSat,
           BigInt.from(5000),
         );
-        expect(wallet.core.count(#bitcoinSend), 0);
       },
     );
 

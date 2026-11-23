@@ -7,10 +7,9 @@ import 'package:mooze_mobile/database/database.dart' show AppDatabase;
 import 'package:mooze_mobile/domain/entities/balance.dart' as v2;
 import 'package:mooze_mobile/domain/entities/broadcast_result.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
-import 'package:mooze_mobile/domain/entities/fee_estimate.dart';
-import 'package:mooze_mobile/domain/entities/liquid_send_draft.dart';
 import 'package:mooze_mobile/domain/entities/liquid_utxo.dart';
 import 'package:mooze_mobile/domain/entities/receive_address.dart';
+import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/entities/transaction.dart' as v2;
 import 'package:mooze_mobile/domain/failures/failure.dart';
@@ -90,8 +89,25 @@ BroadcastResult _broadcast(ChainId chain, String txid, int amount) {
   );
 }
 
-FeeEstimate _fee(ChainId chain, int sat) =>
-    FeeEstimate(chain: chain, priority: FeePriority.medium, absoluteFeeSat: sat);
+SendDraft _draft(
+  ChainId chain,
+  String id,
+  int amount,
+  int fee, {
+  bool drain = false,
+  String? assetId,
+}) =>
+    SendDraft(
+      draftId: id,
+      chain: chain,
+      destination: chain == ChainId.bitcoin ? _btcAddr : _lqAddr,
+      assetId: assetId,
+      amountSat: BigInt.from(amount),
+      feeSat: BigInt.from(fee),
+      drain: drain,
+      inputs: const ['coin:0'],
+      expiresAt: DateTime.utc(2100),
+    );
 
 void main() {
   late _MockLiquid liquid;
@@ -488,9 +504,10 @@ void main() {
   });
 
   group('bitcoin build + send', () {
-    test('build estimates the fee with the requested rate', () async {
-      when(() => bitcoin.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.bitcoin, 321)));
+    test('build keeps a draft with the requested rate, and reviews its '
+        'amount and fee', () async {
+      when(() => bitcoin.prepareSendDraft(any())).thenAnswer(
+          (_) async => Right(_draft(ChainId.bitcoin, 'd-1', 50000, 321)));
 
       final p = (await repo
               .buildOnchainBitcoinPaymentTransaction(
@@ -501,63 +518,46 @@ void main() {
               .run())
           .toNullable()!;
 
+      expect(p.draftId, 'd-1');
       expect(p.networkFees, BigInt.from(321));
       expect(p.amount, BigInt.from(50000));
       expect(p.drain, isFalse);
       expect(p.feeRateSatPerVByte, 7);
       final req =
-          verify(() => bitcoin.estimateFee(captureAny())).captured.single
+          verify(() => bitcoin.prepareSendDraft(captureAny())).captured.single
               as SendRequest;
       expect(req.chain, ChainId.bitcoin);
       expect(req.destination, _btcAddr);
       expect(req.amountSat, 50000);
       expect(req.feeRateOverrideSatPerVByte, 7.0);
       expect(req.drain, isFalse);
+      verifyNever(() => bitcoin.estimateFee(any()));
     });
 
-    test('drain amount is what the recipient gets: the balance minus the '
-        'fee', () async {
-      when(() => bitcoin.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.bitcoin, 400)));
-      when(() => bitcoin.getBalance()).thenAnswer(
-        (_) async => Right(
-          v2.Balance(
-            assets: const [
-              v2.AssetBalance(chain: ChainId.bitcoin, amountSat: 80000),
-            ],
-            snapshotAt: DateTime.utc(2026),
-          ),
-        ),
-      );
+    test('drain amount is what the built drain pays, not the balance minus '
+        'the fee', () async {
+      when(() => bitcoin.prepareSendDraft(any())).thenAnswer((_) async =>
+          Right(_draft(ChainId.bitcoin, 'd-2', 79600, 400, drain: true)));
 
       final p = (await repo
               .buildDrainOnchainBitcoinTransaction(_btcAddr)
               .run())
           .toNullable()!;
 
+      expect(p.draftId, 'd-2');
       expect(p.drain, isTrue);
       expect(p.amount, BigInt.from(79600));
       expect(p.networkFees, BigInt.from(400));
       final req =
-          verify(() => bitcoin.estimateFee(captureAny())).captured.single
+          verify(() => bitcoin.prepareSendDraft(captureAny())).captured.single
               as SendRequest;
       expect(req.drain, isTrue);
+      verifyNever(() => bitcoin.getBalance());
     });
 
-    test('a drain whose fee eats the whole balance is insufficientFunds',
-        () async {
-      when(() => bitcoin.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.bitcoin, 400)));
-      when(() => bitcoin.getBalance()).thenAnswer(
-        (_) async => Right(
-          v2.Balance(
-            assets: const [
-              v2.AssetBalance(chain: ChainId.bitcoin, amountSat: 400),
-            ],
-            snapshotAt: DateTime.utc(2026),
-          ),
-        ),
-      );
+    test('a drain that pays nothing is insufficientFunds', () async {
+      when(() => bitcoin.prepareSendDraft(any())).thenAnswer((_) async =>
+          Right(_draft(ChainId.bitcoin, 'd-3', 0, 400, drain: true)));
 
       final err = (await repo
               .buildDrainOnchainBitcoinTransaction(_btcAddr)
@@ -569,7 +569,7 @@ void main() {
     });
 
     test('build maps an address failure to invalidAddress', () async {
-      when(() => bitcoin.estimateFee(any())).thenAnswer(
+      when(() => bitcoin.prepareSendDraft(any())).thenAnswer(
         (_) async => Left(_fail('invalid address: bad checksum')),
       );
       final err = (await repo
@@ -581,7 +581,7 @@ void main() {
     });
 
     test('build maps other failures to transactionFailed', () async {
-      when(() => bitcoin.estimateFee(any()))
+      when(() => bitcoin.prepareSendDraft(any()))
           .thenAnswer((_) async => Left(_fail('InsufficientFunds')));
       final err = (await repo
               .buildOnchainBitcoinPaymentTransaction(_btcAddr, BigInt.one)
@@ -592,18 +592,18 @@ void main() {
       expect(err.customDescription, 'InsufficientFunds');
     });
 
-    test('send broadcasts via the service and writes the legacy row',
-        () async {
+    test('send signs the reviewed draft and writes the legacy row', () async {
       final AppDatabase db = buildInMemoryDatabase();
       addTearDown(db.close);
       repo = ServiceBackedWalletRepository(bitcoin: bitcoin, database: db);
-      when(() => bitcoin.sendOnchain(any())).thenAnswer(
+      when(() => bitcoin.sendDraft(any())).thenAnswer(
         (_) async => Right(_broadcast(ChainId.bitcoin, 'txid-1', 60000)),
       );
 
       final tx = (await repo
               .sendOnchainBitcoinPayment(
                 PreparedOnchainBitcoinTransaction(
+                  draftId: 'd-1',
                   destination: _btcAddr,
                   amount: BigInt.from(60000),
                   networkFees: BigInt.from(150),
@@ -619,12 +619,7 @@ void main() {
       expect(tx.type, TransactionType.send);
       expect(tx.status, TransactionStatus.pending);
       expect(tx.amount, BigInt.from(60000));
-
-      final req =
-          verify(() => bitcoin.sendOnchain(captureAny())).captured.single
-              as SendRequest;
-      expect(req.drain, isTrue);
-      expect(req.feeRateOverrideSatPerVByte, 3.0);
+      verify(() => bitcoin.sendDraft('d-1')).called(1);
 
       final row = await db.getTransactionById('txid-1');
       expect(row, isNotNull);
@@ -635,13 +630,33 @@ void main() {
       expect(row.address, _btcAddr);
     });
 
+    test('a transaction with no draft is never signed', () async {
+      final err = (await repo
+              .sendOnchainBitcoinPayment(
+                PreparedOnchainBitcoinTransaction(
+                  destination: _btcAddr,
+                  amount: BigInt.from(1),
+                  networkFees: BigInt.zero,
+                  drain: false,
+                ),
+              )
+              .run())
+          .getLeft()
+          .toNullable()!;
+      expect(err.type, WalletErrorType.draftStale);
+      verifyNever(() => bitcoin.sendDraft(any()));
+      verifyNever(() => bitcoin.sendOnchainBounded(any(),
+          maxFeeSat: any(named: 'maxFeeSat')));
+    });
+
     test('send maps a broadcast failure to connectionError', () async {
-      when(() => bitcoin.sendOnchain(any())).thenAnswer(
+      when(() => bitcoin.sendDraft(any())).thenAnswer(
         (_) async => Left(_fail('bdk sendOnchain failed: broadcast: timeout')),
       );
       final err = (await repo
               .sendOnchainBitcoinPayment(
                 PreparedOnchainBitcoinTransaction(
+                  draftId: 'd-1',
                   destination: _btcAddr,
                   amount: BigInt.from(1),
                   networkFees: BigInt.zero,
@@ -656,10 +671,11 @@ void main() {
   });
 
   group('liquid build + send', () {
-    test('L-BTC build and send go through the Liquid service', () async {
-      when(() => liquid.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.liquid, 26)));
-      when(() => liquid.sendOnchain(any())).thenAnswer(
+    test('L-BTC build and send go through the Liquid service, as one draft',
+        () async {
+      when(() => liquid.prepareSendDraft(any())).thenAnswer(
+          (_) async => Right(_draft(ChainId.liquid, 'lq-1', 1000, 26)));
+      when(() => liquid.sendDraft(any())).thenAnswer(
         (_) async => Right(_broadcast(ChainId.liquid, 'lq-tx', 1000)),
       );
 
@@ -667,6 +683,7 @@ void main() {
               .buildLiquidBitcoinPaymentTransaction(_lqAddr, BigInt.from(1000))
               .run())
           .toNullable()!;
+      expect(p.draftId, 'lq-1');
       expect(p.networkFees, BigInt.from(26));
       expect(p.blockchain, Blockchain.liquid);
 
@@ -677,57 +694,54 @@ void main() {
       expect(tx.feesSat, BigInt.from(150));
 
       final req =
-          verify(() => liquid.sendOnchain(captureAny())).captured.single
+          verify(() => liquid.prepareSendDraft(captureAny())).captured.single
               as SendRequest;
       expect(req.chain, ChainId.liquid);
       expect(req.assetId, isNull);
       expect(req.amountSat, 1000);
+      verify(() => liquid.sendDraft('lq-1')).called(1);
+      verifyNever(() => liquid.sendOnchain(any()));
     });
 
-    test('L-BTC drain reads amount and fee from buildLbtcSend', () async {
-      when(
-        () => liquid.buildLbtcSend(
-          destination: _lqAddr,
-          amountSat: BigInt.zero,
-          feeRateSatPerVb: null,
-          drain: true,
-        ),
-      ).thenAnswer(
-        (_) async => Right(
-          LiquidSendDraft(
-            pset: 'p',
-            destination: _lqAddr,
-            amountSat: BigInt.from(9970),
-            feeSat: BigInt.from(30),
-            feeRateSatPerKvb: 100,
-            drain: true,
-          ),
-        ),
-      );
+    test('L-BTC drain reads amount and fee from its draft', () async {
+      when(() => liquid.prepareSendDraft(any())).thenAnswer((_) async =>
+          Right(_draft(ChainId.liquid, 'lq-2', 9970, 30, drain: true)));
 
       final p = (await repo.buildDrainLiquidBitcoinTransaction(_lqAddr).run())
           .toNullable()!;
+      expect(p.draftId, 'lq-2');
       expect(p.drain, isTrue);
       expect(p.amount, BigInt.from(9970));
       expect(p.networkFees, BigInt.from(30));
+      final req =
+          verify(() => liquid.prepareSendDraft(captureAny())).captured.single
+              as SendRequest;
+      expect(req.drain, isTrue);
     });
 
     test('on-chain build with a Liquid destination routes to Liquid',
         () async {
-      when(() => liquid.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.liquid, 30)));
+      when(() => liquid.prepareSendDraft(any())).thenAnswer(
+          (_) async => Right(_draft(ChainId.liquid, 'lq-3', 500, 30)));
 
       final p = (await repo
               .buildOnchainBitcoinPaymentTransaction(_lqAddr, BigInt.from(500))
               .run())
           .toNullable()!;
+      expect(p.draftId, 'lq-3');
       expect(p.networkFees, BigInt.from(30));
-      verifyNever(() => bitcoin.estimateFee(any()));
+      verifyNever(() => bitcoin.prepareSendDraft(any()));
     });
 
     test('stablecoin build, drain and send carry the asset id', () async {
-      when(() => liquid.estimateFee(any()))
-          .thenAnswer((_) async => Right(_fee(ChainId.liquid, 40)));
+      when(() => liquid.prepareSendDraft(any())).thenAnswer((i) async {
+        final req = i.positionalArguments.single as SendRequest;
+        return Right(req.drain
+            ? _draft(ChainId.liquid, 'usdt-drain', 250000000, 40,
+                drain: true, assetId: usdtAssetId)
+            : _draft(ChainId.liquid, 'usdt-1', 100000000, 40,
+                assetId: usdtAssetId));
+      });
       when(() => liquid.getBalance()).thenAnswer(
         (_) async => Right(
           v2.Balance(
@@ -742,7 +756,7 @@ void main() {
           ),
         ),
       );
-      when(() => liquid.sendOnchain(any())).thenAnswer(
+      when(() => liquid.sendDraft(any())).thenAnswer(
         (_) async => Right(_broadcast(ChainId.liquid, 'usdt-tx', 100000000)),
       );
 
@@ -757,15 +771,17 @@ void main() {
               .buildDrainStablecoinTransaction(_lqAddr, Asset.usdt)
               .run())
           .toNullable()!;
+      expect(drain.draftId, 'usdt-drain');
       expect(drain.drain, isTrue);
       expect(drain.amount, 2.5);
 
       final tx = (await repo.sendStablecoinPayment(p).run()).toNullable()!;
       expect(tx.asset, Asset.usdt);
-      final req =
-          verify(() => liquid.sendOnchain(captureAny())).captured.single
-              as SendRequest;
-      expect(req.assetId, usdtAssetId);
+      final reqs = verify(() => liquid.prepareSendDraft(captureAny()))
+          .captured
+          .cast<SendRequest>();
+      expect(reqs.map((r) => r.assetId), [usdtAssetId, usdtAssetId]);
+      verify(() => liquid.sendDraft('usdt-1')).called(1);
     });
 
     test('stablecoin drain with zero balance is insufficientFunds', () async {
@@ -792,10 +808,11 @@ void main() {
         bitcoin: bitcoin,
         spendCoordinator: coordinator,
       );
-      when(() => liquid.sendOnchain(any())).thenAnswer(
+      when(() => liquid.sendDraft(any())).thenAnswer(
         (_) async => Right(_broadcast(ChainId.liquid, 'lq-tx', 1000)),
       );
       final psbt = PreparedLayer2BitcoinTransaction(
+        draftId: 'lq-1',
         destination: _lqAddr,
         amount: BigInt.from(1000),
         networkFees: BigInt.from(26),
@@ -813,7 +830,7 @@ void main() {
       gate.complete();
       await swap;
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      verifyNever(() => liquid.sendOnchain(any()));
+      verifyNever(() => liquid.sendDraft(any()));
       expect(
         first.getLeft().toNullable()!.customDescription,
         contains('Nada foi enviado'),
@@ -821,15 +838,35 @@ void main() {
 
       final retry = await lockedRepo.sendL2BitcoinPayment(psbt).run();
       expect(retry.toNullable()!.id, 'lq-tx');
-      verify(() => liquid.sendOnchain(any())).called(1);
+      verify(() => liquid.sendDraft(any())).called(1);
+    });
+
+    test('a transaction with no draft is never signed', () async {
+      final err = (await repo
+              .sendL2BitcoinPayment(
+                PreparedLayer2BitcoinTransaction(
+                  destination: _lqAddr,
+                  amount: BigInt.from(10),
+                  networkFees: BigInt.zero,
+                  blockchain: Blockchain.liquid,
+                  drain: false,
+                ),
+              )
+              .run())
+          .getLeft()
+          .toNullable()!;
+      expect(err.type, WalletErrorType.draftStale);
+      verifyNever(() => liquid.sendDraft(any()));
+      verifyNever(() => liquid.sendOnchain(any()));
     });
 
     test('send failure maps to transactionFailed', () async {
-      when(() => liquid.sendOnchain(any()))
+      when(() => liquid.sendDraft(any()))
           .thenAnswer((_) async => Left(_fail('nope', ChainId.liquid)));
       final err = (await repo
               .sendL2BitcoinPayment(
                 PreparedLayer2BitcoinTransaction(
+                  draftId: 'lq-1',
                   destination: _lqAddr,
                   amount: BigInt.from(10),
                   networkFees: BigInt.zero,

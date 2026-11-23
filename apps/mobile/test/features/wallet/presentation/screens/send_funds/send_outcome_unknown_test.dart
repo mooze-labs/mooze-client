@@ -53,6 +53,7 @@ void main() {
         ],
         before: (c) => c.read(preparedPsbtProvider.notifier).state =
             PreparedOnchainBitcoinTransaction(
+              draftId: 'btc-draft',
               destination: _btc,
               amount: BigInt.from(100000),
               networkFees: BigInt.from(150),
@@ -63,7 +64,7 @@ void main() {
   /// A send whose broadcast may have reached the network.
   Future<(FakeWallet, TestApp)> unknownOnchain(WidgetTester tester) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.fails(#bitcoinSend, CoreErrorKind.submissionUnknown);
+    wallet.core.fails(#bitcoinConfirmSend, CoreErrorKind.submissionUnknown);
     final app = await openOnchain(tester, wallet);
     await app.settle(tester);
     wallet.core.returns(#opsList, [_op(OperationStateDto.unknown)]);
@@ -76,7 +77,7 @@ void main() {
       'offers no try again', (tester) async {
     final (wallet, app) = await unknownOnchain(tester);
 
-    expect(wallet.core.count(#bitcoinSend), 1);
+    expect(wallet.core.count(#bitcoinConfirmSend), 1);
     expect(find.text(t.ops_unknown_body), findsOneWidget);
     expect(find.text(t.ops_check_status), findsOneWidget);
     expect(find.text(t.send_unknown_rebroadcast), findsOneWidget);
@@ -118,7 +119,11 @@ void main() {
     expect(app.stubs.locations, ['/send-asset']);
     expect(app.read(addressStateProvider), _btc);
     expect(app.read(amountStateProvider), 100000);
-    expect(wallet.core.count(#bitcoinSend), 1, reason: 'nothing sent yet');
+    expect(
+      wallet.core.count(#bitcoinConfirmSend),
+      1,
+      reason: 'nothing sent yet',
+    );
     await app.close(tester);
   });
 
@@ -136,7 +141,7 @@ void main() {
       wallet.core.callsTo(#opsRebroadcast).single.arg<String>('localId'),
       'op-1',
     );
-    expect(wallet.core.count(#bitcoinSend), 1);
+    expect(wallet.core.count(#bitcoinConfirmSend), 1);
     expect(find.byType(TransactionSentScreen), findsOneWidget);
     await app.close(tester);
   });
@@ -155,7 +160,7 @@ void main() {
     tester,
   ) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.fails(#liquidSend, CoreErrorKind.submissionUnknown);
+    wallet.core.fails(#liquidConfirmSend, CoreErrorKind.submissionUnknown);
     final app = await pumpApp(
       tester,
       home: const ReviewTransactionScreen(),
@@ -166,6 +171,7 @@ void main() {
         psbtProvider.overrideWith(
           (ref) async => Right(
             PreparedLayer2BitcoinTransaction(
+              draftId: 'lq-draft',
               destination: _lq,
               amount: BigInt.from(25000),
               networkFees: BigInt.from(26),
@@ -184,7 +190,7 @@ void main() {
     await slideToConfirm(tester);
     await app.settle(tester);
 
-    expect(wallet.core.count(#liquidSend), 1);
+    expect(wallet.core.count(#liquidConfirmSend), 1);
     expect(find.text(t.ops_unknown_body), findsOneWidget);
     expect(find.text(t.wallet_send_tx_error_title), findsNothing);
     await app.close(tester);
@@ -193,7 +199,7 @@ void main() {
   testWidgets('a plain failure still shows its error, with nothing about an '
       'unknown outcome', (tester) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.fails(#bitcoinSend, CoreErrorKind.invalidInput);
+    wallet.core.fails(#bitcoinConfirmSend, CoreErrorKind.invalidInput);
     final app = await openOnchain(tester, wallet);
     await app.settle(tester);
 

@@ -31,7 +31,7 @@ void main() {
     Widget Function(Widget app)? around,
   }) async {
     final wallet = await FakeWallet.connect();
-    final broadcast = wallet.core.hold<BroadcastResultDto>(#bitcoinSend);
+    final broadcast = wallet.core.hold<BroadcastResultDto>(#bitcoinConfirmSend);
     final app = await pumpApp(
       tester,
       home: const Scaffold(body: Text('home')),
@@ -52,6 +52,7 @@ void main() {
         c
             .read(preparedPsbtProvider.notifier)
             .state = PreparedOnchainBitcoinTransaction(
+          draftId: 'btc-draft',
           destination: _btc,
           amount: BigInt.from(100000),
           networkFees: BigInt.from(150),
@@ -103,7 +104,7 @@ void main() {
 
     expect(find.byType(TransactionSentScreen), findsOneWidget);
     expect(app.read(amountStateProvider), 0);
-    expect(wallet.core.count(#bitcoinSend), 1);
+    expect(wallet.core.count(#bitcoinConfirmSend), 1);
     await app.close(tester);
   });
 

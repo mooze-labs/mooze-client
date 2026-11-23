@@ -3,6 +3,7 @@ import 'package:fpdart/fpdart.dart';
 import '../entities/broadcast_result.dart';
 import '../entities/fee_estimate.dart';
 import '../entities/receive_address.dart';
+import '../entities/send_draft.dart';
 import '../entities/send_request.dart';
 import '../failures/failure.dart';
 
@@ -32,15 +33,27 @@ abstract interface class SpendableWalletService {
     String? label,
   });
 
-  /// Build, sign, and broadcast a transaction. Returns once the tx has been
-  /// accepted by the network mempool (on-chain) or by the LSP (Lightning).
-  Future<Either<ServiceFailure, BroadcastResult>> sendOnchain(
+  /// Builds [request] for review. The core keeps the unsigned transaction,
+  /// for ten minutes, until [sendDraft] signs it. The draft's amount and
+  /// fee are those of that transaction.
+  Future<Either<ServiceFailure, SendDraft>> prepareSendDraft(
     SendRequest request,
   );
 
-  /// [sendOnchain] that refuses, before signing, a fee above [maxFeeSat]
-  /// ([ServiceFailureKind.feeLimitExceeded]). A broadcast whose outcome is
-  /// unknown fails with [ServiceFailureKind.submissionUnknown].
+  /// Signs and broadcasts the draft [draftId] exactly as it was built: same
+  /// coins, same amount, same fee. Returns once the tx has been accepted by
+  /// the network mempool.
+  ///
+  /// Fails with [ServiceFailureKind.draftStale], before signing, when the
+  /// draft can no longer be signed as reviewed, and with
+  /// [ServiceFailureKind.submissionUnknown] when the broadcast's outcome is
+  /// unknown.
+  Future<Either<ServiceFailure, BroadcastResult>> sendDraft(String draftId);
+
+  /// Builds, signs and broadcasts [request], and refuses, before signing,
+  /// a fee above [maxFeeSat] ([ServiceFailureKind.feeLimitExceeded]). A
+  /// broadcast whose outcome is unknown fails with
+  /// [ServiceFailureKind.submissionUnknown].
   Future<Either<ServiceFailure, BroadcastResult>> sendOnchainBounded(
     SendRequest request, {
     required int maxFeeSat,
