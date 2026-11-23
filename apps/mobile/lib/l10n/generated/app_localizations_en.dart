@@ -3155,6 +3155,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Something went wrong along the way. Try again in a moment.';
 
   @override
+  String get wallet_delete_partial_title => 'Some data could not be removed';
+
+  @override
+  String get wallet_delete_partial_body =>
+      'Your wallet was deleted, but some of its data is still on this device. Try again to remove it.';
+
+  @override
   String get send_pix_appbar => 'Send PIX';
 
   @override

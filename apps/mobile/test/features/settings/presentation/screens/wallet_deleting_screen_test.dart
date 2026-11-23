@@ -18,6 +18,7 @@ import 'package:mooze_mobile/features/settings/presentation/screens/wallet_delet
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/widgets/closing_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/onboarding/widgets/onboarding_scene.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
+import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
@@ -32,14 +33,23 @@ import 'package:mooze_mobile/themes/motion.dart';
 import '../../../../shared/widgets/motion/motion_test_helpers.dart';
 import '../../../setup/presentation/setup_test_app.dart';
 
+/// A delete that removed everything.
+const _complete = Right<Failure, DeleteWalletResult>(
+  DeleteWalletResult.complete(),
+);
+
+/// A delete that removed the wallet but left the data of [steps].
+Either<Failure, DeleteWalletResult> _partial(List<String> steps) =>
+    Right(DeleteWalletResult.partial(steps));
+
 /// A lifecycle controller whose deletes the test settles by hand.
 class _FakeLifecycle implements AppLifecycleController {
   /// One completer per call to [deleteWalletAndReimport].
-  final deletes = <Completer<Either<Failure, Unit>>>[];
+  final deletes = <Completer<Either<Failure, DeleteWalletResult>>>[];
 
   @override
-  Future<Either<Failure, Unit>> deleteWalletAndReimport() {
-    final delete = Completer<Either<Failure, Unit>>();
+  Future<Either<Failure, DeleteWalletResult>> deleteWalletAndReimport() {
+    final delete = Completer<Either<Failure, DeleteWalletResult>>();
     deletes.add(delete);
     return delete.future;
   }
@@ -311,7 +321,7 @@ void main() {
       'onboarding', (tester) async {
     await open(tester);
     await advance(tester, const Duration(seconds: 3));
-    lifecycle.deletes.single.complete(const Right(unit));
+    lifecycle.deletes.single.complete(_complete);
 
     final run = await untilOnboarding(tester);
     final farewell = Motion.durationFarewell;
@@ -355,7 +365,7 @@ void main() {
     tester,
   ) async {
     await open(tester, realOnboarding: true);
-    lifecycle.deletes.single.complete(const Right(unit));
+    lifecycle.deletes.single.complete(_complete);
     final mooze = find.byWidgetPredicate(
       (widget) =>
           widget is GlyphToken &&
@@ -411,7 +421,7 @@ void main() {
   testWidgets('a fast delete still plays the whole scene: every coin leaves '
       'before the farewell', (tester) async {
     await open(tester);
-    lifecycle.deletes.single.complete(const Right(unit));
+    lifecycle.deletes.single.complete(_complete);
 
     final run = await untilOnboarding(tester);
     expect(run.farewellBeforeLeaving, isFalse);
@@ -431,7 +441,7 @@ void main() {
     // Measured once the page transition is over.
     await advance(tester, const Duration(milliseconds: 600));
     final before = tester.getRect(find.byType(ClosingScene));
-    lifecycle.deletes.single.complete(const Right(unit));
+    lifecycle.deletes.single.complete(_complete);
     while (!shows(tester, t.wallet_delete_step_done)) {
       expect(clock, lessThan(const Duration(seconds: 6)));
       await advance(tester, step);
@@ -476,7 +486,7 @@ void main() {
     expect(find.text(t.wallet_delete_error_title), findsNothing);
     expect(departure(tester, Asset.usdt), greaterThan(0));
 
-    lifecycle.deletes.last.complete(const Right(unit));
+    lifecycle.deletes.last.complete(_complete);
     await untilOnboarding(tester);
   });
 
@@ -495,6 +505,82 @@ void main() {
     verifyNever(() => session.resetIdentity());
   });
 
+  group('a delete that left some data', () {
+    testWidgets('says so, keeps the coins gone, and cannot be left by going '
+        'back', (tester) async {
+      await open(tester);
+      await advance(tester, const Duration(milliseconds: 900));
+      lifecycle.deletes.single.complete(_partial(['core_data']));
+      await advance(tester, const Duration(seconds: 2));
+
+      expect(find.text(t.wallet_delete_partial_title), findsOneWidget);
+      expect(find.text(t.wallet_delete_partial_body), findsOneWidget);
+      expect(find.text(t.wallet_delete_error_title), findsNothing);
+      // The wallet is gone: its coins do not come back.
+      for (final asset in Asset.values) {
+        expect(departure(tester, asset), 1, reason: asset.name);
+      }
+      expect(motion(tester).farewell, 0);
+      expect(opened.last, isNull);
+
+      await tester.binding.handlePopRoute();
+      await advance(tester, const Duration(milliseconds: 600));
+      expect(find.text(t.wallet_delete_partial_title), findsOneWidget);
+      expect(find.text('before'), findsNothing);
+    });
+
+    testWidgets('a retry deletes again, and a complete one ends at the '
+        'onboarding', (tester) async {
+      await open(tester);
+      lifecycle.deletes.single.complete(_partial(['logs']));
+      await advance(tester, const Duration(seconds: 3));
+
+      await tester.tap(find.text(t.common_retry));
+      await advance(tester, const Duration(milliseconds: 400));
+      expect(lifecycle.deletes, hasLength(2));
+      expect(find.text(t.wallet_delete_partial_title), findsNothing);
+
+      lifecycle.deletes.last.complete(_complete);
+      await untilOnboarding(tester);
+      expect(container.read(walletEpochProvider), 1);
+    });
+
+    testWidgets('a retry that fails leaves the wallet gone and offers the '
+        'same choice', (tester) async {
+      await open(tester);
+      lifecycle.deletes.single.complete(_partial(['pin']));
+      await advance(tester, const Duration(seconds: 3));
+      await tester.tap(find.text(t.common_retry));
+      await advance(tester, const Duration(milliseconds: 400));
+
+      lifecycle.deletes.last.completeError(StateError('disk gone'));
+      await advance(tester, const Duration(seconds: 2));
+
+      expect(find.text(t.wallet_delete_partial_title), findsOneWidget);
+      expect(find.text(t.wallet_delete_error_title), findsNothing);
+      for (final asset in Asset.values) {
+        expect(departure(tester, asset), 1, reason: asset.name);
+      }
+    });
+
+    testWidgets('going on leaves the data and starts over at the onboarding', (
+      tester,
+    ) async {
+      await open(tester);
+      lifecycle.deletes.single.complete(_partial(['analytics']));
+      await advance(tester, const Duration(seconds: 3));
+
+      await tester.tap(find.text(t.common_continue));
+      final run = await untilOnboarding(tester);
+
+      expect(run.farewellBeforeLeaving, isFalse);
+      expect(lifecycle.deletes, hasLength(1));
+      // The app forgets the deleted wallet in memory all the same.
+      expect(container.read(walletEpochProvider), 1);
+      verify(() => session.resetIdentity()).called(1);
+    });
+  });
+
   testWidgets('with reduced motion, nothing moves: the scene shows its end '
       'at once, with one light haptic', (tester) async {
     reduceMotion(tester);
@@ -506,7 +592,7 @@ void main() {
       expect(departure(tester, asset), 1, reason: asset.name);
     }
 
-    lifecycle.deletes.single.complete(const Right(unit));
+    lifecycle.deletes.single.complete(_complete);
     await tester.pump();
     await tester.pump();
     expect(motion(tester).farewell, 1);

@@ -1,19 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFlagDto;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/favorite_payers/data/datasources/own_payer_store.dart';
 import '../../features/favorite_payers/presentation/controllers/favorite_payers_controller.dart';
 import '../../features/favorite_payers/presentation/controllers/own_payer_controller.dart';
+import '../../features/pix/hub/data/datasources/pix_payment_link_reference_store.dart';
 import '../../features/pix/hub/data/datasources/pix_withdrawal_record_store.dart';
 import '../../features/pix/shared/data/services/pix_deposit_profile_service.dart';
 import '../../features/setup/presentation/providers/onboarding_provider.dart';
 import '../../features/wallet/data/services/wallet_id_service.dart';
 import '../../features/wallet/data/storage/balance_snapshot_storage.dart';
 import '../../features/wallet/data/storage/pending_transaction_storage.dart';
+import '../../features/wallet/domain/usecases/delete_wallet.dart';
+import '../../features/wallet/presentation/providers/pending_swaps_provider.dart';
 import '../../services/app_logger_service.dart';
+import '../../shared/analytics/providers.dart';
 import '../../shared/authentication/providers.dart';
+import '../../shared/authentication/providers/biometric_service_provider.dart';
 import '../../shared/infra/db/providers.dart';
 import '../../shared/key_management/store/key_store_impl.dart';
 import '../../shared/clock/clock.dart';
@@ -25,13 +31,26 @@ import '../../shared/user/services/user_id_storage_service.dart';
 import '../../shared/user/services/user_level_storage_service.dart';
 import 'v2_providers.dart' show moozeCoreProvider;
 
+/// Runs [task] and throws its failure, so the deletion reports the step.
+Future<void> _orThrow(TaskEither<String, Unit> task) async {
+  final result = await task.run();
+  if (result case Left(value: final failure)) throw StateError(failure);
+}
+
+/// Removes [keys], throwing if one may still be stored.
+Future<void> _remove(SharedPreferences prefs, Iterable<String> keys) async {
+  for (final key in keys.toList()) {
+    if (!await prefs.remove(key)) throw StateError('$key was not removed');
+  }
+}
+
 /// Deletes the API session and makes the core forget the signing
 /// identity of the current mnemonic.
 Future<void> Function() buildSessionCleanupHook(Ref ref) {
   return () async {
     final session = ref.read(sessionManagerServiceProvider);
-    await session.deleteSession().run();
-    await session.resetIdentity().run();
+    await _orThrow(session.deleteSession());
+    await _orThrow(session.resetIdentity());
   };
 }
 
@@ -39,7 +58,7 @@ Future<void> Function() buildSessionCleanupHook(Ref ref) {
 /// after the mnemonic is written or deleted.
 Future<void> Function() buildAuthResetHook(Ref ref) {
   return () async {
-    await ref.read(sessionManagerServiceProvider).resetIdentity().run();
+    await _orThrow(ref.read(sessionManagerServiceProvider).resetIdentity());
   };
 }
 
@@ -79,6 +98,9 @@ Future<void> Function() buildPixCleanupHook(Ref ref) {
     // The withdrawals that the deleted wallet tried to fund.
     await PixWithdrawalRecordStore(prefs).clear();
 
+    // The names the owner gave to the payment links of the deleted wallet.
+    await PixPaymentLinkReferenceStore(prefs).clear();
+
     // The payer marked as "my user" belongs to the deleted favorites.
     await OwnPayerStore(prefs).clear();
     ref.invalidate(ownPayerIdProvider);
@@ -94,59 +116,127 @@ const _legacyPixPreferenceKeys = [
   'pix_favorite_payers',
 ];
 
-List<Future<void> Function()> buildLegacyCleanupHooks() {
+/// Makes the core forget the wallet: its chain state, transactions,
+/// settled operations, pegs, swaps and PIX records, and its tracked pegs
+/// and PIX polls. The core refuses while a mnemonic is stored, so run it
+/// once the mnemonic is gone.
+Future<void> Function() buildCoreWalletCleanupHook(Ref ref) {
+  return () async {
+    final core = await ref.read(moozeCoreProvider.future);
+    await core.walletForget();
+  };
+}
+
+/// Wipes the rows of the app database that describe the wallet: the swap
+/// and peg audit, the transactions and sync results of the legacy sync.
+/// Deposits, favorite payers and logs go with their own steps.
+Future<void> Function() buildAppDatabaseCleanupHook(Ref ref) {
+  return () async {
+    final db = ref.read(appDatabaseProvider);
+    await db.deleteAllSwaps();
+    await db.deleteAllPegs();
+    await db.deleteAllTransactions();
+    await db.deleteAllSyncMetadata();
+  };
+}
+
+/// Forgets the swaps the home list shows as in flight.
+Future<void> Function() buildPendingSwapsCleanupHook(Ref ref) {
+  return () => ref.read(pendingSwapsProvider.notifier).clearAll();
+}
+
+/// Turns off the biometric unlock: the next wallet chooses it again in
+/// its setup, where "No thanks" leaves the flag as it finds it.
+Future<void> Function() buildBiometricResetHook(Ref ref) {
+  return () async {
+    await _orThrow(ref.read(biometricServiceProvider).setEnabled(false));
+    ref.invalidate(isBiometricEnabledProvider);
+  };
+}
+
+/// Starts a new analytics identity, so the events of the next wallet
+/// cannot be linked to the ones of the removed wallet.
+Future<void> Function() buildAnalyticsResetHook(Ref ref) {
+  return () => ref.read(analyticsProvider).resetIdentity();
+}
+
+/// The steps that need the app's providers, run once the mnemonic is gone.
+List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
   return [
-    () async {
+    WalletCleanupStep('core_data', buildCoreWalletCleanupHook(ref)),
+    WalletCleanupStep('app_database', buildAppDatabaseCleanupHook(ref)),
+    WalletCleanupStep('pending_swaps', buildPendingSwapsCleanupHook(ref)),
+    WalletCleanupStep('biometric_unlock', buildBiometricResetHook(ref)),
+    WalletCleanupStep('analytics', buildAnalyticsResetHook(ref)),
+  ];
+}
+
+/// The steps that need no provider. The logs go last, so they also take
+/// the lines the other steps wrote.
+List<WalletCleanupStep> buildLegacyCleanupHooks() {
+  return [
+    WalletCleanupStep('pin', () async {
       // The PIN hash, the legacy salt and the PIN lockout.
       final pin = PinService(
         keyStore: KeyStoreImpl(),
         kdf: const CorePinKdf(),
         clock: const SystemClock(),
       );
-      await pin.deletePin().run();
-    },
-    () async {
+      await _orThrow(pin.deletePin());
+    }),
+    WalletCleanupStep('pending_transactions', () async {
       // Pending-tx SharedPreferences. Prevents orphan pending txs from
       // surfacing when a different wallet is imported.
       await PendingTransactionStorage().clearAll();
-    },
-    () async {
+    }),
+    WalletCleanupStep('wallet_id', () async {
       // walletId secure-storage entry. Audit-log scoping (Swaps/Pegs)
       // re-scopes onto the next generated id on first read.
       await WalletIdService(storage: const FlutterSecureStorage()).clear();
-    },
-    () async {
+    }),
+    WalletCleanupStep('balance_snapshots', () async {
       // Persisted balance snapshots. Wipe ALL of them (not just the current
       // wallet's) so no prior wallet's cached balances can ever surface in a
       // freshly created or imported wallet. Safe under the single-wallet-at-
       // a-time invariant — there is never a second live wallet to preserve.
-      await SharedPreferencesBalanceSnapshotStore().clearAll();
-    },
-    () async {
+      // The store swallows its own errors, so the keys go here.
+      final prefs = await SharedPreferences.getInstance();
+      await _remove(
+        prefs,
+        prefs.getKeys().where(
+          (k) => k.startsWith(SharedPreferencesBalanceSnapshotStore.keyPrefix),
+        ),
+      );
+    }),
+    WalletCleanupStep('user_level', () async {
       final prefs = await SharedPreferences.getInstance();
       await UserLevelStorageService(prefs).clearVerificationLevel();
-    },
-    () async {
+    }),
+    WalletCleanupStep('support_id', () async {
       // The support id of the user of the removed wallet.
       final prefs = await SharedPreferences.getInstance();
       await UserIdStorageService(prefs).clear();
-    },
-    () async {
+    }),
+    WalletCleanupStep('user_data', () async {
       // The saved level, progress, and limits of the removed wallet.
       final prefs = await SharedPreferences.getInstance();
       await UserDataCacheService(prefs).clear();
-    },
-    () async {
+    }),
+    WalletCleanupStep('logs', () async {
       // The logs and support exports: they describe the removed wallet.
       await AppLoggerService().wipe();
-    },
+    }),
   ];
 }
 
-List<Future<void> Function()> buildWalletCleanupHooks(Ref ref) {
+/// Every cleanup step but the mnemonic, the transaction store and the
+/// working directories, which the use cases wipe themselves. The import
+/// runs them before it stores a new mnemonic.
+List<WalletCleanupStep> buildWalletCleanupHooks(Ref ref) {
   return [
-    buildSessionCleanupHook(ref),
-    buildPixCleanupHook(ref),
+    WalletCleanupStep('session', buildSessionCleanupHook(ref)),
+    WalletCleanupStep('pix', buildPixCleanupHook(ref)),
+    ...buildWalletDataCleanupSteps(ref),
     ...buildLegacyCleanupHooks(),
   ];
 }

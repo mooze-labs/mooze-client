@@ -23,6 +23,7 @@ import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widge
 import 'package:mooze_mobile/features/setup/presentation/screens/wallet_import_loading/widgets/opening_scene.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
+import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
@@ -58,7 +59,7 @@ class _FakeLifecycle implements AppLifecycleController {
   Future<void> shutdown() async {}
 
   @override
-  Future<Either<Failure, Unit>> deleteWalletAndReimport() =>
+  Future<Either<Failure, DeleteWalletResult>> deleteWalletAndReimport() =>
       throw UnimplementedError();
 
   @override

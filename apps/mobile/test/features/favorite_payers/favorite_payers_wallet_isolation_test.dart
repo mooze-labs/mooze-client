@@ -57,6 +57,7 @@ void main() {
       'hasSeenPixTutorial': true,
       'pix_favorite_payers': '[]',
       'favorite_payer_own_id': 1,
+      'pix_payment_link_references': '{"link-1":"Rent"}',
     });
     final sp = await SharedPreferences.getInstance();
     final c = ProviderContainer(
@@ -99,6 +100,8 @@ void main() {
     // The next wallet starts without a payer marked as "my user".
     expect(sp.containsKey('favorite_payer_own_id'), isFalse);
     expect(c.read(ownPayerIdProvider), isNull);
+    // The names given to the payment links of the deleted wallet.
+    expect(sp.containsKey('pix_payment_link_references'), isFalse);
   });
 
   test(

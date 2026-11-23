@@ -17,7 +17,8 @@ const String pegStatusInsufficientAmount = 'insufficient_amount';
 /// no delete or update method is exposed for this table. Once a swap row is
 /// inserted, it cannot be removed by user action. This is a hard requirement
 /// for support and audit reconstruction — see DECISIONS.md ADR for swap
-/// persistence.
+/// persistence. The one exception is deleting the wallet, which removes
+/// every row with it ([AppDatabase.deleteAllSwaps]).
 ///
 /// Columns:
 ///  - sendAsset / receiveAsset: provider-defined identifiers. For Liquid
@@ -72,7 +73,8 @@ class Swaps extends Table {
 ///
 /// IMMUTABILITY INVARIANT (enforced by DAO surface, see [AppDatabase]): no
 /// delete or update method is exposed for this table. Pegs are a sub-class
-/// of swap and inherit the same audit constraint. See [Swaps] for rationale.
+/// of swap and inherit the same audit constraint, and the same exception
+/// ([AppDatabase.deleteAllPegs]). See [Swaps] for rationale.
 class Pegs extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get orderId => text()();
@@ -204,7 +206,8 @@ class AppDatabase extends _$AppDatabase {
   // Do NOT add deleteSwap*, updateSwap (other than status upserts via
   // insertOnConflictUpdate against [Swaps.id]), or truncate methods here.
   // The audit constraint declared on the [Swaps] table is enforced at the
-  // DAO surface — keep it that way.
+  // DAO surface — keep it that way. The single exception is
+  // [deleteAllSwaps], for the wallet deletion.
 
   /// Insert a new swap audit row. Returns the auto-generated id.
   Future<int> insertSwap(SwapsCompanion swap) => into(swaps).insert(swap);
@@ -333,10 +336,17 @@ class AppDatabase extends _$AppDatabase {
     return result?.read(countExp) ?? 0;
   }
 
+  /// Wipe ALL swap rows, of every wallet id.
+  ///
+  /// CONTRACT: only the wallet deletion calls it. The rows describe the
+  /// deleted wallet; nothing may remove them while it exists.
+  Future<int> deleteAllSwaps() => delete(swaps).go();
+
   // ==================== Peg Operations (immutable) ====================
   //
   // Same audit constraint as [Swaps]. Append-only by design — no delete /
-  // truncate methods are exposed.
+  // truncate methods are exposed, except [deleteAllPegs] for the wallet
+  // deletion.
 
   /// Insert a new peg audit row. Returns the auto-generated id.
   Future<int> insertPeg(PegsCompanion peg) => into(pegs).insert(peg);
@@ -404,6 +414,11 @@ class AppDatabase extends _$AppDatabase {
           ),
         );
   }
+
+  /// Wipe ALL peg rows, of every wallet id.
+  ///
+  /// CONTRACT: only the wallet deletion calls it, as [deleteAllSwaps].
+  Future<int> deleteAllPegs() => delete(pegs).go();
 
   // Log operations
   Future<int> insertLog(AppLogsCompanion log) => into(appLogs).insert(log);

@@ -14,6 +14,7 @@ import 'package:mooze_mobile/features/boot/domain/boot_state.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/wallet_import_loading/wallet_import_loading_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/wallet_import_loading/widgets/opening_scene.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
+import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
@@ -71,8 +72,8 @@ class _FakeLifecycle implements AppLifecycleController {
   Future<void> shutdown() async {}
 
   @override
-  Future<Either<Failure, Unit>> deleteWalletAndReimport() async =>
-      const Right(unit);
+  Future<Either<Failure, DeleteWalletResult>> deleteWalletAndReimport() async =>
+      const Right(DeleteWalletResult.complete());
 
   @override
   Future<void> dispose() => _states.close();

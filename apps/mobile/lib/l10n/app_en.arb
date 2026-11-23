@@ -1146,6 +1146,8 @@
   "wallet_delete_done_hint": "You can create or import a wallet whenever you like.",
   "wallet_delete_error_title": "We couldn't delete your wallet",
   "wallet_delete_error_body": "Something went wrong along the way. Try again in a moment.",
+  "wallet_delete_partial_title": "Some data could not be removed",
+  "wallet_delete_partial_body": "Your wallet was deleted, but some of its data is still on this device. Try again to remove it.",
   "send_pix_appbar": "Send PIX",
   "send_pix_qr_title": "Scan PIX QR Code",
   "send_pix_empty_key_error": "Type or scan a PIX key",

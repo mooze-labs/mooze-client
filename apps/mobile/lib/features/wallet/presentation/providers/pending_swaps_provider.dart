@@ -209,6 +209,15 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
     return _loadFromPrefs();
   }
 
+  /// Forgets every swap, shown and saved, when the wallet is deleted.
+  /// Throws if they may still be saved.
+  Future<void> clearAll() async {
+    state = const [];
+    if (!await _prefs.remove(_storageKey)) {
+      throw StateError('pending swaps were not removed');
+    }
+  }
+
   void markRefundable(String localId, {String? swapAddress}) {
     state = [
       for (final s in state)

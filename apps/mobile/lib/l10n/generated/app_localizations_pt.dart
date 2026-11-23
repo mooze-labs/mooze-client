@@ -3173,6 +3173,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'Algo deu errado no caminho. Tente de novo em instantes.';
 
   @override
+  String get wallet_delete_partial_title => 'Alguns dados não foram removidos';
+
+  @override
+  String get wallet_delete_partial_body =>
+      'Sua carteira foi deletada, mas parte dos dados dela ainda está neste aparelho. Tente de novo para removê-los.';
+
+  @override
   String get send_pix_appbar => 'Enviar PIX';
 
   @override
