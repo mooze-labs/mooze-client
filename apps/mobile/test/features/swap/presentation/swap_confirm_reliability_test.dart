@@ -272,6 +272,28 @@ void main() {
     await s.app.close(tester);
   });
 
+  testWidgets('with the sheet still there, the outcome shows once', (
+    tester,
+  ) async {
+    final answer = held();
+    final key = GlobalKey<NavigatorState>();
+    final s = await sheet(
+      tester,
+      execute: (_) => answer.future,
+      navigatorKey: key,
+      around: (app) => SwapOutcomeListener(navigatorKey: key, child: app),
+    );
+    await confirm(tester, s.app);
+
+    answer.complete(right('swap-tx'));
+    await s.app.settle(tester);
+
+    // Counted offstage too: a second success screen would hide the first.
+    expect(find.byType(SwapSuccessScreen, skipOffstage: false), findsOneWidget);
+    expect(s.effects.refreshes, 1);
+    await s.app.close(tester);
+  });
+
   group('a swap whose outcome is unknown', () {
     Future<_Swap> unknown(WidgetTester tester) async {
       final s = await sheet(
