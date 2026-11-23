@@ -242,6 +242,24 @@ void main() {
         await app.close(tester);
       });
 
+      testWidgets('L-BTC that pays the built fee exactly is enough', (
+        tester,
+      ) async {
+        final (app, _) = await open(
+          tester,
+          asset: asset,
+          tokens: 10 * _unit,
+          lbtc: _fee,
+          amount: 10 * _unit,
+        );
+
+        final state = await validate(tester, app);
+
+        expect(state.errors, isEmpty);
+        expect(state.canProceed, isTrue);
+        await app.close(tester);
+      });
+
       testWidgets('an amount above the token balance is the token error '
           'alone while the L-BTC is there', (tester) async {
         final (app, _) = await open(
