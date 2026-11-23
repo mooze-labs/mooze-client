@@ -56,8 +56,7 @@ class _ReceivePixScreenState extends ConsumerState<ReceivePixScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(depositAmountProvider.notifier).state = 0;
-        ref.invalidate(feeRateProvider);
-        ref.invalidate(feeAmountProvider);
+        ref.invalidate(pixFeeProvider);
         ref.invalidate(discountedFeesDepositProvider);
         ref.invalidate(assetQuoteProvider);
       }

@@ -32,6 +32,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../../shared/fake_core_sync_helpers.dart';
+import '../../../../../support/pix_fee_fakes.dart';
 
 /// Creates deposits with a fixed result, and keeps what each one asked for.
 class _FakePixRepository extends Fake implements PixRepository {
@@ -52,8 +53,8 @@ class _FakePixRepository extends Fake implements PixRepository {
   }
 }
 
-/// The core helpers, with no fee for the fee card, which reads the fee tier
-/// while it builds.
+/// The core helpers, with the fixed fees for the review and the fee card,
+/// which reads the fee tier while it builds.
 class _CoreHelpers extends FakeCoreSyncHelpers {
   const _CoreHelpers();
 
@@ -62,12 +63,9 @@ class _CoreHelpers extends FakeCoreSyncHelpers {
     required int amountInCents,
     required bool hasReferral,
     double? quoteBrl,
-  }) => PixFeeDto(
-    feeRatePercent: 0,
-    feeAmount: 0,
-    discountedAmount: amountInCents / 100,
+  }) => fakePixFee(
+    amountInCents: amountInCents,
     activeTier: amountInCents > 0 ? 0 : null,
-    amountInCents: BigInt.from(amountInCents),
   );
 }
 
@@ -169,8 +167,6 @@ void main() {
           levelsProvider.overrideWith((ref) async => _levels),
           depositValidationProvider.overrideWithValue(validation),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
-          feeRateProvider.overrideWith((ref, amount) async => 0),
-          feeAmountProvider.overrideWith((ref, amount) async => 0),
           discountedFeesDepositProvider.overrideWith(
             (ref, amount) async => amount / 100,
           ),

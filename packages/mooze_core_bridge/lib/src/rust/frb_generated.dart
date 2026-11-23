@@ -6187,8 +6187,8 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   PixFeeDto dco_decode_pix_fee_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return PixFeeDto(
       feeRatePercent: dco_decode_f_64(arr[0]),
       feeAmount: dco_decode_f_64(arr[1]),
@@ -6196,6 +6196,10 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       estimatedAssetUnits: dco_decode_opt_box_autoadd_f_64(arr[3]),
       activeTier: dco_decode_opt_box_autoadd_u_32(arr[4]),
       amountInCents: dco_decode_u_64(arr[5]),
+      fixedFee: dco_decode_bool(arr[6]),
+      moozeFeeCents: dco_decode_u_64(arr[7]),
+      processorFeeCents: dco_decode_u_64(arr[8]),
+      referralSavingsCents: dco_decode_u_64(arr[9]),
     );
   }
 
@@ -7941,6 +7945,10 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     var var_estimatedAssetUnits = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_activeTier = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_amountInCents = sse_decode_u_64(deserializer);
+    var var_fixedFee = sse_decode_bool(deserializer);
+    var var_moozeFeeCents = sse_decode_u_64(deserializer);
+    var var_processorFeeCents = sse_decode_u_64(deserializer);
+    var var_referralSavingsCents = sse_decode_u_64(deserializer);
     return PixFeeDto(
       feeRatePercent: var_feeRatePercent,
       feeAmount: var_feeAmount,
@@ -7948,6 +7956,10 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       estimatedAssetUnits: var_estimatedAssetUnits,
       activeTier: var_activeTier,
       amountInCents: var_amountInCents,
+      fixedFee: var_fixedFee,
+      moozeFeeCents: var_moozeFeeCents,
+      processorFeeCents: var_processorFeeCents,
+      referralSavingsCents: var_referralSavingsCents,
     );
   }
 
@@ -9700,6 +9712,10 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_opt_box_autoadd_f_64(self.estimatedAssetUnits, serializer);
     sse_encode_opt_box_autoadd_u_32(self.activeTier, serializer);
     sse_encode_u_64(self.amountInCents, serializer);
+    sse_encode_bool(self.fixedFee, serializer);
+    sse_encode_u_64(self.moozeFeeCents, serializer);
+    sse_encode_u_64(self.processorFeeCents, serializer);
+    sse_encode_u_64(self.referralSavingsCents, serializer);
   }
 
   @protected

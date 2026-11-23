@@ -74,6 +74,52 @@ pub fn active_fee_tier(amount: f64) -> Option<usize> {
     (1..FEE_TIER_BOUNDS.len()).find(|&i| i == last || amount < FEE_TIER_BOUNDS[i].1)
 }
 
+/// The fees of a deposit in whole cents, one per receipt line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DepositFeesCents {
+    /// True up to [`FIXED_FEE_RATE_THRESHOLD`]: both fees are fixed.
+    pub fixed: bool,
+    /// The Mooze fee: [`FIXED_FEE_MOOZE`], or the percent fee.
+    pub mooze_cents: u64,
+    /// The payment processor fee, [`FIXED_FEE_PROCESSOR`].
+    pub processor_cents: u64,
+    /// The Mooze fee without the referral discount minus the fee with it.
+    /// 0 without a referral and on the fixed fees.
+    pub referral_savings_cents: u64,
+}
+
+/// The fees of a deposit of `amount_cents`, in whole cents.
+///
+/// Same tiers and rates as [`fee_amount`]. The percent fee is rounded from
+/// the exact product, not from the `f64` fee, so half a cent always goes
+/// up: 3,5% of R$ 57,00 is R$ 1,995, which shows as R$ 2,00.
+pub fn deposit_fees_cents(amount_cents: u64, has_referral: bool) -> DepositFeesCents {
+    let amount = amount_cents as f64 / 100.0;
+    let processor_cents = amount_in_cents(FIXED_FEE_PROCESSOR);
+    if amount <= FIXED_FEE_RATE_THRESHOLD {
+        return DepositFeesCents {
+            fixed: true,
+            mooze_cents: amount_in_cents(FIXED_FEE_MOOZE),
+            processor_cents,
+            referral_savings_cents: 0,
+        };
+    }
+    let percent_fee = |referral| percent_of_cents(amount_cents, fee_rate_percent(amount, referral));
+    let mooze_cents = percent_fee(has_referral);
+    let referral_savings_cents = if has_referral { percent_fee(false).saturating_sub(mooze_cents) } else { 0 };
+    DepositFeesCents { fixed: false, mooze_cents, processor_cents, referral_savings_cents }
+}
+
+/// `rate_percent`% of `amount_cents`, to the nearest cent, half a cent up.
+///
+/// The rate is taken in thousandths of a percent, which holds every rate of
+/// the fee rules exactly (3,5% × 0,85 is 2975).
+fn percent_of_cents(amount_cents: u64, rate_percent: f64) -> u64 {
+    let rate = (rate_percent * 1000.0).round() as u128;
+    let cents = (u128::from(amount_cents) * rate + 50_000) / 100_000;
+    u64::try_from(cents).unwrap_or(u64::MAX)
+}
+
 /// BRL amount to cents, rounded to the nearest cent.
 ///
 /// For reais that stand for whole cents, such as the level limits:
@@ -534,6 +580,86 @@ mod tests {
         assert_eq!(active_fee_tier(499.99), Some(1));
         assert_eq!(active_fee_tier(500.0), Some(2));
         assert_eq!(active_fee_tier(9000.0), Some(2));
+    }
+
+    fn fees(fixed: bool, mooze_cents: u64, referral_savings_cents: u64) -> DepositFeesCents {
+        DepositFeesCents { fixed, mooze_cents, processor_cents: 100, referral_savings_cents }
+    }
+
+    #[test]
+    fn fees_in_cents_at_the_boundaries() {
+        for has_referral in [false, true] {
+            assert_eq!(deposit_fees_cents(5499, has_referral), fees(true, 100, 0));
+            assert_eq!(deposit_fees_cents(5500, has_referral), fees(true, 100, 0));
+        }
+        // 3,5% of R$ 55,01 is R$ 1,92535; 2,975% is R$ 1,63655.
+        assert_eq!(deposit_fees_cents(5501, false), fees(false, 193, 0));
+        assert_eq!(deposit_fees_cents(5501, true), fees(false, 164, 29));
+        // R$ 499,99 at 3,5% is R$ 17,49965; R$ 500,00 at 3% is R$ 15,00.
+        assert_eq!(deposit_fees_cents(49_999, false), fees(false, 1750, 0));
+        assert_eq!(deposit_fees_cents(50_000, false), fees(false, 1500, 0));
+        assert_eq!(deposit_fees_cents(50_000, true), fees(false, 1275, 225));
+    }
+
+    /// Half a cent goes up, also where the `f64` fee rounds down: 3,5% of
+    /// R$ 61,00 is R$ 2,135, which the `f64` fee rounds to R$ 2,13.
+    #[test]
+    fn half_a_cent_of_fee_goes_up() {
+        assert_eq!(amount_in_cents(fee_amount(61.0, false)), 213);
+        assert_eq!(deposit_fees_cents(6100, false).mooze_cents, 214);
+        assert_eq!(deposit_fees_cents(5700, false).mooze_cents, 200);
+        // R$ 300,00 with a referral: 2,975% is R$ 8,925, R$ 1,57 less than
+        // the R$ 10,50 without it.
+        assert_eq!(deposit_fees_cents(30_000, true), fees(false, 893, 157));
+        assert_eq!(deposit_fees_cents(30_000, false).mooze_cents, 1050);
+    }
+
+    /// Every rate of the rules is a whole number of thousandths of a
+    /// percent, so the percent fee in cents is exact.
+    #[test]
+    fn every_fee_rate_is_exact_in_thousandths_of_a_percent() {
+        for (amount, has_referral, thousandths) in
+            [(100.0, false, 3500), (100.0, true, 2975), (500.0, false, 3000), (500.0, true, 2550)]
+        {
+            let rate = fee_rate_percent(amount, has_referral);
+            assert_eq!((rate * 1000.0).round(), thousandths as f64);
+            assert!((rate * 1000.0 - thousandths as f64).abs() < 1e-9, "{rate}");
+        }
+    }
+
+    /// A rate a hair off a thousandth, as `f64` math can give, still counts
+    /// as that thousandth.
+    #[test]
+    fn percent_fee_reads_the_rate_to_the_nearest_thousandth() {
+        assert_eq!(percent_of_cents(30_000, 2.975), 893);
+        assert_eq!(percent_of_cents(30_000, 2.975 - 1e-12), 893);
+        assert_eq!(percent_of_cents(30_000, 2.975 + 1e-12), 893);
+    }
+
+    /// The fees in cents of every deposit from R$ 0,01 to R$ 5.000,00 follow
+    /// the fee rules in reais: same fixed tier, same fee to the nearest cent.
+    #[test]
+    fn fees_in_cents_follow_the_fee_rules() {
+        for cents in 1..=500_000u64 {
+            let reais = cents as f64 / 100.0;
+            let without = deposit_fees_cents(cents, false);
+            for has_referral in [false, true] {
+                let f = deposit_fees_cents(cents, has_referral);
+                assert_eq!(f.fixed, active_fee_tier(reais) == Some(0), "{cents}");
+                assert_eq!(f.processor_cents, 100);
+                // What the fees leave is the discounted amount of the rules.
+                let left = reais - (f.mooze_cents + f.processor_cents) as f64 / 100.0;
+                assert!((left - discounted_deposit_amount(reais, has_referral)).abs() <= 0.005 + 1e-9, "{cents}");
+                if f.fixed {
+                    assert_eq!((f.mooze_cents, f.referral_savings_cents), (100, 0), "{cents}");
+                    continue;
+                }
+                let fee = fee_amount(reais, has_referral) * 100.0;
+                assert!((f.mooze_cents as f64 - fee).abs() <= 0.5 + 1e-6, "{cents}");
+                let saved = if has_referral { without.mooze_cents - f.mooze_cents } else { 0 };
+                assert_eq!(f.referral_savings_cents, saved, "{cents}");
+            }
+        }
     }
 
     #[test]

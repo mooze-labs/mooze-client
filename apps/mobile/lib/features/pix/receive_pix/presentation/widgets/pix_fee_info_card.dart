@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_amount_provider.dart';
-import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee_rate_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -46,13 +45,15 @@ List<_FeeTier> _localizedTiers(AppLocalizations t) => [
   ),
 ];
 
-/// Index of the fee tier for [amountInCents], or -1 for no amount. The tier
-/// rules run in mooze-core.
-int _activeTierIndex(int amountInCents) =>
-    CoreSyncHelpers.instance
-        .pixFee(amountInCents: amountInCents, hasReferral: false)
-        .activeTier ??
-    -1;
+/// The fee tier of [amountInCents], or -1 for no amount, and whether it pays
+/// the fixed fees. The tier rules run in mooze-core.
+({int activeTier, bool isFixedFee}) _feeTier(int amountInCents) {
+  final fee = CoreSyncHelpers.instance.pixFee(
+    amountInCents: amountInCents,
+    hasReferral: false,
+  );
+  return (activeTier: fee.activeTier ?? -1, isFixedFee: fee.fixedFee);
+}
 
 const _discountColor = Color(0xFF2A9D6B);
 
@@ -81,9 +82,8 @@ class _PixFeeInfoCardState extends ConsumerState<PixFeeInfoCard> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final depositAmount = ref.watch(depositAmountProvider);
-    final activeTier = _activeTierIndex(depositAmount);
+    final (:activeTier, :isFixedFee) = _feeTier(depositAmount);
     final hasReferral = ref.watch(hasReferralProvider).valueOrNull == true;
-    final isFixedFee = depositAmount <= fixedFeeRateThresholdCents;
     // Discount only applies to percentage-based tiers, not the fixed-fee tier.
     final hasDiscount = hasReferral && !isFixedFee;
 

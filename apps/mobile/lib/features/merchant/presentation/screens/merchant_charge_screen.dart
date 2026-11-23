@@ -318,8 +318,7 @@ class _MerchantChargeScreenState extends ConsumerState<MerchantChargeScreen> {
                 ref.read(depositAmountProvider.notifier).state =
                     _amountInCents;
                 ref.invalidate(pixDepositControllerProvider);
-                ref.invalidate(feeRateProvider);
-                ref.invalidate(feeAmountProvider);
+                ref.invalidate(pixFeeProvider);
                 ref.invalidate(discountedFeesDepositProvider);
                 ref.invalidate(assetQuoteProvider);
               }

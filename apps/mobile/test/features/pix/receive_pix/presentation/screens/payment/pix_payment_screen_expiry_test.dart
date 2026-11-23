@@ -16,6 +16,8 @@ import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../../support/pix_fee_fakes.dart';
+
 /// When the charge was created.
 final _created = DateTime(2026, 11, 12, 10);
 
@@ -72,7 +74,9 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
-          feeRateProvider.overrideWith((ref, amount) async => 0),
+          pixFeeProvider.overrideWith(
+            (ref, amount) async => fakePixFee(amountInCents: amount),
+          ),
           discountedFeesDepositProvider.overrideWith(
             (ref, amount) async => amount / 100,
           ),

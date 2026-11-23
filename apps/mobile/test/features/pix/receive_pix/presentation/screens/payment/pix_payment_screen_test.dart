@@ -12,6 +12,8 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../../support/pix_fee_fakes.dart';
+
 /// A sample charge. Its code is not a real Pix code.
 final _deposit = PixDeposit(
   depositId: 'deposit-1',
@@ -57,7 +59,9 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
-          feeRateProvider.overrideWith((ref, amount) async => 0),
+          pixFeeProvider.overrideWith(
+            (ref, amount) async => fakePixFee(amountInCents: amount),
+          ),
           discountedFeesDepositProvider.overrideWith(
             (ref, amount) async => amount / 100,
           ),

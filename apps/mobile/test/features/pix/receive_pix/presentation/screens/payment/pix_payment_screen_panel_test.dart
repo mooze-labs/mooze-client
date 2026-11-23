@@ -19,6 +19,8 @@ import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../../support/pix_fee_fakes.dart';
+
 /// A sample Pix copy-and-paste code. It is not a real Pix code.
 const _code =
     '00020126580014br.gov.bcb.pix0136sample-code-of-the-test5204000053039865802BR';
@@ -110,7 +112,9 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(preferences),
           analyticsProvider.overrideWith((ref) => analytics),
           assetQuoteProvider.overrideWith((ref, asset) async => right(some(5))),
-          feeRateProvider.overrideWith((ref, amount) async => 0),
+          pixFeeProvider.overrideWith(
+            (ref, amount) async => fakePixFee(amountInCents: amount),
+          ),
           discountedFeesDepositProvider.overrideWith(
             (ref, amount) async => amount / 100,
           ),
