@@ -68,15 +68,6 @@ class ConversionQuoteNotifier
   }
 }
 
-/// Base units (sats) of [fiat] at [price] per whole coin, truncated.
-int satsFromFiat(double fiat, double price) {
-  if (!fiat.isFinite || fiat <= 0 || !price.isFinite || price <= 0) return 0;
-  return ((fiat / price) * 100000000).toInt();
-}
-
-/// The fiat value of [sats] base units at [price] per whole coin.
-double fiatFromSats(int sats, double price) => (sats / 100000000) * price;
-
 /// The latest price of [Asset], of any age, for showing the fiat value of
 /// an amount already built. A send shows it with its time
 /// (see the review's quote line); it never converts with it.
