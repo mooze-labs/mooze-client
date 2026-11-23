@@ -28,6 +28,9 @@ use crate::ports::{MaybeSend, WsConnection, WsConnector, WsMessage};
 use crate::sideswap::SideSwapClient;
 use crate::{Error, Result};
 
+/// Session cookie of the fake login answer.
+pub const FAKE_SESSION_COOKIE: &str = "fake-session-cookie";
+
 /// Txid [`TakerSign::Accept`] answers by default.
 pub const FAKE_SWAP_TXID: &str = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a";
 /// PSET `get_quote` answers until a test injects one. It is not a PSET.
@@ -95,6 +98,8 @@ type RequestHandler = Arc<dyn Fn(&Value) -> Option<Vec<Value>> + Send + Sync>;
 
 struct State {
     markets: Vec<Value>,
+    /// Side of the fee of the markets and of the `start_quotes` answer.
+    fee_asset: String,
     quote: QuoteTerms,
     get_quote: GetQuote,
     taker_sign_default: TakerSign,
@@ -164,6 +169,7 @@ impl FakeSideSwap {
     pub fn new() -> Self {
         let state = State {
             markets: Vec::new(),
+            fee_asset: "Quote".to_owned(),
             quote: QuoteTerms::Success {
                 base_amount: 100_000,
                 quote_amount: 6_000_000,
@@ -194,6 +200,9 @@ impl FakeSideSwap {
     /// accepted quote and its PSET.
     pub fn replaying(fixture: &SwapFixture) -> Self {
         let fake = Self::new();
+        if let Some(side) = &fixture.fee_asset {
+            fake.set_fee_asset(side);
+        }
         let pair = &fixture.start_quotes["asset_pair"];
         let base = pair["base"].as_str().unwrap_or_default();
         let quote = pair["quote"].as_str().unwrap_or_default();
@@ -215,9 +224,15 @@ impl FakeSideSwap {
     /// Adds a market to `list_markets`. `market_type` is `Stablecoin`,
     /// `Amp` or `Token`.
     pub fn add_market(&self, base: &str, quote: &str, market_type: &str) {
-        let market =
-            json!({ "asset_pair": { "base": base, "quote": quote }, "fee_asset": "Quote", "type": market_type });
-        self.state().markets.push(market);
+        let mut state = self.state();
+        let market = json!({ "asset_pair": { "base": base, "quote": quote }, "fee_asset": state.fee_asset, "type": market_type });
+        state.markets.push(market);
+    }
+
+    /// Side of the fee (`Base` or `Quote`) of the markets added later and
+    /// of every later `start_quotes` answer. `Quote` by default.
+    pub fn set_fee_asset(&self, side: &str) {
+        self.state().fee_asset = side.to_owned();
     }
 
     /// Quotes pushed after each later `start_quotes`.
@@ -315,7 +330,8 @@ impl State {
             )
         };
         match method.as_str() {
-            "login_client" => vec![reply(json!({}))],
+            // SideSwap answers a login with a session cookie.
+            "login_client" => vec![reply(json!({ "cookie": FAKE_SESSION_COOKIE }))],
             "server_status" => vec![reply(self.server_status.clone())],
             "market" if params.get("list_markets").is_some() => {
                 vec![reply(json!({ "list_markets": { "markets": self.markets } }))]
@@ -324,7 +340,8 @@ impl State {
                 let request = &params["start_quotes"];
                 let sub = self.next_sub_id;
                 self.next_sub_id += 1;
-                let mut out = vec![reply(json!({ "start_quotes": { "quote_sub_id": sub, "fee_asset": "Quote" } }))];
+                let mut out =
+                    vec![reply(json!({ "start_quotes": { "quote_sub_id": sub, "fee_asset": self.fee_asset } }))];
                 if let Some(status) = self.quote_status() {
                     let quote = json!({
                         "quote_sub_id": sub,
@@ -495,6 +512,8 @@ pub struct SwapFixture {
     pub signed_pset: Option<String>,
     /// Txid of the `taker_sign` answer, if the swap went out.
     pub txid: Option<String>,
+    /// Side of the fee (`Base` or `Quote`) in the `start_quotes` answer.
+    pub fee_asset: Option<String>,
 }
 
 impl Transcript {
@@ -544,19 +563,25 @@ impl Transcript {
             .filter_map(|f| f["params"].get("quote"))
             .find(|q| q["status"]["Success"]["quote_id"].as_u64() == Some(quote_id))?
             .clone();
-        let start_quotes = sent[..at].iter().rev().find_map(|f| f["params"].get("start_quotes"))?.clone();
+        let start_quotes_request = sent[..at].iter().rev().find(|f| f["params"].get("start_quotes").is_some())?;
+        let start_quotes = start_quotes_request["params"]["start_quotes"].clone();
+        let fee_asset = self
+            .answer_to(start_quotes_request)
+            .and_then(|a| a["result"]["start_quotes"]["fee_asset"].as_str())
+            .map(str::to_owned);
         let taker_sign = sent[at..].iter().find(|f| f["params"].get("taker_sign").is_some());
         let signed_pset = taker_sign.and_then(|f| f["params"]["taker_sign"]["pset"].as_str()).map(str::to_owned);
         let txid = taker_sign
             .and_then(|f| self.answer_to(f))
             .and_then(|a| a["result"]["taker_sign"]["txid"].as_str())
             .map(str::to_owned);
-        Some(SwapFixture { start_quotes, quote, pset, signed_pset, txid })
+        Some(SwapFixture { start_quotes, quote, pset, signed_pset, txid, fee_asset })
     }
 }
 
 /// [`WsConnector`] that records every frame of `inner` into a
-/// [`Transcript`]. The API key of `login_client` is never recorded.
+/// [`Transcript`]. The API key and the session cookie of `login_client` are
+/// never recorded.
 #[derive(Clone)]
 pub struct RecordingWs<C> {
     inner: C,
@@ -597,6 +622,10 @@ fn record(log: &Mutex<Vec<TranscriptEntry>>, dir: Direction, text: &str) {
     let mut frame: Value = serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()));
     if let Some(key) = frame.get_mut("params").and_then(|p| p.get_mut("api_key")) {
         *key = json!(REDACTED);
+    }
+    // The session cookie of the login answer resumes the session.
+    if let Some(cookie) = frame.get_mut("result").and_then(|r| r.get_mut("cookie")) {
+        *cookie = json!(REDACTED);
     }
     log.lock().expect("poisoned").push(TranscriptEntry { dir, frame });
 }
@@ -905,6 +934,9 @@ mod tests {
         let login = &transcript.entries[0];
         assert_eq!((login.dir, &login.frame["params"]["api_key"]), (Direction::Sent, &json!(REDACTED)));
         assert!(!transcript.to_json_lines().contains(FAKE_API_KEY));
+        let answer = &transcript.entries[1];
+        assert_eq!((answer.dir, &answer.frame["result"]["cookie"]), (Direction::Received, &json!(REDACTED)));
+        assert!(!transcript.to_json_lines().contains(FAKE_SESSION_COOKIE));
         let reparsed = Transcript::from_json_lines(&transcript.to_json_lines()).unwrap();
         assert_eq!(reparsed, transcript);
 

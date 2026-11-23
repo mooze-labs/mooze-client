@@ -34,9 +34,22 @@ let server = FakeSideSwap::replaying(&fixture); // same market, quote and PSET
 4. Write `recorder.transcript().to_json_lines()` to
    `tests/fixtures/sideswap/<pair>_<network>.jsonl`.
 
-The recorder replaces the `api_key` of `login_client` with `<redacted>`.
-Check the file before you commit it.
+The recorder replaces the `api_key` of `login_client` and the session
+`cookie` of its answer with `<redacted>`. Check the file before you commit
+it.
 
-## Status
+## Sessions
 
-No session is recorded yet.
+Recorded on 2026-11-23 on the Liquid testnet
+(`wss://api-testnet.sideswap.io/json-rpc-ws`), through the app's own path:
+the core's Liquid wallet, the PSET check of `sideswap::verify` and the
+journal. The L-BTC/USDt testnet market takes its fee in L-BTC
+(`fee_asset: Base`).
+
+| File | Swap | Quote | Wallet change on chain | Txid |
+|---|---|---|---|---|
+| `lbtc_usdt_testnet.jsonl` | 20 000 sats of L-BTC for USDt (`asset_type: Base`) | base 19 880, quote 1 199 948 966, fees 40 + 80 | L-BTC −20 000, USDt +1 199 948 966 | `56022cc8…2ab1` |
+| `usdt_lbtc_testnet.jsonl` | 5 USDt for L-BTC (`asset_type: Quote`) | base 7 974, quote 500 000 000, fees 16 + 80 | USDt −500 000 000, L-BTC +7 878 | `fe1a6ffb…cbd7` |
+
+In both, the wallet paid no network fee beyond the quote. The tests are in
+`src/sideswap/recorded.rs`.
