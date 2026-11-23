@@ -1300,6 +1300,60 @@ abstract class AppLocalizations {
   /// **'Essa não é a frase de recuperação desta carteira.'**
   String get pin_recover_mismatch;
 
+  /// No description provided for @previous_wallet_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma carteira de uma instalação anterior foi encontrada'**
+  String get previous_wallet_title;
+
+  /// No description provided for @previous_wallet_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.'**
+  String get previous_wallet_body;
+
+  /// No description provided for @previous_wallet_use.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar'**
+  String get previous_wallet_use;
+
+  /// No description provided for @previous_wallet_remove.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover'**
+  String get previous_wallet_remove;
+
+  /// No description provided for @previous_wallet_remove_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover a carteira anterior'**
+  String get previous_wallet_remove_title;
+
+  /// No description provided for @previous_wallet_remove_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem a frase de recuperação, os fundos desta carteira se perdem para sempre. Remova só se você tem a frase guardada, ou se a carteira não tem fundos.'**
+  String get previous_wallet_remove_warning;
+
+  /// No description provided for @previous_wallet_remove_word.
+  ///
+  /// In pt, this message translates to:
+  /// **'REMOVER'**
+  String get previous_wallet_remove_word;
+
+  /// No description provided for @previous_wallet_remove_prompt.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para confirmar, digite {word}'**
+  String previous_wallet_remove_prompt(String word);
+
+  /// No description provided for @previous_wallet_remove_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover carteira'**
+  String get previous_wallet_remove_confirm;
+
   /// No description provided for @pin_digits_entered.
   ///
   /// In pt, this message translates to:

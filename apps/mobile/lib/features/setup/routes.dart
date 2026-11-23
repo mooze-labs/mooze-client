@@ -1,9 +1,12 @@
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/delete_authorization.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
+import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/wallet_deleting_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/biometric_setup_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/recover_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/previous_wallet_screen.dart';
 import 'presentation/screens.dart';
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
@@ -138,6 +141,27 @@ final setupRoutes = [
       capabilities: state.extra is BiometricCapabilities
           ? state.extra! as BiometricCapabilities
           : null,
+    ),
+  ),
+  // The wallet an earlier installation left in the Keychain: use it with its
+  // PIN, or remove it. It replaces the splash, as the PIN screen does.
+  GoRoute(
+    path: "/setup/previous-wallet",
+    pageBuilder: (context, state) => fadeThroughPage(
+      context: context,
+      state: state,
+      child: const PreviousWalletScreen(),
+    ),
+  ),
+  // Its removal is the wallet deletion of the settings, with the token of
+  // the typed confirmation instead of the PIN's.
+  GoRoute(
+    path: "/setup/previous-wallet/removing",
+    builder: (context, state) => WalletDeletingScreen(
+      authorization: switch (state.extra) {
+        final DeleteAuthorization token => token,
+        _ => null,
+      },
     ),
   ),
 ];

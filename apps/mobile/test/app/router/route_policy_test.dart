@@ -12,6 +12,7 @@ RouteAccess _access(
   bool merchantMode = false,
   bool pinChangeAuthorized = false,
   bool finishingOnboarding = false,
+  bool previousWalletPending = false,
   bool debugBuild = true,
 }) => RouteAccess(
   status: switch (state) {
@@ -24,6 +25,7 @@ RouteAccess _access(
   merchantMode: merchantMode,
   pinChangeAuthorized: pinChangeAuthorized,
   finishingOnboarding: finishingOnboarding,
+  previousWalletPending: previousWalletPending,
   debugBuild: debugBuild,
 );
 
@@ -65,6 +67,8 @@ void main() {
       '/setup/pin/new': RouteClass.onboarding,
       '/setup/pin/confirm': RouteClass.onboarding,
       '/setup/biometric': RouteClass.onboarding,
+      '/setup/previous-wallet': RouteClass.previousWallet,
+      '/setup/previous-wallet/removing': RouteClass.previousWallet,
       '/merchant': RouteClass.merchant,
       '/merchant/exit': RouteClass.merchant,
       '/pix/payment/:transaction_id': RouteClass.merchant,
@@ -99,6 +103,7 @@ void main() {
       Map<_State, String?> row, {
       bool pinChangeAuthorized = false,
       bool finishingOnboarding = false,
+      bool previousWalletPending = false,
     }) {
       for (final MapEntry(key: state, value: target) in row.entries) {
         expect(
@@ -108,6 +113,7 @@ void main() {
               state,
               pinChangeAuthorized: pinChangeAuthorized,
               finishingOnboarding: finishingOnboarding,
+              previousWalletPending: previousWalletPending,
             ),
           ),
           target,
@@ -180,6 +186,40 @@ void main() {
       expectRow('/setup/import-wallet', finishingOnboarding: true, {
         _State.authenticated: '/splash',
       });
+    });
+
+    test('the choice about the wallet of an earlier installation opens '
+        'only before the PIN, while it is pending', () {
+      for (final path in [
+        '/setup/previous-wallet',
+        '/setup/previous-wallet/removing',
+      ]) {
+        expectRow(path, previousWalletPending: true, {
+          _State.unknown: '/splash',
+          _State.noWallet: '/splash',
+          _State.lockedCold: null,
+          _State.lockedOverlay: '/splash',
+          _State.authenticated: '/splash',
+        });
+        expectRow(path, {for (final state in _State.values) state: '/splash'});
+        expect(
+          guardRedirect(
+            path,
+            _access(
+              _State.lockedCold,
+              previousWalletPending: true,
+              merchantMode: true,
+            ),
+          ),
+          '/merchant/exit',
+        );
+      }
+      // The pending choice opens nothing else.
+      for (final path in ['/home', '/settings/delete-wallet/deleting']) {
+        expectRow(path, previousWalletPending: true, {
+          _State.lockedCold: '/splash',
+        });
+      }
     });
 
     test('the wallet needs the PIN of this process', () {

@@ -7,6 +7,10 @@ import 'package:mooze_mobile/shared/authorization/one_time_authorization.dart';
 /// deleting screen, which redeems it once before it deletes. A route opened
 /// any other way, such as a crafted deep link, carries no valid token and
 /// deletes nothing.
+///
+/// The one other issuer is the question about a wallet left by an earlier
+/// installation (`PreviousWalletScreen`): while it is pending, a typed
+/// confirmation word stands for the PIN, which the user may no longer know.
 final class DeleteAuthorization extends OneTimeAuthorization {
   const DeleteAuthorization({required super.nonce, required super.issuedAt});
 }
