@@ -6,13 +6,19 @@ import 'package:mooze_mobile/features/wallet_level/domain/usecases/get_wallet_le
 import 'package:mooze_mobile/features/wallet_level/external/datasources/wallet_levels_remote_datasource.dart';
 import 'package:mooze_mobile/features/wallet_level/infra/datasources/wallet_levels_datasource.dart';
 import 'package:mooze_mobile/features/wallet_level/infra/repositories/wallet_levels_repository_impl.dart';
+import 'package:mooze_mobile/shared/network/http_timeouts.dart';
 
 /// Wallet Levels Dependency Injection Container
 /// Clean Architecture: External → Infra → Domain → Presentation
 
 // Data Sources
 final walletLevelsDataSourceProvider = Provider<WalletLevelsDataSource>((ref) {
-  final dio = Dio();
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: httpConnectTimeout,
+      receiveTimeout: httpRequestTimeout,
+    ),
+  );
   return WalletLevelsRemoteDataSource(dio);
 });
 

@@ -111,6 +111,28 @@ void main() {
       expect(e!.type, DioExceptionType.connectionError);
     });
 
+    test('a core timeout is a receive timeout: the request may have reached '
+        'the server', () async {
+      when(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          )).thenThrow(const CoreError(
+              kind: CoreErrorKind.timeout, message: 'timeout: operation timed out'));
+
+      final e = await dio
+          .post('/users/me/referral', data: {'referral_code': 'ABC'})
+          .then<DioException?>((_) => null, onError: (Object e) => e as DioException);
+
+      expect(e!.type, DioExceptionType.receiveTimeout);
+      expect((e.error as CoreError).kind, CoreErrorKind.timeout);
+      verify(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          )).called(1);
+    });
+
     test('refuses URLs of another host, so no token leaks', () async {
       respond(200, '{}');
 

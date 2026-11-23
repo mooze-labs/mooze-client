@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/app/env.dart';
+import 'package:mooze_mobile/shared/network/http_timeouts.dart';
 import 'package:mooze_mobile/features/pix/hub/data/pix_api_log.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link.dart';
@@ -66,7 +67,7 @@ class ApiPixPaymentLinkRepository implements PixPaymentLinkRepository {
     return Dio(
       BaseOptions(
         baseUrl: baseUrl ?? Env.current.paymentLinkApiUrl,
-        connectTimeout: const Duration(seconds: 15),
+        connectTimeout: httpConnectTimeout,
         sendTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 15),
         responseType: ResponseType.plain,

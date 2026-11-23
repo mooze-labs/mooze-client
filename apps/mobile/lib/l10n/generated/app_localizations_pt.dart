@@ -144,6 +144,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Sem conexão com a internet. Verifique sua conexão.';
 
   @override
+  String get error_server_timeout =>
+      'O servidor demorou demais para responder.';
+
+  @override
   String get error_server_unavailable =>
       'Servidor temporariamente indisponível. Tente novamente.';
 
@@ -533,6 +537,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get screenshot_blocked_acknowledge => 'Entendi';
+
+  @override
+  String get screen_protection_failed_title =>
+      'Não foi possível proteger a tela';
+
+  @override
+  String get screen_protection_failed_message =>
+      'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.';
 
   @override
   String get seed_reveal => 'Toque para revelar';
@@ -2302,6 +2314,17 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_generating_qr => 'Gerando QR Code...';
+
+  @override
+  String get pix_deposit_timeout =>
+      'O servidor demorou demais para responder. Tente de novo.';
+
+  @override
+  String get pix_deposit_unknown_title => 'O servidor demorou demais';
+
+  @override
+  String get pix_deposit_unknown_body =>
+      'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.';
 
   @override
   String get pix_processing_unavailable =>

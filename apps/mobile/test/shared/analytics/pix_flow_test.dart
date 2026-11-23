@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/controllers/pix_deposit_controller.dart';
 import 'package:mooze_mobile/shared/analytics/events.dart';
@@ -52,11 +53,13 @@ void main() {
           asset: Asset.depix,
           taxIdNumber: 'private-cpf',
         ),
-      ).thenReturn(TaskEither.left('private server error'));
+      ).thenReturn(
+        TaskEither.left(const PixDepositFailure.failed('private server error')),
+      );
       final failed = await controller
           .newDeposit(1234, Asset.depix, taxIdNumber: 'private-cpf')
           .run();
-      expect(failed.getLeft().toNullable(), 'private server error');
+      expect(failed.getLeft().toNullable()?.message, 'private server error');
       expect(events.skip(2).map((e) => e.name), [
         'pix_request_started',
         'pix_request_failed',

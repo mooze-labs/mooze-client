@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/merchant/presentation/screens/merchant_cha
 import 'package:mooze_mobile/features/merchant/presentation/screens/merchant_mode_screen.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_flow_scaffold.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/controllers/pix_deposit_controller.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
@@ -32,18 +33,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../shared/fake_core_sync_helpers.dart';
 import '../../support/pix_fee_fakes.dart';
 
-/// Creates deposits that succeed, and keeps the cents each one asked for.
+/// Creates deposits that succeed, or fail with [failure], and keeps the
+/// cents each one asked for.
 class _FakePixRepository extends Fake implements PixRepository {
+  _FakePixRepository({this.failure});
+
+  final PixDepositFailure? failure;
   final requests = <int>[];
 
   @override
-  TaskEither<String, PixDeposit> newDeposit(
+  TaskEither<PixDepositFailure, PixDeposit> newDeposit(
     int amountInCents, {
     String? address,
     Asset asset = Asset.depix,
     String? taxIdNumber,
   }) {
     requests.add(amountInCents);
+    final failure = this.failure;
+    if (failure != null) return TaskEither.left(failure);
     return TaskEither.right(
       PixDeposit(
         depositId: 'deposit-1',
@@ -203,6 +210,28 @@ void main() {
     await chargeWithQrCode(tester);
     expect(repository.requests, [2006]);
     expect(find.text('payment deposit-1'), findsOneWidget);
+  });
+
+  testWidgets('a QR Code request that timed out after it left tells that '
+      'the charge may exist and is never sent again', (tester) async {
+    final repository = _FakePixRepository(
+      failure: const PixDepositFailure(PixDepositErrorCode.outcomeUnknown),
+    );
+    await open(
+      tester,
+      const MerchantChargeScreen(amountInCents: 2006, items: []),
+      repository: repository,
+    );
+
+    await chargeWithQrCode(tester);
+    expect(find.text(t.pix_deposit_unknown_title), findsOneWidget);
+    expect(find.text(t.pix_deposit_unknown_body), findsOneWidget);
+    expect(find.text('payment deposit-1'), findsNothing);
+    await advance(tester, const Duration(seconds: 40));
+    await tester.tap(find.text(t.common_understood));
+    await advance(tester, const Duration(seconds: 1));
+    expect(find.text(t.pix_deposit_unknown_title), findsNothing);
+    expect(repository.requests, [2006]);
   });
 
   testWidgets('R\$ 20,06 typed on the keypad is charged as 2006 cents', (

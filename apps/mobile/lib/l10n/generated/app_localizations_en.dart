@@ -143,6 +143,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get error_no_internet => 'No internet connection. Check your network.';
 
   @override
+  String get error_server_timeout => 'The server took too long to answer.';
+
+  @override
   String get error_server_unavailable =>
       'Server temporarily unavailable. Please try again.';
 
@@ -530,6 +533,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get screenshot_blocked_acknowledge => 'I understand';
+
+  @override
+  String get screen_protection_failed_title => 'Couldn\'t protect the screen';
+
+  @override
+  String get screen_protection_failed_message =>
+      'Your device didn\'t confirm that screenshots and screen recordings are blocked. This screen shows your recovery phrase, so it only opens with that protection on.';
 
   @override
   String get seed_reveal => 'Tap to reveal';
@@ -2291,6 +2301,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pix_generating_qr => 'Generating QR Code...';
+
+  @override
+  String get pix_deposit_timeout =>
+      'The server took too long to answer. Try again.';
+
+  @override
+  String get pix_deposit_unknown_title => 'The server took too long';
+
+  @override
+  String get pix_deposit_unknown_body =>
+      'The charge may have been created without its code reaching the app. Without the code, no one can pay it. Check your Pix history and wait a few minutes before you try again.';
 
   @override
   String get pix_processing_unavailable =>
