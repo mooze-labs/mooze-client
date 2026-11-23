@@ -1993,6 +1993,19 @@ class AppLocalizationsEs extends AppLocalizations {
       'El envío queda bloqueado hasta que cargue la tarifa, para que la transacción no quede atascada en la red.';
 
   @override
+  String get wallet_fee_unavailable_body_manual =>
+      'El envío queda bloqueado hasta que cargue la tarifa o hasta que definas una tarifa a mano.';
+
+  @override
+  String get wallet_fee_manual_warning =>
+      'La app no pudo consultar las tarifas actuales de la red. Revísalas antes de definir la tuya: una tarifa baja puede dejar la transacción atascada durante horas o días, y una alta paga más de lo necesario.';
+
+  @override
+  String wallet_fee_manual_below_min(String rate) {
+    return 'La tarifa debe ser de al menos $rate sat/vB.';
+  }
+
+  @override
   String get wallet_send_review_fee_unavailable =>
       'No se pudo estimar la tarifa de la red ahora. Inténtalo de nuevo en unos instantes.';
 

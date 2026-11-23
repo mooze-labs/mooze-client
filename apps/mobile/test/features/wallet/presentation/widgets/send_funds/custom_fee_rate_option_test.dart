@@ -508,4 +508,189 @@ void main() {
       handle.dispose();
     });
   });
+
+  group('typed by hand, with no network rates', () {
+    /// Sets the rate from outside, as a reset of the form does.
+    late void Function(double?) setRate;
+
+    /// The field of a rate typed by hand, with [rate], in Portuguese. A
+    /// change sets the new rate, as the send form does.
+    Future<void> pumpManual(WidgetTester tester, {double? rate}) async {
+      changes = [];
+      var current = rate;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) =>
+              Theme(data: AppTheme.darkTheme(context), child: child!),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  setRate = (next) => setState(() => current = next);
+                  return ManualFeeRateOption(
+                    rate: current,
+                    onChanged: (next) {
+                      changes.add(next);
+                      setState(() => current = next);
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pumpAndSettle();
+    }
+
+    final tooSmall = t.wallet_fee_manual_below_min('0,1');
+
+    testWidgets('is a bare field: no starting rate, no slider, no marks and '
+        'no steps', (tester) async {
+      await pumpManual(tester);
+
+      expect(field(tester), isEmpty);
+      expect(find.text('sat/vB'), findsOneWidget);
+      expect(find.byType(GlassSlider), findsNothing);
+      expect(find.byType(Slider), findsNothing);
+      expect(find.byTooltip(t.wallet_fee_custom_increase), findsNothing);
+      expect(find.byTooltip(t.wallet_fee_custom_decrease), findsNothing);
+      final keyboard = tester
+          .widget<TextField>(find.byType(TextField))
+          .keyboardType;
+      expect(keyboard, const TextInputType.numberWithOptions(decimal: true));
+      expect(changes, isEmpty);
+    });
+
+    testWidgets('warns that the app could not check the network fees, '
+        'with a rate or without', (tester) async {
+      await pumpManual(tester);
+      expect(find.text(t.wallet_fee_manual_warning), findsOneWidget);
+
+      await type(tester, '12');
+      expect(find.text(t.wallet_fee_manual_warning), findsOneWidget);
+    });
+
+    testWidgets('a typed rate is the custom rate, with a comma or a point', (
+      tester,
+    ) async {
+      await pumpManual(tester);
+
+      await type(tester, '12');
+      await type(tester, '0,3');
+      await type(tester, '2.5');
+
+      expect(changes, [12, 0.3, 2.5]);
+    });
+
+    testWidgets('0 sets nothing and says the smallest rate', (tester) async {
+      await pumpManual(tester);
+
+      for (final text in ['0', '0,', '0,0']) {
+        await type(tester, text);
+        expect(find.text(tooSmall), findsOneWidget, reason: text);
+      }
+      expect(changes, isEmpty);
+
+      await type(tester, '0,1');
+      expect(changes, [0.1]);
+      expect(find.text(tooSmall), findsNothing);
+    });
+
+    testWidgets('leaving a rate too small shows the rate again', (
+      tester,
+    ) async {
+      await pumpManual(tester, rate: 3);
+
+      await type(tester, '0');
+      expect(find.text(tooSmall), findsOneWidget);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      expect(field(tester), '3');
+      expect(find.text(tooSmall), findsNothing);
+      expect(changes, isEmpty);
+    });
+
+    testWidgets('the rate has one decimal and four digits at most', (
+      tester,
+    ) async {
+      await pumpManual(tester);
+
+      await type(tester, '1,2');
+      for (final text in ['1,25', '1,2,', '12345', '1a', '-1']) {
+        await type(tester, text);
+        expect(field(tester), '1,2', reason: text);
+      }
+      // The largest rate in tenths is cut to the largest rate.
+      await type(tester, '9999,9');
+
+      expect(changes, [1.2, CustomFeeRateOption.maxRate]);
+      expect(field(tester), '9999');
+    });
+
+    testWidgets('warns that a rate below 1 sat/vB may be refused', (
+      tester,
+    ) async {
+      await pumpManual(tester);
+
+      await type(tester, '0,5');
+      expect(find.text(t.wallet_fee_custom_below_relay), findsOneWidget);
+
+      await type(tester, '1');
+      expect(find.text(t.wallet_fee_custom_below_relay), findsNothing);
+    });
+
+    testWidgets('a set rate is a selected custom rate: its title takes the '
+        'lens', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpManual(tester);
+      double lens() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.byType(GlassLens),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      expect(lens(), 0);
+      expect(
+        tester.getSemantics(find.text(t.wallet_fee_custom)),
+        isSemantics(label: t.wallet_fee_custom, isSelected: false),
+      );
+
+      await type(tester, '4');
+
+      expect(lens(), 1);
+      expect(
+        tester.getSemantics(find.text(t.wallet_fee_custom)),
+        isSemantics(label: t.wallet_fee_custom, isSelected: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a rate already set shows in the field, and a reset empties '
+        'it', (tester) async {
+      await pumpManual(tester, rate: 4.5);
+      expect(field(tester), '4,5');
+
+      setRate(null);
+      await tester.pumpAndSettle();
+
+      expect(field(tester), isEmpty);
+      expect(changes, isEmpty);
+    });
+  });
 }

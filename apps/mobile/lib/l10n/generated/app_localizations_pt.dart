@@ -1986,6 +1986,19 @@ class AppLocalizationsPt extends AppLocalizations {
       'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.';
 
   @override
+  String get wallet_fee_unavailable_body_manual =>
+      'O envio fica bloqueado até a taxa carregar ou até você definir uma taxa à mão.';
+
+  @override
+  String get wallet_fee_manual_warning =>
+      'O app não conseguiu consultar as taxas atuais da rede. Confira-as antes de definir a sua: uma taxa baixa pode deixar a transação presa por horas ou dias, e uma alta paga mais do que precisa.';
+
+  @override
+  String wallet_fee_manual_below_min(String rate) {
+    return 'A taxa precisa ser de pelo menos $rate sat/vB.';
+  }
+
+  @override
   String get wallet_send_review_fee_unavailable =>
       'Não foi possível estimar a taxa da rede agora. Tente novamente em instantes.';
 

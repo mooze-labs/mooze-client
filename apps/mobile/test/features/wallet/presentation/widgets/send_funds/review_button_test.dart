@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' as v2;
+import 'package:mooze_mobile/features/settings/presentation/providers/advanced_settings_provider.dart';
 import 'package:mooze_mobile/features/wallet/data/providers/wallet_backend_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/data/services/bitcoin_fee_service.dart';
 import 'package:mooze_mobile/features/wallet/domain/interfaces/fee_provider.dart';
@@ -13,6 +15,8 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/f
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_validation_controller.dart';
+import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_onchain_transaction_screen.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/fee_speed_selection_widget.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/review_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -198,6 +202,88 @@ void main() {
         .arg<SendRequestDto>('request');
     expect(request.feeRateOverrideSatPerVbyte, 7);
     expect(app.stubs.locations, [_reviewOnchain]);
+    await app.close(tester);
+  });
+
+  testWidgets('with no fee source, a rate typed by hand builds the draft at '
+      'that rate, and the review shows the fee of that draft', (tester) async {
+    final wallet = await FakeWallet.connect();
+    wallet.balances[Asset.btc] = BigInt.from(1000000);
+    wallet.core.fails(#bitcoinFeeRates, CoreErrorKind.network);
+    wallet.core.returns(
+      #bitcoinPrepareSend,
+      draftDto(
+        id: 'draft-1',
+        destination: _btcDestination,
+        amountSat: 100000,
+        feeSat: 423,
+      ),
+    );
+    // The fee choice and Review of the form, with the custom fee setting.
+    final app = await pumpApp(
+      tester,
+      home: const Scaffold(
+        body: SingleChildScrollView(
+          padding: EdgeInsets.all(20),
+          child: Column(
+            children: [
+              FeeSpeedSelectionWidget(),
+              SizedBox(height: 24),
+              ReviewButton(),
+            ],
+          ),
+        ),
+      ),
+      routes: [
+        GoRoute(
+          path: _reviewOnchain,
+          builder: (_, _) => const ReviewOnchainTransactionScreen(),
+        ),
+      ],
+      wallet: wallet,
+      preferences: {SendCustomFeeEnabledNotifier.key: true},
+      overrides: [
+        seededPrices({Asset.btc: 500000}),
+        currencySymbolProvider.overrideWithValue(r'R$'),
+        bitcoinFeeServiceProvider.overrideWith(
+          (ref) => BitcoinFeeService(
+            providers: [
+              _Down(),
+              _Down(),
+              WalletBackendFeeProvider(
+                () => ref.read(v2.bitcoinWalletServiceProvider),
+              ),
+            ],
+          ),
+        ),
+      ],
+      before: (c) {
+        c.read(selectedAssetProvider.notifier).state = Asset.btc;
+        c.read(addressStateProvider.notifier).state = _btcDestination;
+        c.read(amountStateProvider.notifier).state = 100000;
+      },
+    );
+    await app
+        .read(sendValidationControllerProvider.notifier)
+        .validateTransaction();
+    await app.settle(tester);
+    expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '3');
+    await app.settle(tester);
+    await tester.tap(find.text(t.wallet_send_review_transaction));
+    await app.settle(tester);
+
+    final request = wallet.core
+        .callsTo(#bitcoinPrepareSend)
+        .single
+        .arg<SendRequestDto>('request');
+    expect(request.feeRateOverrideSatPerVbyte, 3);
+    expect(find.byType(ReviewOnchainTransactionScreen), findsOneWidget);
+    expect(find.text('423 Sats'), findsOneWidget);
+    expect(find.text(t.wallet_fee_custom), findsOneWidget);
+    expect(find.text('3 sat/vB'), findsOneWidget);
+    expect(wallet.core.count(#bitcoinConfirmSend), 0);
     await app.close(tester);
   });
 }

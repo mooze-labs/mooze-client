@@ -375,7 +375,13 @@ class _CustomFeeRateOptionState extends State<CustomFeeRateOption> {
                     ? () => _step(-1)
                     : null,
               ),
-              Expanded(child: _rateField(context, t)),
+              Expanded(
+                child: _RateWell(
+                  controller: _text,
+                  focusNode: _focus,
+                  onChanged: _onTyped,
+                ),
+              ),
               _StepButton(
                 icon: Icons.add_rounded,
                 tooltip: t.wallet_fee_custom_increase,
@@ -427,8 +433,219 @@ class _CustomFeeRateOptionState extends State<CustomFeeRateOption> {
     );
   }
 
-  /// The rate in a well cut into the lens, then its unit.
-  Widget _rateField(BuildContext context, AppLocalizations t) {
+  /// The expected wait, or a warning for a rate far from the presets.
+  Widget _hint(BuildContext context, AppLocalizations t, double rate) {
+    final warning = _warning(t, rate);
+    if (warning != null) {
+      return SendNotice(
+        key: ValueKey(warning),
+        icon: PixIcons.warning,
+        tone: PixTone.warning,
+        message: warning,
+      );
+    }
+    final estimate = widget.estimate;
+    final eta = rate >= estimate.fastFeeSatPerVByte
+        ? t.wallet_fee_fast_eta
+        : rate >= estimate.mediumFeeSatPerVByte
+        ? t.wallet_fee_normal_eta
+        : t.wallet_fee_economic_eta;
+    return SendQuietText(
+      t.wallet_fee_custom_eta(eta),
+      key: const ValueKey('eta'),
+    );
+  }
+}
+
+/// The custom fee rate of a Bitcoin on-chain send when no fee source
+/// answered, so there are no network rates to start from or to compare
+/// with.
+///
+/// It is a field for a rate in sat/vB, typed by hand: no slider, no marks,
+/// and no starting rate. It takes the rates of [CustomFeeRateOption], from
+/// [CustomFeeRateOption.minRate] to [CustomFeeRateOption.maxRate] in
+/// tenths; a smaller one, such as 0, sets nothing and says why. A warning
+/// under the field says that the app could not check the network's fees.
+/// With a [rate], the title takes the glass lens, as a selected custom rate
+/// does.
+class ManualFeeRateOption extends StatefulWidget {
+  const ManualFeeRateOption({
+    super.key,
+    required this.rate,
+    required this.onChanged,
+  });
+
+  /// The custom rate, or null while the user has set none.
+  final double? rate;
+
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<ManualFeeRateOption> createState() => _ManualFeeRateOptionState();
+}
+
+class _ManualFeeRateOptionState extends State<ManualFeeRateOption> {
+  late final TextEditingController _text = TextEditingController();
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _showRate();
+  }
+
+  @override
+  void didUpdateWidget(ManualFeeRateOption oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A rate set elsewhere, or cleared by a reset, shows in the field. A
+    // typed rate is already there.
+    if (widget.rate != oldWidget.rate &&
+        _CustomFeeRateOptionState._parse(_text.text) != widget.rate) {
+      _showRate();
+    }
+  }
+
+  void _showRate() {
+    final rate = widget.rate;
+    _text.text = rate == null ? '' : formatFeeRate(context, rate);
+  }
+
+  /// An unfinished field, or a rate too small to set, shows the rate again
+  /// when it loses the focus.
+  void _onFocus() {
+    if (!_focus.hasFocus) setState(_showRate);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocus);
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _onTyped(String text) {
+    // The text decides whether the field says that the rate is too small.
+    setState(() {});
+    final rate = _CustomFeeRateOptionState._parse(text);
+    if (rate == null || rate < CustomFeeRateOption.minRate) return;
+    widget.onChanged(CustomFeeRateOption.clampRate(rate));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final rate = widget.rate;
+    final selected = rate != null;
+    final typed = _CustomFeeRateOptionState._parse(_text.text);
+    final tooSmall = typed != null && typed < CustomFeeRateOption.minRate;
+    final problem = tooSmall
+        ? t.wallet_fee_manual_below_min(
+            formatFeeRate(context, CustomFeeRateOption.minRate),
+          )
+        : rate != null && rate < CustomFeeRateOption.legacyRelayRate
+        ? t.wallet_fee_custom_below_relay
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LiquidGlass(
+          borderRadius: FeeSpeedSelector.radius,
+          blurBackdrop: false,
+          shadows: GlassStyle.of(context).controlShadows,
+          child: Padding(
+            padding: const EdgeInsets.all(GlassSegmentedControl.inset),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SelectionLens(
+                  shown: selected,
+                  borderRadius: _CustomFeeRateOptionState._innerRadius,
+                  child: Semantics(
+                    container: true,
+                    selected: selected,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: AnimatedDefaultTextStyle(
+                            duration: Motion.of(context, Motion.durationFast),
+                            curve: Motion.curveMove,
+                            style: context.textTheme.labelLarge!.copyWith(
+                              color: selected
+                                  ? context.colors.textPrimary
+                                  : context.colors.textSecondary,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            child: Text(t.wallet_fee_custom),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+                  child: _RateWell(
+                    controller: _text,
+                    focusNode: _focus,
+                    onChanged: _onTyped,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SendNotice(
+          icon: PixIcons.warning,
+          tone: PixTone.warning,
+          message: t.wallet_fee_manual_warning,
+        ),
+        SizeFadeSwitcher(
+          alignment: AlignmentDirectional.topStart,
+          child: problem == null
+              ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+              : Padding(
+                  key: ValueKey(problem),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SendNotice(
+                    icon: PixIcons.warning,
+                    tone: tooSmall ? PixTone.negative : PixTone.warning,
+                    message: problem,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A typed fee rate in a well cut into the glass, then its unit.
+class _RateWell extends StatelessWidget {
+  const _RateWell({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
     final glass = GlassStyle.of(context);
     const well = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(999)),
@@ -445,9 +662,9 @@ class _CustomFeeRateOptionState extends State<CustomFeeRateOption> {
             label: t.wallet_fee_custom_rate_label,
             child: IntrinsicWidth(
               child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                onChanged: _onTyped,
+                controller: controller,
+                focusNode: focusNode,
+                onChanged: onChanged,
                 // The keyboard shows the decimal mark of the phone. A comma
                 // or a point both work.
                 keyboardType: const TextInputType.numberWithOptions(
@@ -488,29 +705,6 @@ class _CustomFeeRateOptionState extends State<CustomFeeRateOption> {
           ),
         ),
       ],
-    );
-  }
-
-  /// The expected wait, or a warning for a rate far from the presets.
-  Widget _hint(BuildContext context, AppLocalizations t, double rate) {
-    final warning = _warning(t, rate);
-    if (warning != null) {
-      return SendNotice(
-        key: ValueKey(warning),
-        icon: PixIcons.warning,
-        tone: PixTone.warning,
-        message: warning,
-      );
-    }
-    final estimate = widget.estimate;
-    final eta = rate >= estimate.fastFeeSatPerVByte
-        ? t.wallet_fee_fast_eta
-        : rate >= estimate.mediumFeeSatPerVByte
-        ? t.wallet_fee_normal_eta
-        : t.wallet_fee_economic_eta;
-    return SendQuietText(
-      t.wallet_fee_custom_eta(eta),
-      key: const ValueKey('eta'),
     );
   }
 }
