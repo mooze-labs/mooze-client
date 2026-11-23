@@ -25,7 +25,10 @@ import 'chain.dart';
 /// happens to touch multiple assets isn't misclassified as a swap.
 enum TransactionDirection { incoming, outgoing, internal, selfTransfer, swap }
 
-enum TransactionStatus { pending, confirmed, failed }
+/// [replaced]: another transaction spent its coins, such as a fee bump of
+/// it. It moved no money; it reads pending or confirmed again if the chain
+/// takes it after all.
+enum TransactionStatus { pending, confirmed, failed, replaced }
 
 /// Origin of a transaction row in the persisted store. Used by the
 /// source-aware upsert merge to decide which fields a writer is

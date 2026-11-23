@@ -178,6 +178,32 @@ impl<P: Platform> App<P> {
         Ok((&w.send_draft(&draft_id).await?).into())
     }
 
+    /// What a fee bump of the unconfirmed send `txid` starts from. Refused
+    /// with `fee_bump_refused` when the wallet would not bump it.
+    pub async fn bitcoin_fee_bump_quote(&self, txid: String) -> Result<FeeBumpQuoteDto> {
+        let guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_ref().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.fee_bump_quote(&txid).await?).into())
+    }
+
+    /// Builds a fee bump of `txid` at `fee_rate_sat_per_vbyte` for review.
+    /// The wallet keeps the unsigned transaction for
+    /// [`Self::bitcoin_confirm_fee_bump`].
+    pub async fn bitcoin_prepare_fee_bump(&self, txid: String, fee_rate_sat_per_vbyte: f64) -> Result<FeeBumpDraftDto> {
+        let mut guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.prepare_fee_bump(&txid, fee_rate_sat_per_vbyte).await?).into())
+    }
+
+    /// Signs and broadcasts the reviewed fee bump `draft_id`, as it was
+    /// built. A draft that can no longer be signed as reviewed fails with
+    /// `draft_stale` before anything is signed.
+    pub async fn bitcoin_confirm_fee_bump(&self, draft_id: String) -> Result<BroadcastResultDto> {
+        let mut guard = self.inner.bitcoin.lock().await;
+        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        Ok((&w.send_fee_bump(&draft_id).await?).into())
+    }
+
     pub async fn bitcoin_send_bounded(&self, request: SendRequestDto, max_fee_sat: u64) -> Result<BroadcastResultDto> {
         let mut guard = self.inner.bitcoin.lock().await;
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
@@ -610,6 +636,30 @@ mod tests {
             assert_eq!((err.code, err.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")), "{err}");
         }
         assert!(block_on(app.bitcoin_transactions()).unwrap().is_empty());
+    }
+
+    // The hosts tell a refused fee bump apart by its tag, and the reason by
+    // the message; a draft the wallet did not build is stale.
+    #[test]
+    fn a_fee_bump_of_a_transaction_the_wallet_does_not_hold_is_refused() {
+        let (app, _plat) = open_test_app();
+        assert_eq!(block_on(app.bitcoin_fee_bump_quote("t".into())).unwrap_err().code, ErrorCode::InvalidState);
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        let txid = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b".to_owned();
+
+        for err in [
+            block_on(app.bitcoin_fee_bump_quote(txid.clone())).unwrap_err(),
+            block_on(app.bitcoin_prepare_fee_bump(txid.clone(), 5.0)).unwrap_err(),
+        ] {
+            assert_eq!(
+                (err.code, err.details.as_deref(), err.message.as_str()),
+                (ErrorCode::InvalidState, Some("fee_bump_refused"), "fee bump refused: not_found")
+            );
+        }
+        let rate = block_on(app.bitcoin_prepare_fee_bump(txid, f64::NAN)).unwrap_err();
+        assert_eq!(rate.details.as_deref(), Some("invalid_fee_rate"));
+        let stale = block_on(app.bitcoin_confirm_fee_bump("not-a-draft".into())).unwrap_err();
+        assert_eq!(stale.details.as_deref(), Some("draft_stale"));
     }
 
     #[test]

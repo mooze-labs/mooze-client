@@ -295,6 +295,38 @@ impl MoozeCore {
         delegate!(self.bitcoin_confirm_send(draft_id))
     }
 
+    /// What a fee bump of the unconfirmed send `txid` starts from: its fee
+    /// and rate, the lowest rate a bump may pay, and the change that pays
+    /// the extra fee. Fails with `FeeBumpRefused` when the wallet does not
+    /// bump it: unknown, confirmed, not replaceable (BIP125), not a send of
+    /// this wallet, a peg-in funding, or one whose change a later send
+    /// already spends.
+    pub async fn bitcoin_fee_bump_quote(&self, txid: String) -> Result<FeeBumpQuoteDto, CoreError> {
+        delegate!(self.bitcoin_fee_bump_quote(txid))
+    }
+
+    /// Builds a fee bump of `txid` for review: the same recipients and
+    /// amounts from the same coins, at `fee_rate_sat_per_vbyte`, the extra
+    /// fee taken from the change. The wallet keeps the unsigned transaction,
+    /// for ten minutes, until [`Self::bitcoin_confirm_fee_bump`] signs it.
+    /// Fails with `FeeBumpRefused` (the reason ends the message), or
+    /// `invalidInput` for a rate out of bounds.
+    pub async fn bitcoin_prepare_fee_bump(
+        &self,
+        txid: String,
+        fee_rate_sat_per_vbyte: f64,
+    ) -> Result<FeeBumpDraftDto, CoreError> {
+        delegate!(self.bitcoin_prepare_fee_bump(txid, fee_rate_sat_per_vbyte))
+    }
+
+    /// Signs and broadcasts the reviewed fee bump `draft_id` exactly as it
+    /// was built. Fails as [`Self::bitcoin_confirm_send`] does, and with
+    /// `FeeBumpRefused` while a payment of the wallet has an unknown
+    /// outcome.
+    pub async fn bitcoin_confirm_fee_bump(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.bitcoin_confirm_fee_bump(draft_id))
+    }
+
     /// Builds, signs and broadcasts a send, and refuses, before signing, a
     /// fee above `max_fee_sat` (`FeeLimitExceeded`). A broadcast whose
     /// outcome is not known fails with `SubmissionUnknown`.

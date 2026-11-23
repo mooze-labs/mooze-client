@@ -78,14 +78,17 @@ impl<P: Platform> App<P> {
         Ok(urls.into_iter().map(|url| EsploraProbe::new(self.inner.platform.http(), url)).collect())
     }
 
-    /// The txids the wallet knows, or none when it is not connected.
+    /// The txids the wallet knows, or none when it is not connected. A
+    /// replaced transaction is listed too, but it proves no send: another
+    /// transaction spent its coins.
     async fn wallet_txids(&self, chain: ChainId) -> BTreeSet<String> {
         let listed = match chain {
             ChainId::Bitcoin => self.bitcoin_transactions().await,
             ChainId::Liquid => self.liquid_transactions().await,
             _ => Ok(Vec::new()),
         };
-        listed.map(|txs| txs.into_iter().map(|t| t.id).collect()).unwrap_or_default()
+        let live = |t: &TransactionDto| t.status != StatusDto::Replaced;
+        listed.map(|txs| txs.into_iter().filter(live).map(|t| t.id).collect()).unwrap_or_default()
     }
 }
 
@@ -139,6 +142,53 @@ mod tests {
         assert_eq!(moved.len(), 1);
         assert_eq!(moved[0].state, OperationStateDto::Succeeded);
         assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_none());
+    }
+
+    fn bitcoin_row(id: &str, status: StatusDto) -> TransactionDto {
+        TransactionDto {
+            id: id.into(),
+            chain: ChainDto::Bitcoin,
+            direction: DirectionDto::Outgoing,
+            status,
+            amount_sat: 5_000,
+            fee_sat: 141,
+            timestamp_ms: 1,
+            confirmations: 0,
+            asset_id: None,
+            address: None,
+            label: None,
+            from_asset_id: None,
+            to_asset_id: None,
+            sent_amount_sat: None,
+            received_amount_sat: None,
+            source: None,
+            swap_lockup_tx_id: None,
+            swap_claim_tx_id: None,
+        }
+    }
+
+    // The history lists a send that another transaction replaced, but that
+    // row proves no send: only a live row, or a backend, does.
+    #[test]
+    fn a_replaced_row_in_the_history_is_no_proof_of_a_send() {
+        let (app, plat) = open_test_app();
+        block_on(app.bitcoin_connect(crate::testing::ABANDON.into())).unwrap();
+        let replaced = unknown_send(&plat, "t1");
+        let live = unknown_send(&plat, "t2");
+        block_on(app.bitcoin_register_external_broadcast(bitcoin_row("t1", StatusDto::Replaced))).unwrap();
+        block_on(app.bitcoin_register_external_broadcast(bitcoin_row("t2", StatusDto::Pending))).unwrap();
+        for txid in ["t1", "t2"] {
+            for base in [BLOCKSTREAM, MEMPOOL] {
+                plat.http.on_json(HttpMethod::Get, &format!("{base}/tx/{txid}/status"), 404, json!({}));
+            }
+        }
+
+        let moved = block_on(app.ops_check(ChainDto::Bitcoin)).unwrap();
+
+        assert_eq!(moved.iter().map(|o| o.local_id.as_str()).collect::<Vec<_>>(), [live.as_str()]);
+        let ops = block_on(app.ops_list()).unwrap();
+        let state = |id: &str| ops.iter().find(|o| o.local_id == id).unwrap().state;
+        assert_eq!((state(&replaced), state(&live)), (OperationStateDto::Unknown, OperationStateDto::Succeeded));
     }
 
     #[test]

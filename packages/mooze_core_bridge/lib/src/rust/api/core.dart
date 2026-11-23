@@ -75,6 +75,12 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Chain tip height.
   Future<int> bitcoinBlockHeight();
 
+  /// Signs and broadcasts the reviewed fee bump `draft_id` exactly as it
+  /// was built. Fails as [`Self::bitcoin_confirm_send`] does, and with
+  /// `FeeBumpRefused` while a payment of the wallet has an unknown
+  /// outcome.
+  Future<BroadcastResultDto> bitcoinConfirmFeeBump({required String draftId});
+
   /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
   /// built: same coins, same amount, same fee. A draft that expired, that
   /// another wallet or run built, or whose coins are spent or reserved
@@ -99,6 +105,14 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// `invalidInput`: no Bitcoin send is built at an implicit rate.
   Future<FeeEstimateDto> bitcoinEstimateFee({required SendRequestDto request});
 
+  /// What a fee bump of the unconfirmed send `txid` starts from: its fee
+  /// and rate, the lowest rate a bump may pay, and the change that pays
+  /// the extra fee. Fails with `FeeBumpRefused` when the wallet does not
+  /// bump it: unknown, confirmed, not replaceable (BIP125), not a send of
+  /// this wallet, a peg-in funding, or one whose change a later send
+  /// already spends.
+  Future<FeeBumpQuoteDto> bitcoinFeeBumpQuote({required String txid});
+
   /// Fee rates in sat/vB of the wallet's own chain backend (the Electrum
   /// servers or the user's node). The fallback when the public fee APIs
   /// fail. Fails when the backend is unreachable or has no rate for one
@@ -111,6 +125,17 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Next receive address with no history. Reveals up to it and persists.
   Future<NextUnusedAddressDto> bitcoinNextUnusedAddress();
+
+  /// Builds a fee bump of `txid` for review: the same recipients and
+  /// amounts from the same coins, at `fee_rate_sat_per_vbyte`, the extra
+  /// fee taken from the change. The wallet keeps the unsigned transaction,
+  /// for ten minutes, until [`Self::bitcoin_confirm_fee_bump`] signs it.
+  /// Fails with `FeeBumpRefused` (the reason ends the message), or
+  /// `invalidInput` for a rate out of bounds.
+  Future<FeeBumpDraftDto> bitcoinPrepareFeeBump({
+    required String txid,
+    required double feeRateSatPerVbyte,
+  });
 
   /// Builds a send for review. The wallet keeps the unsigned transaction,
   /// for ten minutes, until [`Self::bitcoin_confirm_send`] signs it. The

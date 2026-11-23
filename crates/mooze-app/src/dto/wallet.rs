@@ -59,6 +59,9 @@ pub enum StatusDto {
     Pending,
     Confirmed,
     Failed,
+    /// Another transaction spent its coins, such as a fee bump of it. It
+    /// moved no money.
+    Replaced,
 }
 
 /// Backend that produced a transaction record.
@@ -110,6 +113,7 @@ impl From<&d::Transaction> for TransactionDto {
                 d::TransactionStatus::Pending => StatusDto::Pending,
                 d::TransactionStatus::Confirmed => StatusDto::Confirmed,
                 d::TransactionStatus::Failed => StatusDto::Failed,
+                d::TransactionStatus::Replaced => StatusDto::Replaced,
             },
             amount_sat: t.amount_sat,
             fee_sat: t.fee_sat,
@@ -150,6 +154,7 @@ impl From<&TransactionDto> for d::Transaction {
                 StatusDto::Pending => d::TransactionStatus::Pending,
                 StatusDto::Confirmed => d::TransactionStatus::Confirmed,
                 StatusDto::Failed => d::TransactionStatus::Failed,
+                StatusDto::Replaced => d::TransactionStatus::Replaced,
             },
             dto.amount_sat,
             dto.fee_sat,
@@ -200,6 +205,7 @@ impl From<&d::TransactionEvent> for TransactionEventDto {
             d::TransactionStatus::Pending => StatusDto::Pending,
             d::TransactionStatus::Confirmed => StatusDto::Confirmed,
             d::TransactionStatus::Failed => StatusDto::Failed,
+            d::TransactionStatus::Replaced => StatusDto::Replaced,
         };
         Self {
             kind: match e.kind {
@@ -417,6 +423,80 @@ impl From<&d::SendDraft> for SendDraftDto {
             drain: s.drain,
             inputs: s.inputs.clone(),
             expires_at_ms: s.expires_at_ms,
+        }
+    }
+}
+
+/// What a fee bump of one unconfirmed Bitcoin send starts from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct FeeBumpQuoteDto {
+    pub txid: String,
+    /// The address of the first recipient.
+    pub destination: String,
+    /// What the recipients receive. A bump keeps it.
+    pub amount_sat: u64,
+    pub fee_sat: u64,
+    pub vsize: u64,
+    pub fee_rate_sat_per_vbyte: f64,
+    /// The lowest rate a bump may pay, in tenths of a sat/vB.
+    pub min_fee_rate_sat_per_vbyte: f64,
+    /// The change the extra fee comes from; 0 without change.
+    pub change_sat: u64,
+    /// The highest rate the change can pay; `None` without change.
+    pub max_fee_rate_sat_per_vbyte: Option<f64>,
+}
+
+impl From<&w::fee_bump::FeeBumpQuote> for FeeBumpQuoteDto {
+    fn from(q: &w::fee_bump::FeeBumpQuote) -> Self {
+        Self {
+            txid: q.txid.clone(),
+            destination: q.destination.clone(),
+            amount_sat: q.amount_sat,
+            fee_sat: q.fee_sat,
+            vsize: q.vsize,
+            fee_rate_sat_per_vbyte: q.fee_rate_sat_per_vb,
+            min_fee_rate_sat_per_vbyte: q.min_fee_rate_sat_per_vb,
+            change_sat: q.change_sat,
+            max_fee_rate_sat_per_vbyte: q.max_fee_rate_sat_per_vb,
+        }
+    }
+}
+
+/// A fee bump built for review. Confirming `draft_id` signs exactly this
+/// transaction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct FeeBumpDraftDto {
+    pub draft_id: String,
+    /// The transaction the bump replaces.
+    pub replaces_txid: String,
+    pub destination: String,
+    /// What the recipients receive: the same as before the bump.
+    pub amount_sat: u64,
+    /// The fee of the transaction it replaces.
+    pub original_fee_sat: u64,
+    /// The fee of the bump.
+    pub fee_sat: u64,
+    pub fee_rate_sat_per_vbyte: f64,
+    /// The coins it spends, as `txid:vout`: those of the transaction it
+    /// replaces.
+    pub inputs: Vec<String>,
+    pub expires_at_ms: u64,
+}
+
+impl From<&w::fee_bump::FeeBumpDraft> for FeeBumpDraftDto {
+    fn from(d: &w::fee_bump::FeeBumpDraft) -> Self {
+        Self {
+            draft_id: d.draft_id.clone(),
+            replaces_txid: d.replaces_txid.clone(),
+            destination: d.destination.clone(),
+            amount_sat: d.amount_sat,
+            original_fee_sat: d.original_fee_sat,
+            fee_sat: d.fee_sat,
+            fee_rate_sat_per_vbyte: d.fee_rate_sat_per_vb,
+            inputs: d.inputs.clone(),
+            expires_at_ms: d.expires_at_ms,
         }
     }
 }

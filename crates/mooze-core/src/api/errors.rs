@@ -45,6 +45,7 @@ pub fn classify_error(error: &Error) -> ErrorKind {
         | Error::FeeRateRequired
         | Error::InvalidFeeRate { .. }
         | Error::SwapPsetRejected { .. }
+        | Error::FeeBumpRefused { .. }
         | Error::Boot { .. }
         | Error::Protocol(_)
         | Error::InvalidInput(_)

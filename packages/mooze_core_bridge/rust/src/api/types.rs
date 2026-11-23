@@ -42,6 +42,10 @@ pub enum CoreErrorKind {
     /// the wallet changed, or a coin it spends is spent or reserved.
     /// Nothing was signed; the user reviews again.
     DraftStale,
+    /// The wallet does not bump the fee of this transaction, or not at this
+    /// rate. Nothing was signed. The message ends with the reason:
+    /// `fee bump refused: <reason>`.
+    FeeBumpRefused,
 }
 
 /// Error thrown on the Dart side by every failing bridge call.
@@ -75,6 +79,7 @@ impl From<mooze_app::AppError> for CoreError {
             Some("fee_changed") => Some(CoreErrorKind::FeeLimitExceeded),
             Some("amount_changed") => Some(CoreErrorKind::AmountChanged),
             Some("draft_stale") => Some(CoreErrorKind::DraftStale),
+            Some("fee_bump_refused") => Some(CoreErrorKind::FeeBumpRefused),
             _ => None,
         };
         let kind = tagged.unwrap_or(match e.code {
@@ -111,6 +116,12 @@ mod tests {
         assert_eq!(kind(E::FeeLimitExceeded { actual_sat: 300, max_sat: 200 }), CoreErrorKind::FeeLimitExceeded);
         assert_eq!(kind(E::AmountChanged { expected_sat: 100, actual_sat: 99 }), CoreErrorKind::AmountChanged);
         assert_eq!(kind(E::DraftStale { reason: "expired".into() }), CoreErrorKind::DraftStale);
+        let refused =
+            CoreError::from(E::FeeBumpRefused { reason: mooze_core::wallet::fee_bump::FeeBumpRefusal::NoChange });
+        assert_eq!(
+            (refused.kind, refused.message.as_str()),
+            (CoreErrorKind::FeeBumpRefused, "fee bump refused: no_change")
+        );
     }
 
     #[test]
