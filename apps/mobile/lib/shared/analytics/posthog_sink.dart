@@ -74,6 +74,9 @@ class PosthogSink implements AnalyticsSink {
     await _sdk.optOut();
     await _sdk.close();
   }
+
+  @override
+  Future<void> reset() => _sdk.reset();
 }
 
 class _InactiveSink implements AnalyticsSink {
@@ -82,4 +85,6 @@ class _InactiveSink implements AnalyticsSink {
   Future<void> capture(AnalyticsEvent event) async {}
   @override
   Future<void> stop() async {}
+  @override
+  Future<void> reset() async {}
 }

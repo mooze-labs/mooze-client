@@ -18,11 +18,23 @@ class MemoryConsent implements ConsentStore {
 class RecordingSink implements AnalyticsSink {
   final events = <AnalyticsEvent>[];
   bool stopped = false;
+  int resets = 0;
+
+  /// What [events] held at each reset.
+  final eventsAtReset = <int>[];
+  Object? resetError;
   @override
   Future<void> capture(AnalyticsEvent event) async => events.add(event);
   @override
   Future<void> stop() async {
     stopped = true;
+  }
+
+  @override
+  Future<void> reset() async {
+    if (resetError case final error?) throw error;
+    resets++;
+    eventsAtReset.add(events.length);
   }
 }
 
@@ -135,6 +147,103 @@ void main() {
     expect(await analytics.setEnabled(true), isFalse);
     expect(loads, 0);
     expect(analytics.enabled, isFalse);
+  });
+
+  group('identity reset', () {
+    test('resets the identity of the running SDK', () async {
+      final sink = RecordingSink();
+      final analytics = AnalyticsController(
+        configured: true,
+        store: MemoryConsent()..enabled = true,
+        load: (_) async => sink,
+      );
+      await analytics.start();
+      analytics.track(AnalyticsEvent.screen('wallet'));
+
+      await analytics.resetIdentity();
+
+      expect(sink.resets, 1);
+      expect(sink.eventsAtReset, [1]);
+    });
+
+    test('with collection off, loads no SDK to reset', () async {
+      var loads = 0;
+      final analytics = AnalyticsController(
+        configured: true,
+        store: MemoryConsent(),
+        load: (_) async {
+          loads++;
+          return RecordingSink();
+        },
+      );
+      await analytics.start();
+
+      await analytics.resetIdentity();
+
+      expect(loads, 0);
+    });
+
+    test('an opt-in starts a new identity before any event; a start with '
+        'the consent already given keeps the identity', () async {
+      final store = MemoryConsent();
+      final optedIn = RecordingSink();
+      final analytics = AnalyticsController(
+        configured: true,
+        store: store,
+        load: (_) async => optedIn,
+      );
+      await analytics.start();
+      await analytics.setEnabled(true);
+      analytics.track(AnalyticsEvent.screen('settings'));
+      expect(optedIn.eventsAtReset, [0]);
+      expect(optedIn.events, hasLength(1));
+
+      final restarted = RecordingSink();
+      final next = AnalyticsController(
+        configured: true,
+        store: store,
+        load: (_) async => restarted,
+      );
+      await next.start();
+      next.track(AnalyticsEvent.screen('wallet'));
+      expect(restarted.resets, 0);
+      expect(restarted.events, hasLength(1));
+    });
+
+    test('a failed reset is reported, and the next consent change still '
+        'works', () async {
+      final sink = RecordingSink();
+      final analytics = AnalyticsController(
+        configured: true,
+        store: MemoryConsent()..enabled = true,
+        load: (_) async => sink,
+      );
+      await analytics.start();
+      sink.resetError = StateError('sdk refused');
+
+      await expectLater(analytics.resetIdentity(), throwsStateError);
+
+      expect(await analytics.setEnabled(false), isTrue);
+      expect(analytics.error, isFalse);
+      expect(sink.stopped, isTrue);
+    });
+
+    test('an opt-in whose reset fails stops the SDK and collects '
+        'nothing', () async {
+      final sink = RecordingSink()..resetError = StateError('sdk refused');
+      final analytics = AnalyticsController(
+        configured: true,
+        store: MemoryConsent(),
+        load: (_) async => sink,
+      );
+
+      expect(await analytics.setEnabled(true), isFalse);
+      analytics.track(AnalyticsEvent.screen('wallet'));
+
+      expect(sink.stopped, isTrue);
+      expect(sink.events, isEmpty);
+      expect(analytics.enabled, isFalse);
+    });
   });
 
   test('event allowlist drops arbitrary properties and values', () {

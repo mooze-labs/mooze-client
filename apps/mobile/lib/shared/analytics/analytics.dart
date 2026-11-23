@@ -10,6 +10,9 @@ abstract interface class ConsentStore {
 abstract interface class AnalyticsSink {
   Future<void> capture(AnalyticsEvent event);
   Future<void> stop();
+
+  /// Starts a new anonymous identity.
+  Future<void> reset();
 }
 
 /// Owns consent; SDK dependencies stay behind the injected sink.
@@ -77,6 +80,17 @@ class AnalyticsController extends ChangeNotifier {
           if (!_enabled) return;
           bool allowed() => _enabled && _requested && revision == _revision;
           final sink = await _load(allowed);
+          // An opt-in starts a new identity: the next events cannot be
+          // linked to the ones sent before collection was turned off, or
+          // before a wallet was deleted while it was off.
+          if (persist == true && allowed()) {
+            try {
+              await sink.reset();
+            } catch (_) {
+              await sink.stop();
+              rethrow;
+            }
+          }
           if (allowed()) {
             _sink = sink;
           } else {
@@ -96,6 +110,17 @@ class AnalyticsController extends ChangeNotifier {
           }
         });
     return _transition;
+  }
+
+  /// Starts a new anonymous identity, so the next events cannot be linked
+  /// to the ones sent before, as when the wallet is deleted. With
+  /// collection off no SDK runs: the next opt-in starts a new identity.
+  /// Throws if the SDK fails to reset.
+  Future<void> resetIdentity() {
+    final reset = _transition.then((_) => _sink?.reset());
+    // A failed reset must not fail the next consent change.
+    _transition = reset.catchError((Object _) {});
+    return reset;
   }
 
   void track(AnalyticsEvent event) {
