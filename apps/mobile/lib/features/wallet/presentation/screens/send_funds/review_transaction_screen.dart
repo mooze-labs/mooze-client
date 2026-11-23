@@ -2,7 +2,6 @@ import 'package:mooze_mobile/shared/analytics/events.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 // Phase 2.3.3: hide V2's `balanceProvider` to avoid colliding with the
 // legacy `balanceProvider(Asset asset)` family this screen uses
@@ -14,7 +13,6 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_vi
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
-import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
@@ -35,7 +33,7 @@ import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
 import '../../providers/outgoing_operations_provider.dart';
-import '../../providers/wallet_provider.dart';
+import '../../providers/send_execution_provider.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
 import '../../widgets/send_funds/send_quote_line.dart';
 import 'send_outcome_unknown_screen.dart';
@@ -170,61 +168,69 @@ class _ReviewTransactionScreenState
       Blockchain.liquid => NetworkType.liquid,
     };
 
-    return SendFlowScaffold(
-      title: isDrainTransaction ? t.wallet_send_all_title : t.wallet_send_title,
-      bottomAction: SlideToConfirmButton(
-        text: t.common_confirm,
-        isLoading: _isConfirming,
-        // A send of this wallet with an unknown outcome could be spent a
-        // second time: the slide stays off until the core settles it.
-        isEnabled: !blocked,
-        onSlideComplete: () {
-          if (!blocked) _confirmTransaction(context, ref, psbt);
-        },
-      ),
-      children: [
-        if (isDrainTransaction) ...[
-          SendNotice(
-            icon: PixIcons.info,
-            tone: PixTone.warning,
-            message: t.wallet_send_all_info,
+    // No leaving while the broadcast runs: the system back, the swipe and
+    // the app bar back all stay on this screen until the outcome is known.
+    return PopScope(
+      canPop: !_isConfirming,
+      child: SendFlowScaffold(
+        canLeave: !_isConfirming,
+        title: isDrainTransaction
+            ? t.wallet_send_all_title
+            : t.wallet_send_title,
+        bottomAction: SlideToConfirmButton(
+          text: t.common_confirm,
+          isLoading: _isConfirming,
+          // A send of this wallet with an unknown outcome could be spent a
+          // second time: the slide stays off until the core settles it.
+          isEnabled: !blocked,
+          onSlideComplete: () {
+            if (!blocked) _confirmTransaction(context, ref, psbt);
+          },
+        ),
+        children: [
+          if (isDrainTransaction) ...[
+            SendNotice(
+              icon: PixIcons.info,
+              tone: PixTone.warning,
+              message: t.wallet_send_all_info,
+            ),
+            const SizedBox(height: 24),
+          ],
+          _HeroAmount(
+            psbt: psbt,
+            isDrain: isDrainTransaction,
+            currencySymbol: currencySymbol,
+          ),
+          const SizedBox(height: 28),
+          SendRecipient(
+            label: t.wallet_send_destination_address,
+            address: psbt.destination,
+            network: networkType,
           ),
           const SizedBox(height: 24),
-        ],
-        _HeroAmount(
-          psbt: psbt,
-          isDrain: isDrainTransaction,
-          currencySymbol: currencySymbol,
-        ),
-        const SizedBox(height: 28),
-        SendRecipient(
-          label: t.wallet_send_destination_address,
-          address: psbt.destination,
-          network: networkType,
-        ),
-        const SizedBox(height: 24),
-        SendSummaryPanel(
-          rows: [
-            SendSummaryRow(
-              label: t.wallet_send_network_fee,
-              value: _formatNetworkFee(context, psbt.networkFees, psbt.asset),
-              detail: _FeeFiatLine(
-                networkFees: psbt.networkFees,
-                bitcoinPrice: bitcoinPrice,
-                currencySymbol: currencySymbol,
+          SendSummaryPanel(
+            rows: [
+              SendSummaryRow(
+                label: t.wallet_send_network_fee,
+                value: _formatNetworkFee(context, psbt.networkFees, psbt.asset),
+                detail: _FeeFiatLine(
+                  networkFees: psbt.networkFees,
+                  bitcoinPrice: bitcoinPrice,
+                  currencySymbol: currencySymbol,
+                ),
               ),
+            ],
+          ),
+          if (validationState.errors.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            SendNotice(
+              icon: PixIcons.warning,
+              tone: PixTone.negative,
+              message: t.wallet_send_dust_warning,
             ),
           ],
-        ),
-        if (validationState.errors.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          SendNotice(
-            icon: PixIcons.warning,
-            tone: PixTone.negative,
-            message: t.wallet_send_dust_warning,
-          ),
         ],
-      ],
+      ),
     );
   }
 
@@ -269,19 +275,12 @@ class _ReviewTransactionScreenState
     var outcomeReported = false;
 
     try {
-      _log.debug(_tag, 'Fetching wallet controller to broadcast transaction');
-      final walletControllerResult = await ref.read(
-        walletControllerProvider.future,
-      );
-
-      final Either<WalletError, Transaction> result =
-          await walletControllerResult.fold((error) async {
-            _log.error(
-              _tag,
-              'Wallet controller unavailable: ${error.description}',
-            );
-            return Left(error);
-          }, (controller) => controller.confirmTransaction(psbt: psbt).run());
+      // The broadcast runs in a provider: its outcome survives this screen.
+      final execution = ref.read(sendExecutionProvider.notifier);
+      final result = await execution.run(psbt);
+      // Gone meanwhile: the root listener shows the outcome.
+      if (!mounted) return;
+      execution.markHandled();
 
       outcomeReported = true;
       result.fold(

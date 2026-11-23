@@ -28,6 +28,7 @@ import 'package:mooze_mobile/shared/storage/mnemonic_prefetch.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 
 void main() async {
   BootTracer.start();
@@ -111,43 +112,46 @@ class _MyAppState extends ConsumerState<MyApp> {
     return LevelChangeListener(
       child: AppForegroundObserver(
         child: TransactionStatusListener(
-          child: PixStatusListener(
-            child: MaterialApp.router(
-              title: 'Mooze',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.lightTheme(context),
-              darkTheme: AppTheme.darkTheme(context),
-              themeMode: themeMode,
-              locale: locale,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              localeResolutionCallback: (deviceLocale, supported) {
-                if (deviceLocale != null) {
-                  for (final l in supported) {
-                    if (l.languageCode == deviceLocale.languageCode) return l;
+          // Shows the outcome of a send whose review went away first.
+          child: SendOutcomeListener(
+            child: PixStatusListener(
+              child: MaterialApp.router(
+                title: 'Mooze',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.lightTheme(context),
+                darkTheme: AppTheme.darkTheme(context),
+                themeMode: themeMode,
+                locale: locale,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                localeResolutionCallback: (deviceLocale, supported) {
+                  if (deviceLocale != null) {
+                    for (final l in supported) {
+                      if (l.languageCode == deviceLocale.languageCode) return l;
+                    }
                   }
-                }
-                return const Locale('en');
-              },
-              routerConfig: router,
-              // The session lock lives above the router, not inside it: stacking
-              // it over the navigator keeps the current screen mounted, so the
-              // lock clears back to exactly where the user was, with no route
-              // push/pop. The gate collapses to nothing while unlocked.
-              //
-              // The native cover of iOS hides the app as it leaves the
-              // foreground, before the snapshot of the app switcher and the
-              // screen turning off, which the shield of Flutter may miss.
-              builder: (context, navigator) {
-                return NativePrivacyCoverBridge(
-                  child: Stack(
-                    children: [
-                      navigator ?? const SizedBox.shrink(),
-                      const SessionLockGate(),
-                    ],
-                  ),
-                );
-              },
+                  return const Locale('en');
+                },
+                routerConfig: router,
+                // The session lock lives above the router, not inside it: stacking
+                // it over the navigator keeps the current screen mounted, so the
+                // lock clears back to exactly where the user was, with no route
+                // push/pop. The gate collapses to nothing while unlocked.
+                //
+                // The native cover of iOS hides the app as it leaves the
+                // foreground, before the snapshot of the app switcher and the
+                // screen turning off, which the shield of Flutter may miss.
+                builder: (context, navigator) {
+                  return NativePrivacyCoverBridge(
+                    child: Stack(
+                      children: [
+                        navigator ?? const SizedBox.shrink(),
+                        const SessionLockGate(),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

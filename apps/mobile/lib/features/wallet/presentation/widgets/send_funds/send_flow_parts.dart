@@ -37,12 +37,17 @@ class SendFlowScaffold extends StatelessWidget {
     this.subtitle,
     this.appBarActions,
     this.bottomAction,
+    this.canLeave = true,
   });
 
   final String title;
   final String? subtitle;
   final List<Widget> children;
   final List<Widget>? appBarActions;
+
+  /// Whether the app bar shows its back button. A screen that must not be
+  /// left, for example while a broadcast runs, turns it off.
+  final bool canLeave;
 
   /// Main action of the screen, pinned above the bottom edge.
   final Widget? bottomAction;
@@ -53,7 +58,10 @@ class SendFlowScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: BackdropAppBar(actions: appBarActions),
+      appBar: BackdropAppBar(
+        actions: appBarActions,
+        automaticallyImplyLeading: canLeave,
+      ),
       body: Stack(
         children: [
           const Positioned.fill(child: AppBackdrop()),
