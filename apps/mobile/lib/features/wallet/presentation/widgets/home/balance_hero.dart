@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/features/wallet/domain/entities/portfolio_total.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/data_refresh_trigger.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_period.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/portfolio_history_provider.dart';
@@ -16,6 +17,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_total
 import 'package:mooze_mobile/features/wallet/presentation/widgets/expanding_glass_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/percentage_variation_display.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/values_to_receive_provider.dart';
@@ -30,6 +32,12 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// The mask has a fixed length, so it does not show the size of the balance.
 const String balanceMask = '••••••';
 
+/// Shown in place of the digits of a total that has no figure.
+const String unavailableDigits = '—';
+
+/// Marks a figure that leaves out held assets.
+const String approximateMark = '≈';
+
 /// A total balance split into the parts that the hero styles differently.
 @immutable
 class BalanceAmount {
@@ -39,7 +47,19 @@ class BalanceAmount {
     this.suffix = '',
     required this.value,
     this.format,
-  });
+    this.missingAssets = const [],
+  }) : hasFigure = true;
+
+  /// A total that values none of the held assets: the unit and a dash,
+  /// never a zero.
+  const BalanceAmount.unavailable({
+    this.prefix = '',
+    this.suffix = '',
+    required this.missingAssets,
+  }) : digits = unavailableDigits,
+       value = 0,
+       format = null,
+       hasFigure = false;
 
   /// Currency symbol before the digits, for example "R$".
   final String prefix;
@@ -57,6 +77,14 @@ class BalanceAmount {
   /// uses it for the values between 0 and [value]. Null disables the
   /// count-up.
   final String Function(double value)? format;
+
+  /// Held assets the total leaves out because their price is unavailable.
+  final List<Asset> missingAssets;
+
+  /// False for [BalanceAmount.unavailable].
+  final bool hasFigure;
+
+  bool get isPartial => missingAssets.isNotEmpty;
 
   String get fullText =>
       [prefix, digits, suffix].where((part) => part.isNotEmpty).join(' ');
@@ -97,31 +125,37 @@ class BalanceHero extends ConsumerWidget {
       case WalletDisplayMode.fiat:
         amount = _toAmount(
           ref.watch(totalWalletValueProvider),
-          (value) => BalanceAmount(
+          prefix: currencyIcon,
+          (value, missing) => BalanceAmount(
             prefix: currencyIcon,
             digits: numberFormat.format(value),
             value: value,
             format: numberFormat.format,
+            missingAssets: missing,
           ),
         );
       case WalletDisplayMode.bitcoin:
         amount = _toAmount(
           ref.watch(totalWalletBitcoinProvider),
-          (value) => BalanceAmount(
+          suffix: 'BTC',
+          (value, missing) => BalanceAmount(
             digits: value.toStringAsFixed(8),
             suffix: 'BTC',
             value: value,
             format: (count) => count.toStringAsFixed(8),
+            missingAssets: missing,
           ),
         );
       case WalletDisplayMode.satoshis:
         amount = _toAmount(
           ref.watch(totalWalletSatoshisProvider),
-          (value) => BalanceAmount(
+          suffix: 'sats',
+          (value, missing) => BalanceAmount(
             digits: SatsInputFormatter.formatValue(value.toInt()),
             suffix: value == BigInt.one ? 'sat' : 'sats',
             value: value.toDouble(),
             format: (count) => SatsInputFormatter.formatValue(count.round()),
+            missingAssets: missing,
           ),
         );
     }
@@ -150,13 +184,27 @@ class BalanceHero extends ConsumerWidget {
     );
   }
 
-  /// Maps a provider value to an amount. A failed value maps to null.
-  AsyncValue<BalanceAmount?> _toAmount<T>(
-    AsyncValue<Either<String, T>> value,
-    BalanceAmount Function(T value) format,
-  ) {
+  /// Maps a provider value to an amount. A failed value maps to null. A
+  /// total without a figure keeps the unit, [prefix] or [suffix], and shows
+  /// no number.
+  AsyncValue<BalanceAmount?> _toAmount<T extends Object>(
+    AsyncValue<Either<String, PortfolioTotal<T>>> value,
+    BalanceAmount Function(T value, List<Asset> missing) format, {
+    String prefix = '',
+    String suffix = '',
+  }) {
     return value.whenData(
-      (either) => either.fold((_) => null, (total) => format(total)),
+      (either) => either.fold((_) => null, (total) {
+        final figure = total.value;
+        if (figure == null) {
+          return BalanceAmount.unavailable(
+            prefix: prefix,
+            suffix: suffix,
+            missingAssets: total.missingAssets,
+          );
+        }
+        return format(figure, total.missingAssets);
+      }),
     );
   }
 
@@ -188,6 +236,7 @@ class BalanceHero extends ConsumerWidget {
 /// - Price update: [AnimatedAmount] on the digits only.
 /// - Visibility: cross-fade between digits and mask over
 ///   [Motion.durationFast].
+/// - Note of a partial total: grows and shrinks over [Motion.durationFast].
 ///
 /// Reduced motion removes all of these animations.
 class BalanceHeroView extends StatefulWidget {
@@ -304,6 +353,7 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
           ],
         ),
         _buildAmount(context, t),
+        _buildPartialNote(context, t),
         const SizedBox(height: 8),
         _buildVariation(context),
       ],
@@ -331,7 +381,14 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
         child: SkeletonBox(width: 200, height: 44, radius: 12),
       );
     } else if (amount.valueOrNull case final value?) {
-      semanticsValue = isHidden ? t.wallet_balance_hidden : value.fullText;
+      // Hidden, the balance does not even tell whether it is partial.
+      semanticsValue = isHidden
+          ? t.wallet_balance_hidden
+          : [
+              if (value.hasFigure) value.fullText,
+              if (value.isPartial) _partialText(t, value),
+            ].join(', ');
+      final approximate = value.isPartial && value.hasFigure && !isHidden;
       content = FittedBox(
         key: const ValueKey('data'),
         fit: BoxFit.scaleDown,
@@ -341,6 +398,10 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
+            if (approximate) ...[
+              Text(approximateMark, style: mutedStyle),
+              const SizedBox(width: 8),
+            ],
             if (value.prefix.isNotEmpty) ...[
               Text(value.prefix, style: mutedStyle),
               const SizedBox(width: 8),
@@ -402,6 +463,53 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
       ),
     );
   }
+
+  /// Names the held assets that a partial total leaves out. A hidden
+  /// balance shows no note.
+  Widget _buildPartialNote(BuildContext context, AppLocalizations t) {
+    final value = amount.valueOrNull;
+    final Widget note;
+    if (value == null || !value.isPartial || isHidden) {
+      note = const SizedBox.shrink();
+    } else {
+      note = Padding(
+        padding: const EdgeInsets.only(top: 4),
+        // The amount reads the note with the figure.
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 14,
+                color: context.appColors.warning,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  _partialText(t, value),
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AnimatedSize(
+      duration: Motion.of(context, Motion.durationFast),
+      curve: Motion.curveMove,
+      alignment: AlignmentDirectional.topStart,
+      child: note,
+    );
+  }
+
+  static String _partialText(AppLocalizations t, BalanceAmount value) =>
+      t.wallet_balance_partial(
+        value.missingAssets.map((asset) => asset.ticker).join(', '),
+      );
 
   Widget _buildVariation(BuildContext context) {
     final Widget chip;

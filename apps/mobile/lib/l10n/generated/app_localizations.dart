@@ -9088,6 +9088,12 @@ abstract class AppLocalizations {
   /// **'Alterar unidade'**
   String get wallet_balance_change_unit_hint;
 
+  /// Under a wallet total that leaves out held assets whose price is unavailable. assets lists their tickers, for example "USDT, Depix".
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem {assets}: preço indisponível'**
+  String wallet_balance_partial(String assets);
+
   /// No description provided for @wallet_amount_hidden.
   ///
   /// In pt, this message translates to:

@@ -1744,6 +1744,7 @@
   "wallet_balance_hide": "Hide balance",
   "wallet_balance_hidden": "Balance hidden",
   "wallet_balance_change_unit_hint": "Change unit",
+  "wallet_balance_partial": "Excluding {assets}: price unavailable",
   "wallet_amount_hidden": "Amount hidden",
   "wallet_tx_sent": "Sent {ticker}",
   "wallet_tx_received": "Received {ticker}",
