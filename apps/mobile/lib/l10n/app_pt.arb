@@ -222,6 +222,8 @@
   "screenshot_blocked_message": "Esta tela contém informações sensíveis da sua carteira e não pode ser capturada.",
   "screenshot_blocked_warning": "Para sua segurança, nunca tire capturas de tela da sua frase de recuperação (seed phrase). Qualquer pessoa com acesso à sua frase de recuperação pode obter controle total da sua carteira.",
   "screenshot_blocked_acknowledge": "Entendi",
+  "screen_protection_failed_title": "Não foi possível proteger a tela",
+  "screen_protection_failed_message": "O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.",
   "seed_reveal": "Toque para revelar",
   "seed_hide": "Ocultar frase",
   "seed_view_words": "Palavras",

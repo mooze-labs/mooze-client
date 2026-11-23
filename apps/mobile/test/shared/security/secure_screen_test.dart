@@ -3,8 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 import 'package:mooze_mobile/shared/security/secure_screen.dart';
+import 'package:mooze_mobile/themes/app_extra_colors.dart';
 
 const _channel = MethodChannel('com.flutterplaza.no_screenshot_methods');
+
+/// The screen waiting for protection paints the app backdrop, which reads
+/// the colors of the app theme.
+final _theme = ThemeData.dark().copyWith(
+  extensions: const [AppExtraColors.dark],
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -14,10 +21,10 @@ void main() {
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async => true);
-    // Reset synchronously (don't await): the controller's plugin-call queue
-    // never completes inside a FakeAsync test zone, so awaiting it here would
-    // deadlock on the prior test's leaked call. The assertions read the
-    // synchronous refcount, which reset() zeroes immediately.
+    // Reset synchronously (don't await): a queue started here never moves
+    // inside the FakeAsync zone of the test. The assertions read the
+    // synchronous refcount, which reset() zeroes immediately; a test that
+    // needs the platform's answer resets again in its own zone.
     controller.reset();
   });
 
@@ -28,8 +35,10 @@ void main() {
 
   testWidgets('mounting SecureScreen claims protection, disposing releases it',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: SecureScreen(child: Text('secret', textDirection: TextDirection.ltr)),
+    await tester.pumpWidget(MaterialApp(
+      theme: _theme,
+      home: const SecureScreen(
+          child: Text('secret', textDirection: TextDirection.ltr)),
     ));
     expect(controller.isProtected, true);
     expect(controller.activeCount, 1);
@@ -43,13 +52,21 @@ void main() {
 
   testWidgets('overlapping secure screens keep protection until the last unmounts',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: SecureScreen(
+    controller.reset();
+    await tester.pumpWidget(MaterialApp(
+      theme: _theme,
+      home: const SecureScreen(
         child: SecureScreen(
           child: Text('nested', textDirection: TextDirection.ltr),
         ),
       ),
     ));
+    // The inner screen is built once the outer one is protected.
+    expect(controller.activeCount, 1);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    expect(find.text('nested'), findsOneWidget);
     expect(controller.activeCount, 2);
     expect(controller.isProtected, true);
 

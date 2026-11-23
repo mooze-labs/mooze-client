@@ -535,6 +535,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get screenshot_blocked_acknowledge => 'Entendi';
 
   @override
+  String get screen_protection_failed_title =>
+      'Não foi possível proteger a tela';
+
+  @override
+  String get screen_protection_failed_message =>
+      'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.';
+
+  @override
   String get seed_reveal => 'Toque para revelar';
 
   @override
