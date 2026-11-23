@@ -56,7 +56,7 @@ import 'wallet_cleanup_hooks.dart';
 final clockProvider = Provider<Clock>((_) => const SystemClock());
 
 final loggerProvider = Provider<StructuredLogger>((_) {
-  return ConsoleStructuredLogger();
+  return ConsoleStructuredLogger.forBuild();
 });
 
 final platformInitializerProvider = Provider<PlatformInitializer>(
