@@ -139,18 +139,81 @@ impl<H: HttpClient> BitcoinFeeService<H> {
     }
 }
 
+/// Highest fee rate the core builds a transaction at, on either chain, in
+/// sat/vB.
+///
+/// It sits well above the peaks the Bitcoin fee market has reached so far,
+/// and above the app's own rate editor (up to 9,999 sat/vB), so no real
+/// rate meets it: a rate past it is a broken value, such as infinity or a
+/// rate in the wrong unit. What a send may cost is guarded by its reviewed
+/// fee, not by this bound. Liquid takes the same bound: its own rates are
+/// fractions of a sat/vB, but a host may pass it a rate picked for Bitcoin
+/// (a peg takes one rate for both directions).
+pub const MAX_FEE_RATE_SAT_PER_VB: f64 = 10_000.0;
+
+/// Bitcoin fee rate rules.
+pub mod bitcoin_fee_rate {
+    use crate::domain::ChainId;
+    use crate::{Error, Result};
+
+    /// Lowest rate, in sat/vB: the lowest that Bitcoin Core relays, from
+    /// version 29.1 (older nodes ask 1 sat/vB). Below it a transaction
+    /// never reaches a miner, and a rate that rounds to 0 sat/kwu would
+    /// pay no fee at all. The app's rate editor starts here.
+    pub const MIN_SAT_PER_VB: f64 = 0.1;
+    /// Highest rate, in sat/vB. See [`super::MAX_FEE_RATE_SAT_PER_VB`].
+    pub const MAX_SAT_PER_VB: f64 = super::MAX_FEE_RATE_SAT_PER_VB;
+
+    /// sat/vB to sat/kwu, the unit of BDK fee rates: 1 sat/vB is 250
+    /// sat/kwu.
+    ///
+    /// The rate goes to the nearest sat/kwu, so a fraction below 1 sat/vB
+    /// stays: 0.1 sat/vB is 25 sat/kwu. The bounds hold for that rounded
+    /// rate, the one the transaction is built at: 0.1 sat/vB converted
+    /// from an Electrum answer in BTC/kvB arrives as 0.09999999999999999.
+    ///
+    /// Fails with [`Error::InvalidFeeRate`] when the rate is not a number
+    /// or rounds outside [`MIN_SAT_PER_VB`] to [`MAX_SAT_PER_VB`].
+    pub fn to_sat_per_kwu(sat_per_vb: f64) -> Result<u64> {
+        let kwu = |rate: f64| (rate * 250.0).round();
+        let sat_per_kwu = kwu(sat_per_vb);
+        if (kwu(MIN_SAT_PER_VB)..=kwu(MAX_SAT_PER_VB)).contains(&sat_per_kwu) {
+            return Ok(sat_per_kwu as u64);
+        }
+        Err(Error::InvalidFeeRate {
+            chain: ChainId::Bitcoin,
+            reason: format!("{sat_per_vb} sat/vB; it must be from {MIN_SAT_PER_VB} to {MAX_SAT_PER_VB} sat/vB"),
+        })
+    }
+}
+
 /// Liquid fee rate rules.
 pub mod liquid_fee_rate {
+    use crate::domain::ChainId;
+    use crate::{Error, Result};
+
     /// Floor in sat/kvB.
     pub const MIN_SAT_PER_KVB: f64 = 100.0;
     /// Rate used when the caller gives none.
     pub const DEFAULT_SAT_PER_KVB: f64 = MIN_SAT_PER_KVB;
+    /// Highest rate, in sat/vB. See [`super::MAX_FEE_RATE_SAT_PER_VB`].
+    pub const MAX_SAT_PER_VB: f64 = super::MAX_FEE_RATE_SAT_PER_VB;
 
     /// sat/vB to sat/kvB, floored at [`MIN_SAT_PER_KVB`].
-    pub fn from_sat_per_vb(sat_per_vb: Option<f64>) -> f64 {
+    ///
+    /// Liquid rates are fractions of a sat/vB: the floor, 0.1 sat/vB, is
+    /// the lowest rate Liquid nodes relay and what Liquid sends pay, so a
+    /// positive rate below it is raised to it. Fails with
+    /// [`Error::InvalidFeeRate`] when the rate is not a number, not
+    /// positive, or above [`MAX_SAT_PER_VB`].
+    pub fn from_sat_per_vb(sat_per_vb: Option<f64>) -> Result<f64> {
         match sat_per_vb {
-            Some(v) if v.is_finite() && v > 0.0 => (v * 1000.0).max(MIN_SAT_PER_KVB),
-            _ => DEFAULT_SAT_PER_KVB,
+            None => Ok(DEFAULT_SAT_PER_KVB),
+            Some(v) if v > 0.0 && v <= MAX_SAT_PER_VB => Ok((v * 1000.0).max(MIN_SAT_PER_KVB)),
+            Some(v) => Err(Error::InvalidFeeRate {
+                chain: ChainId::Liquid,
+                reason: format!("{v} sat/vB; it must be above 0 and at most {MAX_SAT_PER_VB} sat/vB"),
+            }),
         }
     }
 
@@ -264,14 +327,45 @@ mod tests {
         }
     }
 
+    // NaN, -1, 0, infinity and 10^6 sat/vB are no fee rates: the wallets
+    // refuse them instead of building at them or at a rate of their own.
+    #[test]
+    fn bitcoin_fee_rate_bounds() {
+        use bitcoin_fee_rate::*;
+        for rate in [f64::NAN, -1.0, 0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, 1e6, 0.05, 10_000.5, 1e-9] {
+            let err = to_sat_per_kwu(rate).unwrap_err();
+            assert!(
+                matches!(err, crate::Error::InvalidFeeRate { chain: crate::domain::ChainId::Bitcoin, .. }),
+                "{rate}: {err:?}"
+            );
+        }
+        assert_eq!(
+            to_sat_per_kwu(f64::NAN).unwrap_err().to_string(),
+            "invalid Bitcoin fee rate: NaN sat/vB; it must be from 0.1 to 10000 sat/vB"
+        );
+        // The rates the app's editor takes, 0.1 to 9,999 sat/vB, all pass.
+        assert_eq!(to_sat_per_kwu(0.1).unwrap(), 25);
+        assert_eq!(to_sat_per_kwu(9_999.0).unwrap(), 2_499_750);
+        // 0.1 sat/vB from an Electrum answer of 0.000001 BTC/kvB.
+        assert_eq!(to_sat_per_kwu(0.000001 * 100_000.0).unwrap(), 25);
+        assert_eq!(to_sat_per_kwu(1.0).unwrap(), 250);
+        assert_eq!(to_sat_per_kwu(10_000.0).unwrap(), 2_500_000);
+    }
+
     #[test]
     fn liquid_fee_rate_floor() {
         use liquid_fee_rate::*;
-        assert_eq!(from_sat_per_vb(None), 100.0);
-        assert_eq!(from_sat_per_vb(Some(0.01)), 100.0);
-        assert_eq!(from_sat_per_vb(Some(-1.0)), 100.0);
-        assert_eq!(from_sat_per_vb(Some(f64::NAN)), 100.0);
-        assert_eq!(from_sat_per_vb(Some(0.25)), 250.0);
+        assert_eq!(from_sat_per_vb(None), Ok(100.0));
+        assert_eq!(from_sat_per_vb(Some(0.01)), Ok(100.0));
+        for rate in [f64::NAN, -1.0, 0.0, f64::INFINITY, 1e6, 10_000.5] {
+            let err = from_sat_per_vb(Some(rate)).unwrap_err();
+            assert!(
+                matches!(err, crate::Error::InvalidFeeRate { chain: crate::domain::ChainId::Liquid, .. }),
+                "{rate}: {err:?}"
+            );
+        }
+        assert_eq!(from_sat_per_vb(Some(0.25)), Ok(250.0));
+        assert_eq!(from_sat_per_vb(Some(10_000.0)), Ok(10_000_000.0));
         assert_eq!(to_sat_per_vb(250.0), 0.25);
     }
 

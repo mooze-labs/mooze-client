@@ -26,6 +26,10 @@ pub enum Error {
     /// transaction stuck. Nothing was built.
     #[error("a Bitcoin send needs a fee rate")]
     FeeRateRequired,
+    /// A fee rate that is not a number, not positive, or outside the
+    /// bounds of its chain (see [`crate::wallet::fees`]). Nothing was built.
+    #[error("invalid {chain:?} fee rate: {reason}")]
+    InvalidFeeRate { chain: ChainId, reason: String },
     /// A SideSwap PSET did not match the quote the user accepted, or the
     /// quote is not the accepted one any more. Nothing was signed.
     #[error("swap offer rejected: {reason}")]
