@@ -358,6 +358,12 @@ abstract class AppLocalizations {
   /// **'Sem conexão com a internet. Verifique sua conexão.'**
   String get error_no_internet;
 
+  /// No description provided for @error_server_timeout.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais para responder.'**
+  String get error_server_timeout;
+
   /// No description provided for @error_server_unavailable.
   ///
   /// In pt, this message translates to:
@@ -4089,6 +4095,24 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Gerando QR Code...'**
   String get pix_generating_qr;
+
+  /// No description provided for @pix_deposit_timeout.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais para responder. Tente de novo.'**
+  String get pix_deposit_timeout;
+
+  /// No description provided for @pix_deposit_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor demorou demais'**
+  String get pix_deposit_unknown_title;
+
+  /// No description provided for @pix_deposit_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.'**
+  String get pix_deposit_unknown_body;
 
   /// No description provided for @pix_processing_unavailable.
   ///

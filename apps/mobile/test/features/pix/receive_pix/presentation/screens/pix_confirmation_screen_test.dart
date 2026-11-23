@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/favorite_payers/domain/entities/favorite_p
 import 'package:mooze_mobile/features/favorite_payers/domain/repositories/favorite_payers_repository.dart';
 import 'package:mooze_mobile/features/favorite_payers/presentation/providers/favorite_payers_providers.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/controllers/pix_deposit_controller.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/asset_quote_provider.dart';
@@ -38,11 +39,11 @@ import '../../../../../support/pix_fee_fakes.dart';
 class _FakePixRepository extends Fake implements PixRepository {
   _FakePixRepository(this.result);
 
-  final Either<String, PixDeposit> result;
+  final Either<PixDepositFailure, PixDeposit> result;
   final requests = <({int amountInCents, String? taxIdNumber})>[];
 
   @override
-  TaskEither<String, PixDeposit> newDeposit(
+  TaskEither<PixDepositFailure, PixDeposit> newDeposit(
     int amountInCents, {
     String? address,
     Asset asset = Asset.depix,
@@ -267,7 +268,9 @@ void main() {
 
   testWidgets('a failed charge shows the error and gives the thumb back, so '
       'a new slide tries again', (tester) async {
-    final repository = _FakePixRepository(left('Falha simulada'));
+    final repository = _FakePixRepository(
+      left(const PixDepositFailure.failed('Falha simulada')),
+    );
     await open(tester, repository: repository);
 
     await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
@@ -288,6 +291,56 @@ void main() {
     await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
     await advance(tester, const Duration(seconds: 3));
     expect(repository.requests, hasLength(2));
+  });
+
+  testWidgets('a deposit request that timed out after it left tells that '
+      'the charge may exist, offers no retry and is never sent again', (
+    tester,
+  ) async {
+    final repository = _FakePixRepository(
+      left(const PixDepositFailure(PixDepositErrorCode.outcomeUnknown)),
+    );
+    await open(tester, repository: repository);
+
+    await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
+    await advance(tester, const Duration(seconds: 3));
+
+    expect(find.text(t.pix_deposit_unknown_title), findsOneWidget);
+    expect(find.text(t.pix_deposit_unknown_body), findsOneWidget);
+    expect(find.text(t.common_retry), findsNothing);
+    expect(find.text(t.pix_deposit_timeout), findsNothing);
+    expect(find.byType(PixQrScene), findsNothing);
+    expect(repository.requests, hasLength(1));
+
+    // Nothing sends it again while the user reads, nor after.
+    await advance(tester, const Duration(seconds: 40));
+    expect(repository.requests, hasLength(1));
+    await tester.tap(find.text(t.common_understood));
+    await advance(tester, const Duration(seconds: 1));
+    expect(find.text(t.pix_deposit_unknown_title), findsNothing);
+    expect(find.textContaining('payment'), findsNothing);
+    await advance(tester, const Duration(seconds: 10));
+    expect(repository.requests, hasLength(1));
+  });
+
+  testWidgets('a timeout before the request left says that the server took '
+      'too long', (tester) async {
+    final repository = _FakePixRepository(
+      left(
+        const PixDepositFailure(
+          PixDepositErrorCode.timeout,
+          message: 'O servidor demorou muito para responder. Tente novamente.',
+        ),
+      ),
+    );
+    await open(tester, repository: repository);
+
+    await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
+    await advance(tester, const Duration(seconds: 3));
+
+    expect(find.text(t.pix_deposit_timeout), findsOneWidget);
+    expect(find.text(t.pix_deposit_unknown_title), findsNothing);
+    expect(find.text(t.error_something_went_wrong), findsNothing);
   });
 
   testWidgets('the slide stays off while the amount is not valid', (

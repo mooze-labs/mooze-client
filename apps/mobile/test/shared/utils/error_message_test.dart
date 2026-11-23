@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart'
+    show CoreError, CoreErrorKind;
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/exceptions/user_friendly_exception.dart';
@@ -67,6 +69,36 @@ void main() {
     expect(
       humanizeError(ctx, UserFriendlyException(userMessage: 'Saldo insuficiente')),
       'Saldo insuficiente',
+    );
+  });
+
+  testWidgets('a timeout says that the server took too long, not that the '
+      'connection is lost', (tester) async {
+    await pump(tester);
+    expect(
+      humanizeError(
+        ctx,
+        const CoreError(kind: CoreErrorKind.timeout, message: 'timeout: x'),
+      ),
+      t.error_server_timeout,
+    );
+    expect(
+      humanizeError(
+        ctx,
+        DioException(
+          requestOptions: RequestOptions(path: '/'),
+          type: DioExceptionType.receiveTimeout,
+        ),
+      ),
+      t.error_server_timeout,
+    );
+    expect(t.error_server_timeout, 'The server took too long to answer.');
+    expect(
+      humanizeError(
+        ctx,
+        const CoreError(kind: CoreErrorKind.network, message: 'network: x'),
+      ),
+      isNot(t.error_server_timeout),
     );
   });
 
