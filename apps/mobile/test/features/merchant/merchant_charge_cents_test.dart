@@ -20,10 +20,12 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/pix_deposit_controller_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/pix_cpf_config.dart';
+import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/features/pix/shared/data/services/pix_onboarding_service.dart';
 import 'package:mooze_mobile/features/pix/shared/di/providers/pix_onboarding_service_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/security/device_integrity.dart';
 import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
@@ -31,6 +33,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/fake_core_sync_helpers.dart';
+import '../../support/device_check_fakes.dart';
 import '../../support/pix_fee_fakes.dart';
 
 /// Creates deposits that succeed, or fail with [failure], and keeps the
@@ -120,11 +123,14 @@ void main() {
     }
   }
 
-  /// Opens [home] with Merchant Mode, the Pix charge and the payment route.
+  /// Opens [home] with Merchant Mode, the Pix charge and the payment route,
+  /// on a device whose check is [device] (a debug build, clean, unless a
+  /// test says otherwise).
   Future<ProviderContainer> open(
     WidgetTester tester,
     Widget home, {
     required _FakePixRepository repository,
+    DeviceIntegrityCheck? device,
   }) async {
     tester.view.physicalSize = const Size(600, 1000) * 3;
     tester.view.devicePixelRatio = 3;
@@ -162,6 +168,7 @@ void main() {
           ),
           merchantModeRepositoryProvider.overrideWithValue(_MerchantMode()),
           productControllerProvider.overrideWith(_NoProducts.new),
+          if (device != null) deviceCheckOverride(device),
         ],
         child: MaterialApp.router(
           locale: const Locale('pt'),
@@ -323,6 +330,87 @@ void main() {
     await tester.tap(find.text(t.merchant_finalize_sale_button));
     await advance(tester, const Duration(seconds: 1));
     expect(find.byType(MerchantChargeScreen), findsNothing);
+  });
+
+  group('on a device where Pix is closed', () {
+    for (final device in closedDevices) {
+      testWidgets('a device flagged as $device sees why at the end of the '
+          'sale, and no charge leaves', (tester) async {
+        final repository = _FakePixRepository();
+        await open(
+          tester,
+          const MerchantModeScreen(),
+          repository: repository,
+          device: device.check(),
+        );
+        for (final key in ['2', '0', '0', '6']) {
+          await tester.tap(find.text(key).last);
+          await tester.pump();
+        }
+
+        await tester.tap(find.text(t.merchant_finalize_sale_button));
+        await advance(tester, const Duration(seconds: 1));
+
+        expect(find.byType(PixUnavailableSheet), findsOneWidget);
+        expect(find.text(t.pix_unavailable_title), findsOneWidget);
+        expect(find.text(device.reason(t)), findsOneWidget);
+        expect(find.byType(MerchantChargeScreen), findsNothing);
+        expect(repository.requests, isEmpty);
+
+        await tester.tap(find.text(t.common_understood));
+        await advance(tester, const Duration(seconds: 1));
+
+        // The sale stays, as typed.
+        expect(find.byType(PixUnavailableSheet), findsNothing);
+        expect(find.byType(MerchantModeScreen), findsOneWidget);
+        expect(find.text('20,06'), findsWidgets);
+        expect(repository.requests, isEmpty);
+      }, variant: TargetPlatformVariant.only(device.platform));
+    }
+
+    testWidgets('a clean device opens the charge', (tester) async {
+      final repository = _FakePixRepository();
+      await open(
+        tester,
+        const MerchantModeScreen(),
+        repository: repository,
+        device: fakeDeviceCheck(),
+      );
+      for (final key in ['2', '0', '0', '6']) {
+        await tester.tap(find.text(key).last);
+        await tester.pump();
+      }
+
+      await tester.tap(find.text(t.merchant_finalize_sale_button));
+      await advance(tester, const Duration(seconds: 1));
+
+      expect(find.byType(PixUnavailableSheet), findsNothing);
+      expect(find.byType(MerchantChargeScreen), findsOneWidget);
+      await chargeWithQrCode(tester);
+      expect(repository.requests, [2006]);
+    });
+
+    testWidgets('a debug build opens the charge on a rooted device', (
+      tester,
+    ) async {
+      final repository = _FakePixRepository();
+      await open(
+        tester,
+        const MerchantModeScreen(),
+        repository: repository,
+        device: fakeDeviceCheck(rooted: true, releaseMode: false),
+      );
+      for (final key in ['2', '0', '0', '6']) {
+        await tester.tap(find.text(key).last);
+        await tester.pump();
+      }
+
+      await tester.tap(find.text(t.merchant_finalize_sale_button));
+      await advance(tester, const Duration(seconds: 1));
+
+      expect(find.byType(PixUnavailableSheet), findsNothing);
+      expect(find.byType(MerchantChargeScreen), findsOneWidget);
+    });
   });
 
   test('the sale is the sum of its lines in cents', () {
