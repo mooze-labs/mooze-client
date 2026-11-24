@@ -169,6 +169,10 @@ fvm flutter run --flavor dev --dart-define-from-file=config/env/testnet.json
 - The core takes its Electrum servers, address formats and SideSwap endpoint (`wss://api-testnet.sideswap.io`) from the network. The send form accepts only addresses of that network.
 - Pix stays closed: it moves real reais and no staging backend exists yet. Bitcoin ↔ Liquid conversions are closed too: SideSwap runs no pegs on its testnet. Asset swaps (L-BTC ↔ USDt) work.
 - Regtest has no SideSwap and no public servers. The core points both chains at `tcp://127.0.0.1:60401` by default, so set the Bitcoin and Liquid node URLs in the app settings to your local Electrum servers. On an Android emulator, forward their ports with `adb reverse`.
+- The test suite runs on mainnet. To check a test-network build end to end, run its tests with the define:
+  ```bash
+  fvm flutter test --dart-define=MOOZE_NETWORK=testnet test/app/network/test_network_build_test.dart test/domain/entities/liquid_asset_ids_test.dart
+  ```
 
 ## Working on the Rust core
 
