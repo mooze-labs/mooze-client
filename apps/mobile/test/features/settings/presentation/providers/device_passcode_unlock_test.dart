@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_authorization_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,7 +23,12 @@ void main() {
 
   test('the choice is kept', () async {
     final c = await container({});
-    await c.read(devicePasscodeUnlockProvider.notifier).setAllowed(true);
+    final authorization = c
+        .read(securitySettingsAuthorizationProvider.notifier)
+        .issue();
+    await c
+        .read(devicePasscodeUnlockProvider.notifier)
+        .setAllowed(true, authorization: authorization);
     final again = await container({
       DevicePasscodeUnlockNotifier.prefsKey: true,
     });

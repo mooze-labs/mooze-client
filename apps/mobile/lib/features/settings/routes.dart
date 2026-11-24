@@ -54,6 +54,7 @@ final settingsRoutes = [
   GoRoute(
     path: '/settings/view-mnemonic',
     builder: (context, state) => SecureScreen(
+      mode: ProtectionMode.blockOnFailure,
       showSecurityNotice: true,
       child: ViewMnemonicScreen(mnemonic: state.extra as String),
     ),

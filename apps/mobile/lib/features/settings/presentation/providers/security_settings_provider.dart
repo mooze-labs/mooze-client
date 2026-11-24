@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/features/settings/domain/entities/security_settings_authorization.dart';
 import 'package:mooze_mobile/features/settings/domain/entities/session_lock_timeout.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_authorization_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 
 /// Security preferences, persisted via SharedPreferences and read synchronously
@@ -8,6 +10,24 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 /// consult these providers from inside lifecycle callbacks and must decide
 /// within a single frame. `sharedPreferencesProvider` is overridden at startup
 /// with an already-loaded instance, so the reads never block.
+///
+/// A change that lowers the protection writes only with a fresh
+/// [SecuritySettingsAuthorization], which it consumes: whoever holds the
+/// unlocked app for a moment cannot quietly open it for later. A change that
+/// raises the protection needs none. Each setter returns whether it wrote.
+
+/// Whether a change that [weakens] the protection may go ahead. Redeems
+/// [authorization] when it does weaken it.
+bool _mayChange(
+  Ref ref, {
+  required bool weakens,
+  required SecuritySettingsAuthorization? authorization,
+}) {
+  if (!weakens) return true;
+  return ref
+      .read(securitySettingsAuthorizationProvider.notifier)
+      .redeem(authorization);
+}
 
 /// Master switch for the session lock — "Use Biometric/PIN Lock". When off,
 /// returning to the foreground never requires re-authentication.
@@ -21,9 +41,18 @@ class SessionLockEnabledNotifier extends Notifier<bool> {
     return ref.read(sharedPreferencesProvider).getBool(_key) ?? true;
   }
 
-  Future<void> setEnabled(bool enabled) async {
+  /// Turning the lock off takes [authorization]; turning it on, nothing.
+  Future<bool> setEnabled(
+    bool enabled, {
+    SecuritySettingsAuthorization? authorization,
+  }) async {
+    final weakens = state && !enabled;
+    if (!_mayChange(ref, weakens: weakens, authorization: authorization)) {
+      return false;
+    }
     await ref.read(sharedPreferencesProvider).setBool(_key, enabled);
     state = enabled;
+    return true;
   }
 }
 
@@ -43,9 +72,18 @@ class PrivacyShieldEnabledNotifier extends Notifier<bool> {
     return ref.read(sharedPreferencesProvider).getBool(_key) ?? true;
   }
 
-  Future<void> setEnabled(bool enabled) async {
+  /// Turning the shield off takes [authorization]; turning it on, nothing.
+  Future<bool> setEnabled(
+    bool enabled, {
+    SecuritySettingsAuthorization? authorization,
+  }) async {
+    final weakens = state && !enabled;
+    if (!_mayChange(ref, weakens: weakens, authorization: authorization)) {
+      return false;
+    }
     await ref.read(sharedPreferencesProvider).setBool(_key, enabled);
     state = enabled;
+    return true;
   }
 }
 
@@ -62,11 +100,20 @@ class SessionLockTimeoutNotifier extends Notifier<SessionLockTimeout> {
     return SessionLockTimeout.fromPrefs(ref.read(sharedPreferencesProvider));
   }
 
-  Future<void> setTimeout(SessionLockTimeout timeout) async {
+  /// A longer timeout takes [authorization]; a shorter one, nothing.
+  Future<bool> setTimeout(
+    SessionLockTimeout timeout, {
+    SecuritySettingsAuthorization? authorization,
+  }) async {
+    final weakens = timeout.duration > state.duration;
+    if (!_mayChange(ref, weakens: weakens, authorization: authorization)) {
+      return false;
+    }
     await ref
         .read(sharedPreferencesProvider)
         .setString(SessionLockTimeout.prefsKey, timeout.storageValue);
     state = timeout;
+    return true;
   }
 }
 
@@ -89,9 +136,19 @@ class DevicePasscodeUnlockNotifier extends Notifier<bool> {
   bool build() =>
       ref.read(sharedPreferencesProvider).getBool(prefsKey) ?? false;
 
-  Future<void> setAllowed(bool allowed) async {
+  /// Allowing the device passcode takes [authorization]; refusing it,
+  /// nothing.
+  Future<bool> setAllowed(
+    bool allowed, {
+    SecuritySettingsAuthorization? authorization,
+  }) async {
+    final weakens = allowed && !state;
+    if (!_mayChange(ref, weakens: weakens, authorization: authorization)) {
+      return false;
+    }
     await ref.read(sharedPreferencesProvider).setBool(prefsKey, allowed);
     state = allowed;
+    return true;
   }
 }
 

@@ -34,12 +34,16 @@ class _MemoryKeyStore implements KeyStore {
 }
 
 class _Wallet implements MnemonicStore {
-  _Wallet(this.mnemonic);
+  _Wallet(this.mnemonic, {this.readError});
   final String? mnemonic;
 
+  /// The error of a read of the phrase; null lets the read through.
+  final String? readError;
+
   @override
-  TaskEither<String, Option<String>> getMnemonic() =>
-      TaskEither.right(Option.fromNullable(mnemonic));
+  TaskEither<String, Option<String>> getMnemonic() => readError != null
+      ? TaskEither.left(readError!)
+      : TaskEither.right(Option.fromNullable(mnemonic));
 
   @override
   TaskEither<String, Unit> saveMnemonic(String mnemonic) =>
@@ -292,7 +296,10 @@ void main() {
 
         // Spacing and case do not matter.
         final typed = '  ${_phrase.toUpperCase().replaceAll(' ', '   ')} ';
-        expect(await pins.recoverWithPhrase(typed, _Wallet(_phrase)), isTrue);
+        expect(
+          await pins.recoverWithPhrase(typed, _Wallet(_phrase)),
+          isA<PhraseAccepted>(),
+        );
 
         expect((await pins.status()).blocked, isFalse);
         expect(await pins.verify(_pin), isA<PinAccepted>());
@@ -305,13 +312,16 @@ void main() {
           'legal winner thank year wave sausage '
           'worth useful legal winner thank yellow';
 
-      expect(await pins.recoverWithPhrase(other, _Wallet(_phrase)), isFalse);
+      expect(
+        await pins.recoverWithPhrase(other, _Wallet(_phrase)),
+        isA<PhraseRejected>(),
+      );
       expect(
         await pins.recoverWithPhrase(
           _phrase.replaceFirst('about', 'above'),
           _Wallet(_phrase),
         ),
-        isFalse,
+        isA<PhraseRejected>(),
       );
       expect((await pins.status()).hardLocked, isTrue);
       expect(storage.keys[PinService.hashKey], isNotNull, reason: 'no wipe');
@@ -319,8 +329,51 @@ void main() {
 
     test('without a stored wallet, nothing is recovered', () async {
       final pins = await hardLocked();
-      expect(await pins.recoverWithPhrase(_phrase, _Wallet(null)), isFalse);
+      expect(
+        await pins.recoverWithPhrase(_phrase, _Wallet(null)),
+        isA<PhraseRejected>(),
+      );
       expect((await pins.status()).hardLocked, isTrue);
+    });
+
+    test('a phrase that cannot be read is no answer: the right and a wrong '
+        'phrase get the same, and the lockout stays as it was', () async {
+      final pins = await hardLocked();
+      final before = storage.keys[PinService.lockoutKey];
+      final unreadable = _Wallet(_phrase, readError: 'keychain locked');
+
+      for (final typed in [_phrase, _phrase.replaceFirst('about', 'above')]) {
+        expect(
+          await pins.recoverWithPhrase(typed, unreadable),
+          isA<PhraseUnavailable>().having(
+            (r) => r.reason,
+            'reason',
+            'keychain locked',
+          ),
+        );
+      }
+      expect(storage.keys[PinService.lockoutKey], before);
+      expect((await pins.status()).hardLocked, isTrue);
+    });
+
+    test('the right phrase whose lockout cannot be cleared is unavailable, '
+        'not rejected, and recovers once the storage works', () async {
+      final pins = await hardLocked();
+      final before = storage.keys[PinService.lockoutKey];
+
+      storage.failWrites = true;
+      expect(
+        await pins.recoverWithPhrase(_phrase, _Wallet(_phrase)),
+        isA<PhraseUnavailable>(),
+      );
+      expect(storage.keys[PinService.lockoutKey], before);
+
+      storage.failWrites = false;
+      expect(
+        await pins.recoverWithPhrase(_phrase, _Wallet(_phrase)),
+        isA<PhraseAccepted>(),
+      );
+      expect((await pins.status()).blocked, isFalse);
     });
   });
 
