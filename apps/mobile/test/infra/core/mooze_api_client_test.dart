@@ -146,6 +146,99 @@ void main() {
             jsonBody: any(named: 'jsonBody'),
           ));
     });
+
+    Future<void> expectRefused(String path) async {
+      await expectLater(
+        dio.get(path),
+        throwsA(isA<DioException>()
+            .having((e) => e.type, 'type', DioExceptionType.unknown)
+            .having((e) => e.error, 'error', isA<ArgumentError>())),
+        reason: path,
+      );
+    }
+
+    test('refuses hosts that only start like the base URL', () async {
+      respond(200, '{}');
+
+      for (final url in [
+        'https://api.test.evil.example/users/me',
+        'https://api.test@evil.example/users/me',
+        'https://user@api.test/users/me',
+        'https://api.test:8443/users/me',
+        'http://api.test/users/me',
+        'http://api.test:443/users/me',
+        'https://api.testevil.example/users/me',
+      ]) {
+        await expectRefused(url);
+      }
+      verifyNever(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          ));
+    });
+
+    test('refuses dot segments and scheme-relative paths', () async {
+      respond(200, '{}');
+
+      for (final path in [
+        '/users/referral/..',
+        '/users/referral/%2E%2e',
+        '/users/./me',
+        r'/users\..\me',
+        '//evil.example/users/me',
+        r'/\evil.example/users/me',
+        'https://api.test/users/../me',
+      ]) {
+        await expectRefused(path);
+      }
+      verifyNever(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          ));
+    });
+
+    test('a base URL path must end at a segment', () async {
+      dio = MoozeApiClient(() async => core).dio(baseUrl: 'https://api.test/v1/');
+      respond(200, '{}');
+
+      await expectRefused('https://api.test/v10/users/me');
+      await expectRefused('https://api.test/users/me');
+      verifyNever(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          ));
+
+      await dio.get('https://api.test/v1');
+      await dio.get('/users/me', queryParameters: {'next': '../x'});
+      await dio.get('/users/me?next=/../x');
+      verifyInOrder([
+        () => core.apiRequest(
+            method: HttpMethodDto.get_, path: '/', jsonBody: null),
+        () => core.apiRequest(
+            method: HttpMethodDto.get_,
+            path: '/users/me?next=..%2Fx',
+            jsonBody: null),
+        () => core.apiRequest(
+            method: HttpMethodDto.get_,
+            path: '/users/me?next=/../x',
+            jsonBody: null),
+      ]);
+    });
+
+    test('an absolute URL under the base URL is sent as its path', () async {
+      respond(200, '{}');
+
+      await dio.get('https://API.test:443/users/me?a=1');
+
+      verify(() => core.apiRequest(
+            method: HttpMethodDto.get_,
+            path: '/users/me?a=1',
+            jsonBody: null,
+          )).called(1);
+    });
   });
 
   group('UserServiceImpl over the core', () {
@@ -181,6 +274,20 @@ void main() {
             path: '/users/referral/X',
             jsonBody: null,
           )).called(1);
+    });
+
+    test('a referral code that is a dot segment never reaches the core',
+        () async {
+      respond(200, '{"valid":true}');
+
+      final r = await service.validateReferralCode('..').run();
+
+      expect(r.isLeft(), isTrue);
+      verifyNever(() => core.apiRequest(
+            method: any(named: 'method'),
+            path: any(named: 'path'),
+            jsonBody: any(named: 'jsonBody'),
+          ));
     });
 
     test('addReferral maps 409 to the used-code message', () async {
