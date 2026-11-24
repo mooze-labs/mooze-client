@@ -27,6 +27,7 @@ import '../providers/swap_onboarding_provider.dart';
 import '../utils/swap_amount_units.dart';
 import '../utils/swap_rate_format.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' as core;
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
@@ -1631,7 +1632,8 @@ String _formatFiatFromCents(
 
 /// [units] of [asset] in [currency] at [price], with the symbol, as the
 /// fiat mode writes an amount: cut down to the cent, never more than they
-/// are worth. Null when [price] cannot convert.
+/// are worth, and `< R$0,01` above zero and below a cent. Null when [price]
+/// cannot convert.
 String? _fiatTextOf(
   BigInt units,
   core.Asset asset,
@@ -1640,6 +1642,12 @@ String? _fiatTextOf(
 ) {
   final cents = SwapAmountUnits.centsFromUnits(units, asset, price);
   if (cents == null) return null;
+  if (cents == BigInt.zero && units > BigInt.zero) {
+    return BelowCent.text(
+      _moneyLocaleForCurrency(currency),
+      symbol: _symbolForCurrency(currency),
+    );
+  }
   return _formatFiatFromCents(cents, currency, withSymbol: true);
 }
 
@@ -1721,6 +1729,9 @@ class _FiatCentInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A field that shows an amount below a cent, `< R$0,01`, starts over.
+    final fresh = BelowCent.editOf(oldValue, newValue);
+    if (fresh != null) return formatEditUpdate(TextEditingValue.empty, fresh);
     final BigInt cents;
     final pasted = PastedAmount.textOf(oldValue, newValue);
     if (pasted != null) {
@@ -1811,7 +1822,16 @@ class _BalanceRow extends ConsumerWidget {
         final fiat = _fiatTextOf(balance, asset, fiatPrice, currency);
         if (fiat != null) return fiat;
       }
-      return '${asset.formatAmount(balance.toInt(), locale: locale)} ${asset.displayUnit}';
+      // A stablecoin is cut down to the cent, as Max shows it.
+      final amount =
+          asset == core.Asset.btc || asset == core.Asset.lbtc
+              ? asset.formatAmount(balance.toInt(), locale: locale)
+              : SwapAmountUnits.formatShown(
+                balance,
+                asset,
+                MoneyLocale.of(locale),
+              );
+      return '$amount ${asset.displayUnit}';
     }
 
     return Row(

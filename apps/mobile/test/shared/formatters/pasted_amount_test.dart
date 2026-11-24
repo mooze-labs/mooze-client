@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
@@ -130,6 +132,39 @@ void main() {
           reason: text,
         );
       }
+    });
+  });
+
+  group('BelowCent', () {
+    test('writes < 0,01 the language way, with a symbol when given', () {
+      expect(BelowCent.text(MoneyLocale.ptBr), '< 0,01');
+      expect(BelowCent.text(MoneyLocale.en), '< 0.01');
+      expect(BelowCent.text(MoneyLocale.ptBr, symbol: 'R\$'), '< R\$0,01');
+    });
+
+    TextEditingValue at(String text) => TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+
+    test('a field that shows it starts over with the next edit', () {
+      final reais = FiatInputFormatter(language: MoneyLocale.ptBr);
+      expect(reais.formatEditUpdate(at('< 0,01'), at('< 0,015')).text, '0,05');
+      expect(reais.formatEditUpdate(at('< 0,01'), at('< 0,0')).text, '0,00');
+      expect(
+        reais.formatEditUpdate(at('< 0,01'), at('< 0,01950')).text,
+        '950,00',
+      );
+      final depix = DecimalAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        decimals: 8,
+      );
+      expect(depix.formatEditUpdate(at('< 0,01'), at('< 0,015')).text, '5');
+      expect(depix.formatEditUpdate(at('< 0,01'), at('< 0,0')).text, '');
+      expect(
+        depix.formatEditUpdate(at('< 0,01'), at('< 0,011.000')).text,
+        '1000',
+      );
     });
   });
 

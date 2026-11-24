@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/s
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_conversion_widgets.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
@@ -126,6 +127,20 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
         return SendAmountUnits.formatAsset(sats, asset);
       case SendConversionType.fiat:
         if (quote == null) return '';
+        if (ref.read(maxSendRequestedProvider)) {
+          // The whole balance shows cut down, never more than it is, and
+          // one worth less than a cent as `< 0,01`. The exact balance goes.
+          final cents = SendAmountUnits.centsFromUnits(
+            sats,
+            quote,
+            asset,
+            rounding: RoundingMode.down,
+          );
+          if (cents == null) return '';
+          return cents == BigInt.zero && sats > 0
+              ? BelowCent.text(MoneyLocale.ptBr)
+              : SendAmountUnits.formatFiat(cents);
+        }
         final typed = _typedFiat;
         if (typed != null &&
             typed.units == sats &&

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/amount_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/amount_field_send.dart';
 import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider.dart';
@@ -19,6 +21,7 @@ void main() {
     required Asset asset,
     required SendConversionType mode,
     Locale locale = const Locale('pt'),
+    int balance = 0,
   }) async {
     final wallet = await FakeWallet.connect();
     final app = await pumpApp(
@@ -31,6 +34,9 @@ void main() {
       overrides: [
         seededPrices({Asset.btc: 500000, Asset.depix: 1}),
         isOnlineProvider.overrideWithValue(true),
+        selectedAssetBalanceRawProvider.overrideWith(
+          (ref) async => Right(BigInt.from(balance)),
+        ),
       ],
       before: (c) {
         c.read(selectedAssetProvider.notifier).state = asset;
@@ -105,6 +111,49 @@ void main() {
     await pasteInto(tester, field, '0.5 BTC');
     expect(app.read(amountStateProvider), 50000000);
     await app.close(tester);
+  });
+
+  group('Max in reais', () {
+    Future<void> tapMax(WidgetTester tester, TestApp app) async {
+      await tester.tap(find.text('MAX'));
+      await app.settle(tester);
+    }
+
+    testWidgets('on 0.004 Depix shows < 0,01, not 0,00, and sends the exact '
+        'balance', (tester) async {
+      final app = await open(
+        tester,
+        asset: Asset.depix,
+        mode: SendConversionType.fiat,
+        balance: 400000,
+      );
+      await tapMax(tester, app);
+
+      expect(fieldText(tester), '< 0,01');
+      expect(app.read(amountStateProvider), 400000);
+
+      // A key typed starts a new amount.
+      await tester.enterText(field, '${fieldText(tester)}5');
+      await tester.pump();
+      expect(fieldText(tester), '0,05');
+      expect(app.read(amountStateProvider), 5000000);
+      await app.close(tester);
+    });
+
+    testWidgets('on 10.999 Depix shows 10,99, cut down, and sends the exact '
+        'balance', (tester) async {
+      final app = await open(
+        tester,
+        asset: Asset.depix,
+        mode: SendConversionType.fiat,
+        balance: 1099900000,
+      );
+      await tapMax(tester, app);
+
+      expect(fieldText(tester), '10,99');
+      expect(app.read(amountStateProvider), 1099900000);
+      await app.close(tester);
+    });
   });
 
   testWidgets('digits typed one by one still fill the field from the right', (

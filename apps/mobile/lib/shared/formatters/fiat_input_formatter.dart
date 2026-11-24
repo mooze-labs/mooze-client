@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
@@ -32,6 +33,9 @@ class FiatInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A field that shows an amount below a cent, `< 0,01`, starts over.
+    final fresh = BelowCent.editOf(oldValue, newValue);
+    if (fresh != null) return formatEditUpdate(TextEditingValue.empty, fresh);
     final pasted = PastedAmount.textOf(oldValue, newValue);
     if (pasted != null) {
       final cents = PastedAmount.parse(

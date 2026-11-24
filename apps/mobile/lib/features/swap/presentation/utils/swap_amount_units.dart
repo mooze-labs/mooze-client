@@ -1,4 +1,5 @@
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 
 /// The stablecoin amount of the swap screen's "you send" field as text, and
@@ -26,16 +27,19 @@ abstract final class SwapAmountUnits {
   /// [units] of [asset] as the screen writes them in the field, the
   /// [locale] way and never grouped, with [shownDecimals] decimals cut
   /// down: Max on 10.999 USDt shows `10,99` in pt-BR, never more than the
-  /// balance. The swap still asks for the exact [units].
-  static String formatField(BigInt units, Asset asset, MoneyLocale locale) =>
-      MoneyParser.formatUnits(
-        units,
-        decimals: MoneyParser.decimalsOf(asset),
-        locale: MoneyLocale.plain,
-        minFractionDigits: shownDecimals,
-        maxFractionDigits: shownDecimals,
-        rounding: RoundingMode.down,
-      ).replaceFirst('.', locale.decimalSeparator);
+  /// balance, and Max on 0.004 shows `< 0,01`. The swap still asks for the
+  /// exact [units].
+  static String formatField(BigInt units, Asset asset, MoneyLocale locale) {
+    if (_belowCent(units, asset)) return BelowCent.text(locale);
+    return MoneyParser.formatUnits(
+      units,
+      decimals: MoneyParser.decimalsOf(asset),
+      locale: MoneyLocale.plain,
+      minFractionDigits: shownDecimals,
+      maxFractionDigits: shownDecimals,
+      rounding: RoundingMode.down,
+    ).replaceFirst('.', locale.decimalSeparator);
+  }
 
   /// Base units of [asset] that [cents] typed in fiat ask for at [price],
   /// one unit of [asset] in the currency: the fewest worth at least
@@ -70,14 +74,24 @@ abstract final class SwapAmountUnits {
       price != null && price.isFinite && price >= 1e-8 && price < 1e21;
 
   /// [units] of a stablecoin [asset] as the screen shows them next to the
-  /// field, the [locale] way, grouped, with 2 decimals cut down.
-  static String formatShown(BigInt units, Asset asset, MoneyLocale locale) =>
-      MoneyParser.formatUnits(
-        units,
-        decimals: MoneyParser.decimalsOf(asset),
-        locale: locale,
-        minFractionDigits: shownDecimals,
-        maxFractionDigits: shownDecimals,
-        rounding: RoundingMode.down,
-      );
+  /// field and in the balance, the [locale] way, grouped, with 2 decimals
+  /// cut down; `< 0,01` above zero and below a cent.
+  static String formatShown(BigInt units, Asset asset, MoneyLocale locale) {
+    if (_belowCent(units, asset)) return BelowCent.text(locale);
+    return MoneyParser.formatUnits(
+      units,
+      decimals: MoneyParser.decimalsOf(asset),
+      locale: locale,
+      minFractionDigits: shownDecimals,
+      maxFractionDigits: shownDecimals,
+      rounding: RoundingMode.down,
+    );
+  }
+
+  /// Whether [units] of [asset] are above zero and show as zero with
+  /// [shownDecimals] decimals.
+  static bool _belowCent(BigInt units, Asset asset) =>
+      units > BigInt.zero &&
+      units <
+          BigInt.from(10).pow(MoneyParser.decimalsOf(asset) - shownDecimals);
 }

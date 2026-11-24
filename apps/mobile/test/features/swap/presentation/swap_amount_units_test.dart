@@ -59,7 +59,8 @@ void main() {
         (1100000000, '11,00', '11.00'),
         (1050000000, '10,50', '10.50'),
         (0, '0,00', '0.00'),
-        (999999, '0,00', '0.00'),
+        // Above zero and below a cent.
+        (999999, '< 0,01', '< 0.01'),
         (1000000, '0,01', '0.01'),
         (100000000000, '1000,00', '1000.00'),
         (12345678912345, '123456,78', '123456.78'),
@@ -85,6 +86,8 @@ void main() {
       ];
       final wrong = <BigInt>[];
       for (final units in amounts) {
+        // Below a cent, it shows as such (see below).
+        if (units > BigInt.zero && units < cent) continue;
         for (final locale in [MoneyLocale.ptBr, MoneyLocale.en]) {
           final shown = SwapAmountUnits.parseField(
             SwapAmountUnits.formatField(units, Asset.usdt, locale),
@@ -219,6 +222,41 @@ void main() {
           MoneyLocale.en,
         ),
         '10.99',
+      );
+    });
+  });
+
+  group('below a cent', () {
+    test('Max and the balance show < 0,01 above zero and below a cent', () {
+      for (final units in [1, 400000, 999999]) {
+        expect(
+          SwapAmountUnits.formatField(
+            BigInt.from(units),
+            Asset.depix,
+            MoneyLocale.ptBr,
+          ),
+          '< 0,01',
+        );
+        expect(
+          SwapAmountUnits.formatShown(
+            BigInt.from(units),
+            Asset.usdt,
+            MoneyLocale.en,
+          ),
+          '< 0.01',
+        );
+      }
+      expect(
+        SwapAmountUnits.formatField(BigInt.zero, Asset.depix, MoneyLocale.ptBr),
+        '0,00',
+      );
+      expect(
+        SwapAmountUnits.formatField(
+          BigInt.from(1000000),
+          Asset.depix,
+          MoneyLocale.ptBr,
+        ),
+        '0,01',
       );
     });
   });

@@ -28,6 +28,14 @@ abstract final class PastedAmount {
     return inserted ?? after;
   }
 
+  /// The text [next] puts in place of a part of [previous]: by the
+  /// selections when they tell, otherwise between the longest head and tail
+  /// the two texts share. Empty for a deletion.
+  static String insertedText(
+    TextEditingValue previous,
+    TextEditingValue next,
+  ) => _inserted(previous, next) ?? _changed(previous.text, next.text);
+
   /// The text [next] puts in place of the selection of [previous], or null
   /// when the selections do not tell.
   ///

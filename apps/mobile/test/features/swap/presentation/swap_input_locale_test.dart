@@ -466,6 +466,75 @@ void main() {
     });
   });
 
+  group('an amount below a cent shows as < 0,01, never 0,00', () {
+    /// 0.004 Depix.
+    const dust = 400000;
+
+    Finder balanceRow(String text) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_BalanceRow',
+      ),
+      matching: find.text(text),
+    );
+
+    testWidgets('Max on 0.004 Depix shows < 0,01 and asks the exact '
+        'balance; the balance says the same, and the line above in reais', (
+      tester,
+    ) async {
+      await open(tester, balance: dust);
+      expect(balanceRow('< 0,01 DEPIX'), findsOneWidget);
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), '< 0,01');
+      expect(swaps.asked.last, BigInt.from(dust));
+      expect(find.text('< R\$0,01'), findsOneWidget);
+    });
+
+    testWidgets('a key typed over < 0,01 starts a new amount; backspace '
+        'empties the field', (tester) async {
+      await open(tester, balance: dust);
+      await tapMax(tester);
+
+      await type(tester, '5');
+      expect(fieldText(tester), '5');
+      expect(swaps.asked.last, BigInt.from(500000000));
+
+      await tapMax(tester);
+      final text = fieldText(tester);
+      await tester.enterText(amountField, text.substring(0, text.length - 1));
+      await settle(tester);
+      expect(fieldText(tester), '');
+    });
+
+    testWidgets('in reais, Max shows < R\$0,01, and so does the balance', (
+      tester,
+    ) async {
+      await open(tester, balance: dust);
+      await tapMax(tester);
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(fieldText(tester), '< R\$0,01');
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), '< R\$0,01');
+      expect(swaps.asked.last, BigInt.from(dust));
+      expect(balanceRow('< R\$0,01'), findsOneWidget);
+
+      await type(tester, '5');
+      expect(fieldText(tester), 'R\$0,05');
+      expect(swaps.asked.last, BigInt.from(5000000));
+    });
+
+    testWidgets('the balance of a stablecoin is cut down, never rounded up: '
+        '10.999 Depix is 10,99', (tester) async {
+      await open(tester);
+
+      expect(balanceRow('10,99 DEPIX'), findsOneWidget);
+    });
+  });
+
   group('in English', () {
     testWidgets('10.50 USDT asks a quote of exactly 1 050 000 000 base '
         'units', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
@@ -59,6 +60,9 @@ class DecimalAmountInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A field that shows an amount below a cent, `< 0,01`, starts over.
+    final fresh = BelowCent.editOf(oldValue, newValue);
+    if (fresh != null) return formatEditUpdate(TextEditingValue.empty, fresh);
     // A key typed keeps the rule below. A paste is read the language's way
     // first, with its groups.
     if (insertsSeveralCharacters(oldValue.text, newValue.text)) {
