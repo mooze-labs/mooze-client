@@ -91,17 +91,44 @@ class MoozeApiHttpAdapter implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 
+  /// The path and query of [options] relative to [_baseUrl].
+  ///
+  /// Compares the parsed scheme, host and port, not a string prefix:
+  /// `https://api.mooze.app.evil.com` and `https://api.mooze.app@evil.com`
+  /// start with the base too. The base path must end at a `/`. Dio
+  /// resolves `..` before this adapter runs, so the raw path is checked
+  /// for dot segments and `//host` as well.
   String _relativePath(RequestOptions options) {
-    final url = options.uri.toString();
-    if (!url.startsWith(_baseUrl)) {
+    final uri = options.uri;
+    final base = Uri.parse(_baseUrl);
+    final underBase = uri.scheme == base.scheme &&
+        uri.host == base.host &&
+        uri.port == base.port &&
+        uri.userInfo.isEmpty &&
+        (uri.path == base.path || uri.path.startsWith('${base.path}/'));
+    if (!underBase || _leavesBase(options.path)) {
       throw DioException(
         requestOptions: options,
         type: DioExceptionType.unknown,
-        error: ArgumentError('MoozeApiHttpAdapter: $url is not under $_baseUrl'),
+        error: ArgumentError('MoozeApiHttpAdapter: $uri is not under $_baseUrl'),
       );
     }
-    final rest = url.substring(_baseUrl.length);
-    return rest.startsWith('/') ? rest : '/$rest';
+    final rest = uri.path.substring(base.path.length);
+    final path = rest.isEmpty ? '/' : rest;
+    return uri.hasQuery ? '$path?${uri.query}' : path;
+  }
+
+  /// True if the raw [path] is scheme-relative or has a `.` or `..`
+  /// segment, raw or percent-encoded. The query is not checked.
+  static bool _leavesBase(String path) {
+    final end = path.indexOf(RegExp('[?#]'));
+    final p = end < 0 ? path : path.substring(0, end);
+    if (p.startsWith('//') || p.startsWith(r'/\')) return true;
+    return p
+        .toLowerCase()
+        .replaceAll('%2e', '.')
+        .split(RegExp(r'[/\\]'))
+        .any((s) => s == '.' || s == '..');
   }
 
   static HttpMethodDto _method(String method) {

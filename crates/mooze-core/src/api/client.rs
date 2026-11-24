@@ -117,9 +117,9 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
         *self.metrics.lock().unwrap_or_else(|e| e.into_inner()) = metrics;
     }
 
-    /// Full URL for `path`.
-    pub fn url(&self, path: &str) -> String {
-        join_url(&self.config.base_url, path)
+    /// Full URL for `path`, always under the base URL (see [`join_url`]).
+    pub fn url(&self, path: &str) -> Result<String> {
+        Ok(join_url(&self.config.base_url, path)?)
     }
 
     /// Adds `metrics` to the body.
@@ -145,7 +145,9 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
         }
     }
 
-    /// Builds the request for `path`, without the token.
+    /// Builds the request for `path`, without the token. A path that
+    /// [`join_url`] refuses (another host, a dot segment) fails with
+    /// [`Error::InvalidInput`].
     pub fn build_request(&self, method: HttpMethod, path: &str, body: Option<Value>) -> Result<HttpRequest> {
         let body = self.attach_metrics(method, body);
         let mut headers = BTreeMap::new();
@@ -158,7 +160,7 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
         };
         Ok(with_backend_user_agent(HttpRequest {
             method,
-            url: self.url(path),
+            url: self.url(path)?,
             headers,
             body,
             timeout_ms: self.config.timeout_ms,
@@ -169,6 +171,8 @@ impl<H: HttpClient, S: SessionProvider> MoozeApi<H, S> {
     /// not turned into errors, except when the 401/403 recovery fails.
     ///
     /// Flow:
+    /// 0. A path outside the base URL fails before the token is read or
+    ///    anything is sent.
     /// 1. Auth paths go out without a token.
     /// 2. Other paths attach the current JWT. A session error sends the
     ///    request without a token. The platform's root, jailbreak and
@@ -364,6 +368,46 @@ mod tests {
         let api = MoozeApi::new(http.clone(), session, ApiConfig::default());
         block_on(api.get_json::<Value>("/users/me")).unwrap();
         assert!(!http.last_request().unwrap().headers.contains_key(AUTHORIZATION_HEADER));
+    }
+
+    #[derive(Default)]
+    struct CountingSession {
+        reads: AtomicUsize,
+    }
+
+    impl SessionProvider for CountingSession {
+        fn access_token(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(Ok("secret".to_owned()))
+        }
+        fn force_refresh_token(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(Ok("secret".to_owned()))
+        }
+    }
+
+    #[test]
+    fn a_path_outside_the_base_never_leaves_with_the_token() {
+        let http = MockHttp::new();
+        let session = Arc::new(CountingSession::default());
+        let api = MoozeApi::new(http.clone(), session.clone(), ApiConfig::default());
+        for path in ["https://evil.example/users/me", "//evil.example/users/me", "@evil.example/x", "/v1/../../x"] {
+            let err = block_on(api.send(HttpMethod::Get, path, None)).unwrap_err();
+            assert!(matches!(err, Error::InvalidInput(_)), "{path}: {err:?}");
+            assert!(api.build_request(HttpMethod::Post, path, Some(json!({}))).is_err(), "{path}");
+        }
+        assert!(http.requests().is_empty());
+        assert_eq!(session.reads.load(Ordering::SeqCst), 0, "the token is not even read");
+    }
+
+    #[test]
+    fn a_malformed_base_url_sends_nothing() {
+        let http = MockHttp::new();
+        let config = ApiConfig { base_url: "https://api.mooze.app@evil.example".into(), ..ApiConfig::default() };
+        let api = MoozeApi::new(http.clone(), FakeSession::default(), config);
+        let err = block_on(api.get_json::<Value>("/users/me")).unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+        assert!(http.requests().is_empty());
     }
 
     #[test]

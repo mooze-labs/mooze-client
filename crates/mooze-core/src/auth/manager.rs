@@ -62,7 +62,7 @@ pub fn challenge_request(base_url: &str, public_key_b64: &str) -> Result<HttpReq
     Ok(with_backend_user_agent(
         HttpRequest::json(
             HttpMethod::Post,
-            join_url(base_url, "/auth/challenge"),
+            join_url(base_url, "/auth/challenge")?,
             &json!({"public_key": public_key_b64}),
         )?
         .header("Accept", "application/json")
@@ -75,7 +75,7 @@ pub fn sign_request(base_url: &str, challenge_id: &str, signature_b64: &str) -> 
     Ok(with_backend_user_agent(
         HttpRequest::json(
             HttpMethod::Post,
-            join_url(base_url, "/auth/sign"),
+            join_url(base_url, "/auth/sign")?,
             &json!({"challenge_id": challenge_id, "signature": signature_b64}),
         )?
         .header("Accept", "application/json")
@@ -88,7 +88,7 @@ pub fn refresh_request(base_url: &str, refresh_token: &str) -> Result<HttpReques
     Ok(with_backend_user_agent(
         HttpRequest::json(
             HttpMethod::Post,
-            join_url(base_url, "/auth/refresh"),
+            join_url(base_url, "/auth/refresh")?,
             &json!({"refresh_token": refresh_token}),
         )?
         .timeout_ms(AUTH_TIMEOUT_MS),
