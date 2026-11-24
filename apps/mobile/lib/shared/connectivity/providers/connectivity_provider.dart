@@ -27,19 +27,34 @@ class ConnectivityState {
   }
 }
 
+/// Whether the app is online.
+///
+/// The network the device reports decides when it has none: no probe of
+/// the internet brings the app online then. A probe only runs while the
+/// device reports a network.
 class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
   Timer? _connectivityTimer;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
-  final Connectivity _connectivity = Connectivity();
+  final Connectivity _connectivity;
+  final Future<bool> Function() _reachesInternet;
 
-  ConnectivityNotifier()
-    : super(
-        ConnectivityState(
-          isOnline: true,
-          lastUpdate: DateTime.now(),
-          consecutiveFailures: 0,
-        ),
-      ) {
+  /// Whether the device reported a network the last time it told.
+  bool _deviceHasNetwork = true;
+
+  /// [connectivity] reports the network of the device, and
+  /// [reachesInternet] probes the internet over it. Tests pass fakes.
+  ConnectivityNotifier({
+    Connectivity? connectivity,
+    Future<bool> Function()? reachesInternet,
+  }) : _connectivity = connectivity ?? Connectivity(),
+       _reachesInternet = reachesInternet ?? _lookupTestHosts,
+       super(
+         ConnectivityState(
+           isOnline: true,
+           lastUpdate: DateTime.now(),
+           consecutiveFailures: 0,
+         ),
+       ) {
     _initConnectivityMonitoring();
   }
 
@@ -50,7 +65,7 @@ class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
 
     _startPeriodicConnectivityCheck();
 
-    _checkInitialConnectivity();
+    _checkDeviceConnectivity();
   }
 
   void _onConnectivityChanged(List<ConnectivityResult> results) {
@@ -60,6 +75,7 @@ class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
           result == ConnectivityResult.mobile ||
           result == ConnectivityResult.ethernet,
     );
+    _deviceHasNetwork = hasNetworkConnection;
 
     if (!hasNetworkConnection) {
       markOffline();
@@ -68,15 +84,25 @@ class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
     }
   }
 
-  Future<void> _checkInitialConnectivity() async {
-    final connectivityResult = await _connectivity.checkConnectivity();
-    _onConnectivityChanged(connectivityResult);
+  /// Asks the device for its network, as the stream would tell it. The
+  /// periodic check asks too, so a change the stream missed shows within a
+  /// period.
+  Future<void> _checkDeviceConnectivity() async {
+    final List<ConnectivityResult> results;
+    try {
+      results = await _connectivity.checkConnectivity();
+    } catch (_) {
+      // No answer from the platform: the state stays as it is.
+      return;
+    }
+    if (!mounted) return;
+    _onConnectivityChanged(results);
   }
 
   void _startPeriodicConnectivityCheck() {
     _connectivityTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) => _checkRealConnectivity(),
+      (_) => _checkDeviceConnectivity(),
     );
   }
 
@@ -92,28 +118,9 @@ class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
   }
 
   Future<void> _checkRealConnectivity() async {
-    final List<String> testHosts = [
-      '1.1.1.1',
-      '8.8.8.8',
-      'dns.google',
-    ];
-
-    bool hasConnection = false;
-
-    for (final host in testHosts) {
-      try {
-        final result = await InternetAddress.lookup(
-          host,
-        ).timeout(const Duration(seconds: 3));
-
-        if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
-          hasConnection = true;
-          break;
-        }
-      } catch (e) {
-        continue;
-      }
-    }
+    final hasConnection = await _reachesInternet();
+    // The device lost its network while the probe ran: its answer is late.
+    if (!mounted || !_deviceHasNetwork) return;
 
     if (hasConnection) {
       if (!state.isOnline || state.consecutiveFailures > 0) {
@@ -137,8 +144,34 @@ class ConnectivityNotifier extends StateNotifier<ConnectivityState> {
     }
   }
 
+  /// Whether a test host resolves. The IP literals resolve with no network
+  /// at all, so this answers true even in airplane mode: only the network
+  /// the device reports keeps the app offline then.
+  static Future<bool> _lookupTestHosts() async {
+    final List<String> testHosts = [
+      '1.1.1.1',
+      '8.8.8.8',
+      'dns.google',
+    ];
+
+    for (final host in testHosts) {
+      try {
+        final result = await InternetAddress.lookup(
+          host,
+        ).timeout(const Duration(seconds: 3));
+
+        if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
+          return true;
+        }
+      } catch (e) {
+        continue;
+      }
+    }
+    return false;
+  }
+
   Future<void> checkConnectivity() async {
-    await _checkRealConnectivity();
+    await _checkDeviceConnectivity();
   }
 
   void _markOnlineInternal() {
