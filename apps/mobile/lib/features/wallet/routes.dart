@@ -146,6 +146,11 @@ class _MainNavigationScaffoldState
           body: PageView(
             controller: _pageController,
             onPageChanged: _onPageChanged,
+            // The pager stops at the first and the last tab. iOS would
+            // bounce past them and show the black behind the tabs. Android
+            // clamps already and keeps its stretch at the ends. The page
+            // snap still applies on top.
+            physics: const ClampingScrollPhysics(),
             children: [
               const HomeScreen(),
               const HoldingsAsseetScreen(),
