@@ -677,6 +677,11 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from <= 3 && to >= 4) {
           await m.alterTable(
+            // TableMigration is drift's documented API for rebuilding a
+            // table, still flagged experimental. drift is pinned by
+            // pubspec.lock; no migration test covers these rebuilds (v4,
+            // v5, v13), so recheck them by hand when upgrading drift.
+            // ignore: experimental_member_use
             TableMigration(
               deposits,
               columnTransformer: {deposits.status: Constant('pending')},
@@ -686,6 +691,8 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from <= 4 && to >= 5) {
           await m.alterTable(
+            // Experimental drift API: see the v4 step.
+            // ignore: experimental_member_use
             TableMigration(
               deposits,
               columnTransformer: {deposits.pixKey: Constant("N/A")},
@@ -733,6 +740,8 @@ class AppDatabase extends _$AppDatabase {
         if (from <= 12 && to >= 13) {
           // Relax the tax-id length check (11 -> 11..14) to also accept CNPJ.
           // Recreates the table, preserving existing rows.
+          // Experimental drift API: see the v4 step.
+          // ignore: experimental_member_use
           await m.alterTable(TableMigration(favoritePayerEntries));
         }
         if (from <= 13 && to >= 14) {
