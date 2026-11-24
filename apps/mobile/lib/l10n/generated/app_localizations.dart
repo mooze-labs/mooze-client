@@ -9256,7 +9256,7 @@ abstract class AppLocalizations {
   /// **'Sem {assets}: preço indisponível'**
   String wallet_balance_partial(String assets);
 
-  /// Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.
+  /// Under the wallet total when its data is more than 3 minutes old, also when the balance is hidden. minutes is the whole minutes since the wallet last synced.
   ///
   /// In pt, this message translates to:
   /// **'Atualizado há {minutes} min'**

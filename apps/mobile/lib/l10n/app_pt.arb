@@ -2402,7 +2402,7 @@
   },
   "wallet_balance_updated_minutes": "Atualizado há {minutes} min",
   "@wallet_balance_updated_minutes": {
-    "description": "Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.",
+    "description": "Under the wallet total when its data is more than 3 minutes old, also when the balance is hidden. minutes is the whole minutes since the wallet last synced.",
     "placeholders": {
       "minutes": {
         "type": "int"

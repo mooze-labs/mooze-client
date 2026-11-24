@@ -104,13 +104,13 @@ void main() {
     });
 
     test('follows the per-chain sync times of the open wallet', () async {
-      w.set(app: _ready, sync: w.synced(const Duration(minutes: 3)));
+      w.set(app: _ready, sync: w.synced(const Duration(minutes: 4)));
       await _flush();
       expect(
         sub.read(),
         const SyncFreshness(
           SyncFreshnessLevel.stale,
-          age: Duration(minutes: 3),
+          age: Duration(minutes: 4),
         ),
       );
 
@@ -128,15 +128,20 @@ void main() {
     await tester.pump();
     expect(sub.read().level, SyncFreshnessLevel.fresh);
 
-    // At 2 min 1 s it is stale.
+    // At 2 min 1 s it is still fresh: the note waits for 3 min.
     w.clock.advance(const Duration(seconds: 31));
     await tester.pump(const Duration(seconds: 31));
+    expect(sub.read().level, SyncFreshnessLevel.fresh);
+
+    // At 3 min 1 s it is stale.
+    w.clock.advance(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
     expect(sub.read().level, SyncFreshnessLevel.stale);
-    expect(sub.read().age, const Duration(minutes: 2));
+    expect(sub.read().age, const Duration(minutes: 3));
 
     // At 10 min 1 s it failed.
-    w.clock.advance(const Duration(minutes: 8));
-    await tester.pump(const Duration(minutes: 8));
+    w.clock.advance(const Duration(minutes: 7));
+    await tester.pump(const Duration(minutes: 7));
     expect(sub.read().level, SyncFreshnessLevel.failed);
     expect(sub.read().age, const Duration(minutes: 10));
 

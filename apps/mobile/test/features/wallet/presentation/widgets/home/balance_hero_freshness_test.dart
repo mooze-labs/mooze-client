@@ -132,6 +132,16 @@ void main() {
       expect(find.text('Tentar de novo'), findsOneWidget);
     });
 
+    testWidgets('a hidden balance stays masked, and still tells its age', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_view(freshness: _stale, hidden: true));
+
+      expect(find.text(balanceMask), findsOneWidget);
+      expect(find.text('8.908,47'), findsNothing);
+      expect(find.text('Atualizado há 3 min'), findsOneWidget);
+    });
+
     testWidgets('a failed boot shows no age', (tester) async {
       await tester.pumpWidget(_view(freshness: SyncFreshness.bootFailed));
 
@@ -205,49 +215,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appStateProvider.overrideWith(
-            (ref) => Stream.value(const AppState(phase: AppPhase.ready)),
-          ),
-          syncStateProvider.overrideWith((ref) => Stream.value(sync)),
-          clockProvider.overrideWithValue(clock),
-          syncSupervisorProvider.overrideWithValue(supervisor),
-          allBalancesProvider.overrideWith(
-            (ref) async => {Asset.btc: BigInt.from(100000000)},
-          ),
-          seededPrices({Asset.btc: 500000}),
-          currencyControllerProvider.overrideWith((ref) => _FakeCurrency()),
-          isVisibleProvider.overrideWith((ref) => _FakeVisibility(true)),
-          walletDisplayModeProvider.overrideWith(
-            (ref) => WalletDisplayMode.fiat,
-          ),
-          totalWalletVariationProvider.overrideWithValue(
-            AsyncValue.data(right(0.0)),
-          ),
-        ],
-        child: MaterialApp.router(
-          locale: const Locale('pt'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData.dark().copyWith(
-            extensions: const [AppExtraColors.dark],
-          ),
-          routerConfig: GoRouter(
-            routes: [
-              GoRoute(
-                path: '/',
-                builder: (context, state) => const Scaffold(
-                  body: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: BalanceHero(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      _homeHero(clock: clock, sync: sync, supervisor: supervisor),
     );
     await tester.pump();
     await tester.pump();
@@ -266,4 +234,81 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
   });
+
+  testWidgets('the home hero tells the age of the balance only past 3 min, '
+      'also with the balance hidden', (tester) async {
+    final clock = FakeClock();
+    final sync = SyncState(
+      phase: SyncPhase.cooling,
+      perChain: const {},
+      lastSuccessAtByChain: {
+        ChainId.liquid: clock.now(),
+        ChainId.bitcoin: clock.now().subtract(
+          const Duration(minutes: 2, seconds: 30),
+        ),
+      },
+    );
+
+    await tester.pumpWidget(
+      _homeHero(clock: clock, sync: sync, supervisor: _MockSupervisor()),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 2 min 30 s: one late tick says nothing.
+    expect(find.text(balanceMask), findsOneWidget);
+    expect(find.textContaining('Atualizado'), findsNothing);
+
+    // 3 min 1 s: the age shows, and the balance stays masked.
+    clock.advance(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(balanceMask), findsOneWidget);
+    expect(find.text('Atualizado há 3 min'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+  });
 }
+
+/// The hero of the home on an open wallet whose chains synced as [sync]
+/// says, with the balance hidden.
+Widget _homeHero({
+  required FakeClock clock,
+  required SyncState sync,
+  required SyncSupervisor supervisor,
+}) => ProviderScope(
+  overrides: [
+    appStateProvider.overrideWith(
+      (ref) => Stream.value(const AppState(phase: AppPhase.ready)),
+    ),
+    syncStateProvider.overrideWith((ref) => Stream.value(sync)),
+    clockProvider.overrideWithValue(clock),
+    syncSupervisorProvider.overrideWithValue(supervisor),
+    allBalancesProvider.overrideWith(
+      (ref) async => {Asset.btc: BigInt.from(100000000)},
+    ),
+    seededPrices({Asset.btc: 500000}),
+    currencyControllerProvider.overrideWith((ref) => _FakeCurrency()),
+    isVisibleProvider.overrideWith((ref) => _FakeVisibility(true)),
+    walletDisplayModeProvider.overrideWith((ref) => WalletDisplayMode.fiat),
+    totalWalletVariationProvider.overrideWithValue(AsyncValue.data(right(0.0))),
+  ],
+  child: MaterialApp.router(
+    locale: const Locale('pt'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    theme: ThemeData.dark().copyWith(extensions: const [AppExtraColors.dark]),
+    routerConfig: GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const Scaffold(
+            body: Padding(padding: EdgeInsets.all(20), child: BalanceHero()),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
