@@ -15,6 +15,7 @@ import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
+import 'package:mooze_mobile/shared/widgets/glass/sliver_glass_panel_list.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -355,7 +356,7 @@ class SuccessfulTransactionList extends ConsumerWidget {
       );
     }
 
-    final groups = _groupByDay(source);
+    final groups = groupTransactionsByDay(source);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -389,22 +390,6 @@ class SuccessfulTransactionList extends ConsumerWidget {
     );
   }
 
-  /// Splits [source] into runs of transactions from the same day. The order
-  /// of [source] stays the same.
-  static List<List<Transaction>> _groupByDay(List<Transaction> source) {
-    final groups = <List<Transaction>>[];
-    for (final tx in source) {
-      final day = DateUtils.dateOnly(tx.createdAt);
-      if (groups.isNotEmpty &&
-          DateUtils.dateOnly(groups.last.first.createdAt) == day) {
-        groups.last.add(tx);
-      } else {
-        groups.add([tx]);
-      }
-    }
-    return groups;
-  }
-
   Widget _row(
     BuildContext context,
     AppLocalizations t,
@@ -412,38 +397,21 @@ class SuccessfulTransactionList extends ConsumerWidget {
     required String time,
     required bool divider,
   }) {
-    return _RowInsert(
-      key: ValueKey(transaction.id),
+    return _transactionRow(
+      context,
+      t,
+      transaction,
+      time: time,
+      divider: divider,
+      isVisible: isVisible,
       animate: animateInIds.contains(transaction.id),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (divider)
-            const PanelDivider(indent: HomeTransactionItem.textInset),
-          MergeSemantics(
-            child: InkWell(
-              onTap: () {
-                context.push('/transactions/details', extra: transaction);
-              },
-              child: HomeTransactionItem(
-                icon: transaction.asset.iconPath,
-                title: _getTransactionTitle(t, transaction),
-                subtitle: _getTransactionSubtitle(t, transaction),
-                value: TransactionValueFormatter.formatTransactionValue(
-                  transaction: transaction,
-                ),
-                time: time,
-                isVisible: isVisible,
-                transaction: transaction,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
-  String _getTransactionTitle(AppLocalizations t, Transaction transaction) {
+  static String _getTransactionTitle(
+    AppLocalizations t,
+    Transaction transaction,
+  ) {
     if (transaction.fromAsset != null &&
         transaction.toAsset != null &&
         transaction.sentAmount != null &&
@@ -493,11 +461,14 @@ class SuccessfulTransactionList extends ConsumerWidget {
     }
   }
 
-  String _getTransactionSubtitle(AppLocalizations t, Transaction transaction) {
+  static String _getTransactionSubtitle(
+    AppLocalizations t,
+    Transaction transaction,
+  ) {
     return _getStatusText(t, transaction.status);
   }
 
-  String _getStatusText(AppLocalizations t, TransactionStatus status) {
+  static String _getStatusText(AppLocalizations t, TransactionStatus status) {
     switch (status) {
       case TransactionStatus.pending:
         return t.tx_status_pending;
@@ -510,6 +481,174 @@ class SuccessfulTransactionList extends ConsumerWidget {
       case TransactionStatus.replaced:
         return t.tx_status_replaced;
     }
+  }
+}
+
+/// Splits [source] into runs of transactions from the same day. The order
+/// of [source] stays the same.
+List<List<Transaction>> groupTransactionsByDay(List<Transaction> source) {
+  final groups = <List<Transaction>>[];
+  for (final tx in source) {
+    final day = DateUtils.dateOnly(tx.createdAt);
+    if (groups.isNotEmpty &&
+        DateUtils.dateOnly(groups.last.first.createdAt) == day) {
+      groups.last.add(tx);
+    } else {
+      groups.add([tx]);
+    }
+  }
+  return groups;
+}
+
+/// One row of a transaction list: the hairline above it, unless it is the
+/// first of its panel, and the row, which opens the details.
+Widget _transactionRow(
+  BuildContext context,
+  AppLocalizations t,
+  Transaction transaction, {
+  required String time,
+  required bool divider,
+  required bool isVisible,
+  bool animate = false,
+}) {
+  return _RowInsert(
+    key: ValueKey(transaction.id),
+    animate: animate,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (divider) const PanelDivider(indent: HomeTransactionItem.textInset),
+        MergeSemantics(
+          child: InkWell(
+            onTap: () {
+              context.push('/transactions/details', extra: transaction);
+            },
+            child: HomeTransactionItem(
+              icon: transaction.asset.iconPath,
+              title: SuccessfulTransactionList._getTransactionTitle(
+                t,
+                transaction,
+              ),
+              subtitle: SuccessfulTransactionList._getTransactionSubtitle(
+                t,
+                transaction,
+              ),
+              value: TransactionValueFormatter.formatTransactionValue(
+                transaction: transaction,
+              ),
+              time: time,
+              isVisible: isVisible,
+              transaction: transaction,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// An item of [SliverTransactionList]: the header of a day, or a row.
+sealed class TransactionListItem {
+  const TransactionListItem();
+}
+
+/// The header above the rows of the day of [date].
+final class TransactionDayItem extends TransactionListItem {
+  const TransactionDayItem(this.date, {required this.isFirst});
+
+  final DateTime date;
+
+  /// The first header needs no space above it.
+  final bool isFirst;
+}
+
+/// A row, on the panel of its day.
+final class TransactionRowItem extends TransactionListItem {
+  const TransactionRowItem(this.transaction, this.panel);
+
+  final Transaction transaction;
+
+  /// The items of the panel of the row.
+  final GlassPanelSpan panel;
+}
+
+/// Lays out [transactions] as [SuccessfulTransactionList] groups them by
+/// date: the header of each day, then the rows of that day on one panel.
+List<TransactionListItem> transactionListItems(List<Transaction> transactions) {
+  final items = <TransactionListItem>[];
+  for (final group in groupTransactionsByDay(transactions)) {
+    items.add(
+      TransactionDayItem(group.first.createdAt, isFirst: items.isEmpty),
+    );
+    final panel = (first: items.length, last: items.length + group.length - 1);
+    for (final tx in group) {
+      items.add(TransactionRowItem(tx, panel));
+    }
+  }
+  return items;
+}
+
+/// A transaction list grouped by date on glass, as a sliver.
+///
+/// It looks like [SuccessfulTransactionList] with `groupByDate` and `glass`,
+/// but builds only the rows on screen, so a long history scrolls without
+/// building every row first. [leading] and [trailing] are items above and
+/// below the rows, in the same lazy list.
+class SliverTransactionList extends StatelessWidget {
+  const SliverTransactionList({
+    super.key,
+    required this.items,
+    required this.isVisible,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  /// The headers and the rows, see [transactionListItems].
+  final List<TransactionListItem> items;
+
+  /// True when the balance is hidden.
+  final bool isVisible;
+
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final dates = TransactionDates(context, t);
+    final lead = leading.length;
+    return SliverGlassPanelList(
+      itemCount: lead + items.length + trailing.length,
+      panelOf: (index) {
+        final i = index - lead;
+        if (i < 0 || i >= items.length) return null;
+        return switch (items[i]) {
+          TransactionRowItem(:final panel) => (
+            first: panel.first + lead,
+            last: panel.last + lead,
+          ),
+          TransactionDayItem() => null,
+        };
+      },
+      itemBuilder: (context, index) {
+        final i = index - lead;
+        if (i < 0) return leading[index];
+        if (i >= items.length) return trailing[i - items.length];
+        return switch (items[i]) {
+          TransactionDayItem(:final date, :final isFirst) =>
+            TransactionDateHeader(label: dates.day(date), isFirst: isFirst),
+          TransactionRowItem(:final transaction, :final panel) =>
+            _transactionRow(
+              context,
+              t,
+              transaction,
+              time: dates.time(transaction.createdAt),
+              divider: i > panel.first,
+              isVisible: isVisible,
+            ),
+        };
+      },
+    );
   }
 }
 
