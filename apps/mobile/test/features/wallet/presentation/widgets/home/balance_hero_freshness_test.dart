@@ -239,11 +239,17 @@ void main() {
     expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
     expect(find.text('Atualizado há 11 min'), findsOneWidget);
 
-    expect(sessionChecks, 0);
+    // The session was checked at the start, as the home does.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(BalanceHero)),
+    );
+    await container.read(ensureAuthSessionProvider.future);
+    expect(sessionChecks, 1);
+
     await tester.tap(find.text('Tentar de novo'));
     await tester.pump();
     verify(() => supervisor.retryNow()).called(1);
-    expect(sessionChecks, 1, reason: 'as the retry of the status island');
+    expect(sessionChecks, 2, reason: 'as the retry of the status island');
 
     // No timer left behind.
     await tester.pumpWidget(const SizedBox());
