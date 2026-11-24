@@ -2,6 +2,12 @@ import '../../domain/failures/failure.dart';
 
 enum AppPhase {
   uninitialized,
+
+  /// The recovery phrase in the Keychain may be an earlier installation's,
+  /// and the user has not chosen to use it (`PreviousInstall`). Nothing of
+  /// that wallet opens: no connect, sync or API session. No failure
+  /// either: the choice starts the boot again.
+  awaitingWalletChoice,
   booting,
   ready,
   needsSetup,

@@ -38,6 +38,9 @@ import UIKit
 
     CrashReports.shared.register(messenger: engineBridge.applicationRegistrar.messenger())
 
+    BroadcastBackgroundTasks.shared.register(
+      messenger: engineBridge.applicationRegistrar.messenger())
+
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PaymentLinkBridge") {
       PaymentLinkBridge.shared.register(with: registrar)
     }
@@ -80,6 +83,73 @@ enum BackupExclusion {
             code: "exclude_failed", message: error.localizedDescription, details: nil))
       }
     }
+  }
+}
+
+/// Asks iOS for time to finish a broadcast the user confirmed, should the
+/// app leave the foreground in the middle of it (`BroadcastBackgroundTask`
+/// on the Dart side).
+///
+/// Dart begins a task before the core signs and ends it once the core
+/// answered. When the time runs out first, iOS calls the expiration
+/// handler, which must end the task at once or iOS kills the app: it ends
+/// it here and tells Dart, whose own end then finds nothing to do.
+///
+/// Everything runs on the main thread: the channel handler and the
+/// expiration handler both do.
+final class BroadcastBackgroundTasks {
+  static let shared = BroadcastBackgroundTasks()
+
+  private var channel: FlutterMethodChannel?
+  /// The tasks begun and not ended, by the id Dart holds.
+  private var open: [Int: UIBackgroundTaskIdentifier] = [:]
+  private var lastId = 0
+
+  private init() {}
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.mooze/background_task", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(nil) }
+      switch call.method {
+      case "begin":
+        result(self.begin(name: call.arguments as? String ?? "broadcast"))
+      case "end":
+        if let id = (call.arguments as? NSNumber)?.intValue {
+          self.end(id)
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  /// The id of the new task, or nil when iOS grants none: no time is left.
+  private func begin(name: String) -> Int? {
+    lastId += 1
+    let id = lastId
+    let task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+      self?.expire(id)
+    }
+    guard task != .invalid else { return nil }
+    open[id] = task
+    return id
+  }
+
+  /// Ends the task once. An id already ended, by Dart or by its expiry,
+  /// does nothing.
+  private func end(_ id: Int) {
+    guard let task = open.removeValue(forKey: id) else { return }
+    UIApplication.shared.endBackgroundTask(task)
+  }
+
+  private func expire(_ id: Int) {
+    guard open[id] != nil else { return }
+    end(id)
+    channel?.invokeMethod("expired", arguments: id)
   }
 }
 

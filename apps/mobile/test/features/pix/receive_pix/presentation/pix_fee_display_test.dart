@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -363,10 +364,102 @@ void main() {
     expectRow(t.pix_fee_processor, t.common_error);
   });
 
+  // The fee card of the receive flow takes every fee from the core: none
+  // is written in its strings, and the reais keep the Brazilian format in
+  // every language.
+  group('the fee card shows the fees of mooze-core', () {
+    /// Fees no tier of the card ever had: R$ 2,55 fixed up to R$ 55,00,
+    /// 4,25% below R$ 500,00 and 2,5% from there, or 4% and 2% with a
+    /// referral.
+    PixFeeDto cardFees(int amountInCents, bool hasReferral) =>
+        switch (amountInCents) {
+          0 => fakePixFee(amountInCents: 0, activeTier: null),
+          <= 5500 => fakePixFee(
+            amountInCents: amountInCents,
+            moozeFeeCents: 175,
+            processorFeeCents: 80,
+          ),
+          < 50000 => fakePixFee(
+            amountInCents: amountInCents,
+            fixedFee: false,
+            feeRatePercent: hasReferral ? 4 : 4.25,
+            activeTier: 1,
+          ),
+          _ => fakePixFee(
+            amountInCents: amountInCents,
+            fixedFee: false,
+            feeRatePercent: hasReferral ? 2 : 2.5,
+            activeTier: 2,
+          ),
+        };
+
+    for (final (locale, fixed) in const [
+      (Locale('pt'), 'R\$ 2,55 fixo *'),
+      (Locale('en'), 'R\$ 2,55 flat *'),
+      (Locale('es'), 'R\$ 2,55 fijo *'),
+    ]) {
+      testWidgets('in ${locale.languageCode}, every tier in the Brazilian '
+          'format', (tester) async {
+        final t = lookupAppLocalizations(locale);
+        fees = cardFees;
+
+        // No amount yet: the card opens on every tier.
+        await pump(tester, const PixFeeInfoCard(), locale: locale);
+
+        expectRow(t.pix_fee_tier1_range, fixed);
+        expectRow(t.pix_fee_tier2_range, '4,25%');
+        expectRow(t.pix_fee_tier3_range, '2,5% *');
+        expect(t.pix_fee_tier3_range, endsWith('R\$ 3.000'));
+        for (final written in ['2,00', '2.00', '3,5%', '3.5%', '3% *']) {
+          expect(find.textContaining(written), findsNothing, reason: written);
+        }
+      });
+    }
+
+    testWidgets('the tier of the amount shows its fee without the footnote '
+        'marker', (tester) async {
+      final t = lookupAppLocalizations(const Locale('pt'));
+      fees = cardFees;
+
+      await pump(tester, const PixFeeInfoCard(), amountInCents: 300000);
+      expectRow(t.pix_fee_tier3_range, '2,5%');
+      expect(find.text(t.pix_fee_tier1_range), findsNothing);
+
+      await pump(tester, const PixFeeInfoCard(), amountInCents: 5000);
+      expectRow(t.pix_fee_tier1_range, 'R\$ 2,55 fixo');
+      expect(find.text(t.pix_fee_tier3_range), findsNothing);
+    });
+
+    // The discount shows as its chip on the tier of the amount.
+    testWidgets('with a referral, the tiers keep the rates before the '
+        'discount', (tester) async {
+      final t = lookupAppLocalizations(const Locale('pt'));
+      fees = cardFees;
+
+      await pump(tester, const PixFeeInfoCard(), hasReferral: true);
+
+      expectRow(t.pix_fee_tier2_range, '4,25%');
+      expectRow(t.pix_fee_tier3_range, '2,5% *');
+    });
+
+    testWidgets('a core that fails shows N/A for every fee', (tester) async {
+      final t = lookupAppLocalizations(const Locale('pt'));
+      fees = (amountInCents, hasReferral) => throw StateError('core');
+
+      await pump(tester, const PixFeeInfoCard(), amountInCents: 10000);
+
+      expectRow(t.pix_fee_tier1_range, 'N/A');
+      expectRow(t.pix_fee_tier2_range, 'N/A');
+      expectRow(t.pix_fee_tier3_range, 'N/A');
+      expect(find.textContaining('fixo'), findsNothing);
+    });
+  });
+
   // The fee rules live in mooze-core alone: no fee amount, fee boundary,
   // rate or referral factor is written in the Dart of the deposit screens
-  // or of the fee screen.
-  test('the deposit screens and the fee screen write no fee of their own', () {
+  // or of the fee screen, nor in the strings of the fee card.
+  test('the deposit screens, the fee screen and the fee card write no fee '
+      'of their own', () {
     final patterns = [
       RegExp(r'R\\?\$ ?1,00'),
       RegExp(r'55 \* 100'),
@@ -399,6 +492,43 @@ void main() {
               '${file.path}:${i + 1}: $line',
     ];
 
+    // The strings of the fee card, in every language: no decimal amount or
+    // rate, no thousands comma (R$ 3,000 is not the Brazilian format), and
+    // no rate but the referral discount, written as on the fee screen.
+    final cardKeys = {
+      for (final match in RegExp(r'\bpix_fee_\w+').allMatches(
+        File(
+          'lib/features/pix/receive_pix/presentation/widgets/'
+          'pix_fee_info_card.dart',
+        ).readAsStringSync(),
+      ))
+        match[0]!,
+    };
+    const discountKeys = {
+      'pix_fee_footnote_discount',
+      'pix_fee_discount_chip_15',
+    };
+    final decimal = RegExp(r'\d[.,]\d{1,2}(?!\d)');
+    final thousandsComma = RegExp(r'\d,\d{3}');
+    final rate = RegExp(r'\d ?%');
+    var checked = 0;
+    for (final language in ['pt', 'en', 'es']) {
+      final arb =
+          jsonDecode(File('lib/l10n/app_$language.arb').readAsStringSync())
+              as Map<String, dynamic>;
+      for (final key in cardKeys) {
+        final value = arb[key];
+        if (value is! String) continue;
+        checked++;
+        if (decimal.hasMatch(value) ||
+            thousandsComma.hasMatch(value) ||
+            (!discountKeys.contains(key) && rate.hasMatch(value))) {
+          found.add('app_$language.arb: $key: $value');
+        }
+      }
+    }
+
+    expect(checked, greaterThanOrEqualTo(30));
     expect(found, isEmpty);
   });
 }

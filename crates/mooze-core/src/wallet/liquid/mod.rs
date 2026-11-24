@@ -29,12 +29,13 @@ use super::explorer::{
 };
 use super::fees::liquid_fee_rate;
 use super::tracker::{sort_newest_first, TxTracker};
+use super::unless_stopped;
 use crate::domain::{
     AppNetwork, Balance, BroadcastResult, ChainId, FeeEstimate, LiquidSendDraft, LiquidUtxo, ReceiveAddress, SendDraft,
     SendRequest, ServiceLifecycle, ServiceState, SyncOutcome, Transaction, TransactionDirection, TransactionEvent,
     TransactionSource, TransactionStatus, WalletCredentials,
 };
-use crate::ports::{Clock, KvStore};
+use crate::ports::{Clock, KvStore, Timer};
 use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary};
 use crate::wallet::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
@@ -146,6 +147,15 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     last_balance: Balance,
     state: ServiceState,
     drafts: DraftBook<LiquidDraft>,
+    /// Bounds every [`Self::sync`]. `None` waits as long as the server.
+    sync_limit: Option<SyncLimit>,
+}
+
+/// Longest wait of a [`LiquidWallet::sync`], and the timer that measures it.
+#[derive(Clone)]
+struct SyncLimit {
+    timer: Arc<dyn Timer>,
+    ms: u64,
 }
 
 impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
@@ -196,6 +206,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             last_balance: Balance::default(),
             state: ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: None },
             drafts: DraftBook::default(),
+            sync_limit: None,
         })
     }
 
@@ -413,11 +424,36 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         Ok(self.balances_raw()?.into_iter().find(|(a, _)| a == asset_id).map(|(_, v)| v).unwrap_or(0))
     }
 
+    /// Bounds every [`Self::sync`] at `limit_ms` of `timer`: the ones the
+    /// host asks for, and the ones the wallet runs itself before a build
+    /// and after a broadcast. A hung server then holds the wallet, and the
+    /// host's lock on it, for that long at most.
+    pub fn set_sync_limit(&mut self, timer: Arc<dyn Timer>, limit_ms: u64) {
+        self.sync_limit = Some(SyncLimit { timer, ms: limit_ms });
+    }
+
     /// Full scan through esplora, then reads transactions and balances,
-    /// diffs and queues events.
+    /// diffs and queues events. Stops after the sync limit, when one is set.
     pub async fn sync(&mut self) -> Result<SyncOutcome> {
+        match self.sync_limit.clone() {
+            Some(limit) => self.sync_until(limit.timer.sleep(limit.ms)).await,
+            None => self.sync_until(futures::future::pending()).await,
+        }
+    }
+
+    /// [`Self::sync`], stopped when `stop` resolves before the server has
+    /// answered.
+    ///
+    /// Only the scan waits on the network, so only the scan stops: what it
+    /// found is applied and stored whole, or not at all. A stopped sync
+    /// leaves the wallet as it was, drops the connection, which a blocking
+    /// Electrum call may still hold, and fails with [`Error::Timeout`].
+    pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
-        let update = self.fetch_update().await?;
+        let Some(fetched) = unless_stopped(self.fetch_update(), stop).await else {
+            return Err(self.sync_stopped());
+        };
+        let update = fetched?;
         self.endpoints.report_success(CHAIN);
         if let Some(update) = update {
             self.wollet.apply_update(update).map_err(|e| svc(format!("lwk sync failed: {}", describe(&e))))?;
@@ -437,6 +473,18 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let end = self.clock.now_ms();
         self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
         Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+    }
+
+    /// Forgets the connection of a stopped scan, so the next call opens a
+    /// new one, and counts the stop as a failure of the endpoint.
+    fn sync_stopped(&mut self) -> Error {
+        self.client = None;
+        #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+        {
+            self.electrum = None;
+        }
+        self.endpoints.report_failure(CHAIN);
+        Error::Timeout("lwk sync stopped: no answer from the server in time".into())
     }
 
     /// Re-reads balances from the local wollet, no network.
@@ -1216,9 +1264,16 @@ mod tests {
     /// fake server.
     #[cfg(feature = "electrum")]
     mod journaled_sends {
+        use std::future::Future;
+        use std::task::Context;
+        use std::time::{Duration, Instant};
+
+        use futures::FutureExt;
+
         use super::*;
         use crate::store::operations::{At, OperationJournal, OperationState};
-        use crate::testing::net::{Broadcast, FakeElectrum};
+        use crate::testing::net::{Broadcast, FakeElectrum, HeldCall};
+        use crate::testing::{ManualTimer, ThreadSpawner};
 
         struct Setup {
             w: LiquidWallet<MemoryKv, FixedClock>,
@@ -1338,6 +1393,95 @@ mod tests {
 
             block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
 
+            assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Submitted);
+        }
+
+        /// Moves the wallet of `s` to `endpoints`, with each Electrum call on
+        /// a thread of its own, as on a phone: a call the server holds then
+        /// holds that thread only. The client waits a minute for an answer,
+        /// twice as long as the tests allow.
+        fn on_threads(s: &mut Setup, endpoints: EndpointResolver) {
+            let config = ElectrumConfig { spawner: Arc::new(ThreadSpawner), timeout_s: 60, ..s.electrum.config() };
+            s.w.set_backend(ChainBackend::Electrum(config), endpoints).unwrap();
+        }
+
+        /// Polls `fut` until the server holds its scan.
+        fn poll_until_held<F: Future + Unpin>(fut: &mut F, scan: &HeldCall) {
+            let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+            let give_up = Instant::now() + Duration::from_secs(10);
+            while !scan.is_held() {
+                assert!(fut.poll_unpin(&mut cx).is_pending(), "it ended before the server held the scan");
+                assert!(Instant::now() < give_up, "the scan never reached the server");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        /// Polls `fut` until it is ready, for 30 s at most: well before the
+        /// client would give up on the held call by itself. Signing in a
+        /// debug build on a busy machine takes seconds.
+        fn ready_soon<F: Future + Unpin>(fut: &mut F) -> F::Output {
+            let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+            let give_up = Instant::now() + Duration::from_secs(30);
+            loop {
+                if let std::task::Poll::Ready(out) = fut.poll_unpin(&mut cx) {
+                    return out;
+                }
+                assert!(Instant::now() < give_up, "still waiting for the held server");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        #[test]
+        fn a_stopped_sync_changes_nothing_and_frees_the_wallet_for_a_send() {
+            let mut s = setup();
+            let next = FakeElectrum::liquid();
+            let endpoints =
+                EndpointResolver::new([(CHAIN, vec![s.electrum.url(), next.url()])].into_iter().collect(), 1);
+            on_threads(&mut s, endpoints);
+            let scan = s.electrum.hold_next("blockchain.scripthash.get_history");
+            let timer = ManualTimer::new();
+            let balances = s.w.balances_raw().unwrap();
+
+            let mut sync = Box::pin(s.w.sync_until(timer.sleep(1_000)));
+            poll_until_held(&mut sync, &scan);
+            timer.advance(1_000);
+            let err = ready_soon(&mut sync).unwrap_err();
+            drop(sync);
+
+            assert!(matches!(err, Error::Timeout(_)), "{err:?}");
+            assert_eq!(s.w.balances_raw().unwrap(), balances);
+            assert_eq!(s.w.state().last_sync_at_ms, None, "not a sync");
+            assert!(s.w.electrum.is_none(), "the held connection is dropped");
+            assert_eq!(s.w.endpoints().current(CHAIN).unwrap(), next.url(), "a server that hangs is left");
+            // Free again: the send syncs, signs and goes out, while the held
+            // server still holds the scan. The scans of the fake fail at the
+            // end, so the endpoints keep turning: the send may go to either.
+            let req = request(&s.w);
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+            assert!(scan.is_held());
+            assert_eq!(s.electrum.broadcasts().len() + next.broadcasts().len(), 1);
+        }
+
+        #[test]
+        fn a_send_waits_for_a_hung_scan_no_longer_than_the_sync_limit() {
+            let mut s = setup();
+            let endpoints = s.electrum.resolver();
+            on_threads(&mut s, endpoints);
+            let scan = s.electrum.hold_next("blockchain.scripthash.get_history");
+            let timer = Arc::new(ManualTimer::new());
+            s.w.set_sync_limit(timer.clone(), 1_000);
+            let req = request(&s.w);
+
+            // The scan before the build hangs until the limit.
+            let mut send = Box::pin(s.w.send_onchain(&req, ABANDON));
+            poll_until_held(&mut send, &scan);
+            timer.advance(1_000);
+            ready_soon(&mut send).unwrap();
+            drop(send);
+
+            // Built from what the wallet knew, sent over a new connection.
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+            assert_eq!(s.electrum.connections(), 2);
             assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Submitted);
         }
 

@@ -496,6 +496,20 @@ impl BlockingSpawner for InlineSpawner {
     }
 }
 
+/// [`BlockingSpawner`] that runs each task on a thread of its own, as the
+/// pool of a platform does. A test of a hung blocking call needs it: the
+/// call then holds that thread, never the test.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ThreadSpawner;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl BlockingSpawner for ThreadSpawner {
+    fn spawn_blocking(&self, task: Box<dyn FnOnce() + Send + 'static>) {
+        std::thread::spawn(task);
+    }
+}
+
 /// [`BlockingSpawner`] that drops every task. Tests the shutdown path.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DroppingSpawner;

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
+import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
@@ -209,6 +210,14 @@ class _WalletImportLoadingScreenState
       _failure = null;
     });
     try {
+      // The setup that ends here stored this installation's own phrase, or
+      // the user chose to use the one of an earlier installation: the
+      // question is settled, and the boot it holds may run. A splash that
+      // could not read the Keychain may have left it open.
+      await ref
+          .read(previousInstallProvider)
+          .resolve()
+          .catchError((Object _) => false);
       BootTracer.mark('import_loading.controller.resolve.begin');
       final controller = await ref.read(appLifecycleControllerProvider.future);
       BootTracer.mark('import_loading.controller.resolve.end');

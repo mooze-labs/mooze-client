@@ -1029,7 +1029,7 @@
   "pix_generating_qr": "Gerando QR Code...",
   "pix_deposit_timeout": "O servidor demorou demais para responder. Tente de novo.",
   "pix_deposit_unknown_title": "O servidor demorou demais",
-  "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.",
+  "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.",
   "pix_processing_unavailable": "Não é possível processar transações PIX no momento. Por favor, tente novamente mais tarde.",
   "pix_select_asset": "Selecione um ativo",
   "pix_floating_rate_title": "Câmbio Flutuante",
@@ -1284,7 +1284,7 @@
   "qr_validation_liquid_format_error": "Erro ao processar QR Liquid: formato inválido",
   "qr_validation_bitcoin_invalid": "Endereço Bitcoin inválido no QR code",
   "qr_validation_bitcoin_format_error": "Erro ao processar QR Bitcoin: formato inválido",
-  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.",
+  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.",
   "qr_validation_unsupported_asset": "Este pedido de pagamento pede um ativo que a Mooze não suporta.",
   "qr_validation_invalid_amount": "O valor deste pedido de pagamento não é válido.",
   "qr_validation_unsupported_requirement": "Este pedido de pagamento exige uma condição que a Mooze não suporta.",
@@ -2171,11 +2171,32 @@
   "pix_fee_conversion_title": "Taxas de conversão",
   "pix_fee_discount_active_short": "Desconto ativo",
   "pix_fee_tier1_range": "R$ 20 a R$ 55",
-  "pix_fee_tier1_value": "R$ 2,00 fixo *",
+  "pix_fee_tier1_value": "R$ {amount} fixo *",
+  "@pix_fee_tier1_value": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier2_range": "R$ 55 a R$ 499",
-  "pix_fee_tier2_value": "3,5%",
+  "pix_fee_tier2_value": "{rate}%",
+  "@pix_fee_tier2_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier3_range": "R$ 500 a R$ 3.000",
-  "pix_fee_tier3_value": "3% *",
+  "pix_fee_tier3_value": "{rate}% *",
+  "@pix_fee_tier3_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_footnote_discount": "* 15% de desconto para usuários com código de indicação.",
   "pix_fee_footnote_network": "* Taxas de rede/spread variável por conta do usuário.",
   "pix_fee_discount_chip_15": "−15%",
@@ -2903,7 +2924,7 @@
   "converting_details_explanation_unknown": "Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.",
   "converting_details_phase_needs_attention": "Não concluída",
   "converting_details_attention_title": "Esta conversão precisa da sua atenção",
-  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.",
+  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_below_minimum_peg_out": "O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_failed": "A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.",
   "converting_details_order_id": "ID da ordem SideSwap",

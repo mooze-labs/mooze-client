@@ -2343,7 +2343,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pix_deposit_unknown_body =>
-      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Revisa tu historial de Pix y espera unos minutos antes de intentarlo de nuevo.';
+      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Espera unos minutos antes de intentarlo de nuevo.';
 
   @override
   String get pix_processing_unavailable =>
@@ -2914,7 +2914,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Los pagos Lightning (facturas, LNURL y direcciones nombre@dominio) no son compatibles. Usa una dirección Bitcoin o Liquid.';
+      'Los pagos Lightning (facturas y LNURL) no son compatibles. Usa una dirección Bitcoin o Liquid.';
 
   @override
   String get qr_validation_unsupported_asset =>
@@ -4810,19 +4810,25 @@ class AppLocalizationsEs extends AppLocalizations {
   String get pix_fee_tier1_range => 'R\$ 20 a R\$ 55';
 
   @override
-  String get pix_fee_tier1_value => 'R\$ 2,00 fijo *';
+  String pix_fee_tier1_value(String amount) {
+    return 'R\$ $amount fijo *';
+  }
 
   @override
   String get pix_fee_tier2_range => 'R\$ 55 a R\$ 499';
 
   @override
-  String get pix_fee_tier2_value => '3,5%';
+  String pix_fee_tier2_value(String rate) {
+    return '$rate%';
+  }
 
   @override
   String get pix_fee_tier3_range => 'R\$ 500 a R\$ 3.000';
 
   @override
-  String get pix_fee_tier3_value => '3% *';
+  String pix_fee_tier3_value(String rate) {
+    return '$rate% *';
+  }
 
   @override
   String get pix_fee_footnote_discount =>
@@ -6047,7 +6053,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'El depósito llegó a SideSwap por debajo de su mínimo, y SideSwap no devuelve BTC automáticamente en ese caso. Habla con soporte e indica el ID de la orden.';
+      'El depósito llegó a SideSwap por debajo de su mínimo, por eso no se hizo la conversión. Tus fondos no están perdidos: el equipo de soporte puede ayudarte a recuperarlos. Habla con soporte e indica el ID de la orden.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>

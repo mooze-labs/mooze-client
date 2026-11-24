@@ -101,25 +101,25 @@ void main() {
         );
       });
 
-      test('Lightning with special symbols - should reject in validation', () {
+      test('user@domain with special symbols - rejected as no address', () {
         const qrData = 'user₿@domain.com';
 
         final validationResult = QrValidationService.validateQrData(qrData);
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lightningUnsupported,
+          QrValidationErrorCode.unrecognized,
         );
       });
 
-      test('BIP 353 phoenixwallet - should reject in validation', () {
+      test('user@domain of phoenixwallet - rejected as no address', () {
         const qrData = 'user@phoenixwallet.me';
 
         final validationResult = QrValidationService.validateQrData(qrData);
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lightningUnsupported,
+          QrValidationErrorCode.unrecognized,
         );
       });
 
@@ -198,14 +198,14 @@ void main() {
         expect(amountResult.asset, Asset.lbtc);
       });
 
-      test('walletofsatoshi LNURL - should be rejected', () {
+      test('walletofsatoshi user@domain - rejected as no address', () {
         const qrData = 'user@walletofsatoshi.com';
 
         final validationResult = QrValidationService.validateQrData(qrData);
         expect(validationResult.isValid, false);
         expect(
           validationResult.errorCode,
-          QrValidationErrorCode.lightningUnsupported,
+          QrValidationErrorCode.unrecognized,
         );
       });
     });

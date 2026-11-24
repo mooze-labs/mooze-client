@@ -201,6 +201,8 @@ class SyncSupervisor {
           await sync.refresh(strategy: SyncStrategy.light);
         }
         return true;
+      // Waiting for the user's choice is not a failed boot.
+      case AppPhase.awaitingWalletChoice:
       case AppPhase.uninitialized:
       case AppPhase.booting:
       case AppPhase.needsSetup:
