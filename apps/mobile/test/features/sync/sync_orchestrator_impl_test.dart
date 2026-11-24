@@ -603,5 +603,39 @@ void main() {
       await refresh;
       await _dispose(tester, h);
     });
+
+    // A wallet deleted while its sync hangs: the stop gives up on the sync
+    // after 5 s and clears the state, which the next wallet starts from.
+    testWidgets('a refresh that outlives it leaves the state of the stopped '
+        'wallet empty', (tester) async {
+      final core = FakeMoozeCore();
+      final h = SyncHarness(core: core, config: _noStartupSync);
+      await _connectBoth(h);
+      await h.sync.start();
+      final held = core.hold<SyncOutcomeDto>(#liquidSync, once: true);
+      final refresh = h.sync.refresh();
+      await settleFakeTime(tester);
+      await held.arrived;
+      var stopped = false;
+      final stop = h.sync.stop().whenComplete(() => stopped = true);
+      await settleFakeTime(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await settleFakeTime(tester);
+      expect(stopped, isTrue);
+      await stop;
+
+      // The sync of the deleted wallet answers late.
+      held.release(syncDto(ChainDto.liquid));
+      await settleFakeTime(tester);
+      await refresh;
+
+      final state = h.sync.currentState;
+      expect(state.phase, SyncPhase.stopped);
+      expect(state.firstSyncedChains, isEmpty);
+      expect(state.lastSuccessAtByChain, isEmpty);
+      expect(state.failedChains, isEmpty);
+      expect(state.lastSuccessAt, isNull);
+      await _dispose(tester, h);
+    });
   });
 }
