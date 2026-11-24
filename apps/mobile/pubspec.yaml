@@ -56,6 +56,8 @@ dependencies:
   device_info_plus: ^11.5.0
   package_info_plus: ^8.3.0
   freezed: ^3.0.6
+  # Imported by the freezed models; pinned to the version freezed itself pins.
+  freezed_annotation: 3.1.0
   fpdart: ^1.1.1
   dio: ^5.8.0+1
   http: ^1.2.0
