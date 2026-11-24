@@ -5215,7 +5215,7 @@ abstract class AppLocalizations {
   /// No description provided for @qr_validation_lightning_unsupported.
   ///
   /// In pt, this message translates to:
-  /// **'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.'**
+  /// **'Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.'**
   String get qr_validation_lightning_unsupported;
 
   /// No description provided for @qr_validation_unsupported_asset.

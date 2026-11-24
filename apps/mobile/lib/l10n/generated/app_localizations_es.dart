@@ -2910,7 +2910,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Los pagos Lightning (facturas, LNURL y direcciones nombre@dominio) no son compatibles. Usa una dirección Bitcoin o Liquid.';
+      'Los pagos Lightning (facturas y LNURL) no son compatibles. Usa una dirección Bitcoin o Liquid.';
 
   @override
   String get qr_validation_unsupported_asset =>

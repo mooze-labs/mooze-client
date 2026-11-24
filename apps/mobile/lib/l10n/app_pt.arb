@@ -1283,7 +1283,7 @@
   "qr_validation_liquid_format_error": "Erro ao processar QR Liquid: formato inválido",
   "qr_validation_bitcoin_invalid": "Endereço Bitcoin inválido no QR code",
   "qr_validation_bitcoin_format_error": "Erro ao processar QR Bitcoin: formato inválido",
-  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.",
+  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.",
   "qr_validation_unsupported_asset": "Este pedido de pagamento pede um ativo que a Mooze não suporta.",
   "qr_validation_invalid_amount": "O valor deste pedido de pagamento não é válido.",
   "qr_validation_unsupported_requirement": "Este pedido de pagamento exige uma condição que a Mooze não suporta.",

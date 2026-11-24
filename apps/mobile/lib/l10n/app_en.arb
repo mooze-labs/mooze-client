@@ -992,7 +992,7 @@
   "qr_validation_liquid_format_error": "Error processing Liquid QR: invalid format",
   "qr_validation_bitcoin_invalid": "Invalid Bitcoin address in QR code",
   "qr_validation_bitcoin_format_error": "Error processing Bitcoin QR: invalid format",
-  "qr_validation_lightning_unsupported": "Lightning payments (invoices, LNURL and name@domain addresses) aren't supported. Use a Bitcoin or Liquid address.",
+  "qr_validation_lightning_unsupported": "Lightning payments (invoices and LNURL) aren't supported. Use a Bitcoin or Liquid address.",
   "qr_validation_unsupported_asset": "This payment request asks for an asset Mooze doesn't support.",
   "qr_validation_invalid_amount": "The amount in this payment request is not valid.",
   "qr_validation_unsupported_requirement": "This payment request has a requirement Mooze doesn't support.",

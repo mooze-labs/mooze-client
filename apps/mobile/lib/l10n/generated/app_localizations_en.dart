@@ -2886,7 +2886,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Lightning payments (invoices, LNURL and name@domain addresses) aren\'t supported. Use a Bitcoin or Liquid address.';
+      'Lightning payments (invoices and LNURL) aren\'t supported. Use a Bitcoin or Liquid address.';
 
   @override
   String get qr_validation_unsupported_asset =>
