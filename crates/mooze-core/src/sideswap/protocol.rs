@@ -94,9 +94,12 @@ impl Request {
 
     /// True when the request can go out once more, on a new connection, if
     /// the connection dropped before the answer. A signed swap (`taker_sign`)
-    /// never does: the first one may have reached the server.
+    /// and a new peg order (`peg`) never do: the first one may have reached
+    /// the server, and a second order or swap would follow. Every other
+    /// request reads, or sets the same state again.
     pub fn is_resendable(&self) -> bool {
-        !(self.method == method::MARKET && self.params.get("taker_sign").is_some())
+        let signed_swap = self.method == method::MARKET && self.params.get("taker_sign").is_some();
+        !(signed_swap || self.method == method::PEG)
     }
 
     /// `login_client` with the fixed user agent and version.

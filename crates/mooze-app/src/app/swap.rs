@@ -547,4 +547,42 @@ mod tests {
         assert_eq!(phase(&refresh.pegs, "o-last"), Some(PegPhaseDto::Failed));
         assert_eq!(block_on(store.get("o-last")).unwrap().unwrap().status, "failed");
     }
+
+    // The connection drops after the `peg` went out. It is not sent again
+    // on a new connection: the hosts get an unknown outcome (a timeout),
+    // and no stored order, which settles their row with nothing sent.
+    #[test]
+    fn a_peg_order_whose_answer_is_lost_is_never_sent_again() {
+        let server = |frame: &str| {
+            let v: Value = serde_json::from_str(frame).unwrap();
+            match v["method"].as_str().unwrap_or_default() {
+                // No answer: the connection closes.
+                "peg" => vec![],
+                _ => replies(frame),
+            }
+        };
+        let ws = MockWs::new(server);
+        let (plat, _exec) = TestPlatform::new();
+        let plat = plat.with_ws(ws.clone());
+        let app = block_on(App::open(test_config(), plat.clone())).unwrap();
+        block_on(app.sideswap_connect("key".into(), None)).unwrap();
+
+        let e = block_on(app.peg_execute(
+            "w1".into(),
+            PegDirectionDto::PegOut,
+            30_000,
+            None,
+            false,
+            Some("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh".into()),
+        ))
+        .unwrap_err();
+
+        assert_eq!(e.code, ErrorCode::Timeout, "{e:?}");
+        let sent = |method: &str| {
+            ws.sent().iter().filter(|f| serde_json::from_str::<Value>(f).unwrap()["method"] == method).count()
+        };
+        assert_eq!((sent("login_client"), sent("peg")), (1, 1));
+        assert!(block_on(app.peg_list("w1".into())).unwrap().is_empty());
+        assert!(block_on(app.peg_tracked()).unwrap().is_empty());
+    }
 }
