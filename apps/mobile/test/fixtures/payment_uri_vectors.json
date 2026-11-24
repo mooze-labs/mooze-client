@@ -301,9 +301,16 @@
       "error": "lightningUnsupported"
     },
     {
-      "name": "a Lightning address is refused as Lightning",
+      "name": "a bare user@domain is refused as no address, not as Lightning",
       "input": "Satoshi@Example.com",
       "canonical": "Satoshi@Example.com",
+      "valid": false,
+      "error": "unrecognized"
+    },
+    {
+      "name": "a Lightning address in a lightning: link is refused as Lightning",
+      "input": "lightning:satoshi@walletofsatoshi.com",
+      "canonical": "lightning:satoshi@walletofsatoshi.com",
       "valid": false,
       "error": "lightningUnsupported"
     },
@@ -380,16 +387,16 @@
       "error": "lightningUnsupported"
     },
     {
-      "name": "a BIP353 address is refused as Lightning",
+      "name": "a BIP353 address is refused as no address",
       "input": "₿satoshi@example.com",
       "valid": false,
-      "error": "lightningUnsupported"
+      "error": "unrecognized"
     },
     {
-      "name": "an e-mail in the crypto send flow is read as a Lightning address (Pix keys have their own flow)",
+      "name": "an e-mail in the crypto send flow is refused as no address, not as Lightning (Pix keys have their own flow)",
       "input": "ana@exemplo.com.br",
       "valid": false,
-      "error": "lightningUnsupported"
+      "error": "unrecognized"
     },
     {
       "name": "a BIP21 request that offers only Lightning is refused as Lightning",

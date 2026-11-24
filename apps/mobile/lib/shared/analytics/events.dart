@@ -18,6 +18,7 @@ AnalyticsEvent? sanitizeEvent(String name, Map<String, Object> properties) {
     'pix_request_started',
     'pix_request_created',
     'pix_request_failed',
+    'pix_deposit_outcome_unknown',
     'pix_code_copied',
   }.contains(name)) {
     return AnalyticsEvent(name, const {});

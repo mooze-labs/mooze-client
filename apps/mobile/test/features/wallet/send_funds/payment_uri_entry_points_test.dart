@@ -35,7 +35,12 @@ const _mixedRequest =
 const _boltzInvoice =
     'lnbc500u1p53etmlpp5wrrnh9lvr0ed4zvs6khdeyff9nl05r9udmej9sv07x7jnwa98uzqdql2djkuepqw3hjqsj5gvsxzerywfjhxuccqzylxqyp2xqsp56h4m2g04mpw4lfcx7au86h3cajhxj2mysjatlvfzm6cryzqac5tq9qxpqysgqn78d8dnkm8z76nywktl5yz66pzdcf9s27scjgr5c9rferjjjge4pg8rtkg6wp622u4yvvqw0xessyfu3jl9yynjzjnac4jyqx7s65zqpu48hu2';
 const _lightningLink = 'LIGHTNING:LNBC10U1P0XLKHKPP5TEST';
-const _lightningAddress = 'satoshi@walletofsatoshi.com';
+const _lightningAddressLink = 'lightning:satoshi@walletofsatoshi.com';
+const _lnurl =
+    'LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS';
+
+/// A bare user@domain: an e-mail, or a Lightning address without its link.
+const _emails = ['ana@exemplo.com.br', 'satoshi@walletofsatoshi.com'];
 
 /// The form check reads balances; these tests only look at the form state.
 class _NoValidation extends SendValidationController {
@@ -254,7 +259,12 @@ void main() {
       return ProviderScope.containerOf(tester.element(find.byType(Navigator)));
     }
 
-    for (final code in [_boltzInvoice, _lightningLink, _lightningAddress]) {
+    for (final code in [
+      _boltzInvoice,
+      _lightningLink,
+      _lightningAddressLink,
+      _lnurl,
+    ]) {
       testWidgets('is refused the moment it is scanned: $code', (tester) async {
         final container = await openScan(tester);
         // A token is selected: an invoice once switched the form to L-BTC.
@@ -295,20 +305,70 @@ void main() {
       expect(find.text(t.send_clipboard_use), findsNothing);
     });
 
-    testWidgets('typed in the field says Lightning is not supported', (
-      tester,
-    ) async {
-      final container = await open(
-        tester,
-        const AddressField(),
-        validate: true,
-      );
-      await tester.enterText(find.byType(TextField), _lightningAddress);
-      await tester.pumpAndSettle();
+    for (final code in [_boltzInvoice, _lightningAddressLink, _lnurl]) {
+      testWidgets('typed in the field says Lightning is not supported: '
+          '$code', (tester) async {
+        final container = await open(
+          tester,
+          const AddressField(),
+          validate: true,
+        );
+        await tester.enterText(find.byType(TextField), code);
+        await tester.pumpAndSettle();
 
-      expect(find.text(t.qr_validation_lightning_unsupported), findsOneWidget);
-      expect(find.text(t.wallet_send_error_address_invalid), findsNothing);
-      expect(container.read(finalAmountProvider), 0);
+        expect(
+          find.text(t.qr_validation_lightning_unsupported),
+          findsOneWidget,
+        );
+        expect(find.text(t.wallet_send_error_address_invalid), findsNothing);
+        expect(container.read(finalAmountProvider), 0);
+      });
+    }
+  });
+
+  // Lightning is gone from the wallet: a bare user@domain is most often an
+  // e-mail typed in the wrong field. It is an invalid address, and the
+  // Lightning message, which would only confuse, never shows.
+  group('an e-mail', () {
+    for (final email in _emails) {
+      testWidgets('typed in the field is an invalid address, not '
+          'Lightning: $email', (tester) async {
+        final container = await open(
+          tester,
+          const AddressField(),
+          validate: true,
+        );
+        await tester.enterText(find.byType(TextField), email);
+        await tester.pumpAndSettle();
+
+        expect(find.text(t.wallet_send_error_address_invalid), findsOneWidget);
+        expect(find.text(t.qr_validation_lightning_unsupported), findsNothing);
+        expect(container.read(finalAmountProvider), 0);
+      });
+
+      testWidgets('pasted is refused as no address, not Lightning: $email', (
+        tester,
+      ) async {
+        copy(tester, email);
+        final container = await open(tester, const AddressField());
+
+        await tester.tap(find.byTooltip(t.wallet_send_address_paste));
+        await tester.pump();
+
+        expect(find.text(t.qr_validation_unrecognized), findsOneWidget);
+        expect(find.text(t.qr_validation_lightning_unsupported), findsNothing);
+        expect(container.read(addressStateProvider), isEmpty);
+        await tester.pump(const Duration(seconds: 6));
+      });
+    }
+
+    test('is not named by the Lightning message, in any language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final message = lookupAppLocalizations(
+          locale,
+        ).qr_validation_lightning_unsupported;
+        expect(message, isNot(contains('@')), reason: '$locale');
+      }
     });
   });
 

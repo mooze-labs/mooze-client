@@ -2327,7 +2327,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pix_deposit_unknown_body =>
-      'The charge may have been created without its code reaching the app. Without the code, no one can pay it. Check your Pix history and wait a few minutes before you try again.';
+      'The charge may have been created without its code reaching the app. Without the code, no one can pay it. Wait a few minutes before you try again.';
 
   @override
   String get pix_processing_unavailable =>
@@ -2894,7 +2894,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Lightning payments (invoices, LNURL and name@domain addresses) aren\'t supported. Use a Bitcoin or Liquid address.';
+      'Lightning payments (invoices and LNURL) aren\'t supported. Use a Bitcoin or Liquid address.';
 
   @override
   String get qr_validation_unsupported_asset =>
@@ -4772,19 +4772,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pix_fee_tier1_range => 'R\$ 20 to R\$ 55';
 
   @override
-  String get pix_fee_tier1_value => 'R\$ 2.00 flat *';
+  String pix_fee_tier1_value(String amount) {
+    return 'R\$ $amount flat *';
+  }
 
   @override
   String get pix_fee_tier2_range => 'R\$ 55 to R\$ 499';
 
   @override
-  String get pix_fee_tier2_value => '3.5%';
+  String pix_fee_tier2_value(String rate) {
+    return '$rate%';
+  }
 
   @override
-  String get pix_fee_tier3_range => 'R\$ 500 to R\$ 3,000';
+  String get pix_fee_tier3_range => 'R\$ 500 to R\$ 3.000';
 
   @override
-  String get pix_fee_tier3_value => '3% *';
+  String pix_fee_tier3_value(String rate) {
+    return '$rate% *';
+  }
 
   @override
   String get pix_fee_footnote_discount =>
@@ -5999,7 +6005,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'The deposit reached SideSwap below its minimum, and SideSwap does not return BTC automatically in that case. Contact support and share the order ID.';
+      'The deposit reached SideSwap below its minimum, so the conversion was not made. Your funds are not lost: the support team can help you recover them. Contact support and share the order ID.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>

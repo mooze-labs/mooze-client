@@ -202,10 +202,7 @@ void main() {
         'lnurlp://example.com/lnurlp/satoshi',
         'lnurlw://example.com/withdraw?k1=00',
         'keyauth://example.com/login?k1=00',
-        'satoshi@walletofsatoshi.com',
-        'Satoshi@Example.com',
-        '₿satoshi@example.com',
-        'ana@exemplo.com.br',
+        'lightning:satoshi@walletofsatoshi.com',
         'bitcoin:lnbc10u1p0xlkhkpp5test',
         'bitcoin:?lightning=lnbc10u1p0xlkhkpp5test',
         'BITCOIN:?AMOUNT=1&LIGHTNING=LNBC10U1P0XLKHKPP5TEST',
@@ -215,6 +212,25 @@ void main() {
         expect(
           _errorOf(_parse(input)),
           QrValidationErrorCode.lightningUnsupported,
+          reason: input,
+        );
+      }
+    });
+
+    // Lightning is gone from the wallet: a bare user@domain is most often
+    // an e-mail typed in the wrong field, and gets the error of any input
+    // that is no address, not the Lightning one.
+    test('an e-mail or a user@domain is no address, not Lightning', () {
+      for (final input in [
+        'ana@exemplo.com.br',
+        'Satoshi@Example.com',
+        'satoshi@walletofsatoshi.com',
+        '₿satoshi@example.com',
+        '  ana@exemplo.com.br\n',
+      ]) {
+        expect(
+          _errorOf(_parse(input)),
+          QrValidationErrorCode.unrecognized,
           reason: input,
         );
       }
