@@ -156,9 +156,10 @@ mod tests {
 
     #[test]
     fn drop_zeroes_the_whole_buffer_before_it_is_freed() {
-        let mut words = String::with_capacity(64);
-        words.push_str("abandon abandon about");
-        // Past the length, the buffer still holds the cut words.
+        // Words up to the last byte of the buffer, then cut: past the
+        // length, the buffer still holds them.
+        let mut words = "abandon ".repeat(8);
+        assert_eq!(words.capacity(), words.len());
         words.truncate(7);
         let buffer = words.as_ptr();
         assert_eq!(nonzero_after_drop(SecretString::from(words), buffer), 0);
