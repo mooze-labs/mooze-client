@@ -21,6 +21,7 @@
 use super::json::delete_prefix;
 use super::notified::{META_PREFIX, NOTIFIED_PREFIX};
 use super::operations::OPERATIONS_PREFIX;
+use super::quarantine::QUARANTINE_PREFIX;
 use super::transactions::TX_PREFIX;
 use crate::migration::PREFS_PREFIX;
 use crate::ports::KvStore;
@@ -28,7 +29,7 @@ use crate::user::STORED_LEVEL_KEY;
 use crate::wallet::lifecycle::{BITCOIN_NAMESPACE, LIQUID_NAMESPACE};
 
 /// Key prefixes that hold data of the wallet.
-pub const WALLET_DATA_PREFIXES: [&str; 12] = [
+pub const WALLET_DATA_PREFIXES: [&str; 13] = [
     // BDK state: descriptors, revealed addresses, history.
     BITCOIN_NAMESPACE,
     // LWK state.
@@ -50,6 +51,8 @@ pub const WALLET_DATA_PREFIXES: [&str; 12] = [
     // they hold wallet data: the deposit CPF, the support id, pending
     // transactions.
     PREFS_PREFIX,
+    // Copies of the records above that could not be decoded.
+    QUARANTINE_PREFIX,
 ];
 
 /// Single keys that hold data of the wallet, copied by the migration.
@@ -199,6 +202,8 @@ mod tests {
             journal.record_unknown(&unknown.local_id, "timeout").await.unwrap();
             journal.record_sync(ChainId::Liquid).await.unwrap();
             kv.put("ops/unreadable", b"not json".to_vec()).await.unwrap();
+            // Reading the journal sets the unreadable record aside.
+            journal.readable().await.unwrap();
             let log = AppLogRecord {
                 id: 0,
                 timestamp_ms: NOW,

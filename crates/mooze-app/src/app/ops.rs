@@ -25,12 +25,15 @@ impl<P: Platform> App<P> {
         Reconciler::new(self.inner.platform.kv(), self.inner.platform.clock(), ReconcilePolicy::default())
     }
 
-    /// Every journal record, oldest first.
+    /// Every journal record that decodes, oldest first. A record that does
+    /// not is left out here but keeps every spend blocked (see
+    /// `OperationJournal::list`).
     pub async fn ops_list(&self) -> Result<Vec<OutgoingOperationDto>> {
-        Ok(self.journal().list().await?.iter().map(Into::into).collect())
+        Ok(self.journal().readable().await?.iter().map(Into::into).collect())
     }
 
     /// The oldest operation that blocks new spends from `wallet`, if any.
+    /// Fails while the journal holds a record that does not decode.
     pub async fn ops_blocking(&self, wallet: ChainDto) -> Result<Option<OutgoingOperationDto>> {
         Ok(self.journal().blocking(wallet.into()).await?.as_ref().map(Into::into))
     }
@@ -201,6 +204,43 @@ mod tests {
 
         assert_eq!(after.state, OperationStateDto::Succeeded);
         assert_eq!(plat.http.last_request().unwrap().body.as_deref(), Some(&b"02ff"[..]));
+    }
+
+    // Nobody can tell what an unreadable record spent: the list shows the
+    // others, and no send of either wallet can be prepared.
+    #[test]
+    fn an_unreadable_record_blocks_every_send_but_hides_no_other_record() {
+        let (app, plat) = open_test_app();
+        block_on(app.bitcoin_connect(crate::testing::ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(crate::testing::ABANDON.into())).unwrap();
+        let id = unknown_send(&plat, "t1");
+        block_on(mooze_core::ports::KvStore::put(&plat.kv, "ops/0000000000001-broken", b"{\"kind\":".to_vec()))
+            .unwrap();
+
+        let ops = block_on(app.ops_list()).unwrap();
+        assert_eq!(ops.iter().map(|o| o.local_id.as_str()).collect::<Vec<_>>(), [id.as_str()]);
+        for wallet in [ChainDto::Bitcoin, ChainDto::Liquid] {
+            assert_eq!(block_on(app.ops_blocking(wallet)).unwrap_err().code, crate::ErrorCode::Storage);
+        }
+        let liquid_dest =
+            block_on(app.liquid_derived_addresses(KeychainDto::External, 1, 1)).unwrap()[0].address.clone();
+        let request = |destination: &str, rate: Option<f64>| SendRequestDto {
+            destination: destination.to_owned(),
+            amount_sat: 1_000,
+            asset_id: None,
+            fee_priority: FeePriorityDto::Medium,
+            label: None,
+            subtract_fee_from_amount: false,
+            fee_rate_override_sat_per_vbyte: rate,
+            drain: false,
+        };
+        let btc_dest = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
+        let btc = block_on(app.bitcoin_prepare_send(request(btc_dest, Some(2.0)))).unwrap_err();
+        let liquid = block_on(app.liquid_prepare_send(request(&liquid_dest, None))).unwrap_err();
+        for err in [btc, liquid] {
+            assert_eq!(err.code, crate::ErrorCode::Storage, "{err}");
+            assert!(err.to_string().contains("quarantine/ops/0000000000001-broken"), "{err}");
+        }
     }
 
     #[test]
