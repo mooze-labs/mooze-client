@@ -32,7 +32,7 @@ macro_rules! for_each_app_method {
             api_request(method: HttpMethodDto, path: String, json_body: Option<String>) -> ApiResponseDto;
             bitcoin_connect(mnemonic: String) -> ();
             bitcoin_disconnect() -> ();
-            bitcoin_sync() -> SyncOutcomeDto;
+            bitcoin_sync(timeout_ms: Option<u64>) -> SyncOutcomeDto;
             bitcoin_balance() -> BalanceDto;
             wallet_holdings() -> Vec<HoldingDto>;
             wallet_activity() -> Vec<WalletActivityDto>;
@@ -57,7 +57,7 @@ macro_rules! for_each_app_method {
             bitcoin_register_external_broadcast(transaction: TransactionDto) -> ();
             liquid_connect(mnemonic: String) -> ();
             liquid_disconnect() -> ();
-            liquid_sync() -> SyncOutcomeDto;
+            liquid_sync(timeout_ms: Option<u64>) -> SyncOutcomeDto;
             liquid_balance() -> BalanceDto;
             liquid_refresh_balance() -> BalanceDto;
             liquid_apply_balance_delta(asset_ids: Vec<String>, deltas: Vec<i64>) -> BalanceDto;

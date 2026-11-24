@@ -8,12 +8,12 @@ import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
-import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/portfolio_total.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/data_refresh_trigger.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_period.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/portfolio_history_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_display_mode_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_total_provider.dart';
@@ -186,7 +186,7 @@ class BalanceHero extends ConsumerWidget {
       onPendingPixTap: () => context.go('/asset'),
       onVariationTap: onVariationTap,
       freshness: freshness,
-      onRetrySync: () => ref.read(syncSupervisorProvider)?.retryNow(),
+      onRetrySync: () => retryBalanceSync(ref),
     );
   }
 
@@ -286,7 +286,9 @@ class BalanceHeroView extends StatefulWidget {
   /// when hidden.
   final SyncFreshness freshness;
 
-  /// Tries to reconnect and sync again, from the note of failed data.
+  /// Tries to reconnect and sync again, from the note of failed data. On
+  /// the wallet screens it also checks the session with the Mooze services
+  /// again, as the retry of the status island does.
   final VoidCallback? onRetrySync;
 
   @override

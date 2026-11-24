@@ -4,15 +4,18 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' show moozeCoreProvider;
 import 'package:mooze_mobile/infra/core/core_dto_mapper.dart';
 import 'package:mooze_mobile/shared/key_management/providers/mnemonic_provider.dart';
+import 'package:mooze_mobile/shared/key_management/providers/wallet_epoch_provider.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/sync_error_indicator.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/api_down_indicator.dart';
 
 /// Boot-time session check. mooze-core signs in with the stored mnemonic
 /// if needed. The result sets the sync-error and API-down flags.
 final ensureAuthSessionProvider = FutureProvider<bool>((ref) async {
-  // Watch the mnemonic so a new wallet runs the check again.
-  final mnemonicOption = await ref.watch(mnemonicProvider.future);
-  if (mnemonicOption.isNone()) {
+  // A new wallet runs the check again. The phrase is only read, not
+  // watched: this provider lives for the session and must not keep it.
+  ref.watch(walletEpochProvider);
+  final hasMnemonic = (await ref.read(mnemonicProvider.future)).isSome();
+  if (!hasMnemonic) {
     _setMissingMnemonic(ref);
     return false;
   }

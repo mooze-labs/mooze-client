@@ -30,8 +30,9 @@ enum SyncFreshnessLevel {
 class SyncFreshness {
   const SyncFreshness(this.level, {this.age});
 
-  /// Older than this, the data shows its age.
-  static const Duration staleAfter = Duration(minutes: 2);
+  /// Older than this, the data shows its age. The sync ticks every minute,
+  /// so a single slow or missed tick stays quiet.
+  static const Duration staleAfter = Duration(minutes: 3);
 
   /// Older than this, the data shows as failed.
   static const Duration failedAfter = Duration(minutes: 10);

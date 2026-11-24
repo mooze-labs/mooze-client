@@ -6,6 +6,7 @@
 
 use crate::domain::{AppNetwork, WalletCredentials};
 use crate::ports::SecureStore;
+use crate::secret::SecretString;
 use crate::{Error, Result};
 
 use super::json::{get_string, put_string};
@@ -42,7 +43,8 @@ impl<S: SecureStore> CredentialStore<S> {
             Error::InvalidState(_) => e,
             other => Error::Credential(format!("load failed: {other}")),
         })?;
-        Ok(match v {
+        // The read buffer becomes the secret as is, without a copy.
+        Ok(match v.map(SecretString::from) {
             Some(m) if !m.is_empty() => WalletCredentials { mnemonic: m, network: self.network },
             _ => WalletCredentials::absent(self.network),
         })
@@ -68,14 +70,14 @@ impl<S: SecureStore> CredentialStore<S> {
         let v = get_string(&self.store, &self.mnemonic_key)
             .await
             .map_err(|e| Error::Credential(format!("exists failed: {e}")))?;
-        Ok(v.is_some_and(|s| !s.is_empty()))
+        Ok(v.map(SecretString::from).is_some_and(|s| !s.is_empty()))
     }
 }
 
 /// Validates and normalizes a mnemonic.
 ///
 /// Trims the phrase and requires 12 or 24 words split on single spaces.
-pub fn normalize_mnemonic(mnemonic: &str) -> Result<String> {
+pub fn normalize_mnemonic(mnemonic: &str) -> Result<SecretString> {
     let trimmed = mnemonic.trim();
     if trimmed.is_empty() {
         return Err(Error::invalid("A frase de recuperação não pode ser vazia"));
@@ -85,15 +87,15 @@ pub fn normalize_mnemonic(mnemonic: &str) -> Result<String> {
     if words != 12 && words != 24 {
         return Err(Error::invalid("A frase de recuperação deve ter 12 ou 24 palavras"));
     }
-    Ok(trimmed.to_owned())
+    Ok(trimmed.into())
 }
 
 /// Builds an English BIP39 phrase from entropy (32 bytes = 24 words, 16 bytes = 12 words).
 ///
 /// The platform supplies the random bytes.
-pub fn generate_mnemonic(entropy: &[u8]) -> Result<String> {
+pub fn generate_mnemonic(entropy: &[u8]) -> Result<SecretString> {
     bdk_wallet::keys::bip39::Mnemonic::from_entropy(entropy)
-        .map(|m| m.to_string())
+        .map(|m| SecretString::from_fmt(format_args!("{m}")))
         .map_err(|e| Error::invalid(format!("bad entropy: {e}")))
 }
 
@@ -104,8 +106,8 @@ pub async fn save_mnemonic<S: SecureStore>(store: &S, mnemonic: &str) -> Result<
 }
 
 /// Reads the legacy mnemonic key.
-pub async fn get_mnemonic<S: SecureStore>(store: &S) -> Result<Option<String>> {
-    get_string(store, MNEMONIC_KEY).await
+pub async fn get_mnemonic<S: SecureStore>(store: &S) -> Result<Option<SecretString>> {
+    Ok(get_string(store, MNEMONIC_KEY).await?.map(SecretString::from))
 }
 
 #[cfg(test)]
@@ -169,10 +171,10 @@ mod tests {
 
     #[test]
     fn mnemonic_validation() {
-        assert_eq!(normalize_mnemonic(&format!("  {WORDS12} ")).unwrap(), WORDS12);
+        assert_eq!(&*normalize_mnemonic(&format!("  {WORDS12} ")).unwrap(), WORDS12);
         assert!(normalize_mnemonic("   ").is_err());
         assert!(normalize_mnemonic("one two three").is_err());
-        assert_eq!(generate_mnemonic(&[0u8; 16]).unwrap(), WORDS12);
+        assert_eq!(&*generate_mnemonic(&[0u8; 16]).unwrap(), WORDS12);
         assert_eq!(generate_mnemonic(&[0u8; 32]).unwrap().split(' ').count(), 24);
     }
 }

@@ -29,3 +29,17 @@ pub use bitcoin::BitcoinWallet;
 pub use endpoints::EndpointResolver;
 pub use explorer::{AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo};
 pub use liquid::LiquidWallet;
+
+use std::future::Future;
+
+use futures::future::{select, Either};
+
+/// Runs `work` unless `stop` resolves first. Then returns `None`, and
+/// `work` is dropped where it waits. When both are ready, `work` wins.
+pub(crate) async fn unless_stopped<T>(work: impl Future<Output = T>, stop: impl Future<Output = ()>) -> Option<T> {
+    futures::pin_mut!(work, stop);
+    match select(work, stop).await {
+        Either::Left((value, _)) => Some(value),
+        Either::Right(((), _)) => None,
+    }
+}

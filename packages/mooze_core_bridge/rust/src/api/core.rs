@@ -209,9 +209,11 @@ impl MoozeCore {
         let _ = delegate!(self.bitcoin_disconnect());
     }
 
-    /// Syncs the Bitcoin wallet.
-    pub async fn bitcoin_sync(&self) -> Result<SyncOutcomeDto, CoreError> {
-        delegate!(self.bitcoin_sync())
+    /// Syncs the Bitcoin wallet within `timeout_ms` (default 60 s), the
+    /// wait for a busy wallet included. Out of time it fails with `timeout`:
+    /// the wallet stays as it was and is free again for a send.
+    pub async fn bitcoin_sync(&self, timeout_ms: Option<u32>) -> Result<SyncOutcomeDto, CoreError> {
+        delegate!(self.bitcoin_sync(timeout_ms.map(u64::from)))
     }
 
     /// Bitcoin balance from local state.
@@ -381,9 +383,9 @@ impl MoozeCore {
         let _ = delegate!(self.liquid_disconnect());
     }
 
-    /// Syncs the Liquid wallet.
-    pub async fn liquid_sync(&self) -> Result<SyncOutcomeDto, CoreError> {
-        delegate!(self.liquid_sync())
+    /// Syncs the Liquid wallet within `timeout_ms`, as `bitcoin_sync` does.
+    pub async fn liquid_sync(&self, timeout_ms: Option<u32>) -> Result<SyncOutcomeDto, CoreError> {
+        delegate!(self.liquid_sync(timeout_ms.map(u64::from)))
     }
 
     /// Liquid balance from local state.
