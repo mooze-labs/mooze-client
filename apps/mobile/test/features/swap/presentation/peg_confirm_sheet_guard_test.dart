@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg_error.dart';
 import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/btc_lbtc_confirm_bottom_sheet.dart';
+import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 
 import '../../../support/fake_peg_orchestrator.dart';
 import '../../../support/pump_app.dart';
@@ -120,6 +121,31 @@ void main() {
     expect(again.done, isFalse);
   }
 
+  /// A point on the top edge of the sheet, above its content.
+  Offset topOf(WidgetTester tester) =>
+      tester.getRect(find.byType(BottomSheet)).topCenter + const Offset(0, 8);
+
+  /// A point on the side margin of the sheet, beside its glass. The rect of
+  /// the [BottomSheet] spans the screen: it centres a narrower sheet.
+  Offset sideOf(WidgetTester tester) =>
+      tester.getRect(find.byType(GlassSheet)).topLeft + const Offset(4, 80);
+
+  Future<void> dragDown(WidgetTester tester) =>
+      tester.dragFrom(topOf(tester), const Offset(0, 900));
+
+  Future<void> dragDownFromSide(WidgetTester tester) =>
+      tester.dragFrom(sideOf(tester), const Offset(0, 900));
+
+  Future<void> flingDown(WidgetTester tester) =>
+      tester.flingFrom(topOf(tester), const Offset(0, 400), 3000);
+
+  Future<void> tapOutside(WidgetTester tester) =>
+      tester.tapAt(const Offset(10, 10));
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+  }
+
   group('while a sheet is open', () {
     testWidgets('a second show opens nothing and ends at once with no peg', (
       tester,
@@ -157,25 +183,60 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('a drag down or a tap outside leaves it, and the guard, '
-        'in place', (tester) async {
+    testWidgets('while its peg runs, no drag, fling, tap outside or back '
+        'closes it, and the guard holds until its answer', (tester) async {
+      final answer = Completer<_PegResult>();
       final app = await pumpHost(tester);
-      show();
+      final first = show(confirm: () => answer.future);
+      await app.settle(tester);
+      await slideToConfirm(tester);
       await app.settle(tester);
 
-      await tester.drag(closeButton, const Offset(0, 900));
-      await app.settle(tester);
-      await tester.tapAt(const Offset(10, 10));
-      await app.settle(tester);
-
-      expect(sheets, findsOneWidget);
+      for (final attempt in [
+        dragDown,
+        dragDownFromSide,
+        flingDown,
+        tapOutside,
+        back,
+      ]) {
+        await attempt(tester);
+        await app.settle(tester);
+        expect(sheets, findsOneWidget);
+      }
+      expect(first.done, isFalse);
       final again = show();
       await app.settle(tester);
       expect(again.done, isTrue);
+      expect(again.result, isNull);
       expect(sheets, findsOneWidget);
 
-      await tester.tap(closeButton);
+      answer.complete(Right(_funded));
       await tester.pump();
+      expect(first.result, Right<PegError, PegExecution>(_funded));
+      await expectOpensAgain(tester, app);
+      await app.close(tester);
+    });
+
+    testWidgets('an answer that comes during a drag still closes it with '
+        'its result', (tester) async {
+      final answer = Completer<_PegResult>();
+      final app = await pumpHost(tester);
+      final first = show(confirm: () => answer.future);
+      await app.settle(tester);
+      await slideToConfirm(tester);
+      await app.settle(tester);
+
+      final drag = await tester.startGesture(topOf(tester));
+      await drag.moveBy(const Offset(0, 300));
+      await tester.pump();
+      answer.complete(Right(_funded));
+      await tester.pump();
+      await drag.moveBy(const Offset(0, 300));
+      await drag.up();
+      await app.settle(tester);
+
+      expect(first.result, Right<PegError, PegExecution>(_funded));
+      expect(sheets, findsNothing);
       await expectOpensAgain(tester, app);
       await app.close(tester);
     });
@@ -196,19 +257,28 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('with back', (tester) async {
-      final app = await pumpHost(tester);
-      final first = show();
-      await app.settle(tester);
+    // Before any peg runs, each way a user closes a sheet closes it.
+    for (final (name, close) in [
+      ('with back', back),
+      ('with a drag down', dragDown),
+      ('with a drag down from its side', dragDownFromSide),
+      ('with a fling down', flingDown),
+      ('with a tap outside', tapOutside),
+    ]) {
+      testWidgets(name, (tester) async {
+        final app = await pumpHost(tester);
+        final first = show();
+        await app.settle(tester);
 
-      await tester.binding.handlePopRoute();
-      await tester.pump();
+        await close(tester);
+        await tester.pump();
 
-      expect(first.done, isTrue);
-      expect(first.result, isNull);
-      await expectOpensAgain(tester, app);
-      await app.close(tester);
-    });
+        expect(first.done, isTrue);
+        expect(first.result, isNull);
+        await expectOpensAgain(tester, app);
+        await app.close(tester);
+      });
+    }
 
     testWidgets('with a funded peg', (tester) async {
       final app = await pumpHost(tester);
