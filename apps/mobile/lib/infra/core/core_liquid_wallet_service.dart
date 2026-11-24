@@ -69,8 +69,13 @@ class CoreLiquidWalletService implements LiquidWalletService {
   final StructuredLogger logger;
   final Clock clock;
 
-  /// Default sync budget, as in the old service.
+  /// Default sync budget, as in the old service. The core keeps to it, the
+  /// wait for a busy wallet included, and then frees the wallet.
   static const Duration defaultSyncTimeout = Duration(seconds: 60);
+
+  /// Time the core gets past the budget to answer, before Dart stops
+  /// waiting on its own.
+  static const Duration syncAnswerGrace = Duration(seconds: 5);
 
   final Mutex _connectMutex = Mutex();
   final Mutex _syncMutex = Mutex();
@@ -177,12 +182,15 @@ class CoreLiquidWalletService implements LiquidWalletService {
         return Left(ServiceFailure('not connected', chain: chain));
       }
       BootTracer.mark('liquid.sync.begin');
+      final budget = timeout ?? defaultSyncTimeout;
       try {
         final core = await _core;
-        // NOTE(core): a Dart timeout does not cancel the Rust sync. The
-        // core keeps the wallet lock until its own I/O ends.
-        final dto =
-            await core.liquidSync().timeout(timeout ?? defaultSyncTimeout);
+        // The core stops a sync out of time and frees the wallet, so a send
+        // waiting for it goes on. Dart waits a little longer, for the
+        // answer.
+        final dto = await core
+            .liquidSync(timeoutMs: budget.inMilliseconds)
+            .timeout(budget + syncAnswerGrace);
         await _drainEvents(core);
         await _recordSync(core);
         _emit(
@@ -197,10 +205,13 @@ class CoreLiquidWalletService implements LiquidWalletService {
           'changed': outcome.changed,
         });
         return Right(outcome);
-      } on TimeoutException catch (e, st) {
-        return Left(ServiceFailure('lwk sync timeout',
-            chain: chain, cause: e, stackTrace: st));
       } catch (e, st) {
+        // The core's own timeout, or the Dart one past the grace.
+        if (e is TimeoutException ||
+            (e is CoreError && e.kind == CoreErrorKind.timeout)) {
+          return Left(ServiceFailure('lwk sync timeout',
+              chain: chain, cause: e, stackTrace: st));
+        }
         return Left(
             serviceFailureFrom(e, chain, operation: 'lwk sync', stackTrace: st));
       }

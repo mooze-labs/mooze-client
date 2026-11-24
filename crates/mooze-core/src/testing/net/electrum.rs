@@ -20,7 +20,10 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -53,6 +56,7 @@ struct State {
     connections: usize,
     tip_height: u32,
     estimate_fee: f64,
+    hold: Option<Hold>,
 }
 
 /// What a connection does after one request.
@@ -99,6 +103,7 @@ impl FakeElectrum {
             connections: 0,
             tip_height: TIP_HEIGHT,
             estimate_fee: 0.0001,
+            hold: None,
         }));
         let shared = state.clone();
         let server = Server::start(None, Arc::new(move |stream, gate| serve(stream, &shared, gate, chain, network)));
@@ -173,6 +178,18 @@ impl FakeElectrum {
         self.state.lock().expect("poisoned").requests.clone()
     }
 
+    /// Holds the next call of `method` without an answer, as a server that
+    /// stops answering in the middle of a scan. The call answers as usual
+    /// once the returned [`HeldCall`] is dropped, or after a minute. Later
+    /// calls answer at once.
+    pub fn hold_next(&self, method: &str) -> HeldCall {
+        let held = Arc::new(AtomicBool::new(false));
+        let (release, wait) = mpsc::channel::<()>();
+        self.state.lock().expect("poisoned").hold =
+            Some(Hold { method: method.to_owned(), held: held.clone(), wait: Arc::new(Mutex::new(wait)) });
+        HeldCall { held, _release: release }
+    }
+
     /// Names of the methods called so far, in arrival order.
     pub fn methods(&self) -> Vec<String> {
         self.requests().into_iter().map(|(m, _)| m).collect()
@@ -198,6 +215,28 @@ impl FakeElectrum {
     pub fn network(&self) -> AppNetwork {
         self.network
     }
+}
+
+/// A call that [`FakeElectrum::hold_next`] holds. Dropping it lets the
+/// call answer.
+#[derive(Debug)]
+pub struct HeldCall {
+    held: Arc<AtomicBool>,
+    _release: mpsc::Sender<()>,
+}
+
+impl HeldCall {
+    /// True once the server holds the call.
+    pub fn is_held(&self) -> bool {
+        self.held.load(Ordering::SeqCst)
+    }
+}
+
+/// The call [`FakeElectrum::hold_next`] waits for.
+struct Hold {
+    method: String,
+    held: Arc<AtomicBool>,
+    wait: Arc<Mutex<mpsc::Receiver<()>>>,
 }
 
 fn serve(stream: TcpStream, state: &Mutex<State>, gate: &Gate, chain: ChainId, network: AppNetwork) {
@@ -244,11 +283,18 @@ fn reply(request: &Value, state: &Mutex<State>, chain: ChainId, network: AppNetw
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let method = request.get("method").and_then(Value::as_str).unwrap_or_default().to_owned();
     let params = request.get("params").cloned().unwrap_or_else(|| json!([]));
-    let handler = {
+    let (handler, hold) = {
         let mut state = state.lock().expect("poisoned");
         state.requests.push((method.clone(), params.clone()));
-        state.handlers.get(&method).cloned()
+        let hold = match &state.hold {
+            Some(h) if h.method == method && !h.held.swap(true, Ordering::SeqCst) => Some(h.wait.clone()),
+            _ => None,
+        };
+        (state.handlers.get(&method).cloned(), hold)
     };
+    if let Some(wait) = hold {
+        let _ = wait.lock().expect("poisoned").recv_timeout(Duration::from_secs(60));
+    }
     let result = match handler {
         Some(handler) => handler(&params),
         None => match builtin(&method, &params, state, chain, network) {

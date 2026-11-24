@@ -220,6 +220,7 @@ abstract class MoozeCoreLibApi extends BaseApi {
 
   Future<SyncOutcomeDto> crateApiCoreMoozeCoreBitcoinSync({
     required MoozeCore that,
+    int? timeoutMs,
   });
 
   Future<List<TransactionEventDto>> crateApiCoreMoozeCoreBitcoinTakeEvents({
@@ -349,6 +350,7 @@ abstract class MoozeCoreLibApi extends BaseApi {
 
   Future<SyncOutcomeDto> crateApiCoreMoozeCoreLiquidSync({
     required MoozeCore that,
+    int? timeoutMs,
   });
 
   Future<List<TransactionEventDto>> crateApiCoreMoozeCoreLiquidTakeEvents({
@@ -1703,6 +1705,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   @override
   Future<SyncOutcomeDto> crateApiCoreMoozeCoreBitcoinSync({
     required MoozeCore that,
+    int? timeoutMs,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1712,6 +1715,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             that,
             serializer,
           );
+          sse_encode_opt_box_autoadd_u_32(timeoutMs, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1724,7 +1728,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiCoreMoozeCoreBitcoinSyncConstMeta,
-        argValues: [that],
+        argValues: [that, timeoutMs],
         apiImpl: this,
       ),
     );
@@ -1733,7 +1737,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiCoreMoozeCoreBitcoinSyncConstMeta =>
       const TaskConstMeta(
         debugName: "MoozeCore_bitcoin_sync",
-        argNames: ["that"],
+        argNames: ["that", "timeoutMs"],
       );
 
   @override
@@ -2702,6 +2706,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   @override
   Future<SyncOutcomeDto> crateApiCoreMoozeCoreLiquidSync({
     required MoozeCore that,
+    int? timeoutMs,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2711,6 +2716,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             that,
             serializer,
           );
+          sse_encode_opt_box_autoadd_u_32(timeoutMs, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2723,7 +2729,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiCoreMoozeCoreLiquidSyncConstMeta,
-        argValues: [that],
+        argValues: [that, timeoutMs],
         apiImpl: this,
       ),
     );
@@ -2732,7 +2738,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiCoreMoozeCoreLiquidSyncConstMeta =>
       const TaskConstMeta(
         debugName: "MoozeCore_liquid_sync",
-        argNames: ["that"],
+        argNames: ["that", "timeoutMs"],
       );
 
   @override
@@ -10492,9 +10498,13 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     maxFeeSat: maxFeeSat,
   );
 
-  /// Syncs the Bitcoin wallet.
-  Future<SyncOutcomeDto> bitcoinSync() =>
-      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreBitcoinSync(that: this);
+  /// Syncs the Bitcoin wallet within `timeout_ms` (default 60 s), the
+  /// wait for a busy wallet included. Out of time it fails with `timeout`:
+  /// the wallet stays as it was and is free again for a send.
+  Future<SyncOutcomeDto> bitcoinSync({int? timeoutMs}) => MoozeCoreLib
+      .instance
+      .api
+      .crateApiCoreMoozeCoreBitcoinSync(that: this, timeoutMs: timeoutMs);
 
   /// Transaction changes since the last call.
   Future<List<TransactionEventDto>> bitcoinTakeEvents() => MoozeCoreLib
@@ -10697,9 +10707,11 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     expectedAmount: expectedAmount,
   );
 
-  /// Syncs the Liquid wallet.
-  Future<SyncOutcomeDto> liquidSync() =>
-      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreLiquidSync(that: this);
+  /// Syncs the Liquid wallet within `timeout_ms`, as `bitcoin_sync` does.
+  Future<SyncOutcomeDto> liquidSync({int? timeoutMs}) => MoozeCoreLib
+      .instance
+      .api
+      .crateApiCoreMoozeCoreLiquidSync(that: this, timeoutMs: timeoutMs);
 
   /// Transaction changes since the last call.
   Future<List<TransactionEventDto>> liquidTakeEvents() => MoozeCoreLib
