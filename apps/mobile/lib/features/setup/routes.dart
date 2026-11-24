@@ -24,27 +24,37 @@ final setupRoutes = [
   // so OS screenshot protection tracks its visibility (see ScreenSecurity).
   GoRoute(
     path: "/setup/create-wallet/confirm-seeds",
-    builder: (context, state) => SecureScreen(child: ConfirmMnemonicScreen()),
+    builder: (context, state) => SecureScreen(
+      mode: ProtectionMode.blockOnFailure,
+      child: ConfirmMnemonicScreen(),
+    ),
   ),
   // Sensitive: displays the generated recovery phrase. Reveal gate shows the
   // branded "Screenshot Blocked" notice before exposing the words.
   GoRoute(
     path: "/setup/create-wallet/display-seeds",
     builder: (context, state) => SecureScreen(
+      mode: ProtectionMode.blockOnFailure,
       showSecurityNotice: true,
       child: DisplaySeedsScreen(mnemonic: state.extra as String),
     ),
   ),
-  // Sensitive: user types/pastes their recovery phrase.
+  // Sensitive: user types/pastes their recovery phrase. It is the user's own
+  // phrase: without protection the import goes on under a warning.
   GoRoute(
     path: "/setup/import-wallet",
-    builder: (context, state) =>
-        const SecureScreen(child: ImportWalletScreen()),
+    builder: (context, state) => const SecureScreen(
+      mode: ProtectionMode.warnOnFailure,
+      child: ImportWalletScreen(),
+    ),
   ),
   // Sensitive: the camera shows a QR code of the recovery phrase.
   GoRoute(
     path: "/setup/import-wallet/seed-qr",
-    builder: (context, state) => const SecureScreen(child: SeedQrScanScreen()),
+    builder: (context, state) => const SecureScreen(
+      mode: ProtectionMode.warnOnFailure,
+      child: SeedQrScanScreen(),
+    ),
   ),
   GoRoute(
     path: "/setup/first-access",
@@ -87,10 +97,14 @@ final setupRoutes = [
       );
     },
   ),
-  // Sensitive: the user types the recovery phrase.
+  // Sensitive: the user types the recovery phrase. A PIN lock must not turn
+  // into a dead end: without protection it goes on under a warning.
   GoRoute(
     path: "/setup/pin/recover",
-    builder: (context, state) => const SecureScreen(child: RecoverPinScreen()),
+    builder: (context, state) => const SecureScreen(
+      mode: ProtectionMode.warnOnFailure,
+      child: RecoverPinScreen(),
+    ),
   ),
   GoRoute(
     path: "/setup/pin/verify",

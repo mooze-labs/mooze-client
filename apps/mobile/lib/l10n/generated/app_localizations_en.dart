@@ -546,6 +546,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your device didn\'t confirm that screenshots and screen recordings are blocked. This screen shows your recovery phrase, so it only opens with that protection on.';
 
   @override
+  String get screen_protection_warning =>
+      'Your device didn\'t confirm that screenshots and screen recordings are blocked. What you type or show here may be captured.';
+
+  @override
   String get seed_reveal => 'Tap to reveal';
 
   @override

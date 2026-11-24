@@ -553,6 +553,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Esta pantalla muestra tu frase de recuperación, así que solo se abre con esa protección activa.';
 
   @override
+  String get screen_protection_warning =>
+      'Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Lo que escribas o muestres aquí puede ser capturado.';
+
+  @override
   String get seed_reveal => 'Toca para revelar';
 
   @override

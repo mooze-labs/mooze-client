@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/security/protected_content.dart';
 import 'package:mooze_mobile/shared/security/protected_screen_gate.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 import 'package:mooze_mobile/themes/app_extra_colors.dart';
@@ -16,6 +17,7 @@ Widget _gate(Widget child) => MaterialApp(
       supportedLocales: AppLocalizations.supportedLocales,
       locale: const Locale('en'),
       home: ProtectedScreenGate(
+        mode: ProtectionMode.blockOnFailure,
         logo: const SizedBox.shrink(),
         child: child,
       ),

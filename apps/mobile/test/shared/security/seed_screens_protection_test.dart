@@ -53,17 +53,28 @@ void main() {
   });
 
   group('every screen that shows or takes the phrase is protected', () {
-    for (final (path, notice, screen) in [
-      ('/setup/create-wallet/display-seeds', true, isA<DisplaySeedsScreen>()),
-      ('/settings/view-mnemonic', true, isA<ViewMnemonicScreen>()),
+    // A screen that shows a phrase the app generated or keeps stays closed
+    // without the protection; one where the user types or scans their own
+    // opens under a warning.
+    const block = ProtectionMode.blockOnFailure;
+    const warn = ProtectionMode.warnOnFailure;
+    for (final (path, notice, mode, screen) in [
+      (
+        '/setup/create-wallet/display-seeds',
+        true,
+        block,
+        isA<DisplaySeedsScreen>(),
+      ),
+      ('/settings/view-mnemonic', true, block, isA<ViewMnemonicScreen>()),
       (
         '/setup/create-wallet/confirm-seeds',
         false,
+        block,
         isA<ConfirmMnemonicScreen>(),
       ),
-      ('/setup/import-wallet', false, isA<ImportWalletScreen>()),
-      ('/setup/import-wallet/seed-qr', false, isA<SeedQrScanScreen>()),
-      ('/setup/pin/recover', false, isA<RecoverPinScreen>()),
+      ('/setup/import-wallet', false, warn, isA<ImportWalletScreen>()),
+      ('/setup/import-wallet/seed-qr', false, warn, isA<SeedQrScanScreen>()),
+      ('/setup/pin/recover', false, warn, isA<RecoverPinScreen>()),
     ]) {
       testWidgets(path, (tester) async {
         late Widget page;
@@ -80,6 +91,7 @@ void main() {
           page,
           isA<SecureScreen>()
               .having((s) => s.showSecurityNotice, 'notice', notice)
+              .having((s) => s.mode, 'mode', mode)
               .having((s) => s.child, 'child', screen),
         );
       });
@@ -181,4 +193,90 @@ void main() {
       expect(find.text(t.common_retry), findsOneWidget);
     });
   }
+
+  /// The ways the platform does not confirm the protection.
+  final failures = <(String, Future<void> Function(WidgetTester))>[
+    (
+      'refuses',
+      (tester) async {
+        answer.complete(false);
+        await frames(tester);
+      },
+    ),
+    (
+      'fails',
+      (tester) async {
+        answer.completeError(PlatformException(code: 'error'));
+        await frames(tester);
+      },
+    ),
+    (
+      'does not answer in time',
+      (tester) async {
+        await tester.pump(ScreenSecurityController.confirmationTimeout);
+        await frames(tester);
+      },
+    ),
+  ];
+
+  group('a screen where the user types or scans their own phrase', () {
+    for (final (path, screen) in [
+      ('/setup/import-wallet', ImportWalletScreen),
+      ('/setup/import-wallet/seed-qr', SeedQrScanScreen),
+      ('/setup/pin/recover', RecoverPinScreen),
+    ]) {
+      testWidgets('$path opens without a warning once the platform '
+          'confirmed protection', (tester) async {
+        await open(tester, path);
+        await frames(tester);
+        expect(controller.isProtected, isTrue);
+        expect(find.byType(screen), findsNothing);
+
+        answer.complete(true);
+        await frames(tester);
+
+        expect(find.byType(screen), findsOneWidget);
+        expect(find.text(t.screen_protection_warning), findsNothing);
+      });
+
+      for (final (name, fail) in failures) {
+        testWidgets('$path opens under a warning, with a retry, when the '
+            'platform $name', (tester) async {
+          await open(tester, path);
+          await fail(tester);
+
+          expect(find.byType(screen), findsOneWidget);
+          expect(find.text(t.screen_protection_warning), findsOneWidget);
+          expect(find.text(t.common_retry), findsOneWidget);
+          expect(find.text(t.screen_protection_failed_title), findsNothing);
+        });
+      }
+    }
+  });
+
+  group('a screen that shows a phrase stays closed', () {
+    for (final (path, screen, notice) in [
+      ('/setup/create-wallet/display-seeds', DisplaySeedsScreen, true),
+      ('/settings/view-mnemonic', ViewMnemonicScreen, true),
+      ('/setup/create-wallet/confirm-seeds', ConfirmMnemonicScreen, false),
+    ]) {
+      for (final (name, fail) in failures) {
+        testWidgets('$path, when the platform $name', (tester) async {
+          await open(tester, path);
+          if (notice) {
+            await frames(tester);
+            await tester.tap(find.text(t.screenshot_blocked_acknowledge));
+            // The claim goes out with the frame after the tap.
+            await frames(tester);
+          }
+          await fail(tester);
+
+          expect(find.byType(screen), findsNothing);
+          expectNoWord();
+          expect(find.text(t.screen_protection_failed_title), findsOneWidget);
+          expect(find.text(t.screen_protection_warning), findsNothing);
+        });
+      }
+    }
+  });
 }

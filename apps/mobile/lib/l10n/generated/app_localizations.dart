@@ -1078,6 +1078,12 @@ abstract class AppLocalizations {
   /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.'**
   String get screen_protection_failed_message;
 
+  /// No description provided for @screen_protection_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. O que você digitar ou mostrar aqui pode ser capturado.'**
+  String get screen_protection_warning;
+
   /// No description provided for @seed_reveal.
   ///
   /// In pt, this message translates to:

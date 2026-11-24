@@ -163,6 +163,7 @@
   "screenshot_blocked_acknowledge": "Entendido",
   "screen_protection_failed_title": "No se pudo proteger la pantalla",
   "screen_protection_failed_message": "Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Esta pantalla muestra tu frase de recuperación, así que solo se abre con esa protección activa.",
+  "screen_protection_warning": "Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Lo que escribas o muestres aquí puede ser capturado.",
   "seed_reveal": "Toca para revelar",
   "seed_hide": "Ocultar frase",
   "seed_view_words": "Palabras",
