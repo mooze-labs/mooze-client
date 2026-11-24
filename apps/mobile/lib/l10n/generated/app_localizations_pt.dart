@@ -2246,6 +2246,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get swap_peg_unavailable_test_network =>
+      'Conversões entre Bitcoin e Liquid não estão disponíveis na rede de teste: a SideSwap não as oferece lá.';
+
+  @override
   String swap_min_amount_sats(String sats) {
     return 'Quantidade mínima é $sats sats';
   }
@@ -4694,6 +4698,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_unavailable_action => 'Ir para a carteira';
+
+  @override
+  String get pix_unavailable_test_network_title =>
+      'Pix indisponível na rede de teste';
+
+  @override
+  String get pix_unavailable_test_network_body =>
+      'Este app de teste usa uma rede de teste, com moedas sem valor, e o Pix movimenta reais de verdade. O restante da carteira continua funcionando: saldos, envios, recebimentos e swaps.';
 
   @override
   String get status_island_sync => 'Sync';

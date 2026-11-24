@@ -2233,6 +2233,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get swap_peg_unavailable_test_network =>
+      'Conversions between Bitcoin and Liquid are not available on the test network: SideSwap does not offer them there.';
+
+  @override
   String swap_min_amount_sats(String sats) {
     return 'Minimum amount is $sats sats';
   }
@@ -4663,6 +4667,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pix_unavailable_action => 'Go to the wallet';
+
+  @override
+  String get pix_unavailable_test_network_title =>
+      'Pix is not available on the test network';
+
+  @override
+  String get pix_unavailable_test_network_body =>
+      'This test app runs on a test network, with coins of no value, and Pix moves real money. The rest of the wallet keeps working: balances, sends, receives and swaps.';
 
   @override
   String get status_island_sync => 'Sync';

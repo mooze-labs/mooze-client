@@ -4054,6 +4054,12 @@ abstract class AppLocalizations {
   /// **'Valor mínimo: {sats} sats'**
   String swap_min_value_sats(String sats);
 
+  /// No description provided for @swap_peg_unavailable_test_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conversões entre Bitcoin e Liquid não estão disponíveis na rede de teste: a SideSwap não as oferece lá.'**
+  String get swap_peg_unavailable_test_network;
+
   /// No description provided for @swap_min_amount_sats.
   ///
   /// In pt, this message translates to:
@@ -8349,6 +8355,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Ir para a carteira'**
   String get pix_unavailable_action;
+
+  /// No description provided for @pix_unavailable_test_network_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pix indisponível na rede de teste'**
+  String get pix_unavailable_test_network_title;
+
+  /// No description provided for @pix_unavailable_test_network_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este app de teste usa uma rede de teste, com moedas sem valor, e o Pix movimenta reais de verdade. O restante da carteira continua funcionando: saldos, envios, recebimentos e swaps.'**
+  String get pix_unavailable_test_network_body;
 
   /// No description provided for @status_island_sync.
   ///

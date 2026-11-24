@@ -438,14 +438,22 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                         (swapState.lastSendAssetId == _fromAsset.id &&
                             swapState.lastReceiveAssetId == _toAsset.id);
 
+                    // No peg on a test network: said at once, with no
+                    // amount and no request to SideSwap.
+                    final pegsClosed =
+                        _isBtcLbtcSwap && !ref.watch(pegsAvailableProvider);
                     // A peg goes on only with a live quote of the amount on
                     // screen, Max included: the rules of mooze-core passed
                     // and mooze-core priced it. Below the minimum, SideSwap
                     // pays nothing out and the funds are lost.
                     final pegRequest =
-                        _isBtcLbtcSwap ? _pegQuoteRequest() : null;
+                        _isBtcLbtcSwap && !pegsClosed
+                            ? _pegQuoteRequest()
+                            : null;
                     final pegIssue =
-                        pegRequest == null
+                        pegsClosed
+                            ? t.swap_peg_unavailable_test_network
+                            : pegRequest == null
                             ? null
                             : _pegIssue(t, pegQuote, pegRequest);
                     final canProceed =
@@ -1266,7 +1274,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   Future<void> _executePegQuoteRequest() async {
     final controller = ref.read(pegQuoteControllerProvider.notifier);
     final request = _pegQuoteRequest();
-    if (request == null) {
+    if (request == null || !ref.read(pegsAvailableProvider)) {
       controller.clear();
       return;
     }
