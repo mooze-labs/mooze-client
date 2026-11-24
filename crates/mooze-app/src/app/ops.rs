@@ -207,12 +207,13 @@ mod tests {
     }
 
     // Nobody can tell what an unreadable record spent: the list shows the
-    // others, and no send of either wallet can be prepared.
+    // others, the gate of either wallet fails, and a send cannot be
+    // prepared. (A Liquid send syncs over the network before it reads the
+    // journal, so only the Bitcoin one runs here.)
     #[test]
     fn an_unreadable_record_blocks_every_send_but_hides_no_other_record() {
         let (app, plat) = open_test_app();
         block_on(app.bitcoin_connect(crate::testing::ABANDON.into())).unwrap();
-        block_on(app.liquid_connect(crate::testing::ABANDON.into())).unwrap();
         let id = unknown_send(&plat, "t1");
         block_on(mooze_core::ports::KvStore::put(&plat.kv, "ops/0000000000001-broken", b"{\"kind\":".to_vec()))
             .unwrap();
@@ -222,25 +223,19 @@ mod tests {
         for wallet in [ChainDto::Bitcoin, ChainDto::Liquid] {
             assert_eq!(block_on(app.ops_blocking(wallet)).unwrap_err().code, crate::ErrorCode::Storage);
         }
-        let liquid_dest =
-            block_on(app.liquid_derived_addresses(KeychainDto::External, 1, 1)).unwrap()[0].address.clone();
-        let request = |destination: &str, rate: Option<f64>| SendRequestDto {
-            destination: destination.to_owned(),
+        let request = SendRequestDto {
+            destination: "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g".into(),
             amount_sat: 1_000,
             asset_id: None,
             fee_priority: FeePriorityDto::Medium,
             label: None,
             subtract_fee_from_amount: false,
-            fee_rate_override_sat_per_vbyte: rate,
+            fee_rate_override_sat_per_vbyte: Some(2.0),
             drain: false,
         };
-        let btc_dest = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
-        let btc = block_on(app.bitcoin_prepare_send(request(btc_dest, Some(2.0)))).unwrap_err();
-        let liquid = block_on(app.liquid_prepare_send(request(&liquid_dest, None))).unwrap_err();
-        for err in [btc, liquid] {
-            assert_eq!(err.code, crate::ErrorCode::Storage, "{err}");
-            assert!(err.to_string().contains("quarantine/ops/0000000000001-broken"), "{err}");
-        }
+        let err = block_on(app.bitcoin_prepare_send(request)).unwrap_err();
+        assert_eq!(err.code, crate::ErrorCode::Storage, "{err}");
+        assert!(err.to_string().contains("quarantine/ops/0000000000001-broken"), "{err}");
     }
 
     #[test]
