@@ -9,10 +9,12 @@
 //!   and the Electrum spawner need a tokio context, which the
 //!   flutter_rust_bridge executor does not provide.
 
+use std::collections::HashMap;
 use std::future::{ready, Future};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mooze_app::Platform;
@@ -160,9 +162,15 @@ impl Clock for SystemClock {
 /// written as `%XX`, so `/` in keys never creates subdirectories.
 /// Writes go to a temporary file first, then a rename replaces the old
 /// file. A crash therefore leaves either the old or the new value.
+///
+/// Every write has a temporary file of its own, and the writes and
+/// deletes of one key wait for each other. Concurrent writes to a key
+/// therefore never mix their bytes nor fail on each other's rename: the
+/// last one wins, whole.
 #[derive(Debug, Clone)]
 pub struct FileKv {
     dir: Arc<PathBuf>,
+    locks: Arc<KeyLocks>,
 }
 
 /// Longest file name most file systems accept.
@@ -170,12 +178,80 @@ const MAX_FILE_NAME: usize = 255;
 /// Suffix of temporary files. Never a valid encoded key, because `~` is encoded.
 const TMP_SUFFIX: &str = "~tmp";
 
+/// Number of the next temporary file of this process.
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// The start of this process's temporary file names: `~<pid>-`.
+fn tmp_prefix() -> String {
+    format!("~{}-", std::process::id())
+}
+
+/// A temporary file name no other write uses: `~<pid>-<n>~tmp`. It does
+/// not depend on the key, so the longest key still fits.
+fn tmp_name() -> String {
+    format!("{}{:x}{TMP_SUFFIX}", tmp_prefix(), TMP_SEQ.fetch_add(1, Ordering::Relaxed))
+}
+
+/// One async mutex per key that a write or a delete holds or waits for.
+/// An entry goes away with its last user.
+#[derive(Debug, Default)]
+struct KeyLocks(Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
+
+impl KeyLocks {
+    fn acquire(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry(key.to_owned()).or_default().clone()
+    }
+
+    /// Call once the guard is dropped.
+    fn release(&self, key: &str, lock: Arc<tokio::sync::Mutex<()>>) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // Only the map and `lock` hold it, so nobody waits. Clones are made
+        // under the map lock only: the count cannot grow meanwhile.
+        if Arc::strong_count(&lock) == 2 {
+            map.remove(key);
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+/// Deletes the temporary files a crashed run left behind: every one that
+/// is not this process's. Best effort.
+fn remove_stale_tmp_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let own = tmp_prefix();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.ends_with(TMP_SUFFIX) && !name.starts_with(&own) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 impl FileKv {
-    /// Store in `dir`. Creates the directory if needed.
+    /// Store in `dir`. Creates the directory if needed, and deletes the
+    /// temporary files of earlier runs.
     pub fn open(dir: impl Into<PathBuf>) -> Result<Self> {
         let dir = dir.into();
         std::fs::create_dir_all(&dir).map_err(|e| Error::storage(format!("create {}: {e}", dir.display())))?;
-        Ok(Self { dir: Arc::new(dir) })
+        remove_stale_tmp_files(&dir);
+        Ok(Self { dir: Arc::new(dir), locks: Arc::default() })
+    }
+
+    /// Runs `op` while holding the lock of `key`.
+    async fn with_key_lock<T>(&self, key: &str, op: impl FnOnce() -> T) -> T {
+        let lock = self.locks.acquire(key);
+        let out = {
+            let _guard = lock.lock().await;
+            op()
+        };
+        self.locks.release(key, lock);
+        out
     }
 
     /// Directory of the store.
@@ -201,16 +277,18 @@ impl FileKv {
 
     fn put_sync(&self, key: &str, value: &[u8]) -> Result<()> {
         let path = self.path(key)?;
-        let mut tmp = path.clone().into_os_string();
-        tmp.push(TMP_SUFFIX);
-        let tmp = PathBuf::from(tmp);
+        let tmp = self.dir.join(tmp_name());
         let write = || -> std::io::Result<()> {
             let mut f = std::fs::File::create(&tmp)?;
             f.write_all(value)?;
             f.sync_all()?;
             std::fs::rename(&tmp, &path)
         };
-        write().map_err(|e| Error::storage(format!("write {key}: {e}")))
+        write().map_err(|e| {
+            // No other write uses this name.
+            let _ = std::fs::remove_file(&tmp);
+            Error::storage(format!("write {key}: {e}"))
+        })
     }
 
     fn delete_sync(&self, key: &str) -> Result<()> {
@@ -245,17 +323,20 @@ impl FileKv {
 
 // The file operations are small and fast, so they run inline. The Electrum
 // calls, which can block for seconds, go through `TokioSpawner` instead.
+// A read needs no lock: the rename swaps the whole file at once.
 impl KvStore for FileKv {
     fn get(&self, key: &str) -> impl Future<Output = Result<Option<Vec<u8>>>> + MaybeSend {
         ready(self.get_sync(key))
     }
 
     fn put(&self, key: &str, value: Vec<u8>) -> impl Future<Output = Result<()>> + MaybeSend {
-        ready(self.put_sync(key, &value))
+        let (this, key) = (self.clone(), key.to_owned());
+        async move { this.with_key_lock(&key, || this.put_sync(&key, &value)).await }
     }
 
     fn delete(&self, key: &str) -> impl Future<Output = Result<()>> + MaybeSend {
-        ready(self.delete_sync(key))
+        let (this, key) = (self.clone(), key.to_owned());
+        async move { this.with_key_lock(&key, || this.delete_sync(&key)).await }
     }
 
     fn list_keys(&self, prefix: &str) -> impl Future<Output = Result<Vec<String>>> + MaybeSend {
@@ -349,6 +430,129 @@ mod tests {
         std::fs::write(dir.join(format!("k{TMP_SUFFIX}")), b"partial").unwrap();
         let kv = FileKv::open(&dir).unwrap();
         assert!(runtime().block_on(kv.list_keys("")).unwrap().is_empty());
+    }
+
+    /// An empty directory for one test, whatever an earlier run left.
+    fn fresh_dir(name: &str) -> PathBuf {
+        let d = temp_dir(name);
+        std::fs::remove_dir_all(&d).unwrap();
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn file_names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    /// 100 threads write a different value to `key` at once, through the
+    /// stores in `kvs` in turn. Returns the values. Large values widen the
+    /// window in which two writes overlap.
+    fn race(kvs: &[FileKv], key: &'static str) -> Vec<Vec<u8>> {
+        const WRITERS: usize = 100;
+        let value = |i: usize| vec![i as u8; 256 * 1024];
+        let start = Arc::new(std::sync::Barrier::new(WRITERS));
+        let writers: Vec<_> = (0..WRITERS)
+            .map(|i| {
+                let (kv, start) = (kvs[i % kvs.len()].clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    runtime().block_on(kv.put(key, value(i)))
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap().unwrap();
+        }
+        (0..WRITERS).map(value).collect()
+    }
+
+    #[test]
+    fn concurrent_writes_to_one_key_leave_one_whole_value_and_no_temp_file() {
+        let dir = fresh_dir("race");
+        let kv = FileKv::open(&dir).unwrap();
+        let written = race(std::slice::from_ref(&kv), "k");
+        let stored = runtime().block_on(kv.get("k")).unwrap().unwrap();
+        assert!(written.contains(&stored), "the stored value mixes writes");
+        assert_eq!(file_names(&dir), ["k"]);
+        assert_eq!(kv.locks.len(), 0, "every key lock is released");
+    }
+
+    #[test]
+    fn two_stores_over_one_directory_never_share_a_temp_file() {
+        // Separate stores do not share their key locks: only the temporary
+        // names keep their writes apart.
+        let dir = fresh_dir("race-two");
+        let (a, b) = (FileKv::open(&dir).unwrap(), FileKv::open(&dir).unwrap());
+        let written = race(&[a.clone(), b], "k");
+        assert!(written.contains(&runtime().block_on(a.get("k")).unwrap().unwrap()));
+        assert_eq!(file_names(&dir), ["k"]);
+    }
+
+    #[test]
+    fn writes_and_deletes_of_a_key_wait_for_its_lock() {
+        let kv = FileKv::open(fresh_dir("lock")).unwrap();
+        let lock = kv.locks.acquire("k");
+        let wait = || std::thread::sleep(std::time::Duration::from_millis(200));
+
+        let held = runtime().block_on(lock.lock());
+        let put = std::thread::spawn({
+            let kv = kv.clone();
+            move || runtime().block_on(kv.put("k", b"v".to_vec()))
+        });
+        wait();
+        assert_eq!(runtime().block_on(kv.get("k")).unwrap(), None, "the write waits");
+        drop(held);
+        put.join().unwrap().unwrap();
+        assert_eq!(runtime().block_on(kv.get("k")).unwrap(), Some(b"v".to_vec()));
+
+        let held = runtime().block_on(lock.lock());
+        let delete = std::thread::spawn({
+            let kv = kv.clone();
+            move || runtime().block_on(kv.delete("k"))
+        });
+        wait();
+        assert_eq!(runtime().block_on(kv.get("k")).unwrap(), Some(b"v".to_vec()), "the delete waits");
+        drop(held);
+        delete.join().unwrap().unwrap();
+        assert_eq!(runtime().block_on(kv.get("k")).unwrap(), None);
+
+        // Other keys never wait for it.
+        let _held = runtime().block_on(lock.lock());
+        runtime().block_on(kv.put("other", b"w".to_vec())).unwrap();
+    }
+
+    #[test]
+    fn every_write_gets_its_own_temp_name() {
+        let (a, b) = (tmp_name(), tmp_name());
+        assert_ne!(a, b);
+        for name in [&a, &b] {
+            assert!(name.starts_with(&tmp_prefix()) && name.ends_with(TMP_SUFFIX), "{name}");
+            assert_eq!(decode_key(name), None, "{name} must never read as a key");
+        }
+    }
+
+    #[test]
+    fn a_failed_write_leaves_no_temp_file() {
+        let dir = fresh_dir("fail");
+        // A directory where the file of the key goes: the rename fails.
+        std::fs::create_dir_all(dir.join("k").join("child")).unwrap();
+        let kv = FileKv::open(&dir).unwrap();
+        assert!(runtime().block_on(kv.put("k", b"v".to_vec())).is_err());
+        assert_eq!(file_names(&dir), ["k"]);
+    }
+
+    #[test]
+    fn open_removes_the_temp_files_of_other_runs_only() {
+        let dir = fresh_dir("stale");
+        let own = format!("{}7{TMP_SUFFIX}", tmp_prefix());
+        for name in ["k", "k~tmp", "~1-0~tmp", own.as_str()] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        FileKv::open(&dir).unwrap();
+        assert_eq!(file_names(&dir), ["k".to_owned(), own]);
     }
 
     #[test]
