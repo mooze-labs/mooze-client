@@ -171,6 +171,55 @@ class GlassPanel extends StatelessWidget {
   }
 }
 
+/// Paints the surface of a [GlassPanel] around content that is not one
+/// widget, for example the rows of a lazy list: the same shadow, glass and
+/// rim, without the panel widget.
+///
+/// Paint [paintUnder] before the content and [paintOver] after it. Wrap the
+/// content in [content], so it reads the tone of the glass.
+class GlassPanelSurface {
+  GlassPanelSurface.of(
+    BuildContext context, {
+    this.borderRadius = AppSurfaces.panelRadius,
+  }) : _glass = GlassStyle.of(context);
+
+  final BorderRadius borderRadius;
+  final GlassStyle _glass;
+
+  /// Marks [child] as content of a glass panel, for [GlassPanel.maybeToneOf].
+  static Widget content(Widget child) => _GlassPanelScope(child: child);
+
+  /// Paints the shadow and the glass of a panel that fills [rect].
+  void paintUnder(Canvas canvas, Rect rect) {
+    // The shadows of the decoration of [LiquidGlass], outside the shape.
+    for (final shadow in _glass.shadows) {
+      canvas.drawRRect(
+        borderRadius.toRRect(
+          rect.shift(shadow.offset).inflate(shadow.spreadRadius),
+        ),
+        shadow.toPaint(),
+      );
+    }
+    _paintClipped(canvas, rect, _GlassBodyPainter(_glass, borderRadius));
+  }
+
+  /// Paints the rim of a panel that fills [rect], over its content.
+  void paintOver(Canvas canvas, Rect rect) {
+    _paintClipped(canvas, rect, _GlassRimPainter(_glass.rim, borderRadius));
+  }
+
+  /// Paints [painter] in [rect], clipped to the shape as [LiquidGlass] clips
+  /// its layers.
+  void _paintClipped(Canvas canvas, Rect rect, CustomPainter painter) {
+    canvas
+      ..save()
+      ..clipRRect(borderRadius.toRRect(rect))
+      ..translate(rect.left, rect.top);
+    painter.paint(canvas, rect.size);
+    canvas.restore();
+  }
+}
+
 /// A floating modal bottom sheet made of opaque Liquid Glass.
 ///
 /// Put it in the builder of `showModalBottomSheet` with a transparent

@@ -38,6 +38,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: _theme,
       home: const SecureScreen(
+          mode: ProtectionMode.blockOnFailure,
           child: Text('secret', textDirection: TextDirection.ltr)),
     ));
     expect(controller.isProtected, true);
@@ -56,7 +57,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: _theme,
       home: const SecureScreen(
+        mode: ProtectionMode.blockOnFailure,
         child: SecureScreen(
+          mode: ProtectionMode.blockOnFailure,
           child: Text('nested', textDirection: TextDirection.ltr),
         ),
       ),

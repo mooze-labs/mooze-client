@@ -38,6 +38,29 @@ final class PinUnavailable extends PinCheck {
   final String reason;
 }
 
+/// The result of [PinService.recoverWithPhrase].
+sealed class PhraseCheck {
+  const PhraseCheck();
+}
+
+/// The phrase is the wallet's. The lockout is cleared.
+final class PhraseAccepted extends PhraseCheck {
+  const PhraseAccepted();
+}
+
+/// The phrase is not the wallet's, or no phrase is stored. Nothing changed.
+final class PhraseRejected extends PhraseCheck {
+  const PhraseRejected();
+}
+
+/// The storage failed: reading the stored phrase, or clearing the lockout.
+/// Nothing changed and nothing counts: the user tries again with the same
+/// words. [reason] is the storage's error, for the log only.
+final class PhraseUnavailable extends PhraseCheck {
+  const PhraseUnavailable(this.reason);
+  final String reason;
+}
+
 /// The one PIN implementation: create, verify, change, lockout and
 /// recovery by the recovery phrase.
 ///
@@ -210,13 +233,27 @@ class PinService {
   /// Lifts the lockout when [phrase] is the recovery phrase of the stored
   /// wallet. The words are compared after trimming and lower-casing, in
   /// constant time. A wrong phrase changes nothing.
-  Future<bool> recoverWithPhrase(String phrase, MnemonicStore wallet) async {
+  ///
+  /// A storage failure is [PhraseUnavailable], never [PhraseRejected]: the
+  /// right phrase must not read as a wrong one. Neither outcome counts
+  /// against the lockout.
+  Future<PhraseCheck> recoverWithPhrase(
+    String phrase,
+    MnemonicStore wallet,
+  ) async {
     final stored = await wallet.getMnemonic().run();
-    final mnemonic = stored.toOption().flatMap((m) => m).toNullable();
-    if (mnemonic == null) return false;
-    if (!_sameWords(phrase, mnemonic)) return false;
+    switch (stored) {
+      // Unread, the words were not compared: the same answer whatever the
+      // user typed.
+      case Left(value: final reason):
+        return PhraseUnavailable(reason);
+      case Right(value: None()):
+        return const PhraseRejected();
+      case Right(value: Some(value: final mnemonic)):
+        if (!_sameWords(phrase, mnemonic)) return const PhraseRejected();
+    }
     final cleared = await _saveLockout(PinLockout.clear.seenAt(_now)).run();
-    return cleared.isRight();
+    return cleared.match(PhraseUnavailable.new, (_) => const PhraseAccepted());
   }
 
   /// Deletes the PIN and its lockout, with the wallet.

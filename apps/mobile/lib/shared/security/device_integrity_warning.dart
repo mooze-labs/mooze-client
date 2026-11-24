@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/pix/shared/access/pix_access.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -17,16 +18,19 @@ String deviceIntegrityReason(AppLocalizations t, DeviceIntegrityIssue issue) =>
     switch (issue) {
       DeviceIntegrityIssue.rooted => t.device_integrity_rooted,
       DeviceIntegrityIssue.emulator => t.device_integrity_emulator,
-      DeviceIntegrityIssue.externalStorage =>
-        t.device_integrity_external_storage,
-      DeviceIntegrityIssue.checkFailed => t.device_integrity_check_failed,
     };
 
-/// A warning under the home header when the device check flags this
-/// device, with the reason. A tap opens the [DeviceIntegritySheet].
+/// Whether [issues] close Pix, by the rule of [pixBlockingIssues].
+bool _closesPix(Set<DeviceIntegrityIssue> issues) =>
+    !PixAccess.of(DeviceIntegrity(issues)).allowed;
+
+/// A notice under the home header when the device check flags this
+/// device, with the reason, and that Pix is closed when the reason closes
+/// it. A tap opens the [DeviceIntegritySheet].
 ///
-/// The warning blocks nothing (see [DeviceIntegrity]). The close button,
-/// or "Continue" in the sheet, puts it away for this launch.
+/// The rest of the wallet stays open (see [DeviceIntegrity]). The close
+/// button, or "Continue" in the sheet, puts the notice away for good on
+/// this install.
 class DeviceIntegrityBanner extends ConsumerWidget {
   const DeviceIntegrityBanner({super.key});
 
@@ -35,7 +39,7 @@ class DeviceIntegrityBanner extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final issues = ref.watch(deviceIntegrityWarningProvider);
     void dismiss() =>
-        ref.read(deviceIntegrityWarningDismissedProvider.notifier).state = true;
+        ref.read(deviceIntegrityWarningDismissedProvider.notifier).dismiss();
     return SizeFadeSwitcher(
       duration: Motion.durationBase,
       child: issues.isEmpty
@@ -52,6 +56,7 @@ class DeviceIntegrityBanner extends ConsumerWidget {
                 title: t.device_integrity_title,
                 message: [
                   for (final issue in issues) deviceIntegrityReason(t, issue),
+                  if (_closesPix(issues)) t.device_integrity_pix_unavailable,
                 ].join(' '),
                 onTap: () => showFloatingGlassSheet<void>(
                   context,
@@ -66,8 +71,9 @@ class DeviceIntegrityBanner extends ConsumerWidget {
   }
 }
 
-/// Floating glass sheet that explains the device warning: each reason, the
-/// risk, and that the user may go on.
+/// Floating glass sheet that explains the device warning: each reason,
+/// that Pix is closed when a reason closes it, the risk, and that the user
+/// may go on.
 ///
 /// "Continue" closes the sheet and runs [onContinue]. The close button
 /// only closes the sheet.
@@ -109,37 +115,18 @@ class DeviceIntegritySheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: warning.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: warning.withValues(alpha: 0.3)),
+                  DeviceIntegrityReasons(issues: issues),
+                  if (_closesPix(issues)) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      t.device_integrity_pix_unavailable,
+                      style: context.textTheme.bodyMedium?.copyWith(
+                        color: context.colors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        height: 1.45,
+                      ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PixIcon(PixIcons.warning, size: 20, color: warning),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (final issue in issues)
-                                Text(
-                                  deviceIntegrityReason(t, issue),
-                                  style: context.textTheme.bodySmall?.copyWith(
-                                    color: context.colors.textPrimary,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ],
                   const SizedBox(height: 16),
                   Text(
                     t.device_integrity_body,
@@ -168,6 +155,51 @@ class DeviceIntegritySheet extends StatelessWidget {
                 Navigator.of(context).pop();
                 onContinue();
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The reasons of the device check in a warning panel. The sheet of the
+/// home notice and the Pix unavailable screen and sheet show it.
+class DeviceIntegrityReasons extends StatelessWidget {
+  const DeviceIntegrityReasons({super.key, required this.issues});
+
+  final Set<DeviceIntegrityIssue> issues;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final warning = context.appColors.warning;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: warning.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PixIcon(PixIcons.warning, size: 20, color: warning),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final issue in issues)
+                  Text(
+                    deviceIntegrityReason(t, issue),
+                    style: context.textTheme.bodySmall?.copyWith(
+                      color: context.colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
