@@ -359,7 +359,7 @@ void main() {
         isFalse,
       );
 
-      await tester.enterText(amountField(), '4590');
+      await tester.enterText(amountField(), '45,90');
       await tester.pump();
       expect(
         tester.widget<PrimaryButton>(find.byType(PrimaryButton)).isEnabled,
@@ -387,7 +387,7 @@ void main() {
       await tester.pumpWidget(host(initial: '/pix/send/amount'));
       await settle(tester);
 
-      await tester.enterText(amountField(), '150');
+      await tester.enterText(amountField(), '1,50');
       await tester.pump();
       // Too low is not an error while the user may still be typing.
       expect(
@@ -425,7 +425,7 @@ void main() {
 
       expect(find.text('Available balance: 10,00 DEPIX'), findsOneWidget);
 
-      await tester.enterText(amountField(), '4590');
+      await tester.enterText(amountField(), '45,90');
       await tester.pump();
 
       // A too high amount shows its error while the user types.
@@ -450,7 +450,7 @@ void main() {
       // A CPF key is its own document, so the step asks for no tax ID.
       expect(taxIdField(), findsNothing);
 
-      await tester.enterText(amountField(), '4590');
+      await tester.enterText(amountField(), '45,90');
       await tester.pump();
       await tester.tap(find.text('Continue'));
       await settle(tester);
@@ -470,7 +470,7 @@ void main() {
       await tester.pumpWidget(host(initial: '/pix/send/amount'));
       await settle(tester);
 
-      await tester.enterText(amountField(), '4590');
+      await tester.enterText(amountField(), '45,90');
       await tester.pump();
       await tester.tap(find.text('Continue'));
       await settle(tester);

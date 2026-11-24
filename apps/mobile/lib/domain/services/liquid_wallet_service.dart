@@ -6,8 +6,6 @@ import '../entities/liquid_utxo.dart';
 import '../failures/failure.dart';
 import 'spendable_wallet_service.dart';
 import 'wallet_service.dart';
-import '../entities/broadcast_result.dart';
-import '../entities/send_request.dart';
 
 /// LWK-backed Liquid service.
 ///
@@ -19,6 +17,10 @@ import '../entities/send_request.dart';
 /// service that holds the Liquid descriptor private keys — Breez
 /// Liquid SDK doesn't expose raw PSET signing.
 ///
+/// Its only send is [sendDraft], which signs a reviewed draft; every
+/// caller runs it under the `LiquidSpendCoordinator` lock. A send that
+/// builds and signs in one call would sign outside that lock, so keep
+/// none here.
 abstract interface class LiquidWalletService
     implements WalletService, SpendableWalletService {
   /// Enumerate the wallet's spendable UTXOs as V2 domain types. Used by
@@ -28,14 +30,6 @@ abstract interface class LiquidWalletService
   /// Returns the full unblinded set — callers filter by asset and
   /// amount themselves. Empty list if the wallet has no UTXOs.
   Future<Either<ServiceFailure, List<LiquidUtxo>>> getUtxos();
-
-  /// [sendOnchainBounded] that also refuses a recipient amount other than
-  /// [expectedAmountSat] ([ServiceFailureKind.amountChanged]).
-  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainExact(
-    SendRequest request, {
-    required int maxFeeSat,
-    required int expectedAmountSat,
-  });
 
   /// Next unused confidential Liquid address derived from the LWK
   /// descriptor. Used by the swap flow as the destination for swap

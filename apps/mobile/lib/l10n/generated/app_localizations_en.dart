@@ -2040,10 +2040,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Can\'t estimate the network fee right now';
 
   @override
-  String get wallet_fee_unavailable_body =>
-      'Sending stays blocked until the fee loads, so the transaction doesn\'t get stuck on the network.';
-
-  @override
   String get wallet_fee_unavailable_body_manual =>
       'Sending stays blocked until the fee loads or until you set a rate by hand.';
 

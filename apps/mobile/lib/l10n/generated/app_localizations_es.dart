@@ -2061,10 +2061,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo estimar la tarifa de la red ahora';
 
   @override
-  String get wallet_fee_unavailable_body =>
-      'El envío queda bloqueado hasta que cargue la tarifa, para que la transacción no quede atascada en la red.';
-
-  @override
   String get wallet_fee_unavailable_body_manual =>
       'El envío queda bloqueado hasta que cargue la tarifa o hasta que definas una tarifa a mano.';
 

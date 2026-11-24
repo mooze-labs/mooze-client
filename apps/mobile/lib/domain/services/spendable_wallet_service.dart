@@ -49,15 +49,6 @@ abstract interface class SpendableWalletService {
   /// [ServiceFailureKind.submissionUnknown] when the broadcast's outcome is
   /// unknown.
   Future<Either<ServiceFailure, BroadcastResult>> sendDraft(String draftId);
-
-  /// Builds, signs and broadcasts [request], and refuses, before signing,
-  /// a fee above [maxFeeSat] ([ServiceFailureKind.feeLimitExceeded]). A
-  /// broadcast whose outcome is unknown fails with
-  /// [ServiceFailureKind.submissionUnknown].
-  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainBounded(
-    SendRequest request, {
-    required int maxFeeSat,
-  });
 }
 
 /// Min/max payment range exposed by the LSP for off-chain payments.

@@ -11,8 +11,11 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/s
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_conversion_widgets.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
@@ -124,6 +127,20 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
         return SendAmountUnits.formatAsset(sats, asset);
       case SendConversionType.fiat:
         if (quote == null) return '';
+        if (ref.read(maxSendRequestedProvider)) {
+          // The whole balance shows cut down, never more than it is, and
+          // one worth less than a cent as `< 0,01`. The exact balance goes.
+          final cents = SendAmountUnits.centsFromUnits(
+            sats,
+            quote,
+            asset,
+            rounding: RoundingMode.down,
+          );
+          if (cents == null) return '';
+          return cents == BigInt.zero && sats > 0
+              ? BelowCent.text(MoneyLocale.ptBr)
+              : SendAmountUnits.formatFiat(cents);
+        }
         final typed = _typedFiat;
         if (typed != null &&
             typed.units == sats &&
@@ -157,14 +174,31 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     }
   }
 
-  List<TextInputFormatter> _inputFormattersFor(SendConversionType type) {
+  /// The formatter of [type]. A paste is read the way [language] writes
+  /// amounts first, and may carry the marks of [asset] or [currency].
+  List<TextInputFormatter> _inputFormattersFor(
+    SendConversionType type,
+    MoneyLocale language,
+    Asset asset,
+    Currency currency,
+  ) {
     switch (type) {
       case SendConversionType.asset:
-        return [BtcInputFormatter()];
+        return [
+          BtcInputFormatter(
+            language: language,
+            marks: AmountMarks.ofAsset(asset),
+          ),
+        ];
       case SendConversionType.sats:
-        return [SatsInputFormatter()];
+        return [SatsInputFormatter(language: language)];
       case SendConversionType.fiat:
-        return [FiatInputFormatter()];
+        return [
+          FiatInputFormatter(
+            language: language,
+            marks: AmountMarks.ofCurrency(currency),
+          ),
+        ];
     }
   }
 
@@ -353,7 +387,12 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
           controller: _textController,
           focusNode: _focusNode,
           isError: amountError != null,
-          inputFormatters: _inputFormattersFor(conversionType),
+          inputFormatters: _inputFormattersFor(
+            conversionType,
+            MoneyLocale.of(t.localeName),
+            selectedAsset,
+            ref.watch(currencyControllerProvider),
+          ),
           onChanged: _onUserInput,
         ),
         const SizedBox(height: 10),

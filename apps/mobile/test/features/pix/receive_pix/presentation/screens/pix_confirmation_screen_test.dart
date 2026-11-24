@@ -250,7 +250,7 @@ void main() {
     await open(tester, repository: repository, amountField: true);
     await tester.pump();
 
-    await tester.enterText(find.byType(TextField), '6435');
+    await tester.enterText(find.byType(TextField), '64,35');
     await tester.pump();
     expect(find.text('64,35'), findsOneWidget);
     await tester.tap(find.text('review'));

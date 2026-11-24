@@ -65,7 +65,7 @@ void main() {
     expect(mode(app), SendConversionType.fiat);
     expect(fiatEnabled(tester), isTrue);
 
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
 
     expect(app.read(amountStateProvider), 20000, reason: 'R\$ 100 at 500k');
@@ -85,7 +85,7 @@ void main() {
     expect(staleNotice(), findsOneWidget);
 
     // Typed now, the amount is BTC, never converted at the old price.
-    await tester.enterText(find.byType(TextField), '100000');
+    await tester.enterText(find.byType(TextField), '0.00100000');
     await tester.pump();
     expect(app.read(amountStateProvider), 100000);
     await app.close(tester);
@@ -100,7 +100,7 @@ void main() {
     );
     expect(mode(app), SendConversionType.fiat);
 
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
 
     expect(app.read(amountStateProvider), 0);
@@ -110,7 +110,7 @@ void main() {
   testWidgets('a quote that ages past five minutes while the form is open '
       'turns fiat input off, and the amount stays', (tester) async {
     final app = await open(tester, fetchedAt: pricesNow);
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
     expect(app.read(amountStateProvider), 20000);
 
@@ -128,7 +128,7 @@ void main() {
   testWidgets('after a currency switch, fiat input waits for a quote in the '
       'new currency and converts at it', (tester) async {
     final app = await open(tester, fetchedAt: pricesNow);
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
     expect(app.read(amountStateProvider), 20000);
 
@@ -165,7 +165,7 @@ void main() {
         SendConversionType.fiat;
     await tester.pump();
     await tester.pump();
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
     expect(app.read(amountStateProvider), 100000, reason: 'US\$ 100 at 100k');
     await app.close(tester);

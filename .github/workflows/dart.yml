@@ -23,6 +23,13 @@ jobs:
         with:
           submodules: recursive
 
+      # Fails when a test that asserted a fixed defect comes back.
+      - name: Old defect assertions stay out
+        working-directory: .
+        run: |
+          bash tools/defect_assertions_gate.sh --self-test
+          bash tools/defect_assertions_gate.sh
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:

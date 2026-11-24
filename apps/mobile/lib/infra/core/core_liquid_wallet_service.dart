@@ -334,36 +334,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
   }
 
   @override
-  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainBounded(
-    domain.SendRequest request, {
-    required int maxFeeSat,
-  }) =>
-      _sendInCore(
-        request,
-        'lwk sendOnchainBounded',
-        (core) => core.liquidSendBounded(
-          request: sendRequestToDto(request),
-          maxFeeSat: BigInt.from(maxFeeSat),
-        ),
-      );
-
-  @override
-  Future<Either<ServiceFailure, domain.BroadcastResult>> sendOnchainExact(
-    domain.SendRequest request, {
-    required int maxFeeSat,
-    required int expectedAmountSat,
-  }) =>
-      _sendInCore(
-        request,
-        'lwk sendOnchainExact',
-        (core) => core.liquidSendExact(
-          request: sendRequestToDto(request),
-          maxFeeSat: BigInt.from(maxFeeSat),
-          expectedAmount: BigInt.from(expectedAmountSat),
-        ),
-      );
-
-  @override
   Future<Either<ServiceFailure, domain.SendDraft>> prepareSendDraft(
     domain.SendRequest request,
   ) async {
@@ -388,17 +358,6 @@ class CoreLiquidWalletService implements LiquidWalletService {
     }
     return _broadcast('lwk confirmSend',
         (core) => core.liquidConfirmSend(draftId: draftId));
-  }
-
-  /// A send whose mnemonic the core reads from the secure store itself.
-  Future<Either<ServiceFailure, domain.BroadcastResult>> _sendInCore(
-    domain.SendRequest request,
-    String operation,
-    Future<BroadcastResultDto> Function(MoozeCore core) broadcast,
-  ) async {
-    final invalid = _validateSend(request);
-    if (invalid != null) return Left(invalid);
-    return _broadcast(operation, broadcast);
   }
 
   @override
