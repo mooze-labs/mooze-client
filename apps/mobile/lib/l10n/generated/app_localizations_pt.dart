@@ -4520,7 +4520,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get wallet_levels_title => 'Níveis da Carteira';
 
   @override
-  String get wallet_levels_api_down_title => 'API Indisponível';
+  String get wallet_levels_api_down_title => 'Não foi possível atualizar';
 
   @override
   String get wallet_levels_api_down_body =>
@@ -4630,15 +4630,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get auth_syncing => 'Sincronizando...';
 
   @override
-  String get api_down_dialog_title => 'API Indisponível';
+  String get api_down_dialog_title => 'Não foi possível atualizar';
 
   @override
   String get api_down_dialog_body =>
-      'A API da Mooze está temporariamente indisponível.';
+      'Algumas funcionalidades estão temporariamente indisponíveis.';
 
   @override
-  String get api_down_maintenance_title =>
-      'O servidor pode estar em manutenção';
+  String get api_down_maintenance_title => 'Enquanto isso';
 
   @override
   String get api_down_warning_list =>
@@ -4649,7 +4648,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Por favor, tente novamente em alguns minutos.';
 
   @override
-  String get api_down_indicator => 'API Indisponível';
+  String get api_down_indicator => 'Não foi possível atualizar';
 
   @override
   String get sync_error_indicator => 'Erro de Sync';
@@ -4659,10 +4658,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get sync_error_dialog_body =>
-      'Não foi possível sincronizar os serviços Mooze.';
+      'Não foi possível atualizar. Tente de novo.';
 
   @override
-  String get sync_error_warning => 'Operação não autorizada';
+  String get sync_error_warning =>
+      'Algumas funcionalidades estão temporariamente indisponíveis.';
 
   @override
   String get status_banner_hint => 'Toque para ver detalhes';
@@ -4783,7 +4783,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get referral_api_down_warning =>
-      'A API está indisponível. Não é possível aplicar códigos de indicação no momento.';
+      'Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.';
 
   @override
   String get referral_input_unavailable => 'Indisponível';

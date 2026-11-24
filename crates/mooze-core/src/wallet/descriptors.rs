@@ -19,6 +19,7 @@ use lwk_wollet::WolletDescriptor;
 
 use super::mnemonic;
 use crate::domain::{AppNetwork, ChainId, LBTC_ASSET_ID};
+use crate::secret::{wipe, SecretString};
 use crate::{Error, Result};
 
 /// L-BTC asset id on Liquid testnet.
@@ -29,13 +30,14 @@ pub const BITCOIN_EXTERNAL_PATH: &str = "m/84'/0'/0'/0";
 /// Internal (change) derivation path of the BDK wallet.
 pub const BITCOIN_INTERNAL_PATH: &str = "m/84'/0'/0'/1";
 
-/// Pair of private BDK descriptors.
+/// Pair of private BDK descriptors. They hold extended private keys, so
+/// they are zeroed on drop.
 #[derive(Clone, PartialEq, Eq)]
 pub struct BitcoinDescriptors {
     /// Receive keychain.
-    pub external: String,
+    pub external: SecretString,
     /// Change keychain.
-    pub internal: String,
+    pub internal: SecretString,
 }
 
 impl std::fmt::Debug for BitcoinDescriptors {
@@ -81,21 +83,22 @@ pub fn liquid_policy_asset(network: AppNetwork) -> &'static str {
 
 /// Derives `wpkh(<root>/<path>/*)` with key origin, like bdk-ffi
 /// `DescriptorSecretKey.derive` followed by `Descriptor('wpkh(...)')`.
-fn bitcoin_descriptor(root: &Xpriv, path: &str) -> Result<String> {
+fn bitcoin_descriptor(root: &Xpriv, path: &str) -> Result<SecretString> {
     let secp = Secp256k1::new();
     let path = DerivationPath::from_str(path).map_err(|e| Error::service(ChainId::Bitcoin, e))?;
     let derived = root.derive_priv(&secp, &path).map_err(|e| Error::service(ChainId::Bitcoin, e))?;
     let fingerprint = root.fingerprint(&secp);
     let origin = path.to_string();
     let origin = origin.trim_start_matches("m/");
-    Ok(format!("wpkh([{fingerprint}/{origin}]{derived}/*)"))
+    Ok(SecretString::from_fmt(format_args!("wpkh([{fingerprint}/{origin}]{derived}/*)")))
 }
 
 /// Builds the BDK receive and change descriptors for a mnemonic.
 pub fn bitcoin_descriptors(phrase: &str, network: AppNetwork) -> Result<BitcoinDescriptors> {
-    let seed = mnemonic::to_seed(phrase)?;
-    let root =
-        Xpriv::new_master(bitcoin_network_kind(network), &seed).map_err(|e| Error::service(ChainId::Bitcoin, e))?;
+    let mut seed = mnemonic::to_seed(phrase)?;
+    let root = Xpriv::new_master(bitcoin_network_kind(network), &seed);
+    wipe(&mut seed);
+    let root = root.map_err(|e| Error::service(ChainId::Bitcoin, e))?;
     Ok(BitcoinDescriptors {
         external: bitcoin_descriptor(&root, BITCOIN_EXTERNAL_PATH)?,
         internal: bitcoin_descriptor(&root, BITCOIN_INTERNAL_PATH)?,
@@ -109,10 +112,12 @@ pub fn liquid_signer(phrase: &str, network: AppNetwork) -> Result<SwSigner> {
     SwSigner::new(&mnemonic::normalize(phrase), network.is_mainnet()).map_err(|e| Error::service(ChainId::Liquid, e))
 }
 
-/// Confidential LWK descriptor string (with checksum) for a mnemonic.
-pub fn liquid_descriptor_string(phrase: &str, network: AppNetwork) -> Result<String> {
+/// Confidential LWK descriptor string (with checksum) for a mnemonic. It
+/// holds the SLIP-77 master blinding key, so it is zeroed on drop.
+pub fn liquid_descriptor_string(phrase: &str, network: AppNetwork) -> Result<SecretString> {
     let signer = liquid_signer(phrase, network)?;
     singlesig_desc(&signer, Singlesig::Wpkh, DescriptorBlindingKey::Slip77)
+        .map(SecretString::from)
         .map_err(|e| Error::service(ChainId::Liquid, e))
 }
 
@@ -132,7 +137,10 @@ mod tests {
 
     fn btc_wallet(network: AppNetwork) -> Wallet {
         let d = bitcoin_descriptors(ABANDON, network).unwrap();
-        Wallet::create(d.external, d.internal).network(bitcoin_network(network)).create_wallet_no_persist().unwrap()
+        Wallet::create(d.external.to_string(), d.internal.to_string())
+            .network(bitcoin_network(network))
+            .create_wallet_no_persist()
+            .unwrap()
     }
 
     #[test]
@@ -156,7 +164,7 @@ mod tests {
     #[test]
     fn bitcoin_testnet_keeps_coin_type_zero() {
         let d = bitcoin_descriptors(ABANDON, AppNetwork::Testnet).unwrap();
-        assert!(d.external.starts_with("wpkh([73c5da0a/84'/0'/0'/0]tprv"), "{}", d.external);
+        assert!(d.external.starts_with("wpkh([73c5da0a/84'/0'/0'/0]tprv"));
         let w = btc_wallet(AppNetwork::Testnet);
         let addr = w.peek_address(KeychainKind::External, 0).address.to_string();
         // Same key as mainnet index 0, testnet HRP.
@@ -170,13 +178,22 @@ mod tests {
     }
 
     #[test]
+    fn private_descriptors_are_built_at_their_final_size() {
+        let d = bitcoin_descriptors(ABANDON, AppNetwork::Mainnet).unwrap();
+        for keychain in [&d.external, &d.internal] {
+            assert!(keychain.contains("]xprv"));
+            assert_eq!(keychain.capacity(), keychain.len());
+        }
+    }
+
+    #[test]
     fn liquid_descriptor_shape() {
         let s = liquid_descriptor_string(ABANDON, AppNetwork::Mainnet).unwrap();
-        assert!(s.starts_with("ct(slip77("), "{s}");
-        assert!(s.contains("elwpkh([73c5da0a/84h/1776h/0h]xpub"), "{s}");
-        assert!(s.contains("/<0;1>/*))#"), "{s}");
+        assert!(s.starts_with("ct(slip77("));
+        assert!(s.contains("elwpkh([73c5da0a/84h/1776h/0h]xpub"));
+        assert!(s.contains("/<0;1>/*))#"));
         let t = liquid_descriptor_string(ABANDON, AppNetwork::Testnet).unwrap();
-        assert!(t.contains("/84h/1h/0h]tpub"), "{t}");
+        assert!(t.contains("/84h/1h/0h]tpub"));
     }
 
     #[test]

@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
+import 'package:mooze_mobile/features/settings/domain/entities/security_settings_authorization.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/toggle.dart';
 import 'package:mooze_mobile/features/settings/presentation/models/settings_structure.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_authorization_provider.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
@@ -44,13 +47,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  /// Enabling triggers the native prompt to confirm it works before
-  /// persisting; disabling clears the preference immediately.
+  /// Enabling takes the app PIN first: a forced check, with its lockout and
+  /// never the device passcode, whose success issues the single-use
+  /// authorization that the setting redeems. The native prompt then confirms
+  /// that the biometric works before it is saved. Disabling clears the
+  /// preference at once.
   Future<void> _changeBiometric(bool enable) async {
     final biometricService = ref.read(biometricServiceProvider);
+    final setting = ref.read(biometricUnlockSettingProvider);
     final t = AppLocalizations.of(context);
 
     if (enable) {
+      final authorization = await _confirmPin();
+      if (authorization == null || !mounted) return;
+
       // Must be biometric-only — otherwise the user could enable the toggle
       // with their device PIN alone, leaving the verify-PIN flow unable to
       // satisfy the next biometric prompt.
@@ -73,32 +83,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         (authenticated) async {
           if (!authenticated) return;
 
-          final saveResult = await biometricService.setEnabled(true).run();
+          final saveResult = await setting.setEnabled(
+            true,
+            authorization: authorization,
+          );
 
           if (!mounted) return;
 
           saveResult.fold(
             (error) => AppSnackBar.error(context, t.biometric_save_error),
-            (_) {
-              ref.invalidate(isBiometricEnabledProvider);
-              AppSnackBar.success(context, t.biometric_enabled_success);
-            },
+            (saved) => saved
+                ? AppSnackBar.success(context, t.biometric_enabled_success)
+                // The authorization ran out while the prompt was up.
+                : AppSnackBar.error(context, t.biometric_setup_failed),
           );
         },
       );
     } else {
-      final result = await biometricService.setEnabled(false).run();
+      final result = await setting.setEnabled(false);
 
       if (!mounted) return;
 
       result.fold(
         (error) => AppSnackBar.error(context, t.biometric_disable_error),
-        (_) {
-          ref.invalidate(isBiometricEnabledProvider);
-          AppSnackBar.info(context, t.biometric_disabled_info);
-        },
+        (_) => AppSnackBar.info(context, t.biometric_disabled_info),
       );
     }
+  }
+
+  /// Opens the forced PIN check. Completes with the authorization that its
+  /// success issues, or null when the user left it.
+  Future<SecuritySettingsAuthorization?> _confirmPin() async {
+    SecuritySettingsAuthorization? authorization;
+    await context.push(
+      '/setup/pin/verify',
+      extra: VerifyPinArgs(
+        onPinConfirmed: () {
+          authorization = ref
+              .read(securitySettingsAuthorizationProvider.notifier)
+              .issue();
+          if (mounted) context.pop();
+        },
+        forceAuth: true,
+        canGoBack: true,
+      ),
+    );
+    return authorization;
   }
 
   @override
