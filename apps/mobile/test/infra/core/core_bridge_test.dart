@@ -60,6 +60,26 @@ void main() {
         core.importFlutterSnapshot(snapshotJson: any(named: 'snapshotJson')));
   });
 
+  test('opens the core on the network it is given', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    when(() => core.isMigrated()).thenAnswer((_) async => true);
+
+    for (final (network, dto) in [
+      (AppNetwork.testnet, NetworkDto.testnet),
+      (AppNetwork.regtest, NetworkDto.regtest),
+    ]) {
+      await bridge.open(
+        network: network,
+        preferences: prefs,
+        snapshotJson: () async => fail('import must not run'),
+      );
+      expect(opened.last.network, dto);
+      final opening = logger.logs.lastWhere((r) => r.tag == 'core.opened');
+      expect(opening.fields['network'], network.name);
+    }
+  });
+
   test('imports the snapshot once when the core is not migrated', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

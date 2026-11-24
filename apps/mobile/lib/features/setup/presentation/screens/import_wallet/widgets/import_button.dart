@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
-import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/domain/entities/wallet_credentials.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/di/providers/pix_repository_provider.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/phrase_save_failed.dart';
@@ -166,7 +166,7 @@ class ImportButton extends ConsumerWidget {
       BootTracer.mark('import_button.usecase.run.begin');
       final result = await importUseCase(WalletCredentials(
         mnemonic: mnemonic,
-        network: AppNetwork.mainnet,
+        network: ref.read(appNetworkProvider),
       ));
       BootTracer.mark('import_button.usecase.run.end',
           {'ok': result.isRight()});

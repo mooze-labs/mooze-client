@@ -27,6 +27,7 @@ import 'package:mooze_mobile/features/wallet/domain/typedefs.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/explorer/explorer_tx_url.dart';
 
 /// Legacy [WalletRepository] backed only by the V2 domain services.
 ///
@@ -580,7 +581,11 @@ class ServiceBackedWalletRepository extends WalletRepository {
     // the plain txid form (the old fallback).
     return _copyWith(
       row,
-      blockchainUrl: 'https://blockstream.info/liquid/tx/${t.id}',
+      blockchainUrl: explorerTxUrl(
+        'https://blockstream.info/liquid/tx/${t.id}',
+        txid: t.id,
+        liquid: true,
+      ),
     );
   }
 

@@ -48,10 +48,10 @@ import '../../shared/infra/db/providers/app_database_provider.dart';
 import '../../shared/logging/app_logger_bridge.dart';
 import '../../shared/logging/structured_logger.dart';
 import '../../shared/storage/mnemonic_prefetch.dart';
-import '../env.dart';
 import '../lifecycle/app_lifecycle_controller.dart';
 import '../lifecycle/app_lifecycle_controller_impl.dart';
 import '../lifecycle/app_state.dart';
+import '../network/app_network.dart';
 import '../session/previous_install.dart';
 import 'wallet_cleanup_hooks.dart';
 
@@ -105,7 +105,7 @@ final notifiedTxRegistryProvider =
 });
 
 final secureCredentialStoreProvider = Provider<SecureCredentialStore>(
-  (_) => FlutterSecureCredentialStore(),
+  (ref) => FlutterSecureCredentialStore(network: ref.read(appNetworkProvider)),
 );
 
 // ─────────────────────────────────────────── mooze-core
@@ -124,9 +124,9 @@ final moozeCoreProvider = FutureProvider<MoozeCore>((ref) async {
     // other core call.
     configure: CorePlatformSetup(logger: logger).apply,
   ).openForApp(
-    // Mainnet only for now (`Env.network`). See
-    // `FlutterSecureCredentialStore`.
-    network: Env.current.network,
+    // The core picks its servers, address formats and SideSwap endpoint
+    // from it. A test network runs only in the test app (`TestNetworkGuard`).
+    network: ref.read(appNetworkProvider),
     appDatabase: ref.read(appDatabaseProvider),
     transactionDatabase: txDb.db,
   );

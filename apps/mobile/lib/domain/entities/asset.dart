@@ -1,13 +1,13 @@
 import 'chain.dart';
+import 'liquid_asset_ids.dart';
 
 /// Liquid asset IDs. These are stable, network-wide constants — DO NOT change
 /// without coordinated migration. Mirrors `lib/shared/entities/asset.dart` so
-/// existing wallets resolve the same assets after the V2 cutover.
+/// existing wallets resolve the same assets after the V2 cutover. L-BTC and
+/// USDt are those of the network of the build (mainnet in every release).
 const String btcNativeAssetId = 'btc-native-blockchain';
-const String lbtcAssetId =
-    '6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d';
-const String usdtAssetId =
-    'ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2';
+const String lbtcAssetId = buildLbtcAssetId;
+const String usdtAssetId = buildUsdtAssetId;
 const String depixAssetId =
     '02f22f8d9c76ab41661a2729e4752e2c5d1a263012141b86ea98af5472df5189';
 
