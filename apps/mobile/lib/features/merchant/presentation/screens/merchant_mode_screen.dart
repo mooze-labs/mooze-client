@@ -16,6 +16,7 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_hea
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_segmented_tabs.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/finalizar_venda_button.dart';
 import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
+import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -506,7 +507,11 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
     );
   }
 
-  void _finalizarVenda() {
+  /// Opens the charge of the sale. Both ways to charge are Pix, so a
+  /// device where Pix is closed learns why here, before the charge screen
+  /// asks the API for anything.
+  Future<void> _finalizarVenda() async {
+    if (!await ensurePixAccess(context, ref) || !mounted) return;
     final t = AppLocalizations.of(context);
     final typedCents = merchantTypedCents(valorDigitado);
     final items = [...ref.read(cartControllerProvider.notifier).cartItems];

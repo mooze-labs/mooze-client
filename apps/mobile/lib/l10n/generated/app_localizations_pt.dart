@@ -4678,20 +4678,26 @@ class AppLocalizationsPt extends AppLocalizations {
   String get device_integrity_emulator => 'O app está rodando em um emulador.';
 
   @override
-  String get device_integrity_external_storage =>
-      'O app está instalado no armazenamento externo.';
-
-  @override
-  String get device_integrity_check_failed =>
-      'Não foi possível verificar a segurança deste aparelho.';
-
-  @override
   String get device_integrity_body =>
       'Em um aparelho assim, outros apps podem conseguir ler os dados da carteira ou mudar o que aparece na tela. Você pode continuar usando o app, mas guarde sua frase de recuperação fora deste aparelho e mantenha aqui só valores do dia a dia.';
 
   @override
   String get device_integrity_advisory =>
-      'Esta verificação é só um aviso: ela pode errar e não protege a carteira.';
+      'Esta verificação pode errar e não protege a carteira.';
+
+  @override
+  String get device_integrity_pix_unavailable =>
+      'Por isso, o Pix fica indisponível neste aparelho.';
+
+  @override
+  String get pix_unavailable_title => 'Pix indisponível neste aparelho';
+
+  @override
+  String get pix_unavailable_body =>
+      'Por segurança, o Pix não funciona em aparelhos com root ou jailbreak, nem em emuladores. O restante da carteira continua funcionando: saldos, envios, recebimentos, swaps e conversões.';
+
+  @override
+  String get pix_unavailable_action => 'Ir para a carteira';
 
   @override
   String get status_island_sync => 'Sync';
