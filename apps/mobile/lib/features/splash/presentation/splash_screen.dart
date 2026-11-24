@@ -10,7 +10,6 @@ import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/merchant/presentation/providers/usecase_providers.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
-import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../../../shared/key_management/providers/mnemonic_provider.dart';
 import '../../../shared/key_management/providers/has_pin_provider.dart';
@@ -42,7 +41,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   static const _delayBeforeLoader = Duration(milliseconds: 300);
   static const double _logoWidth = 256.0;
   static const double _logoHeight = 52.0;
-  static const double _loaderSize = 25.0;
   static const double _spacingBetweenElements = 24.0;
 
   @override
@@ -341,7 +339,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               children: [
                 _buildLogoAnimation(),
                 SizedBox(height: _spacingBetweenElements),
-                // _buildLoader(),
               ],
             ),
           ),
@@ -363,24 +360,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             context.colors.logoColor,
             BlendMode.srcIn,
           ),
-        ),
-      ),
-    );
-  }
-
-  /// The loader keeps its slot from the first frame, so the logo never
-  /// moves when it shows. It only fades in, and the splash usually leaves
-  /// before it is fully visible.
-  Widget _buildLoader() {
-    return SizedBox.square(
-      dimension: _loaderSize,
-      child: AnimatedOpacity(
-        opacity: _showLoader ? 1 : 0,
-        duration: Motion.of(context, Motion.durationSlow),
-        curve: Motion.curveEnter,
-        child: CircularProgressIndicator(
-          strokeWidth: 3,
-          color: context.colorScheme.primary,
         ),
       ),
     );

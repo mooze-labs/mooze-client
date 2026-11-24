@@ -770,13 +770,14 @@ class _TransactionDetailScreenState
         await launchUrl(url, mode: LaunchMode.platformDefault);
       }
     } catch (e) {
-      if (mounted) {
-        await Clipboard.setData(ClipboardData(text: explorerUrl));
-        AppSnackBar.warning(
-          context,
-          AppLocalizations.of(context).error_open_browser_link_copied,
-        );
-      }
+      if (!mounted) return;
+      await Clipboard.setData(ClipboardData(text: explorerUrl));
+      // The user may leave the screen while the link is copied.
+      if (!mounted) return;
+      AppSnackBar.warning(
+        context,
+        AppLocalizations.of(context).error_open_browser_link_copied,
+      );
     }
   }
 
@@ -801,13 +802,14 @@ class _TransactionDetailScreenState
         await launchUrl(url, mode: LaunchMode.platformDefault);
       }
     } catch (e) {
-      if (mounted) {
-        await Clipboard.setData(ClipboardData(text: validationUrl));
-        AppSnackBar.warning(
-          context,
-          AppLocalizations.of(context).error_open_browser_link_copied,
-        );
-      }
+      if (!mounted) return;
+      await Clipboard.setData(ClipboardData(text: validationUrl));
+      // The user may leave the screen while the link is copied.
+      if (!mounted) return;
+      AppSnackBar.warning(
+        context,
+        AppLocalizations.of(context).error_open_browser_link_copied,
+      );
     }
   }
 

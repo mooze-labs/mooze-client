@@ -25,7 +25,7 @@ import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_through_page.dart';
 
 class PageVisibilityProvider extends InheritedNotifier<ValueNotifier<int>> {
-  PageVisibilityProvider({
+  const PageVisibilityProvider({
     required ValueNotifier<int> currentPage,
     required this.pageFloat,
     required super.child,
