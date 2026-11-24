@@ -152,6 +152,8 @@ void main() {
         ),
       );
       addTearDown(h.dispose);
+      // Before the disposal, which a held connect would block.
+      addTearDown(() => held.release(null));
       await h.liquid.connect(testCredentials);
       await h.bitcoin.connect(testCredentials);
       await h.sync.start();
@@ -164,7 +166,7 @@ void main() {
       await settle();
       expect(done, isFalse, reason: 'waits for the connect meanwhile');
 
-      final r = await reconnect;
+      final r = await reconnect.timeout(const Duration(seconds: 5));
       expect(r.isRight(), isTrue, reason: 'Bitcoin still syncs');
       expect(held.waiting, 1, reason: 'the connect itself goes on');
       expect(h.sync.disconnectedChains, {ChainId.liquid});

@@ -146,7 +146,7 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
   });
 
-  group('the loading bar', () {
+  group('the progress bar of the wallet screens', () {
     test('shows while the wallet opens for the first time', () {
       expect(isOpeningWallet(null), isTrue);
       expect(isOpeningWallet(AppState.uninitialized), isTrue);

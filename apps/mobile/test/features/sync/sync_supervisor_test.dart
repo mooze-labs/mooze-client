@@ -106,7 +106,10 @@ void main() {
       supervisor.setForeground(false);
       expect(supervisor.isScheduled, isFalse);
       await _elapse(h, const Duration(minutes: 30));
+      supervisor.onConnectivityRegained();
+      await settle();
       expect(core.count(#liquidConnect), 1, reason: 'nothing in background');
+      expect(supervisor.isScheduled, isFalse);
 
       supervisor.setForeground(true);
       await settle();
