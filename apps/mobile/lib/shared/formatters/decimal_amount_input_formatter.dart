@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
 /// Keeps a typed amount in the shape [MoneyParser] reads in [locale]:
 /// digits and at most one decimal separator, with at most [decimals]
@@ -12,27 +14,38 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// [locale]. The text is never grouped by thousands: `1.000` typed in pt-BR
 /// shows as `1,000`, which reads as one, as it is then taken.
 ///
-/// A pasted amount grouped by thousands, which that rule refuses, is read
-/// whole the [locale] way and kept without its groups, as if typed:
-/// `1.000,50` pasted in pt-BR shows as `1000,50`, and `1,000.50` in English
-/// as `1000.50`. Badly grouped text (`1.00,5`) is still refused.
+/// A paste is a whole amount, read the [locale] way first, as the receive
+/// field reads it, and kept without its groups: `1.000` pasted in pt-BR or
+/// Spanish is a thousand and shows as `1000`, `1.000,50` shows as
+/// `1000,50`, and `1,000` in English as `1000`. A single separator followed
+/// by exactly three digits can read either way; the language decides. A
+/// paste the language does not read follows the rule for typing (`10.50`
+/// pasted in pt-BR is `10,50`). Its spaces and the [marks] of the asset
+/// go first (`R$ 1.234,56` in Depix). Badly grouped text (`1.00,5`) is
+/// still refused.
 ///
 /// An edit that does not fit, such as a second separator, a letter or a
 /// sign, keeps the text as it was. Half-typed text (`10,`, `,5`) fits:
 /// [MoneyParser] reads it as no amount yet.
 class DecimalAmountInputFormatter extends TextInputFormatter {
-  DecimalAmountInputFormatter({required this.locale, required this.decimals})
-    : assert(decimals >= 0 && decimals < _maxDigits),
-      _shape = RegExp(
-        '^[0-9]{0,${_maxDigits - decimals}}'
-        '${decimals == 0 ? '' : '(?:${RegExp.escape(locale.decimalSeparator)}[0-9]{0,$decimals})?'}'
-        r'$',
-      );
+  DecimalAmountInputFormatter({
+    required this.locale,
+    required this.decimals,
+    this.marks = const {},
+  }) : assert(decimals >= 0 && decimals < _maxDigits),
+       _shape = RegExp(
+         '^[0-9]{0,${_maxDigits - decimals}}'
+         '${decimals == 0 ? '' : '(?:${RegExp.escape(locale.decimalSeparator)}[0-9]{0,$decimals})?'}'
+         r'$',
+       );
 
   final MoneyLocale locale;
 
   /// Decimals of the asset or currency typed.
   final int decimals;
+
+  /// The ticker and symbols of the asset a paste may carry.
+  final Set<String> marks;
 
   /// Any 18 digits fit [MoneyParser.maxUnits], which has 19, so a typed
   /// amount is never too large to read.
@@ -47,17 +60,29 @@ class DecimalAmountInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A field that shows an amount below a cent, `< 0,01`, starts over.
+    final fresh = BelowCent.editOf(oldValue, newValue);
+    if (fresh != null) return formatEditUpdate(TextEditingValue.empty, fresh);
+    // A key typed keeps the rule below. A paste is read the language's way
+    // first, with its groups.
+    if (insertsSeveralCharacters(oldValue.text, newValue.text)) {
+      final bare = PastedAmount.bare(newValue.text, marks);
+      if (bare != newValue.text) {
+        newValue = TextEditingValue(
+          text: bare,
+          selection: TextSelection.collapsed(offset: bare.length),
+        );
+      }
+      final read = _withoutGroups(newValue);
+      if (read != null) return read;
+    }
     // One character for one, so the selection stays where it was.
     final text = newValue.text.replaceAll(
       _anySeparator,
       locale.decimalSeparator,
     );
     if (_shape.hasMatch(text)) return newValue.copyWith(text: text);
-    // A key typed keeps the rule above. Only a paste is read with groups.
-    if (!insertsSeveralCharacters(oldValue.text, newValue.text)) {
-      return oldValue;
-    }
-    return _withoutGroups(newValue) ?? oldValue;
+    return oldValue;
   }
 
   /// [value] without its group separators, when [MoneyParser] reads its

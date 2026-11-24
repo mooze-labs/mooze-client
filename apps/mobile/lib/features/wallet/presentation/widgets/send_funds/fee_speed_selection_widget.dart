@@ -26,10 +26,13 @@ import 'send_flow_parts.dart';
 ///
 /// The speeds show the rates that the send uses
 /// ([bitcoinSendFeeEstimateProvider]). When no fee source answers, a notice
-/// says that the send waits for the rate, and a tap asks again. With the
-/// custom fee setting on, a field under it takes a custom rate typed by
-/// hand ([ManualFeeRateOption]), since there are no rates for the editor.
-/// The rate stays when the sources answer again.
+/// says that the send waits for the rate, and a tap asks again. A field
+/// under it takes a rate typed by hand ([ManualFeeRateOption]), since there
+/// are no rates for the editor, whatever the custom fee setting: the
+/// setting chooses whether a custom rate is offered next to the speeds,
+/// and must never leave a send with no rate at all. The rate stays when
+/// the sources answer again, with the custom rate row to show and change
+/// it, until the user picks a speed.
 class FeeSpeedSelectionWidget extends ConsumerWidget {
   const FeeSpeedSelectionWidget({super.key});
 
@@ -69,17 +72,14 @@ class FeeSpeedSelectionWidget extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _FeeUnavailableNotice(
-              manualRate: customEnabled,
               onRetry: () => ref.invalidate(bitcoinSendFeeEstimateProvider),
             ),
-            if (customEnabled) ...[
-              const SizedBox(height: 12),
-              ManualFeeRateOption(
-                rate: customRate,
-                onChanged: (rate) =>
-                    ref.read(customFeeRateProvider.notifier).state = rate,
-              ),
-            ],
+            const SizedBox(height: 12),
+            ManualFeeRateOption(
+              rate: customRate,
+              onChanged: (rate) =>
+                  ref.read(customFeeRateProvider.notifier).state = rate,
+            ),
           ],
         ),
       );
@@ -103,7 +103,9 @@ class FeeSpeedSelectionWidget extends ConsumerWidget {
             mediumFeeSatPerVByte: estimate.mediumFeeSatPerVByte,
             fastFeeSatPerVByte: estimate.fastFeeSatPerVByte,
           ),
-          if (customEnabled)
+          // A rate typed by hand while no source answered stays on screen,
+          // where it can change, also with the setting off.
+          if (customEnabled || customRate != null)
             CustomFeeRateOption(
               rate: customRate,
               estimate: estimate,
@@ -147,16 +149,10 @@ class _FeeSpeedSkeleton extends StatelessWidget {
   }
 }
 
-/// Says that no fee source answered and that the send waits for a rate.
-/// The whole notice asks again.
+/// Says that no fee source answered and that the send waits for a rate or
+/// for one typed by hand. The whole notice asks again.
 class _FeeUnavailableNotice extends StatelessWidget {
-  const _FeeUnavailableNotice({
-    required this.manualRate,
-    required this.onRetry,
-  });
-
-  /// Whether a rate typed by hand can unblock the send.
-  final bool manualRate;
+  const _FeeUnavailableNotice({required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -171,9 +167,7 @@ class _FeeUnavailableNotice extends StatelessWidget {
         icon: PixIcons.warning,
         tone: PixTone.negative,
         title: t.wallet_fee_unavailable_title,
-        message: manualRate
-            ? t.wallet_fee_unavailable_body_manual
-            : t.wallet_fee_unavailable_body,
+        message: t.wallet_fee_unavailable_body_manual,
         onTap: onRetry,
         body: Padding(
           padding: const EdgeInsets.only(top: 8),

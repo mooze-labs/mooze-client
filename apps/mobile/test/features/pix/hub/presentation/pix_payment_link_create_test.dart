@@ -165,7 +165,7 @@ void main() {
 
   /// Fills the form with R$ 45,90 and a reference, and opens the review.
   Future<void> review(WidgetTester tester) async {
-    await tester.enterText(find.byType(TextField).first, '4590');
+    await tester.enterText(find.byType(TextField).first, '45,90');
     await tester.enterText(find.byType(TextField).last, 'Bolo de pote');
     await settle(tester);
     await tester.tap(find.widgetWithText(PrimaryButton, t.pix_hub_link_review));
@@ -249,12 +249,12 @@ void main() {
 
     expect(reviewEnabled(), isFalse);
 
-    await tester.enterText(find.byType(TextField).first, '4590');
+    await tester.enterText(find.byType(TextField).first, '45,90');
     await settle(tester);
     expect(reviewEnabled(), isTrue);
     expect(find.text(amountError), findsNothing);
 
-    await tester.enterText(find.byType(TextField).first, '100');
+    await tester.enterText(find.byType(TextField).first, '1,00');
     await settle(tester);
     expect(reviewEnabled(), isFalse);
     expect(
@@ -280,7 +280,7 @@ void main() {
   testWidgets('a link with no identification is named "Link de pagamento" '
       'and keeps no name on the device', (tester) async {
     await open(tester);
-    await tester.enterText(find.byType(TextField).first, '4590');
+    await tester.enterText(find.byType(TextField).first, '45,90');
     await settle(tester);
     await tester.tap(find.widgetWithText(PrimaryButton, t.pix_hub_link_review));
     await settle(tester);
@@ -302,8 +302,15 @@ void main() {
       )
       .isEnabled;
 
+  /// Types [cents] one digit at a time, as the keyboard sends them: the
+  /// field fills its cents from the right.
   Future<void> typeAmount(WidgetTester tester, String cents) async {
-    await tester.enterText(find.byType(TextField).first, cents);
+    final amount = find.byType(TextField).first;
+    await tester.enterText(amount, '');
+    for (final key in cents.split('')) {
+      final text = tester.widget<TextField>(amount).controller!.text;
+      await tester.enterText(amount, text + key);
+    }
     await tester.enterText(find.byType(TextField).last, 'Bolo de pote');
     await settle(tester);
   }

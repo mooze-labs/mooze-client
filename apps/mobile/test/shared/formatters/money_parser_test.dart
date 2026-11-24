@@ -66,10 +66,18 @@ BigInt _randomUnits(Random random, BigInt max) {
   return value > max ? value % (max + BigInt.one) : value;
 }
 
-/// The text a formatter writes after the user typed [digits].
-String _typed(TextInputFormatter formatter, String digits) => formatter
-    .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: digits))
-    .text;
+/// The text a formatter writes after the user typed [digits], one key at a
+/// time.
+String _typed(TextInputFormatter formatter, String digits) {
+  var value = TextEditingValue.empty;
+  for (var i = 0; i < digits.length; i++) {
+    value = formatter.formatEditUpdate(
+      value,
+      TextEditingValue(text: value.text + digits[i]),
+    );
+  }
+  return value.text;
+}
 
 /// [text] with no group separator, no leading zero in the integer part and
 /// no trailing zero in the fraction: what an accepted text must mean.
