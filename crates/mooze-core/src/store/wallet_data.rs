@@ -117,7 +117,7 @@ mod tests {
     use crate::store::records::AppLogRecord;
     use crate::store::{AppLogStore, NodeSettings};
     use crate::testing::{block_on, FixedClock, MemoryKv};
-    use crate::wallet::bitcoin::CHANGESET_KEY;
+    use crate::wallet::bitcoin::{CHANGESET_KEY, STATE_KEY};
     use crate::wallet::liquid::store::STORE_PREFIX;
     use crate::wallet::{BitcoinWallet, EndpointResolver};
     use crate::Result;
@@ -296,6 +296,19 @@ mod tests {
         let again = bitcoin_wallet(kv.clone());
         assert!(block_on(journal.blocking(ChainId::Bitcoin)).unwrap().is_none());
         assert!(block_on(again.reserved_outpoints()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_wipe_deletes_the_sealed_bitcoin_state_and_a_plain_copy() {
+        let kv = MemoryKv::new();
+        drop(bitcoin_wallet(kv.clone()));
+        block_on(kv.put(CHANGESET_KEY, b"{}".to_vec())).unwrap();
+        assert!(block_on(kv.get(STATE_KEY)).unwrap().is_some());
+
+        assert!(block_on(wipe_wallet_data(&kv)).is_complete());
+
+        assert_eq!(block_on(kv.get(STATE_KEY)).unwrap(), None);
+        assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), None);
     }
 
     #[test]

@@ -1,9 +1,10 @@
 //! On-chain bitcoin wallet.
 //!
-//! The BDK wallet lives in memory. Its `ChangeSet` is serialized to JSON in
-//! a [`KvStore`] after every change, so the wallet reloads without a full
-//! scan. Network calls use `bdk_esplora` with a no-op sleeper: wasm has no
-//! timer runtime, and retry pacing belongs to the platform.
+//! The BDK wallet lives in memory. Its `ChangeSet` is serialized to JSON and
+//! sealed in a [`KvStore`] after every change (see [`state`]), so the wallet
+//! reloads without a full scan. Network calls use `bdk_esplora` with a no-op
+//! sleeper: wasm has no timer runtime, and retry pacing belongs to the
+//! platform.
 
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -33,7 +34,7 @@ use super::explorer::{
 };
 use super::fee_bump::{self, FeeBumpDraft, FeeBumpQuote, FeeBumpRefusal};
 use super::fees::{bitcoin_fee_rate, BitcoinFeeEstimate};
-use super::tracker::{sort_newest_first, TxTracker};
+use super::tracker::{confirmations, sort_newest_first, TxTracker};
 use super::unless_stopped;
 use crate::domain::{
     AppNetwork, AssetBalance, Balance, BroadcastResult, ChainId, FeeEstimate, ReceiveAddress, SendDraft, SendRequest,
@@ -44,8 +45,13 @@ use crate::ports::{Clock, KvStore};
 use crate::store::operations::{At, OperationJournal, OperationKind, OperationState, OperationSummary};
 use crate::{Error, Result};
 
-/// KV key of the aggregated BDK `ChangeSet` (JSON).
-pub const CHANGESET_KEY: &str = "wallet/bitcoin/changeset";
+mod state;
+
+pub use state::{LEGACY_KEY as CHANGESET_KEY, STATE_KEY};
+
+/// Depth at which a transaction counts as settled. The confirmation count
+/// stops there, so a new block does not change every old transaction.
+pub const SETTLED_CONFIRMATIONS: u32 = 6;
 /// Addresses BDK derives ahead of the last revealed index.
 pub const LOOKAHEAD: u32 = 25;
 /// Unused scripts a full scan walks past before it stops.
@@ -110,11 +116,11 @@ impl BdkTxView {
     }
 }
 
-/// Classifies a BDK transaction.
+/// Classifies a BDK transaction, with the chain at `tip`.
 ///
 /// Order: self-transfer (sent and received, delta within slack of the fee),
 /// outgoing, incoming, internal. Slack is `max(1, fee / 100)` for fees over 100.
-pub fn map_tx(t: &BdkTxView, now_ms: u64) -> Transaction {
+pub fn map_tx(t: &BdkTxView, now_ms: u64, tip: u32) -> Transaction {
     let received = t.received_sat as i64;
     let sent = t.sent_sat as i64;
     let fee = t.fee_sat.unwrap_or(0) as i64;
@@ -137,13 +143,16 @@ pub fn map_tx(t: &BdkTxView, now_ms: u64) -> Transaction {
         (TransactionDirection::Internal, 0)
     };
 
-    let (status, ts, confirmations) = match t.confirmation_time_s {
-        // NOTE: any confirmed tx reports 1 confirmation, by design.
-        Some(s) => (TransactionStatus::Confirmed, s * 1000, 1),
-        None => (TransactionStatus::Pending, now_ms, 0),
+    let (status, ts) = match t.confirmation_time_s {
+        Some(s) => (TransactionStatus::Confirmed, s * 1000),
+        None => (TransactionStatus::Pending, now_ms),
     };
     let mut tx = Transaction::new(t.txid.clone(), CHAIN, direction, status, amount, fee, ts);
-    tx.confirmations = confirmations;
+    tx.confirmations = match t.confirmation_time_s {
+        // A confirmed transaction has at least its own block.
+        Some(_) => confirmations(t.confirmation_height, tip, SETTLED_CONFIRMATIONS).max(1),
+        None => 0,
+    };
     tx.source = Some(TransactionSource::Bdk);
     tx
 }
@@ -209,7 +218,8 @@ pub struct ReplacedTx {
 impl ReplacedTx {
     /// The history row: a [`TransactionStatus::Replaced`] transaction.
     pub fn to_transaction(&self, now_ms: u64) -> Transaction {
-        let mut tx = map_tx(&self.view, now_ms);
+        // Never in a block: the tip does not matter.
+        let mut tx = map_tx(&self.view, now_ms, 0);
         tx.status = TransactionStatus::Replaced;
         if let Some(s) = self.seen_s {
             tx.timestamp_ms = s * 1000;
@@ -718,6 +728,8 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     kv: K,
     clock: C,
     persisted: ChangeSet,
+    /// Seals [`Self::persisted`] in `kv`.
+    state_key: state::StateKey,
     endpoints: EndpointResolver,
     client: Option<(String, AsyncClient<NoopSleeper>)>,
     backend: ChainBackend,
@@ -754,10 +766,10 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let network = credentials.network;
         let desc =
             bitcoin_descriptors(&credentials.mnemonic, network).map_err(|e| svc(format!("bdk init failed: {e}")))?;
-        let stored = kv.get(CHANGESET_KEY).await?;
-        let (wallet, persisted) = match stored {
-            Some(bytes) => {
-                let cs: ChangeSet = serde_json::from_slice(&bytes).map_err(Error::storage)?;
+        let state_key = state::StateKey::of(&desc, network)?;
+        let stored = state::load(&kv, &state_key).await?;
+        let (wallet, persisted) = match stored.changeset {
+            Some(cs) => {
                 let loaded = Wallet::load()
                     .descriptor(KeychainKind::External, Some(desc.external.clone()))
                     .descriptor(KeychainKind::Internal, Some(desc.internal.clone()))
@@ -767,11 +779,12 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
                 match loaded {
                     Ok(Some(w)) => (w, cs),
                     Ok(None) => (Self::create(&desc.external, &desc.internal, network)?, ChangeSet::default()),
-                    // The store holds another wallet, for example the one the
-                    // device had before a new wallet was created or imported:
-                    // the key does not depend on the wallet. The state is a
-                    // chain cache, so this wallet starts fresh, overwrites it
-                    // below, and the first full scan rebuilds it.
+                    // The plain state of an earlier release holds another
+                    // wallet, for example the one the device had before a new
+                    // wallet was created or imported: its key did not depend
+                    // on the wallet. The state is a chain cache, so this
+                    // wallet starts fresh, overwrites it below, and the first
+                    // full scan rebuilds it.
                     Err(LoadError::Mismatch(_)) => {
                         (Self::create(&desc.external, &desc.internal, network)?, ChangeSet::default())
                     }
@@ -789,6 +802,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             kv,
             clock,
             persisted,
+            state_key,
             endpoints,
             client: None,
             backend: ChainBackend::Esplora,
@@ -805,6 +819,11 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             replaced_for_good: HashSet::new(),
         };
         this.persist().await?;
+        if stored.legacy {
+            // Best effort: until a connect moves it, the plain copy stays and
+            // the wallet still opens.
+            let _ = state::retire_legacy(&this.kv, &this.state_key, &this.persisted).await;
+        }
         this.refresh_cache(now);
         this.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: None };
         Ok(this)
@@ -938,14 +957,14 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     pub async fn persist(&mut self) -> Result<()> {
         if let Some(staged) = self.wallet.take_staged() {
             self.persisted.merge(staged);
-            let bytes = serde_json::to_vec(&self.persisted).map_err(Error::storage)?;
-            self.kv.put(CHANGESET_KEY, bytes).await?;
+            state::save(&self.kv, &self.state_key, &self.persisted).await?;
         }
         Ok(())
     }
 
     fn refresh_cache(&mut self, now_ms: u64) {
-        let mut mapped: Vec<Transaction> = tx_views(&self.wallet).iter().map(|v| map_tx(v, now_ms)).collect();
+        let tip = self.wallet.latest_checkpoint().height();
+        let mut mapped: Vec<Transaction> = tx_views(&self.wallet).iter().map(|v| map_tx(v, now_ms, tip)).collect();
         let replaced = replaced_txs(&self.wallet);
         mapped.extend(replaced.iter().map(|r| r.to_transaction(now_ms)));
         self.replaced_for_good =
@@ -1712,7 +1731,12 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
 
 #[cfg(test)]
 mod tests {
+    use std::future::{ready, Future};
+
+    use futures::future::Either;
+
     use super::*;
+    use crate::ports::MaybeSend;
     use crate::testing::{block_on, FixedClock, MemoryKv};
 
     const ABANDON: &str =
@@ -1731,34 +1755,34 @@ mod tests {
 
     #[test]
     fn map_tx_classification() {
-        let t = map_tx(&view(0, 5_000, None, Some(1_700_000_000)), 9);
+        let t = map_tx(&view(0, 5_000, None, Some(1_700_000_000)), 9, 800_000);
         assert_eq!(t.direction, TransactionDirection::Incoming);
         assert_eq!((t.amount_sat, t.fee_sat), (5_000, 0));
         assert_eq!((t.status, t.confirmations, t.timestamp_ms), (TransactionStatus::Confirmed, 1, 1_700_000_000_000));
         assert_eq!(t.source, Some(TransactionSource::Bdk));
 
-        let t = map_tx(&view(10_000, 0, Some(200), None), 9);
+        let t = map_tx(&view(10_000, 0, Some(200), None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::Outgoing, 10_000));
         assert_eq!((t.status, t.confirmations, t.timestamp_ms), (TransactionStatus::Pending, 0, 9));
 
         // Payment with change: sent 10_000, change 3_000, fee 200.
-        let t = map_tx(&view(10_000, 3_000, Some(200), None), 9);
+        let t = map_tx(&view(10_000, 3_000, Some(200), None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::Outgoing, 7_000));
 
         // Consolidation: change equals inputs minus fee.
-        let t = map_tx(&view(10_000, 9_800, Some(200), None), 9);
+        let t = map_tx(&view(10_000, 9_800, Some(200), None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::SelfTransfer, 200));
         // Slack: fee 5_000 -> slack 50.
-        let t = map_tx(&view(100_000, 94_950, Some(5_000), None), 9);
+        let t = map_tx(&view(100_000, 94_950, Some(5_000), None), 9, 800_000);
         assert_eq!(t.direction, TransactionDirection::SelfTransfer);
-        let t = map_tx(&view(100_000, 94_900, Some(5_000), None), 9);
+        let t = map_tx(&view(100_000, 94_900, Some(5_000), None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::Outgoing, 5_100));
 
         // Received more than sent (payjoin-like).
-        let t = map_tx(&view(1_000, 4_000, Some(100), None), 9);
+        let t = map_tx(&view(1_000, 4_000, Some(100), None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::Incoming, 3_000));
 
-        let t = map_tx(&view(0, 0, None, None), 9);
+        let t = map_tx(&view(0, 0, None, None), 9, 800_000);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::Internal, 0));
     }
 
@@ -1808,16 +1832,16 @@ mod tests {
             EndpointResolver::with_defaults(AppNetwork::Mainnet),
         ))
         .unwrap();
-        let foreign = block_on(kv.get(CHANGESET_KEY)).unwrap();
+        let foreign = block_on(kv.get(STATE_KEY)).unwrap();
 
         connect(kv.clone());
 
         // The store now holds this wallet, so the next connect loads it as
         // it is.
-        let own = block_on(kv.get(CHANGESET_KEY)).unwrap();
+        let own = block_on(kv.get(STATE_KEY)).unwrap();
         assert_ne!(own, foreign);
         connect(kv.clone());
-        assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), own);
+        assert_eq!(block_on(kv.get(STATE_KEY)).unwrap(), own);
     }
 
     #[test]
@@ -1872,9 +1896,7 @@ mod tests {
         assert!(block_on(w.next_receive_address(Some("lbtc"), None)).is_err());
 
         // ChangeSet roundtrip: reload from the same store.
-        let raw = block_on(kv.get(CHANGESET_KEY)).unwrap().unwrap();
-        let cs: ChangeSet = serde_json::from_slice(&raw).unwrap();
-        assert_eq!(cs.indexer.last_revealed.len(), 1);
+        assert_eq!(stored_state(&kv).indexer.last_revealed.len(), 1);
         drop(w);
         let w2 = connect(kv.clone());
         assert_eq!(w2.bdk().derivation_index(KeychainKind::External), Some(0));
@@ -1992,6 +2014,259 @@ mod tests {
             EndpointResolver::with_defaults(AppNetwork::Mainnet),
         ));
         assert!(matches!(r, Err(Error::Storage(_))));
+    }
+
+    // ───────────────────────────── confirmations
+
+    #[test]
+    fn map_tx_counts_confirmations_from_the_tip() {
+        // In the block at 800 000.
+        let confirmed = view(0, 5_000, None, Some(1_700_000_000));
+        let at = |tip| map_tx(&confirmed, 9, tip).confirmations;
+        assert_eq!(at(800_000), 1);
+        assert_eq!(at(800_001), 2);
+        assert_eq!(at(800_004), 5);
+        assert_eq!(at(800_005), SETTLED_CONFIRMATIONS);
+        assert_eq!(at(900_000), SETTLED_CONFIRMATIONS);
+        // A tip behind the block still counts the block itself.
+        assert_eq!(at(799_990), 1);
+        assert_eq!(map_tx(&view(10_000, 0, Some(200), None), 9, 800_005).confirmations, 0);
+    }
+
+    /// A scan that finds the chain at `height`, with `txid` in that block
+    /// when given.
+    fn scan_to(w: &mut BitcoinWallet<MemoryKv, FixedClock>, height: u32, confirms: Option<&str>) {
+        use bdk_wallet::bitcoin::hashes::Hash;
+        use bdk_wallet::bitcoin::BlockHash;
+        use bdk_wallet::chain::{BlockId, ConfirmationBlockTime, TxUpdate};
+        let block_id = BlockId { height, hash: BlockHash::from_byte_array([height as u8; 32]) };
+        let mut tx_update = TxUpdate::default();
+        if let Some(txid) = confirms {
+            let anchor = ConfirmationBlockTime { block_id, confirmation_time: 1_700_000_000 };
+            tx_update.anchors.insert((anchor, Txid::from_str(txid).unwrap()));
+        }
+        let chain = Some(w.wallet.latest_checkpoint().insert(block_id));
+        let update = bdk_wallet::Update { last_active_indices: Default::default(), tx_update, chain };
+        block_on(w.apply_chain_update(update)).unwrap();
+    }
+
+    #[test]
+    fn each_block_adds_a_confirmation_until_the_send_settles() {
+        let mut w = connect(MemoryKv::new());
+        fund(&mut w, 42_000);
+        let txid = w.list_transactions()[0].id.clone();
+        let history = w.list_transactions().to_vec();
+        w.tracker.diff(&history, 1_000);
+        w.take_events();
+
+        scan_to(&mut w, 100, Some(&txid));
+        assert_eq!(w.list_transactions()[0].confirmations, 1);
+        assert_eq!(w.take_events()[0].kind, crate::domain::TransactionEventKind::StatusChanged);
+
+        for (tip, count) in [(101, 2), (102, 3), (105, 6)] {
+            scan_to(&mut w, tip, None);
+            assert_eq!(w.list_transactions()[0].confirmations, count, "tip {tip}");
+            let events = w.take_events();
+            assert_eq!(events.len(), 1, "tip {tip}");
+            assert_eq!(events[0].kind, crate::domain::TransactionEventKind::ConfirmationsChanged);
+        }
+        // Settled: later blocks change nothing, so they send no event.
+        for tip in [106, 150] {
+            scan_to(&mut w, tip, None);
+            assert_eq!(w.list_transactions()[0].confirmations, SETTLED_CONFIRMATIONS);
+            assert!(w.take_events().is_empty(), "tip {tip}");
+        }
+    }
+
+    // ───────────────────────────── the stored state
+
+    /// The state sealed in `kv`, opened with the key of [`creds`].
+    fn stored_state(kv: &MemoryKv) -> ChangeSet {
+        let desc = bitcoin_descriptors(ABANDON, AppNetwork::Mainnet).unwrap();
+        let key = state::StateKey::of(&desc, AppNetwork::Mainnet).unwrap();
+        let sealed = block_on(kv.get(STATE_KEY)).unwrap().expect("a sealed state");
+        serde_json::from_slice(&key.open(&sealed).expect("the wallet's key opens it")).unwrap()
+    }
+
+    /// The plain state an earlier release stored for this wallet: its first
+    /// address handed out and a deposit to it.
+    fn legacy_state() -> Vec<u8> {
+        let mut w = connect(MemoryKv::new());
+        block_on(w.next_receive_address(None, None)).unwrap();
+        fund(&mut w, 42_000);
+        block_on(w.persist()).unwrap();
+        serde_json::to_vec(&w.persisted).unwrap()
+    }
+
+    fn holds_the_legacy_wallet(w: &BitcoinWallet<MemoryKv, FixedClock>) -> bool {
+        w.list_transactions().len() == 1
+            && w.list_transactions()[0].amount_sat == 42_000
+            && w.bdk().derivation_index(KeychainKind::External) == Some(0)
+    }
+
+    #[test]
+    fn the_stored_state_is_sealed() {
+        let kv = MemoryKv::new();
+        let mut w = connect(kv.clone());
+        fund(&mut w, 42_000);
+        block_on(w.persist()).unwrap();
+
+        let sealed = block_on(kv.get(STATE_KEY)).unwrap().unwrap();
+        assert!(serde_json::from_slice::<serde_json::Value>(&sealed).is_err());
+        let text = String::from_utf8_lossy(&sealed);
+        for clear in ["xpub", "wpkh", w.list_transactions()[0].id.as_str()] {
+            assert!(!text.contains(clear), "{clear}");
+        }
+        assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), None);
+        assert_eq!(stored_state(&kv), w.persisted);
+    }
+
+    #[test]
+    fn moves_the_plain_state_of_an_earlier_release() {
+        let legacy = legacy_state();
+        let kv = MemoryKv::new();
+        block_on(kv.put(CHANGESET_KEY, legacy.clone())).unwrap();
+
+        let w = connect(kv.clone());
+
+        assert!(holds_the_legacy_wallet(&w));
+        assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), None);
+        assert_eq!(serde_json::to_vec(&stored_state(&kv)).unwrap(), legacy);
+        // The next connect opens the sealed state.
+        assert!(holds_the_legacy_wallet(&connect(kv)));
+    }
+
+    /// A store of an app killed after `ops` calls: every later call fails
+    /// and changes nothing.
+    #[derive(Clone)]
+    struct KilledKv {
+        kv: MemoryKv,
+        ops: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl KilledKv {
+        fn after(kv: MemoryKv, ops: usize) -> Self {
+            Self { kv, ops: std::sync::Arc::new(ops.into()) }
+        }
+
+        /// Takes one call, or `false` once the app is dead.
+        fn alive(&self) -> bool {
+            use std::sync::atomic::Ordering;
+            self.ops.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
+        }
+
+        fn killed(&self) -> bool {
+            self.ops.load(std::sync::atomic::Ordering::SeqCst) == 0
+        }
+    }
+
+    impl KvStore for KilledKv {
+        fn get(&self, key: &str) -> impl Future<Output = Result<Option<Vec<u8>>>> + MaybeSend {
+            if self.alive() {
+                Either::Right(self.kv.get(key))
+            } else {
+                Either::Left(ready(Err(Error::storage("killed"))))
+            }
+        }
+
+        fn put(&self, key: &str, value: Vec<u8>) -> impl Future<Output = Result<()>> + MaybeSend {
+            if self.alive() {
+                Either::Right(self.kv.put(key, value))
+            } else {
+                Either::Left(ready(Err(Error::storage("killed"))))
+            }
+        }
+
+        fn delete(&self, key: &str) -> impl Future<Output = Result<()>> + MaybeSend {
+            if self.alive() {
+                Either::Right(self.kv.delete(key))
+            } else {
+                Either::Left(ready(Err(Error::storage("killed"))))
+            }
+        }
+
+        fn list_keys(&self, prefix: &str) -> impl Future<Output = Result<Vec<String>>> + MaybeSend {
+            if self.alive() {
+                Either::Right(self.kv.list_keys(prefix))
+            } else {
+                Either::Left(ready(Err(Error::storage("killed"))))
+            }
+        }
+    }
+
+    #[test]
+    fn a_move_killed_after_any_call_leaves_a_wallet_that_opens() {
+        let legacy = legacy_state();
+        let mut cuts = 0;
+        loop {
+            let kv = MemoryKv::new();
+            block_on(kv.put(CHANGESET_KEY, legacy.clone())).unwrap();
+            let dying = KilledKv::after(kv.clone(), cuts);
+            let _ = block_on(BitcoinWallet::connect(
+                &creds(),
+                dying.clone(),
+                FixedClock::new(1_000),
+                EndpointResolver::with_defaults(AppNetwork::Mainnet),
+            ));
+            let done = !dying.killed();
+
+            // The app starts again on what the store kept.
+            let w = connect(kv.clone());
+            assert!(holds_the_legacy_wallet(&w), "killed after {cuts} calls");
+            assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), None, "killed after {cuts} calls");
+            assert_eq!(serde_json::to_vec(&stored_state(&kv)).unwrap(), legacy, "killed after {cuts} calls");
+            if done {
+                break;
+            }
+            cuts += 1;
+        }
+        // Two reads, the sealed write, its read back and the delete.
+        assert!(cuts >= 5, "{cuts}");
+    }
+
+    /// A store that damages the sealed state as it writes it.
+    #[derive(Clone)]
+    struct DamagingKv(MemoryKv);
+
+    impl KvStore for DamagingKv {
+        fn get(&self, key: &str) -> impl Future<Output = Result<Option<Vec<u8>>>> + MaybeSend {
+            self.0.get(key)
+        }
+
+        fn put(&self, key: &str, mut value: Vec<u8>) -> impl Future<Output = Result<()>> + MaybeSend {
+            if key == STATE_KEY {
+                value[20] ^= 1;
+            }
+            self.0.put(key, value)
+        }
+
+        fn delete(&self, key: &str) -> impl Future<Output = Result<()>> + MaybeSend {
+            self.0.delete(key)
+        }
+
+        fn list_keys(&self, prefix: &str) -> impl Future<Output = Result<Vec<String>>> + MaybeSend {
+            self.0.list_keys(prefix)
+        }
+    }
+
+    #[test]
+    fn keeps_the_plain_state_while_the_sealed_copy_does_not_read_back() {
+        let legacy = legacy_state();
+        let kv = MemoryKv::new();
+        block_on(kv.put(CHANGESET_KEY, legacy.clone())).unwrap();
+
+        let w = block_on(BitcoinWallet::connect(
+            &creds(),
+            DamagingKv(kv.clone()),
+            FixedClock::new(1_000),
+            EndpointResolver::with_defaults(AppNetwork::Mainnet),
+        ))
+        .unwrap();
+
+        assert_eq!(w.list_transactions().len(), 1);
+        assert_eq!(block_on(kv.get(CHANGESET_KEY)).unwrap(), Some(legacy));
+        // The next connect, on a sound store, still finds the wallet.
+        assert!(holds_the_legacy_wallet(&connect(kv)));
     }
 
     /// Funds the wallet with an unconfirmed output to its first address.

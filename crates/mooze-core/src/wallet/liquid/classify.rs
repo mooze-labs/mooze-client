@@ -4,8 +4,14 @@ use crate::domain::{
     AssetBalance, Balance, ChainId, Transaction, TransactionDirection, TransactionSource, TransactionStatus,
     LBTC_ASSET_ID,
 };
+use crate::wallet::tracker::confirmations;
 
 const CHAIN: ChainId = ChainId::Liquid;
+
+/// Depth at which a Liquid transaction counts as settled: the federation
+/// does not reorganize past two blocks. The confirmation count stops there,
+/// so a new block, every minute, does not change every old transaction.
+pub const SETTLED_CONFIRMATIONS: u32 = 2;
 
 /// Net change of one asset in a transaction, wallet side.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,14 +120,14 @@ fn self_transfer_subject(t: &LwkTxView, policy_asset: &str) -> Option<(String, i
     }
 }
 
-/// Classifies an LWK transaction with rules P1 to P7.
+/// Classifies an LWK transaction with rules P1 to P7, with the chain at `tip`.
 ///
-pub fn map_tx(t: &LwkTxView, now_ms: u64) -> Transaction {
-    map_tx_with_policy(t, now_ms, LBTC_ASSET_ID)
+pub fn map_tx(t: &LwkTxView, now_ms: u64, tip: u32) -> Transaction {
+    map_tx_with_policy(t, now_ms, tip, LBTC_ASSET_ID)
 }
 
 /// Maps transactions using the fee asset of the wallet's network.
-pub fn map_tx_with_policy(t: &LwkTxView, now_ms: u64, policy_asset: &str) -> Transaction {
+pub fn map_tx_with_policy(t: &LwkTxView, now_ms: u64, tip: u32, policy_asset: &str) -> Transaction {
     let fee = t.fee as i64;
     let status = if t.height.is_some() { TransactionStatus::Confirmed } else { TransactionStatus::Pending };
     let ts = t.timestamp_s.map(|s| s * 1000).unwrap_or(now_ms);
@@ -188,7 +194,7 @@ pub fn map_tx_with_policy(t: &LwkTxView, now_ms: u64, policy_asset: &str) -> Tra
     };
 
     let mut tx = Transaction::new(t.txid.clone(), CHAIN, direction, status, amount, fee, ts);
-    tx.confirmations = if t.height.is_some() { 1 } else { 0 };
+    tx.confirmations = confirmations(t.height, tip, SETTLED_CONFIRMATIONS);
     tx.asset_id = main_asset;
     tx.from_asset_id = from_asset;
     tx.to_asset_id = to_asset;
@@ -277,18 +283,18 @@ mod tests {
     #[test]
     fn testnet_policy_asset_is_used_for_fee_only_and_asset_selection() {
         let policy = crate::wallet::descriptors::LIQUID_TESTNET_POLICY_ASSET;
-        let fee_only = map_tx_with_policy(&view("unknown", 26, vec![bal(policy, -26)]), 1, policy);
+        let fee_only = map_tx_with_policy(&view("unknown", 26, vec![bal(policy, -26)]), 1, 10, policy);
         assert_eq!(fee_only.direction, TransactionDirection::SelfTransfer);
         assert_eq!(fee_only.asset_id.as_deref(), Some(policy));
         let outgoing =
-            map_tx_with_policy(&view("outgoing", 500, vec![bal(policy, -500), bal("custom", -20)]), 1, policy);
+            map_tx_with_policy(&view("outgoing", 500, vec![bal(policy, -500), bal("custom", -20)]), 1, 10, policy);
         assert_eq!(outgoing.asset_id.as_deref(), Some("custom"));
         assert_eq!(outgoing.amount_sat, 20);
     }
 
     #[test]
     fn incoming_and_outgoing_prefer_non_lbtc() {
-        let t = map_tx(&view("incoming", 0, vec![bal(LBTC_ASSET_ID, 5_000)]), 1);
+        let t = map_tx(&view("incoming", 0, vec![bal(LBTC_ASSET_ID, 5_000)]), 1, 10);
         assert_eq!(
             (t.direction, t.amount_sat, t.asset_id.as_deref()),
             (TransactionDirection::Incoming, 5_000, Some(LBTC_ASSET_ID))
@@ -296,7 +302,7 @@ mod tests {
         assert_eq!((t.status, t.confirmations, t.timestamp_ms), (TransactionStatus::Confirmed, 1, 1_700_000_000_000));
         assert_eq!(t.source, Some(TransactionSource::Lwk));
 
-        let t = map_tx(&view("outgoing", 30, vec![bal(LBTC_ASSET_ID, -30), bal(USDT_ASSET_ID, -100_000_000)]), 1);
+        let t = map_tx(&view("outgoing", 30, vec![bal(LBTC_ASSET_ID, -30), bal(USDT_ASSET_ID, -100_000_000)]), 1, 10);
         assert_eq!(
             (t.direction, t.amount_sat, t.asset_id.as_deref()),
             (TransactionDirection::Outgoing, 100_000_000, Some(USDT_ASSET_ID))
@@ -305,30 +311,44 @@ mod tests {
     }
 
     #[test]
+    fn counts_confirmations_from_the_tip_until_settled() {
+        // In the block at 10.
+        let v = view("incoming", 0, vec![bal(LBTC_ASSET_ID, 5_000)]);
+        assert_eq!(map_tx(&v, 1, 10).confirmations, 1);
+        assert_eq!(map_tx(&v, 1, 11).confirmations, SETTLED_CONFIRMATIONS);
+        assert_eq!(map_tx(&v, 1, 500).confirmations, SETTLED_CONFIRMATIONS);
+        assert_eq!(map_tx_with_policy(&v, 1, 11, LBTC_ASSET_ID).confirmations, 2);
+        let mut pending = v;
+        pending.height = None;
+        pending.timestamp_s = None;
+        assert_eq!(map_tx(&pending, 1, 500).confirmations, 0);
+    }
+
+    #[test]
     fn pending_uses_now() {
         let mut v = view("incoming", 0, vec![bal(LBTC_ASSET_ID, 1)]);
         v.height = None;
         v.timestamp_s = None;
-        let t = map_tx(&v, 42);
+        let t = map_tx(&v, 42, 10);
         assert_eq!((t.status, t.confirmations, t.timestamp_ms), (TransactionStatus::Pending, 0, 42));
     }
 
     #[test]
     fn redeposit_and_fee_only_are_self_transfers() {
-        let t = map_tx(&view("redeposit", 26, vec![bal(LBTC_ASSET_ID, -26)]), 1);
+        let t = map_tx(&view("redeposit", 26, vec![bal(LBTC_ASSET_ID, -26)]), 1, 10);
         assert_eq!(
             (t.direction, t.amount_sat, t.asset_id.as_deref()),
             (TransactionDirection::SelfTransfer, 26, Some(LBTC_ASSET_ID))
         );
 
-        let t = map_tx(&view("unknown", 26, vec![]), 1);
+        let t = map_tx(&view("unknown", 26, vec![]), 1, 10);
         assert_eq!((t.direction, t.amount_sat), (TransactionDirection::SelfTransfer, 26));
 
         // P3 with a USDT subject on inputs/outputs.
         let mut v = view("outgoing", 26, vec![bal(LBTC_ASSET_ID, -26), bal(USDT_ASSET_ID, 0)]);
         v.inputs = vec![out(USDT_ASSET_ID, 700), out(LBTC_ASSET_ID, 1_000)];
         v.outputs = vec![out(USDT_ASSET_ID, 300), out(USDT_ASSET_ID, 400), out(LBTC_ASSET_ID, 974)];
-        let t = map_tx(&v, 1);
+        let t = map_tx(&v, 1, 10);
         assert_eq!(
             (t.direction, t.amount_sat, t.asset_id.as_deref()),
             (TransactionDirection::SelfTransfer, 700, Some(USDT_ASSET_ID))
@@ -337,7 +357,7 @@ mod tests {
 
     #[test]
     fn mixed_signs_are_swaps() {
-        let t = map_tx(&view("unknown", 40, vec![bal(LBTC_ASSET_ID, -100_040), bal(USDT_ASSET_ID, 60_000_000)]), 1);
+        let t = map_tx(&view("unknown", 40, vec![bal(LBTC_ASSET_ID, -100_040), bal(USDT_ASSET_ID, 60_000_000)]), 1, 10);
         assert_eq!(t.direction, TransactionDirection::Swap);
         assert_eq!(t.from_asset_id.as_deref(), Some(LBTC_ASSET_ID));
         assert_eq!(t.to_asset_id.as_deref(), Some(USDT_ASSET_ID));
@@ -348,6 +368,7 @@ mod tests {
         let t = map_tx(
             &view("unknown", 40, vec![bal(LBTC_ASSET_ID, -40), bal(DEPIX_ASSET_ID, -500), bal(USDT_ASSET_ID, 90)]),
             1,
+            10,
         );
         assert_eq!(t.from_asset_id.as_deref(), Some(DEPIX_ASSET_ID));
         assert_eq!(t.to_asset_id.as_deref(), Some(USDT_ASSET_ID));
@@ -356,15 +377,15 @@ mod tests {
     #[test]
     fn catch_all_and_ties() {
         // Zero balances, zero fee: internal with the first-picked zero entry.
-        let t = map_tx(&view("unknown", 0, vec![bal(LBTC_ASSET_ID, 0)]), 1);
+        let t = map_tx(&view("unknown", 0, vec![bal(LBTC_ASSET_ID, 0)]), 1, 10);
         assert_eq!(
             (t.direction, t.amount_sat, t.asset_id.as_deref()),
             (TransactionDirection::Internal, 0, Some(LBTC_ASSET_ID))
         );
-        let t = map_tx(&view("unknown", 0, vec![]), 1);
+        let t = map_tx(&view("unknown", 0, vec![]), 1, 10);
         assert_eq!((t.direction, t.asset_id), (TransactionDirection::Internal, None));
         // Tie between two non-L-BTC incoming assets keeps the later one.
-        let t = map_tx(&view("incoming", 0, vec![bal(DEPIX_ASSET_ID, 5), bal(USDT_ASSET_ID, 5)]), 1);
+        let t = map_tx(&view("incoming", 0, vec![bal(DEPIX_ASSET_ID, 5), bal(USDT_ASSET_ID, 5)]), 1, 10);
         assert_eq!(t.asset_id.as_deref(), Some(USDT_ASSET_ID));
     }
 

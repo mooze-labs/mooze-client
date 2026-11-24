@@ -98,6 +98,19 @@ impl TxTracker {
     }
 }
 
+/// Confirmations of a transaction in the block at `height`, with the chain
+/// at `tip`: 0 outside a block, 1 in the tip block, at most `settled`.
+///
+/// Past `settled` the count stops, so a new block changes only the
+/// transactions still settling, not the whole history: each change is an
+/// event the app stores.
+pub fn confirmations(height: Option<u32>, tip: u32, settled: u32) -> u32 {
+    match height {
+        Some(h) => tip.saturating_sub(h).saturating_add(1).min(settled),
+        None => 0,
+    }
+}
+
 /// Sorts newest first, like `sort((a, b) => b.timestamp.compareTo(a.timestamp))`.
 pub fn sort_newest_first(txs: &mut [Transaction]) {
     txs.sort_by_key(|t| std::cmp::Reverse(t.timestamp_ms));
@@ -140,6 +153,19 @@ mod tests {
         assert!(tr.register(&tx("b", TransactionStatus::Pending, 0), 1));
         tr.force_register(&tx("b", TransactionStatus::Pending, 0), 2);
         assert_eq!(tr.take_events().len(), 2);
+    }
+
+    #[test]
+    fn confirmations_count_from_the_tip_up_to_settled() {
+        assert_eq!(confirmations(None, 100, 6), 0);
+        assert_eq!(confirmations(Some(100), 100, 6), 1);
+        assert_eq!(confirmations(Some(100), 102, 6), 3);
+        assert_eq!(confirmations(Some(100), 105, 6), 6);
+        assert_eq!(confirmations(Some(100), 1_000, 6), 6);
+        assert_eq!(confirmations(Some(100), 101, 2), 2);
+        // A tip behind the block still counts the block itself.
+        assert_eq!(confirmations(Some(100), 99, 6), 1);
+        assert_eq!(confirmations(Some(0), u32::MAX, 6), 6);
     }
 
     #[test]

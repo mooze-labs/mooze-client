@@ -51,7 +51,7 @@ mod tests {
     use mooze_core::store::operations::{OperationJournal, OperationKind, OperationSummary};
     use mooze_core::store::wallet_data::WALLET_DATA_PREFIXES;
     use mooze_core::testing::block_on;
-    use mooze_core::wallet::bitcoin::CHANGESET_KEY;
+    use mooze_core::wallet::bitcoin::STATE_KEY;
     use serde_json::json;
 
     use crate::dto::ChainDto;
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn forgets_the_wallet_once_its_mnemonic_is_gone() {
         let (app, plat) = wallet_in_use();
-        assert!(keys(&plat).iter().any(|k| k == CHANGESET_KEY));
+        assert!(keys(&plat).iter().any(|k| k == STATE_KEY));
         block_on(app.secure_delete(super::MNEMONIC_KEY.into())).unwrap();
 
         let deleted = block_on(app.wallet_forget()).unwrap();

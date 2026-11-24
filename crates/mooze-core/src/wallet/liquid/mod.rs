@@ -462,9 +462,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let txs = self.wollet.transactions().map_err(|e| svc(format!("lwk sync failed: {e}")))?;
         let balances = self.balances_raw()?;
         let now = self.clock.now_ms();
+        let tip = self.wollet.tip().height();
         let mut mapped: Vec<Transaction> = txs
             .iter()
-            .map(|t| classify::map_tx_with_policy(&LwkTxView::from_wallet_tx(t), now, self.policy_asset()))
+            .map(|t| classify::map_tx_with_policy(&LwkTxView::from_wallet_tx(t), now, tip, self.policy_asset()))
             .collect();
         sort_newest_first(&mut mapped);
         let changed = self.tracker.diff(&mapped, now);
