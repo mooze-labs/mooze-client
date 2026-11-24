@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use super::bitcoin::CHANGESET_KEY;
+use super::bitcoin::{CHANGESET_KEY, STATE_KEY};
 use super::liquid::store::{wipe_prefix, STORE_PREFIX};
 use crate::ports::KvStore;
 use crate::{Error, Result};
@@ -68,6 +68,7 @@ impl NamespaceGuard {
 /// mnemonic and after deleting the wallet. Returns the deleted key count.
 pub async fn wipe_wallet_state<K: KvStore>(kv: &K) -> Result<usize> {
     debug_assert!(CHANGESET_KEY.starts_with(BITCOIN_NAMESPACE));
+    debug_assert!(STATE_KEY.starts_with(BITCOIN_NAMESPACE));
     debug_assert!(STORE_PREFIX.starts_with(LIQUID_NAMESPACE));
     let mut n = 0;
     for ns in WALLET_NAMESPACES {

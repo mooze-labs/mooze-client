@@ -1,0 +1,309 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/screens/transaction_detail_screen.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
+import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
+import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
+import 'package:mooze_mobile/themes/theme_context_x.dart';
+
+import '../../../../support/fake_prices.dart';
+import '../../../../support/fake_wallet.dart';
+import '../../../../support/pump_app.dart';
+
+const _sendId =
+    '1111111111111111111111111111111111111111111111111111111111111111';
+const _receiveId =
+    '2222222222222222222222222222222222222222222222222222222222222222';
+
+Transaction _tx({
+  TransactionType type = TransactionType.send,
+  TransactionStatus status = TransactionStatus.confirmed,
+  Blockchain blockchain = Blockchain.bitcoin,
+  Asset asset = Asset.btc,
+  int amount = 30000,
+  int? confirmations,
+  Asset? from,
+  Asset? to,
+  int? sent,
+  int? received,
+  String? sendTxId,
+  String? receiveTxId,
+  Blockchain? sendBlockchain,
+  Blockchain? receiveBlockchain,
+}) => Transaction(
+  id: _sendId,
+  amount: BigInt.from(amount),
+  blockchain: blockchain,
+  asset: asset,
+  type: type,
+  status: status,
+  createdAt: DateTime(2026, 11, 24, 10),
+  confirmations: confirmations,
+  fromAsset: from,
+  toAsset: to,
+  sentAmount: sent == null ? null : BigInt.from(sent),
+  receivedAmount: received == null ? null : BigInt.from(received),
+  sendTxId: sendTxId,
+  receiveTxId: receiveTxId,
+  sendBlockchain: sendBlockchain,
+  receiveBlockchain: receiveBlockchain,
+  feesSat: BigInt.from(282),
+);
+
+/// The text of the hero amount: sign, digits and unit.
+String _heroText(WidgetTester tester) {
+  final hero = find.descendant(
+    of: find.byType(HeroAmount),
+    matching: find.byType(RichText),
+  );
+  return tester.widget<RichText>(hero.first).text.toPlainText();
+}
+
+/// The color of the hero digits.
+Color? _heroColor(WidgetTester tester) {
+  final hero = find.descendant(
+    of: find.byType(HeroAmount),
+    matching: find.byType(RichText),
+  );
+  return tester.widget<RichText>(hero.first).text.style?.color;
+}
+
+void main() {
+  Future<TestApp> open(
+    WidgetTester tester,
+    Transaction tx, {
+    Locale locale = const Locale('pt'),
+  }) async {
+    final wallet = await FakeWallet.connect();
+    final app = await pumpApp(
+      tester,
+      home: TransactionDetailScreen(transaction: tx),
+      wallet: wallet,
+      locale: locale,
+      overrides: [
+        seededPrices({
+          Asset.btc: 500000,
+          Asset.lbtc: 500000,
+          Asset.usdt: 5,
+          Asset.depix: 1,
+        }),
+        currencySymbolProvider.overrideWithValue(r'R$'),
+      ],
+    );
+    await app.settle(tester);
+    return app;
+  }
+
+  group('the fiat value', () {
+    testWidgets('reads as the current value in the hero', (tester) async {
+      final app = await open(tester, _tx());
+
+      expect(
+        find.textContaining(r'0,0003 BTC  •  Valor atual: R$ 150,00'),
+        findsOneWidget,
+      );
+      await app.close(tester);
+    });
+
+    testWidgets('reads as the current value in English and Spanish', (
+      tester,
+    ) async {
+      for (final (locale, text) in [
+        (const Locale('en'), r'0.0003 BTC  •  Current value: R$ 150.00'),
+        (const Locale('es'), r'0,0003 BTC  •  Valor actual: R$ 150,00'),
+      ]) {
+        final app = await open(tester, _tx(), locale: locale);
+        expect(find.textContaining(text), findsOneWidget, reason: '$locale');
+        await app.close(tester);
+      }
+    });
+
+    testWidgets('reads as the current value on both sides of a swap', (
+      tester,
+    ) async {
+      final swap = _tx(
+        type: TransactionType.swap,
+        blockchain: Blockchain.liquid,
+        asset: Asset.usdt,
+        from: Asset.lbtc,
+        to: Asset.usdt,
+        sent: 100000,
+        // 10.999 USDt.
+        received: 1099900000,
+      );
+      final app = await open(tester, swap);
+
+      expect(find.text(r'Valor atual: R$ 500,00'), findsOneWidget);
+      // R$ 54,995, cut to the cent, never R$ 55,00.
+      expect(find.text(r'Valor atual: R$ 54,99'), findsWidgets);
+      await app.close(tester);
+    });
+  });
+
+  group('the sign of the hero', () {
+    testWidgets('a send leaves, a receive arrives', (tester) async {
+      var app = await open(tester, _tx());
+      expect(_heroText(tester), '− 30.000 sats');
+      await app.close(tester);
+
+      app = await open(tester, _tx(type: TransactionType.receive));
+      expect(_heroText(tester), '+ 30.000 sats');
+      final context = tester.element(find.byType(HeroAmount));
+      expect(_heroColor(tester), context.colors.positiveColor);
+      await app.close(tester);
+    });
+
+    testWidgets('a swap and a peg show what they brought in', (tester) async {
+      final swap = _tx(
+        type: TransactionType.swap,
+        blockchain: Blockchain.liquid,
+        asset: Asset.usdt,
+        from: Asset.lbtc,
+        to: Asset.usdt,
+        sent: 100000,
+        received: 1099900000,
+      );
+      var app = await open(tester, swap);
+      // The exact stablecoin amount, not 11,00, in the hero and the strip.
+      expect(_heroText(tester), '+ 10,999 USDT');
+      expect(find.text('10,999 USDT'), findsOneWidget);
+      expect(find.text('100.000 sats'), findsOneWidget);
+      await app.close(tester);
+
+      final peg = _tx(
+        type: TransactionType.swap,
+        blockchain: Blockchain.liquid,
+        asset: Asset.lbtc,
+        from: Asset.btc,
+        to: Asset.lbtc,
+        sent: 100000,
+        received: 99000,
+        sendTxId: _sendId,
+        receiveTxId: _receiveId,
+        sendBlockchain: Blockchain.bitcoin,
+        receiveBlockchain: Blockchain.liquid,
+      );
+      app = await open(tester, peg);
+      expect(_heroText(tester), '+ 99.000 sats');
+      await app.close(tester);
+    });
+
+    testWidgets('a swap that gave the coins back has no sign and no green', (
+      tester,
+    ) async {
+      final refund = _tx(
+        type: TransactionType.swap,
+        amount: 2800,
+        from: Asset.btc,
+        to: Asset.btc,
+        sent: 3000,
+        received: 2800,
+        sendTxId: _sendId,
+        receiveTxId: _receiveId,
+        sendBlockchain: Blockchain.bitcoin,
+        receiveBlockchain: Blockchain.bitcoin,
+      );
+      final app = await open(tester, refund);
+
+      expect(_heroText(tester), '2.800 sats');
+      final context = tester.element(find.byType(HeroAmount));
+      expect(_heroColor(tester), context.colors.textPrimary);
+      expect(_heroColor(tester), isNot(context.colors.positiveColor));
+      await app.close(tester);
+    });
+
+    testWidgets('a redeposit moved no money in or out', (tester) async {
+      final app = await open(
+        tester,
+        _tx(type: TransactionType.redeposit, amount: 500),
+      );
+
+      expect(_heroText(tester), '500 sats');
+      await app.close(tester);
+    });
+
+    testWidgets('a replaced send keeps its sign, struck through', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        _tx(status: TransactionStatus.replaced, confirmations: 0),
+      );
+
+      expect(_heroText(tester), '− 30.000 sats');
+      final hero = find.descendant(
+        of: find.byType(HeroAmount),
+        matching: find.byType(RichText),
+      );
+      expect(
+        tester.widget<RichText>(hero.first).text.style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      await app.close(tester);
+    });
+  });
+
+  group('the confirmations', () {
+    Future<void> expectLine(
+      WidgetTester tester,
+      Transaction tx,
+      String? line,
+    ) async {
+      final app = await open(tester, tx);
+      if (line != null) {
+        expect(find.text(line), findsOneWidget, reason: '$tx');
+      }
+      expect(
+        find.textContaining('confirmações'),
+        line == null ? findsNothing : findsOneWidget,
+        reason: '$tx',
+      );
+      await app.close(tester);
+    }
+
+    testWidgets('count up to six on Bitcoin', (tester) async {
+      await expectLine(
+        tester,
+        _tx(type: TransactionType.receive, confirmations: 3),
+        '3/6 confirmações',
+      );
+      await expectLine(
+        tester,
+        _tx(type: TransactionType.receive, confirmations: 6),
+        '6+ confirmações',
+      );
+      await expectLine(
+        tester,
+        _tx(
+          type: TransactionType.receive,
+          status: TransactionStatus.pending,
+          confirmations: 0,
+        ),
+        '0/6 confirmações',
+      );
+    });
+
+    testWidgets('count up to two on Liquid', (tester) async {
+      Transaction liquid(int count) => _tx(
+        type: TransactionType.receive,
+        blockchain: Blockchain.liquid,
+        asset: Asset.lbtc,
+        confirmations: count,
+      );
+      await expectLine(tester, liquid(1), '1/2 confirmações');
+      await expectLine(tester, liquid(2), '2+ confirmações');
+    });
+
+    testWidgets('show nothing when the count is unknown, or for a replaced '
+        'send', (tester) async {
+      await expectLine(tester, _tx(type: TransactionType.receive), null);
+      await expectLine(
+        tester,
+        _tx(status: TransactionStatus.replaced, confirmations: 0),
+        null,
+      );
+    });
+  });
+}

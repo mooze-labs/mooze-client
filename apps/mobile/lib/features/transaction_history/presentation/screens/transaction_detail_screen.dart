@@ -10,7 +10,6 @@ import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
-import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/fee_bump.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_provider.dart';
@@ -28,8 +27,10 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/i
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/info_banner.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_fee_x.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
+import 'package:mooze_mobile/utils/transaction_formatters.dart';
 
 /// Details of one wallet transaction.
 ///
@@ -52,45 +53,12 @@ class TransactionDetailScreen extends ConsumerStatefulWidget {
 
 class _TransactionDetailScreenState
     extends ConsumerState<TransactionDetailScreen> {
-  int? _currentBlockHeight;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchCurrentBlockHeight();
-  }
-
-  Future<void> _fetchCurrentBlockHeight() async {
-    if (widget.transaction.blockchain == Blockchain.bitcoin &&
-        widget.transaction.confirmationHeight != null) {
-      try {
-        final repo = await ref.read(walletRepositoryProvider.future);
-        final heightResult = await repo.getCurrentBitcoinBlockHeight();
-        heightResult.fold(
-          (_) {
-            /* repo unavailable — UI falls back to tx-level height */
-          },
-          (height) {
-            if (mounted) {
-              setState(() {
-                _currentBlockHeight = height;
-              });
-            }
-          },
-        );
-      } catch (e) {
-        // Silently fail
-      }
-    }
-  }
-
-  int? _getConfirmations() {
-    if (widget.transaction.confirmationHeight == null ||
-        _currentBlockHeight == null) {
-      return null;
-    }
-    return _currentBlockHeight! - widget.transaction.confirmationHeight! + 1;
-  }
+  /// Depth at which the core stops counting confirmations, per chain: the
+  /// count reaches it and stays (`SETTLED_CONFIRMATIONS` in the core).
+  static const Map<Blockchain, int> _settledConfirmations = {
+    Blockchain.bitcoin: 6,
+    Blockchain.liquid: 2,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -150,10 +118,16 @@ class _TransactionDetailScreenState
     final failed =
         tx.status == TransactionStatus.failed ||
         tx.status == TransactionStatus.replaced;
+    // The sign carries the direction, so it never depends on color. A
+    // redeposit, a swap that gave the coins back and an unfinished swap
+    // moved no money in or out: no sign, no green.
+    final direction = TransactionValueFormatter.direction(tx);
+    final sign = TransactionValueFormatter.sign(tx, minus: '−');
+    final incoming = direction == AmountDirection.incoming;
 
     if (_usesSwapHero) {
-      // An unfinished or refunded swap never brought the amount in, so it
-      // is the expected amount: no sign, no green.
+      // An unfinished swap never brought the amount in: it is the expected
+      // amount.
       final settled = !_isRefundableOrFailed;
       return Column(
         children: [
@@ -169,16 +143,14 @@ class _TransactionDetailScreenState
             asset: tx.toAsset!,
             amountInSats: tx.receivedAmount!,
             currencySymbol: currencySymbol,
-            sign: settled ? '+' : null,
-            isIncoming: settled,
+            sign: settled && sign.isNotEmpty ? sign : null,
+            isIncoming: settled && incoming,
             struckThrough: failed,
           ),
         ],
       );
     }
 
-    final isReceive = tx.type == TransactionType.receive;
-    final isSend = tx.type == TransactionType.send;
     final glyph = switch (tx.type) {
       TransactionType.send => Icons.north_east,
       TransactionType.receive => Icons.south_west,
@@ -195,9 +167,8 @@ class _TransactionDetailScreenState
           asset: tx.asset,
           amountInSats: tx.amount,
           currencySymbol: currencySymbol,
-          // The sign carries the direction, so it never depends on color.
-          sign: isReceive ? '+' : (isSend ? '−' : null),
-          isIncoming: isReceive,
+          sign: sign.isEmpty ? null : sign,
+          isIncoming: incoming,
           struckThrough: failed,
         ),
       ],
@@ -227,22 +198,10 @@ class _TransactionDetailScreenState
         tx.type == TransactionType.swap ||
         tx.type == TransactionType.submarine;
 
-    final details = [_formatLocalizedDateTime(tx.createdAt)];
-    // A Bitcoin transaction counts its confirmations until it settles. A
-    // replaced one never will.
-    if (tx.blockchain == Blockchain.bitcoin &&
-        tx.status != TransactionStatus.confirmed &&
-        tx.status != TransactionStatus.replaced &&
-        !_isRefundableOrFailed) {
-      final confirmations = _getConfirmations();
-      details.add(
-        confirmations == null
-            ? t.common_verifying
-            : t.tx_detail_confirmations_progress(
-                confirmations.clamp(0, 6).toInt(),
-              ),
-      );
-    }
+    final details = [
+      _formatLocalizedDateTime(tx.createdAt),
+      ?_confirmationsLine(t),
+    ];
 
     return TxStatusPanel(
       icon: switch (tx.status) {
@@ -258,6 +217,25 @@ class _TransactionDetailScreenState
       details: details,
       steps: _statusSteps(t, isSwapLike),
     );
+  }
+
+  /// "3/6 confirmações" while an on-chain transaction settles, then
+  /// "6+ confirmações": the count of the core, from the chain tip. Null when
+  /// the count is unknown, as on a swap joined from two transactions, and
+  /// for a transaction that will not reach a block, such as a replaced one.
+  String? _confirmationsLine(AppLocalizations t) {
+    final tx = widget.transaction;
+    final count = tx.confirmations;
+    final settled = _settledConfirmations[tx.blockchain];
+    if (count == null ||
+        settled == null ||
+        tx.status == TransactionStatus.replaced ||
+        _isRefundableOrFailed) {
+      return null;
+    }
+    return count >= settled
+        ? t.tx_detail_confirmations_full(settled)
+        : t.tx_detail_confirmations_progress(count, settled);
   }
 
   /// Three steps: the start, the network or conversion step, and the end.
@@ -570,14 +548,21 @@ class _TransactionDetailScreenState
         widget.transaction.receivedAmount != null;
   }
 
+  /// What [amount] of [asset] is worth at today's price, labelled as the
+  /// current value: the history keeps no price of the day.
   String? _fiatEstimateFor(Asset asset, BigInt amount) {
-    final price = ref.watch(
-      priceQuotesProvider.select((quotes) => quotes.priceFor(asset)),
+    final quote = ref.watch(
+      priceQuotesProvider.select((quotes) => quotes.quoteFor(asset)),
     );
-    if (price == null || price <= 0) return null;
-    final symbol = ref.watch(currencySymbolProvider);
-    final formatter = NumberFormat('#,##0.00', ref.watch(localeStringProvider));
-    return '$symbol ${formatter.format(asset.toUsd(amount, price))}';
+    if (quote == null) return null;
+    final t = AppLocalizations.of(context);
+    final fiat = TransactionValueFormatter.fiat(
+      units: amount,
+      quote: quote,
+      symbol: ref.watch(currencySymbolProvider),
+      locale: MoneyLocale.of(t.localeName),
+    );
+    return fiat == null ? null : t.tx_detail_current_value(fiat);
   }
 
   Widget _buildSubmarineSwapExplanation() {

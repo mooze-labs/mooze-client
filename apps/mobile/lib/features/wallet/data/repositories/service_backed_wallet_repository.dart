@@ -567,6 +567,8 @@ class ServiceBackedWalletRepository extends WalletRepository {
 
     // The old rows carried the BDK confirmation height. V2 rows carry the
     // confirmation count, so the height comes back from the chain tip.
+    // NOTE: the count stops at the settled depth (6), so past it the height
+    // is a bound, not the block. The details read the count itself.
     final tip = txs.any((t) => t.confirmations > 0)
         ? (await _safe(bitcoin.getBlockHeight)).toNullable()
         : null;
@@ -623,6 +625,7 @@ class ServiceBackedWalletRepository extends WalletRepository {
       sendBlockchain: t.sendBlockchain,
       receiveBlockchain: t.receiveBlockchain,
       confirmationHeight: confirmationHeight ?? t.confirmationHeight,
+      confirmations: t.confirmations,
       preimage: t.preimage,
       blockchainUrl: blockchainUrl ?? t.blockchainUrl,
       destination: t.destination,

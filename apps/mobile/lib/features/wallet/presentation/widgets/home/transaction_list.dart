@@ -13,6 +13,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/home/pending_s
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/glass/sliver_glass_panel_list.dart';
@@ -124,7 +125,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         isHidden
             ? t.wallet_tx_received(tx.asset.ticker)
             : '${t.wallet_tx_received(tx.asset.ticker)}, '
-                  '${TransactionValueFormatter.formatTransactionValue(transaction: tx)}',
+                  '${TransactionValueFormatter.formatTransactionValue(transaction: tx, locale: MoneyLocale.of(t.localeName))}',
     ].join('. ');
     SemanticsService.sendAnnouncement(
       View.of(context),
@@ -535,6 +536,7 @@ Widget _transactionRow(
               ),
               value: TransactionValueFormatter.formatTransactionValue(
                 transaction: transaction,
+                locale: MoneyLocale.of(t.localeName),
               ),
               time: time,
               isVisible: isVisible,
@@ -1070,14 +1072,24 @@ class HomeTransactionItem extends StatelessWidget {
   }
 
   /// The received amount, and the sent amount below it in a smaller size.
+  ///
+  /// A swap that gave the coins back, in the same asset, moved no money in
+  /// or out but fees: it shows the amount that came back, without a sign.
   Widget _buildSwapAmounts(BuildContext context) {
+    final locale = MoneyLocale.of(AppLocalizations.of(context).localeName);
     final received = _formatSwapAmount(
       transaction!.toAsset!,
       transaction!.receivedAmount!,
+      locale,
     );
+    if (TransactionValueFormatter.direction(transaction!) ==
+        AmountDirection.neutral) {
+      return _masked(context, Text(received, style: _amountStyle(context)));
+    }
     final sent = _formatSwapAmount(
       transaction!.fromAsset!,
       transaction!.sentAmount!,
+      locale,
     );
     return _masked(
       context,
@@ -1219,18 +1231,15 @@ class HomeTransactionItem extends StatelessWidget {
     );
   }
 
-  String _formatSwapAmount(Asset asset, BigInt amount) {
-    if (asset == Asset.usdt) {
-      final usdtAmount = amount.toDouble() / 100000000;
-      return "\$${usdtAmount.toStringAsFixed(2)}";
-    }
-
-    if (asset == Asset.depix) {
-      final depixAmount = amount.toDouble() / 100000000;
-      return "R\$${depixAmount.toStringAsFixed(2)}";
-    }
-
-    return asset.formatBalance(amount);
+  /// Stablecoins cut to the cent, never rounded up.
+  String _formatSwapAmount(Asset asset, BigInt amount, MoneyLocale locale) {
+    return switch (asset) {
+      Asset.usdt =>
+        '\$${TransactionValueFormatter.shortToken(asset, amount, locale)}',
+      Asset.depix =>
+        'R\$${TransactionValueFormatter.shortToken(asset, amount, locale)}',
+      Asset.btc || Asset.lbtc => asset.formatBalance(amount),
+    };
   }
 }
 

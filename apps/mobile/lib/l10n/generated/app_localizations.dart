@@ -7609,14 +7609,20 @@ abstract class AppLocalizations {
   /// No description provided for @tx_detail_confirmations_full.
   ///
   /// In pt, this message translates to:
-  /// **'6+ confirmações'**
-  String get tx_detail_confirmations_full;
+  /// **'{target}+ confirmações'**
+  String tx_detail_confirmations_full(int target);
 
   /// No description provided for @tx_detail_confirmations_progress.
   ///
   /// In pt, this message translates to:
-  /// **'{count}/6 confirmações'**
-  String tx_detail_confirmations_progress(int count);
+  /// **'{count}/{target} confirmações'**
+  String tx_detail_confirmations_progress(int count, int target);
+
+  /// A fiat value at today's price, not at the time of the transaction.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor atual: {value}'**
+  String tx_detail_current_value(String value);
 
   /// No description provided for @tx_detail_preimage_label.
   ///

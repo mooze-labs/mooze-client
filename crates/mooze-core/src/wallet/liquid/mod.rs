@@ -459,20 +459,28 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             self.wollet.apply_update(update).map_err(|e| svc(format!("lwk sync failed: {}", describe(&e))))?;
             self.flush().await?;
         }
-        let txs = self.wollet.transactions().map_err(|e| svc(format!("lwk sync failed: {e}")))?;
-        let balances = self.balances_raw()?;
         let now = self.clock.now_ms();
-        let mut mapped: Vec<Transaction> = txs
-            .iter()
-            .map(|t| classify::map_tx_with_policy(&LwkTxView::from_wallet_tx(t), now, self.policy_asset()))
-            .collect();
-        sort_newest_first(&mut mapped);
+        let mapped = self.history(now)?;
+        let balances = self.balances_raw()?;
         let changed = self.tracker.diff(&mapped, now);
         self.last_list = mapped;
         self.last_balance = map_balance(&balances, now);
         let end = self.clock.now_ms();
         self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
         Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+    }
+
+    /// The history of the wollet, newest first, with the confirmations
+    /// counted from its tip.
+    fn history(&self, now_ms: u64) -> Result<Vec<Transaction>> {
+        let txs = self.wollet.transactions().map_err(|e| svc(format!("lwk sync failed: {e}")))?;
+        let tip = self.wollet.tip().height();
+        let mut mapped: Vec<Transaction> = txs
+            .iter()
+            .map(|t| classify::map_tx_with_policy(&LwkTxView::from_wallet_tx(t), now_ms, tip, self.policy_asset()))
+            .collect();
+        sort_newest_first(&mut mapped);
+        Ok(mapped)
     }
 
     /// Forgets the connection of a stopped scan, so the next call opens a
@@ -1258,6 +1266,44 @@ mod tests {
             })
             .unwrap();
         (0..coins).map(|vout| OutPoint { txid, vout }).collect()
+    }
+
+    /// Applies, offline, a scan that finds only a new tip at `height`.
+    fn new_tip(w: &mut LiquidWallet<MemoryKv, FixedClock>, height: u32) {
+        use lwk_wollet::elements::{self, hashes::Hash};
+        use lwk_wollet::{DownloadTxResult, Update};
+        w.wollet
+            .apply_update(Update {
+                version: 2,
+                wollet_status: w.wollet.status(),
+                new_txs: DownloadTxResult { txs: vec![], unblinds: vec![] },
+                txid_height_new: vec![],
+                txid_height_delete: vec![],
+                timestamps: vec![],
+                scripts_with_blinding_pubkey: vec![],
+                tip: elements::BlockHeader {
+                    version: 0,
+                    prev_blockhash: elements::BlockHash::all_zeros(),
+                    merkle_root: elements::TxMerkleNode::all_zeros(),
+                    time: 1000 + height,
+                    height,
+                    ext: Default::default(),
+                },
+                unspent: vec![],
+                last_unused: Default::default(),
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn the_history_counts_confirmations_from_the_tip() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
+        // The deposit is in the tip block.
+        assert_eq!(w.history(5).unwrap()[0].confirmations, 1);
+        new_tip(&mut w, 2);
+        assert_eq!(w.history(5).unwrap()[0].confirmations, 2);
+        new_tip(&mut w, 40);
+        assert_eq!(w.history(5).unwrap()[0].confirmations, classify::SETTLED_CONFIRMATIONS);
     }
 
     /// Sends from a funded wallet through the real Electrum client against a

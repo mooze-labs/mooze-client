@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/utils/transaction_formatters.dart';
 
-/// The unit after an amount from [Asset.formatAmount]: "sats" for the
-/// BTC-like assets, as in the hero amount, else the ticker in capitals.
+/// The unit after an amount: "sats" for the BTC-like assets, as in the
+/// hero amount, else the ticker in capitals.
 String conversionUnit(Asset asset) =>
     asset == Asset.btc || asset == Asset.lbtc ? 'sats' : asset.displayUnit;
 
@@ -15,7 +18,7 @@ class ConversionLeg {
   final Asset asset;
   final BigInt amountInSats;
 
-  /// Fiat estimate, already formatted. Null hides the line.
+  /// Fiat value, already formatted and labelled. Null hides the line.
   final String? fiat;
 
   const ConversionLeg({
@@ -50,7 +53,7 @@ class ConversionStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toString();
+    final locale = MoneyLocale.of(AppLocalizations.of(context).localeName);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -104,15 +107,17 @@ class _Leg extends StatelessWidget {
   const _Leg({required this.leg, required this.locale, required this.alignEnd});
 
   final ConversionLeg leg;
-  final String locale;
+  final MoneyLocale locale;
   final bool alignEnd;
 
   @override
   Widget build(BuildContext context) {
     const tabular = [FontFeature.tabularFigures()];
-    final amount = leg.asset.formatAmount(
-      leg.amountInSats.toInt(),
-      locale: locale,
+    // Exact: a stablecoin amount is never rounded up to the cent.
+    final amount = TransactionValueFormatter.detailAmount(
+      leg.asset,
+      leg.amountInSats,
+      locale,
     );
     final unit = conversionUnit(leg.asset);
     final cross = alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start;

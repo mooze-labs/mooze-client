@@ -24,6 +24,12 @@ class Transaction {
   final Blockchain? sendBlockchain;
   final Blockchain? receiveBlockchain;
   final int? confirmationHeight;
+
+  /// Blocks on top of the transaction, its own included, as the core counts
+  /// them from the chain tip: 0 while unconfirmed, and no more than the
+  /// depth the core treats as settled (6 on Bitcoin, 2 on Liquid). Null when
+  /// unknown, such as on a swap built from two transactions.
+  final int? confirmations;
   final String? preimage;
   final String? blockchainUrl;
   final String? destination;
@@ -46,6 +52,7 @@ class Transaction {
     this.sendBlockchain,
     this.receiveBlockchain,
     this.confirmationHeight,
+    this.confirmations,
     this.preimage,
     this.blockchainUrl,
     this.destination,
@@ -54,6 +61,6 @@ class Transaction {
 
   @override
   String toString() {
-    return 'Transaction{id: $id, amount: $amount, blockchain: $blockchain, asset: $asset, type: $type, status: $status, createdAt: $createdAt, fromAsset: $fromAsset, toAsset: $toAsset, sentAmount: $sentAmount, receivedAmount: $receivedAmount, sendTxId: $sendTxId, receiveTxId: $receiveTxId, sendBlockchain: $sendBlockchain, receiveBlockchain: $receiveBlockchain, confirmationHeight: $confirmationHeight, preimage: $preimage, blockchainUrl: $blockchainUrl, destination: $destination, feesSat: $feesSat}';
+    return 'Transaction{id: $id, amount: $amount, blockchain: $blockchain, asset: $asset, type: $type, status: $status, createdAt: $createdAt, fromAsset: $fromAsset, toAsset: $toAsset, sentAmount: $sentAmount, receivedAmount: $receivedAmount, sendTxId: $sendTxId, receiveTxId: $receiveTxId, sendBlockchain: $sendBlockchain, receiveBlockchain: $receiveBlockchain, confirmationHeight: $confirmationHeight, confirmations: $confirmations, preimage: $preimage, blockchainUrl: $blockchainUrl, destination: $destination, feesSat: $feesSat}';
   }
 }
