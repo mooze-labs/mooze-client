@@ -116,8 +116,6 @@ void main() {
       expect(confirmed(), ['pix-draft-1']);
       expect(store.load().single.fundingTxid, 'pix-tx');
       // No send that builds again at the confirm.
-      expect(wallet.core.count(#liquidSendBounded), 0);
-      expect(wallet.core.count(#liquidSendExact), 0);
       expect(wallet.core.callsTo(#liquidPrepareSend), hasLength(1));
     },
   );

@@ -3,6 +3,7 @@ import 'package:fpdart/fpdart.dart';
 import '../entities/bitcoin_fee_rates.dart';
 import '../entities/broadcast_result.dart';
 import '../entities/fee_bump.dart';
+import '../entities/send_request.dart';
 import '../entities/transaction.dart';
 import '../failures/failure.dart';
 import 'spendable_wallet_service.dart';
@@ -60,6 +61,15 @@ abstract interface class BitcoinWalletService
   Future<Either<ServiceFailure, BroadcastResult>> confirmFeeBump(
     String draftId,
   );
+
+  /// Builds, signs and broadcasts [request], and refuses, before signing,
+  /// a fee above [maxFeeSat] ([ServiceFailureKind.feeLimitExceeded]). A
+  /// broadcast whose outcome is unknown fails with
+  /// [ServiceFailureKind.submissionUnknown].
+  Future<Either<ServiceFailure, BroadcastResult>> sendOnchainBounded(
+    SendRequest request, {
+    required int maxFeeSat,
+  });
 
   /// Register a transaction that was broadcast *outside* this service
   /// (e.g. through the legacy `BitcoinWallet.sendOnchainBitcoinPayment`
