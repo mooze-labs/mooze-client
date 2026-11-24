@@ -4678,20 +4678,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'La app se está ejecutando en un emulador.';
 
   @override
-  String get device_integrity_external_storage =>
-      'La app está instalada en el almacenamiento externo.';
-
-  @override
-  String get device_integrity_check_failed =>
-      'No se pudo verificar la seguridad de este dispositivo.';
-
-  @override
   String get device_integrity_body =>
       'En un dispositivo así, otras apps podrían leer los datos de la billetera o cambiar lo que aparece en la pantalla. Puedes seguir usando la app, pero guarda tu frase de recuperación fuera de este dispositivo y mantén aquí solo montos del día a día.';
 
   @override
   String get device_integrity_advisory =>
-      'Esta verificación es solo un aviso: puede equivocarse y no protege la billetera.';
+      'Esta verificación puede equivocarse y no protege la billetera.';
+
+  @override
+  String get device_integrity_pix_unavailable =>
+      'Por eso, Pix no está disponible en este dispositivo.';
+
+  @override
+  String get pix_unavailable_title =>
+      'Pix no está disponible en este dispositivo';
+
+  @override
+  String get pix_unavailable_body =>
+      'Por seguridad, Pix no funciona en dispositivos con root o jailbreak, ni en emuladores. El resto de la billetera sigue funcionando: saldos, envíos, recepciones, swaps y conversiones.';
+
+  @override
+  String get pix_unavailable_action => 'Ir a la billetera';
 
   @override
   String get status_island_sync => 'Sync';

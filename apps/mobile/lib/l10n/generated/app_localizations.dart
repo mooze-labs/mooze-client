@@ -8308,18 +8308,6 @@ abstract class AppLocalizations {
   /// **'O app está rodando em um emulador.'**
   String get device_integrity_emulator;
 
-  /// No description provided for @device_integrity_external_storage.
-  ///
-  /// In pt, this message translates to:
-  /// **'O app está instalado no armazenamento externo.'**
-  String get device_integrity_external_storage;
-
-  /// No description provided for @device_integrity_check_failed.
-  ///
-  /// In pt, this message translates to:
-  /// **'Não foi possível verificar a segurança deste aparelho.'**
-  String get device_integrity_check_failed;
-
   /// No description provided for @device_integrity_body.
   ///
   /// In pt, this message translates to:
@@ -8329,8 +8317,32 @@ abstract class AppLocalizations {
   /// No description provided for @device_integrity_advisory.
   ///
   /// In pt, this message translates to:
-  /// **'Esta verificação é só um aviso: ela pode errar e não protege a carteira.'**
+  /// **'Esta verificação pode errar e não protege a carteira.'**
   String get device_integrity_advisory;
+
+  /// No description provided for @device_integrity_pix_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Por isso, o Pix fica indisponível neste aparelho.'**
+  String get device_integrity_pix_unavailable;
+
+  /// No description provided for @pix_unavailable_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pix indisponível neste aparelho'**
+  String get pix_unavailable_title;
+
+  /// No description provided for @pix_unavailable_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Por segurança, o Pix não funciona em aparelhos com root ou jailbreak, nem em emuladores. O restante da carteira continua funcionando: saldos, envios, recebimentos, swaps e conversões.'**
+  String get pix_unavailable_body;
+
+  /// No description provided for @pix_unavailable_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir para a carteira'**
+  String get pix_unavailable_action;
 
   /// No description provided for @status_island_sync.
   ///
