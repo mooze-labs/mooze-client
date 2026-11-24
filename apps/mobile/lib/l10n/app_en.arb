@@ -84,6 +84,7 @@
   "security_timeout_30s": "30 seconds",
   "security_timeout_1m": "1 minute",
   "security_timeout_5m": "5 minutes",
+  "security_weaken_needs_pin": "Changes that lower the app's protection ask for your PIN before they apply.",
   "privacy_shield_locked_title": "Application Locked",
   "privacy_shield_locked_subtitle": "Authenticate to continue",
   "settings_delete_wallet": "Delete wallet",

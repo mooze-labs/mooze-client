@@ -29,31 +29,21 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test(
-    'the font manifest registers every Geist weight, upright and italic',
-    () async {
-      final manifest =
-          jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
-      final geist = manifest.cast<Map<String, dynamic>>().singleWhere(
-        (family) => family['family'] == AppTextStyles.fontFamily,
-      );
-      final fonts = (geist['fonts'] as List).cast<Map<String, dynamic>>();
+  test('the font manifest registers the Geist faces the app draws', () async {
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    final geist = manifest.cast<Map<String, dynamic>>().singleWhere(
+      (family) => family['family'] == AppTextStyles.fontFamily,
+    );
+    final fonts = (geist['fonts'] as List).cast<Map<String, dynamic>>();
 
-      expect(fonts, hasLength(18));
-      for (final weight in [100, 200, 300, 400, 500, 600, 700, 800, 900]) {
-        expect(
-          fonts.where((f) => f['weight'] == weight && f['style'] == null),
-          hasLength(1),
-          reason: 'upright $weight',
-        );
-        expect(
-          fonts.where((f) => f['weight'] == weight && f['style'] == 'italic'),
-          hasLength(1),
-          reason: 'italic $weight',
-        );
-      }
-    },
-  );
+    // Regular, Medium, SemiBold and Bold upright, and Medium italic.
+    expect(fonts, hasLength(5));
+    expect(
+      {for (final f in fonts) (f['weight'] as int, f['style'] as String?)},
+      {(400, null), (500, null), (500, 'italic'), (600, null), (700, null)},
+    );
+  });
 
   test('each registered file has the declared weight and style', () async {
     final manifest =

@@ -84,6 +84,7 @@
   "security_timeout_30s": "30 segundos",
   "security_timeout_1m": "1 minuto",
   "security_timeout_5m": "5 minutos",
+  "security_weaken_needs_pin": "Los cambios que reducen la protección de la app piden tu PIN antes de aplicarse.",
   "privacy_shield_locked_title": "Aplicación bloqueada",
   "privacy_shield_locked_subtitle": "Autentícate para continuar",
   "settings_delete_wallet": "Eliminar billetera",

@@ -56,11 +56,30 @@ class ReviewTransactionScreen extends ConsumerStatefulWidget {
 class _ReviewTransactionScreenState
     extends ConsumerState<ReviewTransactionScreen> {
   bool _isConfirming = false;
+
+  /// The form changed under this review: the transaction is built again
+  /// from inputs the user did not review.
+  bool _formChanged = false;
   final _log = AppLoggerService();
   static const _tag = 'ReviewTransaction';
 
   @override
   Widget build(BuildContext context) {
+    // What is on screen loads again only when the form changed under the
+    // review (a payment link applied over it, a reset). The review then
+    // goes back to the form, so it never turns into another transaction in
+    // front of the user. A first load or an error never closes it: an
+    // error stays until the user goes back.
+    ref.listen(psbtProvider, (previous, next) {
+      if (previous == null || previous.isLoading || !next.isLoading) return;
+      _formChanged = true;
+    });
+    // Rebuilt when the route comes back on top: a review covered when the
+    // form changed leaves then.
+    if (_formChanged && (ModalRoute.isCurrentOf(context) ?? false)) {
+      _leaveForChangedForm();
+    }
+
     final psbtAsyncValue = ref.watch(psbtProvider);
     final bitcoinPrice = ref.watch(displayPriceProvider(Asset.btc));
     final currencySymbol = ref.watch(currencySymbolProvider);
@@ -70,7 +89,6 @@ class _ReviewTransactionScreenState
       data: (psbtEither) => psbtEither.fold(
         (error) {
           _log.error(_tag, 'PSBT preparation returned an error: $error');
-          _scheduleAutoPop();
           return _buildErrorScreen(context, error);
         },
         (psbt) {
@@ -91,7 +109,6 @@ class _ReviewTransactionScreenState
       ),
       loading: () {
         _log.debug(_tag, 'Waiting for PSBT to be prepared...');
-        _scheduleAutoPop();
         return _buildLoadingScreen(context);
       },
       error: (error, stackTrace) {
@@ -101,16 +118,22 @@ class _ReviewTransactionScreenState
           error: error,
           stackTrace: stackTrace,
         );
-        _scheduleAutoPop();
         return _buildErrorScreen(context, error.toString());
       },
     );
   }
 
-  void _scheduleAutoPop() {
+  /// Closes this review, and only it, when it is on top. A route opened
+  /// over it (an outcome screen, a dialog, a form opened by a payment link)
+  /// is never closed, and a review already leaving never closes the form
+  /// below it.
+  void _leaveForChangedForm() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (context.canPop()) context.pop();
+      // Asked again: a route may have opened over the review since it built.
+      if (ModalRoute.isCurrentOf(context) != true) return;
+      if (!Navigator.of(context).canPop()) return;
+      Navigator.of(context).pop();
     });
   }
 

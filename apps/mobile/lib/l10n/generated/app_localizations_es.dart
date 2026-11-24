@@ -279,6 +279,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get security_timeout_5m => '5 minutos';
 
   @override
+  String get security_weaken_needs_pin =>
+      'Los cambios que reducen la protección de la app piden tu PIN antes de aplicarse.';
+
+  @override
   String get privacy_shield_locked_title => 'Aplicación bloqueada';
 
   @override
