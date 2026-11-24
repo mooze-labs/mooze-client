@@ -4219,7 +4219,7 @@ abstract class AppLocalizations {
   /// No description provided for @pix_deposit_unknown_body.
   ///
   /// In pt, this message translates to:
-  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.'**
+  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.'**
   String get pix_deposit_unknown_body;
 
   /// No description provided for @pix_processing_unavailable.
@@ -5227,7 +5227,7 @@ abstract class AppLocalizations {
   /// No description provided for @qr_validation_lightning_unsupported.
   ///
   /// In pt, this message translates to:
-  /// **'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.'**
+  /// **'Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.'**
   String get qr_validation_lightning_unsupported;
 
   /// No description provided for @qr_validation_unsupported_asset.
@@ -8551,8 +8551,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier1_value.
   ///
   /// In pt, this message translates to:
-  /// **'R\$ 2,00 fixo *'**
-  String get pix_fee_tier1_value;
+  /// **'R\$ {amount} fixo *'**
+  String pix_fee_tier1_value(String amount);
 
   /// No description provided for @pix_fee_tier2_range.
   ///
@@ -8563,8 +8563,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier2_value.
   ///
   /// In pt, this message translates to:
-  /// **'3,5%'**
-  String get pix_fee_tier2_value;
+  /// **'{rate}%'**
+  String pix_fee_tier2_value(String rate);
 
   /// No description provided for @pix_fee_tier3_range.
   ///
@@ -8575,8 +8575,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier3_value.
   ///
   /// In pt, this message translates to:
-  /// **'3% *'**
-  String get pix_fee_tier3_value;
+  /// **'{rate}% *'**
+  String pix_fee_tier3_value(String rate);
 
   /// No description provided for @pix_fee_footnote_discount.
   ///
@@ -10603,7 +10603,7 @@ abstract class AppLocalizations {
   /// No description provided for @converting_details_attention_below_minimum_peg_in.
   ///
   /// In pt, this message translates to:
-  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.'**
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.'**
   String get converting_details_attention_below_minimum_peg_in;
 
   /// No description provided for @converting_details_attention_below_minimum_peg_out.

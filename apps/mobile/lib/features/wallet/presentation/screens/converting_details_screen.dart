@@ -503,7 +503,8 @@ String _explanation(AppLocalizations t, PendingSwap swap) {
       return t.converting_details_explanation_unknown;
     case PendingSwapPhase.needsAttention:
       // A failed order has the core's reason; without one, the deposit was
-      // below SideSwap's minimum, which returns only L-BTC.
+      // below SideSwap's minimum. SideSwap returns L-BTC on its own; the
+      // BTC of a peg-in is not lost, the support team recovers it.
       if (swap.errorMessage != null) {
         return t.converting_details_attention_failed;
       }

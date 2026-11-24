@@ -32,10 +32,7 @@ class PixDepositController {
         track: _track,
         started: const AnalyticsEvent('pix_request_started', {}),
         failed: const AnalyticsEvent('pix_request_failed', {}),
-        outcome: (value) => AnalyticsEvent(
-          value.isRight() ? 'pix_request_created' : 'pix_request_failed',
-          const {},
-        ),
+        outcome: _outcomeEvent,
         run: () => _pixRepository
             .newDeposit(amountInCents, asset: asset, taxIdNumber: taxIdNumber)
             .run(),
@@ -47,6 +44,18 @@ class PixDepositController {
       return result;
     });
   }
+
+  /// The event of a finished deposit request. A request that timed out
+  /// after it left may have created the deposit, so it is not counted as
+  /// failed. Like the other Pix events, it carries no property.
+  static AnalyticsEvent _outcomeEvent(
+    Either<PixDepositFailure, PixDeposit> result,
+  ) => AnalyticsEvent(switch (result) {
+    Right() => 'pix_request_created',
+    Left(value: PixDepositFailure(code: PixDepositErrorCode.outcomeUnknown)) =>
+      'pix_deposit_outcome_unknown',
+    Left() => 'pix_request_failed',
+  }, const {});
 
   TaskEither<String, PixDeposit> getDeposit(String depositId) {
     return _pixRepository
