@@ -166,8 +166,9 @@ impl<H: HttpClient, T: TokenProvider, K: KvStore, A: AddressProvider> PixService
     /// Refreshes deposits from the backend and returns the stored ones with these ids.
     ///
     /// A `pending` answer past the local timeout is stored as `expired_local`.
-    // NOTE: this stores the raw API status and writes asset amount 0
-    // when the API sends none (unlike the polling path, which keeps it).
+    /// An answer without an asset amount keeps the stored one, as the
+    /// polling path does: a deposit never reads as paid with 0.
+    // NOTE: this stores the raw API status.
     pub async fn update_deposit_details(&self, ids: &[String], now_ms: u64) -> Result<Vec<PixDeposit>> {
         let details = self.client.get_deposits_status(ids).await?;
         for d in &details {
@@ -177,9 +178,7 @@ impl<H: HttpClient, T: TokenProvider, K: KvStore, A: AddressProvider> PixService
                 DepositStatus::ExpiredLocal => DepositStatus::ExpiredLocal.as_api_str(),
                 _ => d.status.as_str(),
             };
-            self.deposits
-                .update_deposit(&d.id, status, Some(d.asset_amount.unwrap_or(0)), d.blockchain_txid.as_deref())
-                .await?;
+            self.deposits.update_deposit(&d.id, status, d.asset_amount, d.blockchain_txid.as_deref()).await?;
         }
         Ok(self.get_deposits(None, None).await?.into_iter().filter(|d| ids.contains(&d.deposit_id)).collect())
     }
@@ -428,7 +427,8 @@ mod tests {
             );
             let h = s.get_pix_history(Some(50), Some(0), 30).await.unwrap();
             assert_eq!(h[0].status, DepositStatus::Finished);
-            assert_eq!(h[0].asset_amount, Some(0));
+            // No amount from the server and none stored: none, not 0.
+            assert_eq!(h[0].asset_amount, None);
             assert_eq!(h[1].status, DepositStatus::Expired);
 
             s.clear_all_deposits().await.unwrap();
@@ -457,6 +457,34 @@ mod tests {
             // The history refresh keeps it too.
             let h = s.get_pix_history(Some(50), Some(0), 30 * MIN).await.unwrap();
             assert_eq!(h[0].status, DepositStatus::ExpiredLocal);
+        });
+    }
+
+    #[test]
+    fn a_refresh_without_an_amount_keeps_the_stored_one() {
+        let http = MockHttp::new();
+        let s = svc(&http, "lq1");
+        let answer = |body: serde_json::Value| {
+            http.on_json(HttpMethod::Get, "https://test/transactions/status?ids=a", 200, json!({"data": [body]}));
+        };
+        block_on(async {
+            s.store().add_new_deposit("a", "qa", crate::domain::DEPIX_ASSET_ID, 100, 0).await.unwrap();
+
+            answer(json!({"id": "a", "status": "depix_sent", "amount_in_cents": 100, "asset_amount": 970_000}));
+            let d = s.update_deposit_details(&["a".into()], 1).await.unwrap();
+            assert_eq!(d[0].asset_amount, Some(970_000));
+
+            // A later answer without the amount keeps it.
+            answer(json!({"id": "a", "status": "finished", "amount_in_cents": 100, "blockchain_txid": "tx9"}));
+            let d = s.update_deposit_details(&["a".into()], 2).await.unwrap();
+            assert_eq!((d[0].status, d[0].asset_amount), (DepositStatus::Finished, Some(970_000)));
+            assert_eq!(d[0].blockchain_txid.as_deref(), Some("tx9"));
+            assert_eq!(d[0].amount_in_cents, 100, "the BRL amount stays in cents");
+
+            // A new amount replaces it.
+            answer(json!({"id": "a", "status": "finished", "amount_in_cents": 100, "asset_amount": 960_000}));
+            let d = s.update_deposit_details(&["a".into()], 3).await.unwrap();
+            assert_eq!(d[0].asset_amount, Some(960_000));
         });
     }
 }

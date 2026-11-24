@@ -28,7 +28,8 @@ use crate::domain::ChainId;
 use crate::ports::{Clock, KvStore};
 use crate::{Error, Result};
 
-use super::json::{get_json, list_json, put_json};
+use super::json::{get_json, list_json, put_json, scan_json};
+use super::quarantine::quarantine_key;
 
 /// Key prefix of the journal records.
 pub const OPERATIONS_PREFIX: &str = "ops/";
@@ -241,16 +242,44 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     }
 
     /// Every record, oldest first.
+    ///
+    /// Fails with [`Error::Storage`] while the journal holds a record that
+    /// does not decode. Nobody can tell which wallet that operation spent
+    /// from, which coins, or whether it reached the network, so the gates
+    /// that read this list stay shut for both wallets: [`Self::blocking`]
+    /// and the coin reservations of every send. The record stays in place
+    /// (a newer app version may read it) and a copy is set aside under
+    /// `quarantine/ops/` (see `store::quarantine`). The gates open again
+    /// once support removes it, or a wallet wipe does.
     pub async fn list(&self) -> Result<Vec<OutgoingOperation>> {
+        let scan = scan_json(&self.kv, OPERATIONS_PREFIX).await?;
+        if let Some(key) = scan.unreadable.first() {
+            return Err(Error::Storage(format!(
+                "unreadable journal record at {key}, copied to {}: a payment of either wallet may be in \
+                 flight, so new spends stay blocked",
+                quarantine_key(key)
+            )));
+        }
+        Ok(scan.readable.into_iter().map(|(_, op)| op).collect())
+    }
+
+    /// Every record that decodes, oldest first. A record that does not is
+    /// set aside and skipped (see [`Self::list`]).
+    ///
+    /// For the paths that act on each record by itself: the reconciler,
+    /// the recovery at start, the sync count and the list on screen. None
+    /// of them may free a coin of a record it cannot read.
+    pub async fn readable(&self) -> Result<Vec<OutgoingOperation>> {
         Ok(list_json(&self.kv, OPERATIONS_PREFIX).await?.into_iter().map(|(_, op)| op).collect())
     }
 
     /// The records the reconciler still has to settle, oldest first.
     pub async fn open(&self) -> Result<Vec<OutgoingOperation>> {
-        Ok(self.list().await?.into_iter().filter(|op| op.state.needs_reconcile()).collect())
+        Ok(self.readable().await?.into_iter().filter(|op| op.state.needs_reconcile()).collect())
     }
 
     /// The oldest operation that blocks new spends from `wallet`, if any.
+    /// Fails while a record does not decode: see [`Self::list`].
     pub async fn blocking(&self, wallet: ChainId) -> Result<Option<OutgoingOperation>> {
         Ok(self.list().await?.into_iter().find(|op| op.kind.wallet() == wallet && op.state.blocks_wallet()))
     }
@@ -380,7 +409,7 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     /// have been broadcast. It becomes `unknown`, never `failed`.
     pub async fn recover_interrupted(&self) -> Result<Vec<OutgoingOperation>> {
         let mut moved = Vec::new();
-        for op in self.list().await? {
+        for op in self.readable().await? {
             if matches!(op.state, OperationState::Signed | OperationState::Submitting) {
                 moved.push(self.record_unknown(&op.local_id, "interrupted before the outcome was known").await?);
             }
@@ -627,6 +656,50 @@ mod tests {
             let second = j.begin(OperationKind::BtcSend, summary()).await.unwrap();
             let ids: Vec<_> = j.list().await.unwrap().into_iter().map(|o| o.local_id).collect();
             assert_eq!(ids, vec![first.local_id, second.local_id]);
+        });
+    }
+
+    #[test]
+    fn an_unreadable_record_keeps_both_wallets_blocked_and_hides_no_other_record() {
+        const BROKEN: &str = "ops/0000000000001-broken";
+        let (j, kv, clock) = journal();
+        block_on(async {
+            let open = j.begin(OperationKind::LiquidSend, summary()).await.unwrap();
+            j.record_signed(&open.local_id, "tl", vec!["l:0".into()], "aa".into()).await.unwrap();
+            j.record_submitting(&open.local_id).await.unwrap();
+            j.record_unknown(&open.local_id, "timeout").await.unwrap();
+            clock.advance(1);
+            let settled = j.begin(OperationKind::BtcSend, summary()).await.unwrap();
+            j.record_failed_before_submit(&settled.local_id, "fee bound").await.unwrap();
+            kv.put(BROKEN, br#"{"kind":"btc_send","state":"#.to_vec()).await.unwrap();
+
+            // The paths that act on each record go on with the others.
+            let ids = |ops: Vec<OutgoingOperation>| ops.into_iter().map(|o| o.local_id).collect::<Vec<_>>();
+            assert_eq!(ids(j.readable().await.unwrap()), [open.local_id.clone(), settled.local_id.clone()]);
+            assert_eq!(ids(j.open().await.unwrap()), std::slice::from_ref(&open.local_id));
+            j.record_sync(ChainId::Liquid).await.unwrap();
+            assert_eq!(j.get(&open.local_id).await.unwrap().unwrap().syncs_since_attempt, 1);
+            assert!(j.recover_interrupted().await.unwrap().is_empty());
+
+            // Nobody can tell what it spent: neither wallet looks free.
+            for wallet in [ChainId::Bitcoin, ChainId::Liquid] {
+                let err = j.blocking(wallet).await.unwrap_err();
+                assert!(
+                    matches!(&err, Error::Storage(m) if m.contains(&format!("quarantine/{BROKEN}"))),
+                    "{wallet:?}: {err:?}"
+                );
+            }
+            assert!(matches!(j.list().await, Err(Error::Storage(_))));
+
+            // Kept in place, and copied aside.
+            assert_eq!(kv.get(BROKEN).await.unwrap().unwrap(), br#"{"kind":"btc_send","state":"#);
+            let copies = crate::store::quarantine::quarantined(&kv).await.unwrap();
+            assert_eq!(copies.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), [BROKEN]);
+
+            // Once support removes it, the gate reads the records again.
+            kv.delete(BROKEN).await.unwrap();
+            assert_eq!(j.blocking(ChainId::Liquid).await.unwrap().map(|o| o.local_id), Some(open.local_id));
+            assert!(j.blocking(ChainId::Bitcoin).await.unwrap().is_none());
         });
     }
 }

@@ -6,6 +6,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use super::quarantine::decode_or_quarantine;
 use crate::ports::KvStore;
 use crate::{Error, Result};
 
@@ -30,17 +31,37 @@ pub async fn delete_key<K: KvStore>(kv: &K, key: &str) -> Result<()> {
     kv.delete(key).await
 }
 
-/// Reads every value under `prefix`, in ascending key order.
+/// Reads every value under `prefix` that decodes, in ascending key order.
+///
+/// A value that does not decode is skipped and set aside (see
+/// [`super::quarantine`]): one bad record hides none of the others. A
+/// store failure still fails the list.
 pub async fn list_json<K: KvStore, T: DeserializeOwned>(kv: &K, prefix: &str) -> Result<Vec<(String, T)>> {
+    Ok(scan_json(kv, prefix).await?.readable)
+}
+
+/// The records under one prefix, split by whether they decode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scan<T> {
+    /// The records that decode, in ascending key order.
+    pub readable: Vec<(String, T)>,
+    /// The keys of the records that do not, set aside, in ascending order.
+    pub unreadable: Vec<String>,
+}
+
+/// [`list_json`], and the keys of the records it skipped.
+pub async fn scan_json<K: KvStore, T: DeserializeOwned>(kv: &K, prefix: &str) -> Result<Scan<T>> {
     let keys = kv.list_keys(prefix).await?;
-    let mut out = Vec::with_capacity(keys.len());
+    let mut scan = Scan { readable: Vec::with_capacity(keys.len()), unreadable: Vec::new() };
     for key in keys {
         // A key can disappear between list and get. Skip it.
-        if let Some(v) = get_json(kv, &key).await? {
-            out.push((key, v));
+        let Some(bytes) = kv.get(&key).await? else { continue };
+        match decode_or_quarantine(kv, &key, &bytes).await {
+            Some(value) => scan.readable.push((key, value)),
+            None => scan.unreadable.push(key),
         }
     }
-    Ok(out)
+    Ok(scan)
 }
 
 /// Deletes every key under `prefix`. Returns the number of deleted keys.
@@ -120,6 +141,26 @@ mod tests {
             kv.put("x", b"{not json".to_vec()).await.unwrap();
             let r: Result<Option<u32>> = get_json(&kv, "x").await;
             assert!(matches!(r, Err(Error::Storage(_))));
+        });
+    }
+
+    #[test]
+    fn a_corrupt_value_is_skipped_by_the_list_and_set_aside() {
+        block_on(async {
+            let kv = MemoryKv::new();
+            put_json(&kv, "a/1", &1u32).await.unwrap();
+            kv.put("a/2", b"{not json".to_vec()).await.unwrap();
+            put_json(&kv, "a/3", &3u32).await.unwrap();
+
+            let scan: Scan<u32> = scan_json(&kv, "a/").await.unwrap();
+            assert_eq!(scan.readable, vec![("a/1".into(), 1), ("a/3".into(), 3)]);
+            assert_eq!(scan.unreadable, ["a/2"]);
+            let all: Vec<(String, u32)> = list_json(&kv, "a/").await.unwrap();
+            assert_eq!(all.len(), 2);
+
+            assert_eq!(kv.get("a/2").await.unwrap().unwrap(), b"{not json", "the record stays");
+            let copies = crate::store::quarantine::quarantined(&kv).await.unwrap();
+            assert_eq!(copies.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["a/2"]);
         });
     }
 

@@ -7,6 +7,7 @@ pub mod credentials;
 pub mod json;
 pub mod notified;
 pub mod operations;
+pub mod quarantine;
 pub mod records;
 pub mod settings;
 pub mod transactions;

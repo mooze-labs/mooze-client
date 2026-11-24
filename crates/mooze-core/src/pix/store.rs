@@ -11,6 +11,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use crate::domain::Asset;
 use crate::ports::KvStore;
+use crate::store::json::list_json;
 use crate::{Error, Result};
 
 use super::entities::{DepositStatus, FavoritePayer, PixDeposit};
@@ -193,13 +194,11 @@ impl<K: KvStore> DepositStore<K> {
     }
 
     /// Lists deposits, newest first. `offset` applies only with a `limit`.
+    /// A deposit that does not decode is skipped and set aside (see
+    /// `store::quarantine`).
     pub async fn get_deposits(&self, limit: Option<usize>, offset: Option<usize>) -> Result<Vec<DepositRecord>> {
-        let mut all = Vec::new();
-        for key in self.kv.list_keys(DEPOSIT_PREFIX).await? {
-            if let Some(rec) = get_json::<K, DepositRecord>(&self.kv, &key).await? {
-                all.push(rec);
-            }
-        }
+        let mut all: Vec<DepositRecord> =
+            list_json(&self.kv, DEPOSIT_PREFIX).await?.into_iter().map(|(_, rec)| rec).collect();
         all.sort_by_key(|r| std::cmp::Reverse(r.created_at_ms));
         Ok(match limit {
             Some(l) => all.into_iter().skip(offset.unwrap_or(0)).take(l).collect(),
@@ -259,14 +258,10 @@ impl<K: KvStore> FavoritePayerStore<K> {
         Ok(())
     }
 
+    /// Every payer that decodes. One that does not is skipped and set
+    /// aside (see `store::quarantine`).
     async fn records(&self) -> Result<Vec<PayerRecord>> {
-        let mut out = Vec::new();
-        for key in self.kv.list_keys(PAYER_PREFIX).await? {
-            if let Some(r) = get_json::<K, PayerRecord>(&self.kv, &key).await? {
-                out.push(r);
-            }
-        }
-        Ok(out)
+        Ok(list_json(&self.kv, PAYER_PREFIX).await?.into_iter().map(|(_, rec)| rec).collect())
     }
 
     /// Every payer, newest first (ties: higher id first).
@@ -451,6 +446,31 @@ mod tests {
             s.clear_all_deposits().await.unwrap();
             assert!(s.get_deposits(None, None).await.unwrap().is_empty());
             assert!(s.get_deposit("dep-1").await.unwrap().is_none());
+        });
+    }
+
+    #[test]
+    fn a_corrupt_deposit_or_payer_is_set_aside_and_the_others_still_list() {
+        let kv = MemoryKv::new();
+        let deposits = DepositStore::new(kv.clone());
+        let payers = FavoritePayerStore::new(kv.clone());
+        block_on(async {
+            deposits.add_new_deposit("dep-1", "qr-1", DEPIX_ASSET_ID, 1000, 100).await.unwrap();
+            deposits.add_new_deposit("dep-3", "qr-3", DEPIX_ASSET_ID, 3000, 300).await.unwrap();
+            kv.put("pix/deposit/dep-2", br#"{"deposit_id":"dep-2","amount_in_cents":-1}"#.to_vec()).await.unwrap();
+            payers.insert("Ana", "52998224725", 10).await.unwrap();
+            kv.put("pix/favorite_payer/00000000000000000009", br#"{"cpf":"11144477735""#.to_vec()).await.unwrap();
+
+            let ids: Vec<_> =
+                deposits.get_deposits(None, None).await.unwrap().into_iter().map(|r| r.deposit_id).collect();
+            assert_eq!(ids, ["dep-3", "dep-1"]);
+            let labels: Vec<_> = payers.get_all().await.unwrap().into_iter().map(|p| p.label).collect();
+            assert_eq!(labels, ["Ana"]);
+
+            let copies = crate::store::quarantine::quarantined(&kv).await.unwrap();
+            let keys: Vec<_> = copies.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["pix/deposit/dep-2", "pix/favorite_payer/00000000000000000009"]);
+            assert!(copies.iter().all(|c| !c.warning.contains("11144477735")), "{copies:?}");
         });
     }
 

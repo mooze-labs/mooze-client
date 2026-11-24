@@ -12,6 +12,7 @@ use super::entities::{PegDirection, PegOrder, PegPhase};
 use super::orchestrator::PegStore;
 use super::tracker::{PegRecoverySource, TrackedPeg};
 use crate::ports::{Clock, KvStore, MaybeSend, MaybeSync};
+use crate::store::json::list_json;
 use crate::store::operations::{At, OperationJournal, OperationState};
 use crate::{Error, Result};
 
@@ -190,14 +191,12 @@ impl<K: KvStore, T: Clock, A: SwapAudit> KvPegStore<K, T, A> {
         self.put(rec).await
     }
 
-    /// Every record of the wallet, oldest first.
+    /// Every record of the wallet that decodes, oldest first. A record that
+    /// does not is skipped and set aside (see `store::quarantine`), so it
+    /// does not stop the others from resuming.
     pub async fn list(&self) -> Result<Vec<PegRecord>> {
-        let mut out = Vec::new();
-        for key in self.kv.list_keys(&self.prefix()).await? {
-            if let Some(bytes) = self.kv.get(&key).await? {
-                out.push(serde_json::from_slice::<PegRecord>(&bytes).map_err(Error::storage)?);
-            }
-        }
+        let mut out: Vec<PegRecord> =
+            list_json(&self.kv, &self.prefix()).await?.into_iter().map(|(_, rec)| rec).collect();
         out.sort_by_key(|r| r.created_at_ms);
         Ok(out)
     }
@@ -239,7 +238,8 @@ impl<K: KvStore + Clone, T: Clock, A: SwapAudit> KvPegStore<K, T, A> {
     /// then: the reconciler of the journal decides it on proof.
     pub async fn settle_unsent_fundings(&self) -> Result<Vec<TrackedPeg>> {
         let journal = OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()));
-        let operations = journal.list().await?;
+        // Only a readable record can prove a funding unsent.
+        let operations = journal.readable().await?;
         let mut settled = Vec::new();
         for record in self.list().await? {
             let Some(txid) = record.funding_tx_id.as_deref() else { continue };
@@ -454,6 +454,30 @@ mod tests {
             assert_eq!(ids, ["unknown", "submitted", "another-order", "another-funding"]);
             // Once failed, never settled again.
             assert!(store.settle_unsent_fundings().await.unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn a_corrupt_record_is_set_aside_and_the_others_still_list() {
+        let kv = MemoryKv::new();
+        let clock = Arc::new(FixedClock::new(1_000));
+        let store = KvPegStore::new(kv.clone(), clock.clone(), "w1");
+        block_on(async {
+            store.record_created(&order("a", PegDirection::PegIn), 50_000).await.unwrap();
+            clock.advance(10);
+            store.record_created(&order("c", PegDirection::PegOut), 30_000).await.unwrap();
+            kv.put("peg/w1/b", br#"{"order_id":"b","amount":"bc1q-secret"}"#.to_vec()).await.unwrap();
+
+            let ids: Vec<_> = store.list().await.unwrap().into_iter().map(|r| r.order_id).collect();
+            assert_eq!(ids, ["a", "c"]);
+            assert_eq!(store.load_active_pegs().await.unwrap().len(), 2, "the others still resume");
+
+            // The record stays; a copy and a warning without its content go aside.
+            assert!(kv.get("peg/w1/b").await.unwrap().is_some());
+            let copies = crate::store::quarantine::quarantined(&kv).await.unwrap();
+            assert_eq!(copies.len(), 1);
+            assert_eq!(copies[0].key, "peg/w1/b");
+            assert!(!copies[0].warning.contains("secret"), "{}", copies[0].warning);
         });
     }
 
