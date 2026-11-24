@@ -20,6 +20,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/fee_speed_sele
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/custom_fee_rate_option.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -52,6 +53,9 @@ class SpeedUpTransactionScreen extends ConsumerStatefulWidget {
 
 class _SpeedUpTransactionScreenState
     extends ConsumerState<SpeedUpTransactionScreen> {
+  static const _tag = 'SpeedUp';
+  final _log = AppLoggerService();
+
   /// A speed-up is about time: the fast rate comes first.
   FeeSpeed _speed = FeeSpeed.fast;
 
@@ -116,8 +120,15 @@ class _SpeedUpTransactionScreenState
         FeeBumpRefusal.hasDescendants => t.speed_up_has_descendants,
         _ => t.speed_up_unavailable,
       },
-      _ => t.speed_up_failed(failure.message),
+      _ => _otherFailureText(t, failure),
     };
+  }
+
+  /// A failure with no copy of its own: the generic text on screen, the
+  /// core's text in the log.
+  String _otherFailureText(AppLocalizations t, ServiceFailure failure) {
+    _log.warning(_tag, 'Fee bump failed: ${failure.message}');
+    return t.speed_up_failed;
   }
 
   Future<void> _review(double rate) async {
@@ -298,12 +309,12 @@ class _SpeedUpTransactionScreenState
             ..._rateChoice(t, estimate, rate, problem)
           else
             ..._reviewed(t, draft),
-          if (_error case final error?) ...[
+          if (_error case final message?) ...[
             const SizedBox(height: 16),
             SendNotice(
               icon: PixIcons.error,
               tone: PixTone.negative,
-              message: error,
+              message: message,
             ),
           ],
         ],

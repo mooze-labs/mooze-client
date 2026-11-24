@@ -103,9 +103,7 @@ class SendValidationError {
       case SendValidationErrorCode.pendingPayments:
         return t.wallet_send_error_pending_payments;
       case SendValidationErrorCode.validationFailed:
-        return t.wallet_send_error_validation_failed(
-          params['error'] as String? ?? '',
-        );
+        return t.wallet_send_error_validation_failed;
       case SendValidationErrorCode.amountExceedsBalance:
         return t.wallet_send_error_amount_exceeds_balance;
       case SendValidationErrorCode.insufficientWithFees:
@@ -121,21 +119,15 @@ class SendValidationError {
           params['asset'] as String? ?? '',
         );
       case SendValidationErrorCode.feeCalcFailed:
-        return t.wallet_send_error_fee_calc_failed(
-          params['error'] as String? ?? '',
-        );
+        return t.wallet_send_error_fee_calc_failed;
       case SendValidationErrorCode.validateBalanceFees:
-        return t.wallet_send_error_validate_balance_fees(
-          params['error'] as String? ?? '',
-        );
+        return t.wallet_send_error_validate_balance_fees;
       case SendValidationErrorCode.minUsdt:
         return t.wallet_send_error_min_usdt;
       case SendValidationErrorCode.minDepix:
         return t.wallet_send_error_min_depix;
       case SendValidationErrorCode.validateLimits:
-        return t.wallet_send_error_validate_limits(
-          params['error'] as String? ?? '',
-        );
+        return t.wallet_send_error_validate_limits;
     }
   }
 
@@ -401,7 +393,6 @@ class SendValidationController extends StateNotifier<SendValidationState> {
               SendValidationError(
                 code: SendValidationErrorCode.validationFailed,
                 category: SendValidationErrorCategory.unknown,
-                params: {'error': feeEstimation.errorMessage ?? ''},
               ),
             );
           }
@@ -583,7 +574,6 @@ class SendValidationController extends StateNotifier<SendValidationState> {
                 SendValidationError(
                   code: SendValidationErrorCode.feeCalcFailed,
                   category: SendValidationErrorCategory.fee,
-                  params: {'error': feeEstimation.errorMessage ?? ''},
                 ),
               );
             }
@@ -601,7 +591,6 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         SendValidationError(
           code: SendValidationErrorCode.validateBalanceFees,
           category: SendValidationErrorCategory.balance,
-          params: {'error': e.toString()},
         ),
       );
     }
@@ -672,7 +661,6 @@ class SendValidationController extends StateNotifier<SendValidationState> {
         SendValidationError(
           code: SendValidationErrorCode.validateLimits,
           category: SendValidationErrorCategory.limits,
-          params: {'error': e.toString()},
         ),
       );
     }

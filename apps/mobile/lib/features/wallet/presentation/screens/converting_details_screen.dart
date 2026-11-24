@@ -111,9 +111,7 @@ class _ActiveView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final isFailed = swap.phase == PendingSwapPhase.failed;
     final needsAttention = swap.phase == PendingSwapPhase.needsAttention;
-    final errorMessage = swap.errorMessage;
     final orderId = swap.pegOrderId;
     final progress =
         swap.phase == PendingSwapPhase.broadcasted && orderId != null
@@ -145,15 +143,8 @@ class _ActiveView extends ConsumerWidget {
             ),
           ),
         ),
-        if ((isFailed || needsAttention) && errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: SendNotice(
-              icon: PixIcons.error,
-              tone: PixTone.negative,
-              message: errorMessage,
-            ),
-          ),
+        // The stored error is the core's or the wallet's text, kept for
+        // support: the explanation below says what failed.
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: switch (swap.phase) {

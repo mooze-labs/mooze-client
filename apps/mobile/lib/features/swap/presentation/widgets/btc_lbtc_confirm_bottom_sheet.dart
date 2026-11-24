@@ -17,6 +17,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 import '../../domain/entities/peg.dart';
 import '../../domain/entities/peg_error.dart';
+import '../helpers/peg_error_text.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_quote_controller.dart';
 
@@ -171,7 +172,7 @@ class _BtcLbtcConfirmBottomSheetState
     setState(() {
       result.match(
         (error) {
-          _quoteError = error.message;
+          _quoteError = pegErrorText(AppLocalizations.of(context), error);
           _currentQuote = null;
         },
         (quote) {

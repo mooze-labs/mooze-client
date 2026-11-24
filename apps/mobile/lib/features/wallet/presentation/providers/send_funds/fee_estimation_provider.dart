@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 
 import '../wallet_provider.dart';
@@ -58,6 +59,10 @@ class FeeEstimation {
   /// The core could not build the send because the L-BTC balance does not
   /// cover the network fee. The amount itself may be fully covered.
   static const insufficientFeeAsset = 'INSUFFICIENT_FEE_ASSET';
+
+  /// Any other failure. Its text stays in the log: the form shows its own
+  /// copy, never the core's or the wallet's text.
+  static const failed = 'FEE_ESTIMATION_FAILED';
 }
 
 const _tag = 'FeeEstimation';
@@ -119,9 +124,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
         _tag,
         'Wallet controller unavailable for fee estimation: ${error.description}',
       );
-      return FeeEstimation.error(
-        "Erro ao acessar carteira: ${error.description}",
-      );
+      return FeeEstimation.error(FeeEstimation.failed);
     },
     (controller) async {
       try {
@@ -148,10 +151,11 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
 
         return psbtResult.fold(
           (error) {
-            final errorLower = error.toLowerCase();
+            final errorLower = error.description.toLowerCase();
             // The core's `InsufficientFeeAsset`: the fee is short, not the
-            // amount. Checked first, as its text also says "insufficient".
-            if (errorLower.contains('insufficient l-btc')) {
+            // amount. The wallet types it apart from a short balance.
+            if (error.type == WalletErrorType.insufficientFeeAsset ||
+                errorLower.contains('insufficient l-btc')) {
               log.warning(
                 _tag,
                 'Fee estimation failed: not enough L-BTC for the fee — raw: $error',
@@ -159,8 +163,8 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
               return FeeEstimation.error(FeeEstimation.insufficientFeeAsset);
             }
 
-            if (errorLower.contains('insufficient') ||
-                errorLower.contains('insuficient') ||
+            if (error.type == WalletErrorType.insufficientFunds ||
+                errorLower.contains('insufficient') ||
                 errorLower.contains('not enough')) {
               log.warning(
                 _tag,
@@ -201,7 +205,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
             }
 
             log.error(_tag, 'Fee estimation failed with unknown error: $error');
-            return FeeEstimation.error(error);
+            return FeeEstimation.error(FeeEstimation.failed);
           },
           (psbt) {
             log.info(
@@ -218,7 +222,7 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
           error: e,
           stackTrace: stackTrace,
         );
-        return FeeEstimation.error("Erro ao calcular taxas: $e");
+        return FeeEstimation.error(FeeEstimation.failed);
       }
     },
   );
@@ -230,6 +234,6 @@ final currentFeeEstimationProvider = StateProvider<FeeEstimation>((ref) {
   return asyncFee.when(
     data: (feeEstimation) => feeEstimation,
     loading: () => FeeEstimation.loading(),
-    error: (error, _) => FeeEstimation.error(error.toString()),
+    error: (_, _) => FeeEstimation.error(FeeEstimation.failed),
   );
 });

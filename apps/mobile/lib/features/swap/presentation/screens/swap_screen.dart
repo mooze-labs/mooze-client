@@ -16,6 +16,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operat
 import '../widgets/confirm_swap_bottom_sheet.dart';
 import '../widgets/btc_lbtc_swap_warning_sheet.dart';
 import '../widgets/no_liquidity_dialog.dart';
+import '../helpers/peg_error_text.dart';
 import '../helpers/peg_swap_helper.dart';
 import '../../di/providers/peg_providers.dart';
 import '../../domain/entities/peg.dart';
@@ -1256,7 +1257,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         _formatSats(BigInt.from(minimumSat)),
       ),
       PegInsufficientFunds() => t.swap_insufficient_balance,
-      final error => error.message,
+      final error => pegErrorText(t, error),
     };
   }
 

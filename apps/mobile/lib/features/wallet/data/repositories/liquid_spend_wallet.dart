@@ -4,6 +4,7 @@ import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
+import 'package:mooze_mobile/features/wallet/data/repositories/wallet_build_error.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/payment_request.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
@@ -236,7 +237,9 @@ class LiquidSpendWallet {
         ),
       );
       return r.mapLeft(
-        (f) => WalletError(WalletErrorType.transactionFailed, f.message),
+        (f) =>
+            insufficientBalanceError(f.message) ??
+            WalletError(WalletErrorType.transactionFailed, f.message),
       );
     });
   }

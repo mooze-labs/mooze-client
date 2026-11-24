@@ -31,9 +31,11 @@ fn peg_store<P: Platform>(inner: &Inner<P>, wallet_id: &str) -> KvPegStore<P::Kv
     KvPegStore::new(inner.platform.kv(), inner.platform.clock(), wallet_id)
 }
 
-/// Peg failure as a facade error. The message is the Portuguese UI text.
-/// An order that SideSwap reports with other addresses carries the
-/// `peg_address_mismatch` tag, so the hosts can tell it apart.
+/// Peg failure as a facade error. The message starts with the stable code
+/// of the failure, `peg <code>`, then a detail for the logs: the hosts show
+/// their own text for the code, never the message. An order that SideSwap
+/// reports with other addresses also carries the `peg_address_mismatch`
+/// tag, so the hosts can tell it apart.
 fn peg_app_error(e: PegError) -> AppError {
     let code = match &e {
         PegError::BelowMinimum { .. } | PegError::InsufficientFunds(_) | PegError::InvalidPayoutAddress => {
@@ -48,7 +50,10 @@ fn peg_app_error(e: PegError) -> AppError {
         | PegError::AddressMismatch { .. } => ErrorCode::Service,
     };
     let details = matches!(e, PegError::AddressMismatch { .. }).then(|| "peg_address_mismatch".to_owned());
-    AppError { code, message: e.message(), details }
+    let diagnostic = e.diagnostic();
+    let message =
+        if diagnostic.is_empty() { format!("peg {}", e.code()) } else { format!("peg {}: {diagnostic}", e.code()) };
+    AppError { code, message, details }
 }
 
 impl<P: Platform> App<P> {
@@ -584,5 +589,48 @@ mod tests {
         assert_eq!((sent("login_client"), sent("peg")), (1, 1));
         assert!(block_on(app.peg_list("w1".into())).unwrap().is_empty());
         assert!(block_on(app.peg_tracked()).unwrap().is_empty());
+    }
+
+    // The mobile app reads the code at the start of the message
+    // (`pegErrorFromCore`) and shows its own text for it; the rest of the
+    // message is for the logs.
+    #[test]
+    fn a_peg_error_message_starts_with_its_stable_code() {
+        let below = peg_app_error(PegError::BelowMinimum { minimum_sat: 25_000, actual_sat: 1_000 });
+        assert_eq!(
+            (below.code, below.message.as_str()),
+            (ErrorCode::InvalidInput, "peg below_minimum: minimum_sat=25000 actual_sat=1000")
+        );
+        let rejected = peg_app_error(PegError::ProviderRejected("unknown order".into()));
+        assert_eq!(rejected.message, "peg provider_rejected: unknown order");
+        let invalid = peg_app_error(PegError::InvalidPayoutAddress);
+        assert_eq!(invalid.message, "peg invalid_payout_address");
+        let mismatch = peg_app_error(PegError::AddressMismatch {
+            field: mooze_core::peg::PegAddressField::Payout,
+            expected: "bc1qexpected".into(),
+            actual: "bc1qactual".into(),
+        });
+        assert_eq!(mismatch.details.as_deref(), Some("peg_address_mismatch"));
+        assert_eq!(mismatch.message, "peg address_mismatch: field=Payout");
+        // No Portuguese copy and no address reaches the hosts.
+        for e in [below, rejected, invalid, mismatch] {
+            assert!(!e.message.contains("Valor") && !e.message.contains("bc1q"), "{}", e.message);
+        }
+    }
+
+    // A real quote below the minimum of `server_status` (25000 sats for a
+    // peg-out) fails with the code and the minimum, not with copy.
+    #[test]
+    fn a_quote_below_the_minimum_fails_with_the_code_and_the_minimum() {
+        let ws = MockWs::new(replies);
+        let (plat, _exec) = TestPlatform::new();
+        let plat = plat.with_ws(ws);
+        let app = block_on(App::open(test_config(), plat)).unwrap();
+        block_on(app.sideswap_connect("key".into(), None)).unwrap();
+
+        let e = block_on(app.peg_quote(PegDirectionDto::PegOut, 1_000, None, false)).unwrap_err();
+
+        assert_eq!(e.code, ErrorCode::InvalidInput, "{e:?}");
+        assert_eq!(e.message, "peg below_minimum: minimum_sat=25000 actual_sat=1000");
     }
 }

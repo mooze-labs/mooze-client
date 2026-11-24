@@ -58,7 +58,7 @@ class _HumanVerificationCodeScreenState
       }
     } catch (e) {
       if (mounted) {
-        AppSnackBar.error(context, t.error_generic(e.toString()));
+        AppSnackBar.error(context, t.error_something_went_wrong);
         _codeController.clear();
       }
     } finally {

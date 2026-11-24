@@ -132,7 +132,10 @@ class _SendPixConfirmScreenState extends ConsumerState<SendPixConfirmScreen>
       if (mounted) {
         setState(() => _isLoading = false);
         _hideLoadingOverlay();
-        AppSnackBar.error(context, 'Erro: $e');
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).error_something_went_wrong,
+        );
         _circleController.reset();
       }
     }

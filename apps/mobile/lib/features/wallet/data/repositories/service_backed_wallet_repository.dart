@@ -16,6 +16,7 @@ import 'package:mooze_mobile/domain/services/bitcoin_wallet_service.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
 import 'package:mooze_mobile/features/wallet/data/mappers/v2_transaction_mapper.dart';
 import 'package:mooze_mobile/features/wallet/data/repositories/liquid_spend_wallet.dart';
+import 'package:mooze_mobile/features/wallet/data/repositories/wallet_build_error.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/payment_request.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
@@ -757,6 +758,8 @@ class ServiceBackedWalletRepository extends WalletRepository {
   /// NOTE(core): the service reports both as a [ServiceFailure] message,
   /// so the kind comes from the message text.
   static WalletError _bitcoinBuildError(String message) {
+    final short = insufficientBalanceError(message);
+    if (short != null) return short;
     final lower = message.toLowerCase();
     if (lower.contains('address')) {
       return WalletError(WalletErrorType.invalidAddress, message);

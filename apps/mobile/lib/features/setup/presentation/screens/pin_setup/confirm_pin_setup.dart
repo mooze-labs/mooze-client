@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
@@ -90,7 +91,9 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
         if (widget.isChangingPin) context.pop();
         return;
       }
-      AppSnackBar.error(context, failure.toString());
+      // The storage failure stays in the log, never on the screen.
+      AppLoggerService().warning('ConfirmPin', 'PIN not saved: $failure');
+      AppSnackBar.error(context, t.pin_save_error);
     }, (_) async {
       if (!widget.isChangingPin) {
         final method = ref.read(analyticsSetupMethodProvider);

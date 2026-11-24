@@ -111,13 +111,28 @@ void main() {
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
   });
 
-  testWidgets('a failed order gives its reason', (tester) async {
+  testWidgets('a failed order says so in the app\'s words, never the '
+      'stored text', (tester) async {
     await pump(
       tester,
       _row(PendingSwapPhase.needsAttention, error: 'Ordem não encontrada'),
     );
 
     expect(find.text(t.pending_swap_needs_attention_title), findsOneWidget);
-    expect(find.text('Ordem não encontrada'), findsOneWidget);
+    expect(
+      find.text(t.converting_details_phase_needs_attention),
+      findsOneWidget,
+    );
+    expect(find.text(t.pending_swap_status_below_minimum), findsNothing);
+    expect(find.text('Ordem não encontrada'), findsNothing);
+  });
+
+  testWidgets('a failed swap row reads as failed, never the stored text', (
+    tester,
+  ) async {
+    await pump(tester, _row(PendingSwapPhase.failed, error: 'Fee too low'));
+
+    expect(find.text(t.pending_swap_status_failed), findsOneWidget);
+    expect(find.text('Fee too low'), findsNothing);
   });
 }

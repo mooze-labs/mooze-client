@@ -31,8 +31,7 @@ class ReceiveError {
   final ReceiveErrorCode code;
   final ReceiveErrorCategory category;
 
-  /// Underlying raw text, surfaced for codes that carry a specific message and
-  /// kept for logging. Never shown to the user for [ReceiveErrorCode.connection].
+  /// Underlying raw text, kept for the logs. Never shown to the user.
   final String? detail;
 
   const ReceiveError({required this.code, required this.category, this.detail});
@@ -83,21 +82,19 @@ class ReceiveError {
     );
   }
 
-  /// Returns the user-facing localized message. Connection failures collapse
-  /// to a friendly retry message; raw SDK text is never shown for those.
+  /// Returns the user-facing localized message of [code]. The raw SDK or
+  /// core text in [detail] is never shown.
   String localize(BuildContext context) {
     final t = AppLocalizations.of(context);
     switch (code) {
       case ReceiveErrorCode.connection:
         return t.receive_connection_error;
       case ReceiveErrorCode.invalidAmount:
-        final d = detail;
-        return (d == null || d.isEmpty) ? t.wallet_errors_invalid_amount : d;
+        return t.wallet_errors_invalid_amount;
       case ReceiveErrorCode.invalidAsset:
-        final d = detail;
-        return (d == null || d.isEmpty) ? t.wallet_errors_invalid_asset : d;
+        return t.wallet_errors_invalid_asset;
       case ReceiveErrorCode.generationFailed:
-        return t.receive_qr_error(detail ?? '');
+        return t.receive_qr_error;
     }
   }
 
