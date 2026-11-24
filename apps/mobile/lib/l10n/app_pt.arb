@@ -1927,12 +1927,31 @@
   "tx_status_refundable_pending": "Aguardando Reembolso",
   "tx_status_confirmed_fem": "Confirmada",
   "tx_detail_confirmations": "Confirmações",
-  "tx_detail_confirmations_full": "6+ confirmações",
-  "tx_detail_confirmations_progress": "{count}/6 confirmações",
+  "tx_detail_confirmations_full": "{target}+ confirmações",
+  "@tx_detail_confirmations_full": {
+    "placeholders": {
+      "target": {
+        "type": "int"
+      }
+    }
+  },
+  "tx_detail_confirmations_progress": "{count}/{target} confirmações",
   "@tx_detail_confirmations_progress": {
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "target": {
+        "type": "int"
+      }
+    }
+  },
+  "tx_detail_current_value": "Valor atual: {value}",
+  "@tx_detail_current_value": {
+    "description": "A fiat value at today's price, not at the time of the transaction.",
+    "placeholders": {
+      "value": {
+        "type": "String"
       }
     }
   },

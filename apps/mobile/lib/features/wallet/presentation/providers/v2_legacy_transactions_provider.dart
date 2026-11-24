@@ -484,6 +484,7 @@ int _fingerprint(List<v2.Transaction> txs) {
     h = _mix(h, t.amountSat);
     h = _mix(h, t.feeSat);
     h = _mix(h, t.timestamp.millisecondsSinceEpoch);
+    h = _mix(h, t.confirmations);
     final sa = t.sentAmountSat;
     final ra = t.receivedAmountSat;
     if (sa != null) h = _mix(h, sa);

@@ -4233,11 +4233,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tx_detail_confirmations => 'Confirmations';
 
   @override
-  String get tx_detail_confirmations_full => '6+ confirmations';
+  String tx_detail_confirmations_full(int target) {
+    return '$target+ confirmations';
+  }
 
   @override
-  String tx_detail_confirmations_progress(int count) {
-    return '$count/6 confirmations';
+  String tx_detail_confirmations_progress(int count, int target) {
+    return '$count/$target confirmations';
+  }
+
+  @override
+  String tx_detail_current_value(String value) {
+    return 'Current value: $value';
   }
 
   @override

@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:intl/intl.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/utils/transaction_formatters.dart';
 
 /// The amount of a transaction as the hero of the detail screen.
 ///
 /// Sats are the main figure for BTC-like assets; other assets show their
-/// decimal amount. The digits are large and tabular, and the unit is
+/// exact decimal amount. The digits are large and tabular, and the unit is
 /// smaller and muted, so the eye goes to the digits. A capsule below holds
-/// the BTC amount of a BTC-like asset and the fiat estimate.
+/// the BTC amount of a BTC-like asset and the fiat value. That value uses
+/// today's price, as the history keeps no price of the day: it reads as the
+/// current value.
 ///
 /// [sign] carries the direction ("+" or "−"), so the direction never
 /// depends on color. Money in is green; money out keeps the primary text
@@ -43,28 +46,34 @@ class HeroAmount extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const tabular = [FontFeature.tabularFigures()];
+    final t = AppLocalizations.of(context);
+    final locale = MoneyLocale.of(t.localeName);
     final isBtcLike = asset == Asset.btc || asset == Asset.lbtc;
-    final amount = amountInSats.toDouble() / 100000000;
-    final decimal = isBtcLike
-        ? amount.toStringAsFixed(8)
-        : amount
-              .toStringAsFixed(8)
-              .replaceAll(RegExp(r'0+$'), '')
-              .replaceAll(RegExp(r'\.$'), '');
-    final locale = ref.watch(localeStringProvider);
-    final digits = isBtcLike
-        ? NumberFormat('#,##0', locale).format(amountInSats.toInt())
-        : decimal;
+    final digits = TransactionValueFormatter.detailAmount(
+      asset,
+      amountInSats,
+      locale,
+    );
     final unit = isBtcLike ? 'sats' : asset.ticker;
 
-    final price = ref.watch(
-      priceQuotesProvider.select((quotes) => quotes.priceFor(asset)),
+    final quote = ref.watch(
+      priceQuotesProvider.select((quotes) => quotes.quoteFor(asset)),
     );
-    final fiat = price == null || price <= 0
+    final fiat = quote == null
         ? null
-        : '$currencySymbol ${NumberFormat('#,##0.00', locale).format(asset.toUsd(amountInSats, price))}';
+        : TransactionValueFormatter.fiat(
+            units: amountInSats,
+            quote: quote,
+            symbol: currencySymbol,
+            locale: locale,
+          );
 
-    final secondaryParts = [if (isBtcLike) '$decimal ${asset.ticker}', ?fiat];
+    final secondaryParts = [
+      if (isBtcLike)
+        '${TransactionValueFormatter.coin(amountInSats, locale)} '
+            '${asset.ticker}',
+      if (fiat != null) t.tx_detail_current_value(fiat),
+    ];
     final secondary = secondaryParts.join(', ');
 
     final decoration = struckThrough ? TextDecoration.lineThrough : null;

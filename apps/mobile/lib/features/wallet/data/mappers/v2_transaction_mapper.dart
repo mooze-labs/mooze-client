@@ -94,6 +94,7 @@ legacy.Transaction? legacyTransactionFromV2(v2.Transaction t) {
     createdAt: t.timestamp,
     destination: t.address,
     confirmationHeight: null,
+    confirmations: t.confirmations,
     fromAsset: fromAsset,
     toAsset: toAsset,
     sentAmount: sentAmount,

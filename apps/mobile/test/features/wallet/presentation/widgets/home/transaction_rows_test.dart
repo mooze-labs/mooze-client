@@ -160,14 +160,43 @@ void main() {
         find.text('+${Asset.lbtc.formatBalance(BigInt.from(113500))}'),
         findsOneWidget,
       );
-      expect(find.text(r'-R$5.00'), findsOneWidget);
+      expect(find.text(r'-R$5,00'), findsOneWidget);
     });
 
     testWidgets('hide both amounts with the balance', (tester) async {
       await tester.pumpWidget(_list([_swap('s', todayNoon)], hidden: true));
 
-      expect(find.text(r'-R$5.00'), findsNothing);
+      expect(find.text(r'-R$5,00'), findsNothing);
       expect(find.text('•••••••'), findsOneWidget);
+    });
+
+    // The coins came back: nothing arrived and nothing left but fees.
+    testWidgets('a swap that gave the coins back shows what came back, '
+        'without a sign', (tester) async {
+      final refund = Transaction(
+        id: 'r',
+        amount: BigInt.from(2800),
+        blockchain: Blockchain.bitcoin,
+        asset: Asset.btc,
+        type: TransactionType.swap,
+        status: TransactionStatus.confirmed,
+        createdAt: todayNoon,
+        fromAsset: Asset.btc,
+        toAsset: Asset.btc,
+        sentAmount: BigInt.from(3000),
+        receivedAmount: BigInt.from(2800),
+        sendBlockchain: Blockchain.bitcoin,
+        receiveBlockchain: Blockchain.bitcoin,
+      );
+      await tester.pumpWidget(_list([refund]));
+
+      final back = Asset.btc.formatBalance(BigInt.from(2800));
+      expect(find.text(back), findsOneWidget);
+      expect(find.text('+$back'), findsNothing);
+      expect(
+        find.text('-${Asset.btc.formatBalance(BigInt.from(3000))}'),
+        findsNothing,
+      );
     });
   });
 }
