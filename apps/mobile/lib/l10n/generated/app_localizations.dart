@@ -604,6 +604,12 @@ abstract class AppLocalizations {
   /// **'5 minutos'**
   String get security_timeout_5m;
 
+  /// No description provided for @security_weaken_needs_pin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mudanças que reduzem a proteção do app pedem o seu PIN antes de valer.'**
+  String get security_weaken_needs_pin;
+
   /// No description provided for @privacy_shield_locked_title.
   ///
   /// In pt, this message translates to:
