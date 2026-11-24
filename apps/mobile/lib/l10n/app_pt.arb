@@ -2901,7 +2901,7 @@
   "converting_details_explanation_unknown": "Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.",
   "converting_details_phase_needs_attention": "Não concluída",
   "converting_details_attention_title": "Esta conversão precisa da sua atenção",
-  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.",
+  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_below_minimum_peg_out": "O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_failed": "A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.",
   "converting_details_order_id": "ID da ordem SideSwap",

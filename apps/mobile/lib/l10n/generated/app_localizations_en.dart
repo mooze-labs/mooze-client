@@ -5989,7 +5989,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'The deposit reached SideSwap below its minimum, and SideSwap does not return BTC automatically in that case. Contact support and share the order ID.';
+      'The deposit reached SideSwap below its minimum, so the conversion was not made. Your funds are not lost: the support team can help you recover them. Contact support and share the order ID.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>

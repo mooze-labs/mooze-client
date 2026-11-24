@@ -6039,7 +6039,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'El depósito llegó a SideSwap por debajo de su mínimo, y SideSwap no devuelve BTC automáticamente en ese caso. Habla con soporte e indica el ID de la orden.';
+      'El depósito llegó a SideSwap por debajo de su mínimo, por eso no se hizo la conversión. Tus fondos no están perdidos: el equipo de soporte puede ayudarte a recuperarlos. Habla con soporte e indica el ID de la orden.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>

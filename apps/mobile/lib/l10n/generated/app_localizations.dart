@@ -10585,7 +10585,7 @@ abstract class AppLocalizations {
   /// No description provided for @converting_details_attention_below_minimum_peg_in.
   ///
   /// In pt, this message translates to:
-  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.'**
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.'**
   String get converting_details_attention_below_minimum_peg_in;
 
   /// No description provided for @converting_details_attention_below_minimum_peg_out.

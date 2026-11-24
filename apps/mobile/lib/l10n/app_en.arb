@@ -2009,7 +2009,7 @@
   "converting_details_explanation_unknown": "We didn't get a confirmation of the deposit. It may already be on the network: don't convert again. We keep checking and will update this screen.",
   "converting_details_phase_needs_attention": "Not completed",
   "converting_details_attention_title": "This conversion needs your attention",
-  "converting_details_attention_below_minimum_peg_in": "The deposit reached SideSwap below its minimum, and SideSwap does not return BTC automatically in that case. Contact support and share the order ID.",
+  "converting_details_attention_below_minimum_peg_in": "The deposit reached SideSwap below its minimum, so the conversion was not made. Your funds are not lost: the support team can help you recover them. Contact support and share the order ID.",
   "converting_details_attention_below_minimum_peg_out": "The deposit reached SideSwap below its minimum. SideSwap returns the L-BTC to your wallet, less the network fee. If it does not arrive, contact support and share the order ID.",
   "converting_details_attention_failed": "SideSwap did not complete this conversion. Contact support and share the order ID.",
   "converting_details_order_id": "SideSwap order ID",
