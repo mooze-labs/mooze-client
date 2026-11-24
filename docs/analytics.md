@@ -74,7 +74,7 @@ Both applications use these exact event names and values:
 | `onboarding_completed` | `method`: `create` / `import` | Wallet setup and PIN saved successfully |
 | `send_started` | `chain`: `bitcoin` / `liquid` | User confirms a prepared on-chain send |
 | `send_submission_succeeded` | `chain` | Send API reports successful broadcast; not blockchain confirmation |
-| `send_failed` | `chain`, `error_code`: `rejected` / `unknown` | Submission failed or outcome is uncertain |
+| `send_failed` | `chain`, `error_code`: `rejected` / `unknown` / `submission_unknown` | Submission failed or outcome is uncertain |
 | `pix_request_started` | None | A real PIX receive request is submitted |
 | `pix_request_created` | None | The backend returns a PIX receive request; not payment or settlement |
 | `pix_request_failed` | None | Request creation fails or its outcome cannot be confirmed |
@@ -111,10 +111,13 @@ from the native immutable host configuration; mobile currently runs on mainnet.
 Filter production reports by both `environment=production` and `network=mainnet`
 to exclude desktop testnet builds.
 
-Mobile failures use `unknown` because the legacy send boundary returns free-form
-strings, which cannot reliably distinguish rejection from an uncertain broadcast.
-Raw errors are never sent. These events describe product usage, not a financial
-ledger; do not use them to determine balances, settlement or transaction success.
+The `send_failed` codes differ by platform. Desktop sends `unknown` when the
+outcome is uncertain and `rejected` for any other failure. Mobile sends
+`submission_unknown` when the send may have reached the network and `unknown`
+for any other failure; it never sends `rejected`. Split `send_failed` by
+`platform` before comparing codes. Raw errors are never sent. These events
+describe product usage, not a financial ledger; do not use them to determine
+balances, settlement or transaction success.
 
 ## Payload and delivery behavior
 

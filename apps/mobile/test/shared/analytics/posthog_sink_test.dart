@@ -74,6 +74,37 @@ void main() {
     },
   );
 
+  test('a send with an unknown outcome reaches the native SDK', () async {
+    final sink = await PosthogSink.start(
+      token: 'phc_test',
+      host: 'https://us.i.posthog.com',
+      environment: 'test',
+      version: '1.0',
+      allowed: () => true,
+    );
+    await sink.capture(
+      AnalyticsEvent.send(
+        'send_failed',
+        'liquid',
+        errorCode: 'submission_unknown',
+      ),
+    );
+    final capture =
+        calls.singleWhere((call) => call.method == 'capture').arguments as Map;
+    expect(capture['eventName'], 'send_failed');
+    expect(capture['properties'], {
+      'chain': 'liquid',
+      'error_code': 'submission_unknown',
+      'platform': 'mobile',
+      'app_version': '1.0',
+      'environment': 'test',
+      'network': 'mainnet',
+      'event_schema_version': 1,
+      r'$geoip_disable': true,
+    });
+    await sink.stop();
+  });
+
   test('cancellation before setup never touches the native SDK', () async {
     final sink = await PosthogSink.start(
       token: 'phc_test',
