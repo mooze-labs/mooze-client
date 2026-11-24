@@ -33,7 +33,11 @@ void main() {
       expect(edit(formatter, '10', '10.'), '10,');
       expect(edit(formatter, '', '10.50'), '10,50');
       // Never a thousands group: what the field shows is what is read.
-      expect(edit(formatter, '', '1.000'), '1,000');
+      var typed = '';
+      for (final key in '1.000'.split('')) {
+        typed = edit(formatter, typed, typed + key);
+      }
+      expect(typed, '1,000');
     });
 
     test('keeps the text as it was for an edit that does not fit', () {
@@ -139,23 +143,36 @@ void main() {
       expectKept(MoneyLocale.en, '12,345.6789', '12345.6789');
     });
 
-    test('a single separator is still the decimal one, as typed', () {
-      expect(
-        edit(
-          DecimalAmountInputFormatter(locale: MoneyLocale.ptBr, decimals: 8),
-          '',
-          '1.000',
-        ),
-        '1,000',
+    test('a single separator before three digits groups thousands the '
+        'language way: 1.000 in pt and es, 1,000 in English', () {
+      for (final (locale, pasted) in [
+        (MoneyLocale.ptBr, '1.000'),
+        (MoneyLocale.of('es_ES'), '1.000'),
+        (MoneyLocale.en, '1,000'),
+      ]) {
+        expectKept(locale, pasted, '1000');
+        expect(
+          MoneyParser.parseUnits('1000', decimals: 8, locale: locale),
+          BigInt.from(100000000000),
+        );
+      }
+      // The other separator is the decimal one: one.
+      expectKept(MoneyLocale.ptBr, '1,000', '1,000');
+      expectKept(MoneyLocale.en, '1.000', '1.000');
+    });
+
+    test('a paste the language does not read follows the rule for typing', () {
+      final ptBr = DecimalAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        decimals: 8,
       );
-      expect(
-        edit(
-          DecimalAmountInputFormatter(locale: MoneyLocale.en, decimals: 8),
-          '',
-          '1,000',
-        ),
-        '1.000',
+      expect(edit(ptBr, '7', '10.50'), '10,50');
+      expect(edit(ptBr, '7', '0.500'), '0,500');
+      final en = DecimalAmountInputFormatter(
+        locale: MoneyLocale.en,
+        decimals: 8,
       );
+      expect(edit(en, '7', '10,50'), '10.50');
     });
 
     test('badly grouped text, or text that is not an amount in the '

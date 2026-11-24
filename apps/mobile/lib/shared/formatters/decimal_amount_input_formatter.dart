@@ -12,10 +12,14 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// [locale]. The text is never grouped by thousands: `1.000` typed in pt-BR
 /// shows as `1,000`, which reads as one, as it is then taken.
 ///
-/// A pasted amount grouped by thousands, which that rule refuses, is read
-/// whole the [locale] way and kept without its groups, as if typed:
-/// `1.000,50` pasted in pt-BR shows as `1000,50`, and `1,000.50` in English
-/// as `1000.50`. Badly grouped text (`1.00,5`) is still refused.
+/// A paste is a whole amount, read the [locale] way first, as the receive
+/// field reads it, and kept without its groups: `1.000` pasted in pt-BR or
+/// Spanish is a thousand and shows as `1000`, `1.000,50` shows as
+/// `1000,50`, and `1,000` in English as `1000`. A single separator followed
+/// by exactly three digits can read either way; the language decides. A
+/// paste the language does not read follows the rule for typing (`10.50`
+/// pasted in pt-BR is `10,50`). Badly grouped text (`1.00,5`) is still
+/// refused.
 ///
 /// An edit that does not fit, such as a second separator, a letter or a
 /// sign, keeps the text as it was. Half-typed text (`10,`, `,5`) fits:
@@ -47,17 +51,19 @@ class DecimalAmountInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A key typed keeps the rule below. A paste is read the language's way
+    // first, with its groups.
+    if (insertsSeveralCharacters(oldValue.text, newValue.text)) {
+      final read = _withoutGroups(newValue);
+      if (read != null) return read;
+    }
     // One character for one, so the selection stays where it was.
     final text = newValue.text.replaceAll(
       _anySeparator,
       locale.decimalSeparator,
     );
     if (_shape.hasMatch(text)) return newValue.copyWith(text: text);
-    // A key typed keeps the rule above. Only a paste is read with groups.
-    if (!insertsSeveralCharacters(oldValue.text, newValue.text)) {
-      return oldValue;
-    }
-    return _withoutGroups(newValue) ?? oldValue;
+    return oldValue;
   }
 
   /// [value] without its group separators, when [MoneyParser] reads its

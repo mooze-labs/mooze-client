@@ -347,6 +347,31 @@ void main() {
     });
   });
 
+  group('a paste grouped the language way', () {
+    const cases = [
+      // locale, pasted, field, base units
+      (Locale('pt'), '1.000', '1000', 100000000000),
+      (Locale('es'), '1.000', '1000', 100000000000),
+      (Locale('en'), '1,000', '1000', 100000000000),
+      (Locale('pt'), '1.000,50', '1000,50', 100050000000),
+      (Locale('en'), '1,000.50', '1000.50', 100050000000),
+      // The decimal separator of the language: one.
+      (Locale('pt'), '1,000', '1,000', 100000000),
+      (Locale('en'), '1.000', '1.000', 100000000),
+    ];
+    for (final (locale, pasted, shown, units) in cases) {
+      testWidgets('in ${locale.languageCode}, $pasted asks $units base '
+          'units', (tester) async {
+        await open(tester, locale: locale);
+        await pasteInto(tester, amountField, pasted);
+        await settle(tester);
+
+        expect(fieldText(tester), shown);
+        expect(swaps.asked.last, BigInt.from(units));
+      });
+    }
+  });
+
   group('in English', () {
     testWidgets('10.50 USDT asks a quote of exactly 1 050 000 000 base '
         'units', (tester) async {
