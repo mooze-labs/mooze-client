@@ -424,6 +424,27 @@ void main() {
       await _dispose(tester, w);
     });
 
+    testWidgets('a Bitcoin connect that does not answer is logged as '
+        'Bitcoin\'s, not Liquid\'s', (tester) async {
+      final w = _World();
+      final held = w.core.hold<void>(#bitcoinConnect, once: true);
+      final start = w.boot.start();
+      await settleFakeTime(tester);
+      await held.arrived;
+
+      await tester.pump(const Duration(seconds: 45));
+      await settleFakeTime(tester);
+
+      expect((await start).isRight(), isTrue);
+      expect(
+        w.logged('boot.connect.service_timeout').single['chain'],
+        'bitcoin',
+      );
+      expect(w.logged('boot.connect.partial').single['chain'], 'bitcoin');
+      held.release(null);
+      await _dispose(tester, w);
+    });
+
     testWidgets('both chains silent: it fails at 45 s instead of hanging, and '
         'a later start opens the wallet', (tester) async {
       final w = _World();
