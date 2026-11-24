@@ -1,0 +1,118 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/pix/shared/access/pix_access.dart';
+import 'package:mooze_mobile/shared/security/device_integrity.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../support/device_check_fakes.dart';
+
+void main() {
+  late SharedPreferences preferences;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    preferences = await SharedPreferences.getInstance();
+  });
+
+  ProviderContainer launch(DeviceIntegrityCheck check) {
+    final c = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        deviceCheckOverride(check),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('the rule closes Pix on root, jailbreak and emulator only', () {
+    expect(pixBlockingIssues, {
+      DeviceIntegrityIssue.rooted,
+      DeviceIntegrityIssue.emulator,
+    });
+  });
+
+  for (final device in closedDevices) {
+    test(
+      'a device flagged as $device may not use Pix, and the access says why',
+      () async {
+        final access = await launch(
+          device.check(),
+        ).read(pixAccessProvider.future);
+
+        expect(access.allowed, isFalse);
+        expect(access.blockedBy, {
+          device.rooted
+              ? DeviceIntegrityIssue.rooted
+              : DeviceIntegrityIssue.emulator,
+        });
+      },
+    );
+  }
+
+  test('a rooted emulator gives both reasons', () async {
+    final access = await launch(
+      fakeDeviceCheck(rooted: true, realDevice: false),
+    ).read(pixAccessProvider.future);
+
+    expect(access.blockedBy, {
+      DeviceIntegrityIssue.rooted,
+      DeviceIntegrityIssue.emulator,
+    });
+  });
+
+  test('a clean device may use Pix', () async {
+    final access = await launch(
+      fakeDeviceCheck(),
+    ).read(pixAccessProvider.future);
+
+    expect(access.allowed, isTrue);
+    expect(access.blockedBy, isEmpty);
+  });
+
+  test('a check that fails leaves Pix open', () async {
+    final access = await launch(
+      fakeDeviceCheck(error: StateError('no plugin')),
+    ).read(pixAccessProvider.future);
+
+    expect(access.allowed, isTrue);
+  });
+
+  test('a debug or profile build never closes Pix, and does not ask the '
+      'plugin', () async {
+    final asked = <String>[];
+    final access = await launch(
+      fakeDeviceCheck(
+        rooted: true,
+        realDevice: false,
+        releaseMode: false,
+        asked: asked,
+      ),
+    ).read(pixAccessProvider.future);
+
+    expect(access.allowed, isTrue);
+    expect(asked, isEmpty);
+  });
+
+  test('putting the home notice away keeps Pix closed', () async {
+    final c = launch(fakeDeviceCheck(rooted: true));
+    await c.read(deviceIntegrityProvider.future);
+
+    await c.read(deviceIntegrityWarningDismissedProvider.notifier).dismiss();
+
+    expect(c.read(deviceIntegrityWarningProvider), isEmpty);
+    expect((await c.read(pixAccessProvider.future)).allowed, isFalse);
+  });
+
+  test('Pix and the home notice share one run of the check', () async {
+    final asked = <String>[];
+    final c = launch(fakeDeviceCheck(rooted: true, asked: asked));
+
+    await c.read(pixAccessProvider.future);
+    await c.read(deviceIntegrityProvider.future);
+    await c.read(pixAccessProvider.future);
+
+    expect(asked, ['rooted', 'realDevice']);
+  });
+}

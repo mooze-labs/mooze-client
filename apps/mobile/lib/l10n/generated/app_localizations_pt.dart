@@ -277,6 +277,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get security_timeout_5m => '5 minutos';
 
   @override
+  String get security_weaken_needs_pin =>
+      'Mudanças que reduzem a proteção do app pedem o seu PIN antes de valer.';
+
+  @override
   String get privacy_shield_locked_title => 'Aplicativo bloqueado';
 
   @override
@@ -547,6 +551,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.';
 
   @override
+  String get screen_protection_warning =>
+      'O aparelho não confirmou o bloqueio de capturas e gravações de tela. O que você digitar ou mostrar aqui pode ser capturado.';
+
+  @override
   String get seed_reveal => 'Toque para revelar';
 
   @override
@@ -684,6 +692,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'Essa não é a frase de recuperação desta carteira.';
+
+  @override
+  String get pin_recover_storage_error =>
+      'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.';
 
   @override
   String get previous_wallet_title =>
@@ -2989,9 +3001,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível salvar a frase de recuperação neste aparelho.';
 
   @override
-  String get setup_phrase_save_retry => 'Tentar de novo';
-
-  @override
   String setup_seed_word_label(int position) {
     return 'Palavra #$position: ';
   }
@@ -4669,20 +4678,26 @@ class AppLocalizationsPt extends AppLocalizations {
   String get device_integrity_emulator => 'O app está rodando em um emulador.';
 
   @override
-  String get device_integrity_external_storage =>
-      'O app está instalado no armazenamento externo.';
-
-  @override
-  String get device_integrity_check_failed =>
-      'Não foi possível verificar a segurança deste aparelho.';
-
-  @override
   String get device_integrity_body =>
       'Em um aparelho assim, outros apps podem conseguir ler os dados da carteira ou mudar o que aparece na tela. Você pode continuar usando o app, mas guarde sua frase de recuperação fora deste aparelho e mantenha aqui só valores do dia a dia.';
 
   @override
   String get device_integrity_advisory =>
-      'Esta verificação é só um aviso: ela pode errar e não protege a carteira.';
+      'Esta verificação pode errar e não protege a carteira.';
+
+  @override
+  String get device_integrity_pix_unavailable =>
+      'Por isso, o Pix fica indisponível neste aparelho.';
+
+  @override
+  String get pix_unavailable_title => 'Pix indisponível neste aparelho';
+
+  @override
+  String get pix_unavailable_body =>
+      'Por segurança, o Pix não funciona em aparelhos com root ou jailbreak, nem em emuladores. O restante da carteira continua funcionando: saldos, envios, recebimentos, swaps e conversões.';
+
+  @override
+  String get pix_unavailable_action => 'Ir para a carteira';
 
   @override
   String get status_island_sync => 'Sync';

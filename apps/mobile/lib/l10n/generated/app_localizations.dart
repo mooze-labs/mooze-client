@@ -604,6 +604,12 @@ abstract class AppLocalizations {
   /// **'5 minutos'**
   String get security_timeout_5m;
 
+  /// No description provided for @security_weaken_needs_pin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mudanças que reduzem a proteção do app pedem o seu PIN antes de valer.'**
+  String get security_weaken_needs_pin;
+
   /// No description provided for @privacy_shield_locked_title.
   ///
   /// In pt, this message translates to:
@@ -1072,6 +1078,12 @@ abstract class AppLocalizations {
   /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.'**
   String get screen_protection_failed_message;
 
+  /// No description provided for @screen_protection_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'O aparelho não confirmou o bloqueio de capturas e gravações de tela. O que você digitar ou mostrar aqui pode ser capturado.'**
+  String get screen_protection_warning;
+
   /// No description provided for @seed_reveal.
   ///
   /// In pt, this message translates to:
@@ -1317,6 +1329,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Essa não é a frase de recuperação desta carteira.'**
   String get pin_recover_mismatch;
+
+  /// No description provided for @pin_recover_storage_error.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.'**
+  String get pin_recover_storage_error;
 
   /// No description provided for @previous_wallet_title.
   ///
@@ -5362,12 +5380,6 @@ abstract class AppLocalizations {
   /// **'Não foi possível salvar a frase de recuperação neste aparelho.'**
   String get setup_phrase_save_error;
 
-  /// No description provided for @setup_phrase_save_retry.
-  ///
-  /// In pt, this message translates to:
-  /// **'Tentar de novo'**
-  String get setup_phrase_save_retry;
-
   /// No description provided for @setup_seed_word_label.
   ///
   /// In pt, this message translates to:
@@ -8308,18 +8320,6 @@ abstract class AppLocalizations {
   /// **'O app está rodando em um emulador.'**
   String get device_integrity_emulator;
 
-  /// No description provided for @device_integrity_external_storage.
-  ///
-  /// In pt, this message translates to:
-  /// **'O app está instalado no armazenamento externo.'**
-  String get device_integrity_external_storage;
-
-  /// No description provided for @device_integrity_check_failed.
-  ///
-  /// In pt, this message translates to:
-  /// **'Não foi possível verificar a segurança deste aparelho.'**
-  String get device_integrity_check_failed;
-
   /// No description provided for @device_integrity_body.
   ///
   /// In pt, this message translates to:
@@ -8329,8 +8329,32 @@ abstract class AppLocalizations {
   /// No description provided for @device_integrity_advisory.
   ///
   /// In pt, this message translates to:
-  /// **'Esta verificação é só um aviso: ela pode errar e não protege a carteira.'**
+  /// **'Esta verificação pode errar e não protege a carteira.'**
   String get device_integrity_advisory;
+
+  /// No description provided for @device_integrity_pix_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Por isso, o Pix fica indisponível neste aparelho.'**
+  String get device_integrity_pix_unavailable;
+
+  /// No description provided for @pix_unavailable_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pix indisponível neste aparelho'**
+  String get pix_unavailable_title;
+
+  /// No description provided for @pix_unavailable_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Por segurança, o Pix não funciona em aparelhos com root ou jailbreak, nem em emuladores. O restante da carteira continua funcionando: saldos, envios, recebimentos, swaps e conversões.'**
+  String get pix_unavailable_body;
+
+  /// No description provided for @pix_unavailable_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir para a carteira'**
+  String get pix_unavailable_action;
 
   /// No description provided for @status_island_sync.
   ///

@@ -17,7 +17,7 @@ void showPhraseSaveFailed(
     message: t.setup_phrase_save_error,
     type: SnackBarType.error,
     action: SnackBarAction(
-      label: t.setup_phrase_save_retry,
+      label: t.common_retry,
       onPressed: onRetry,
     ),
   );
