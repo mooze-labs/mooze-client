@@ -157,8 +157,10 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required BigInt maxFeeSat,
   });
 
-  /// Syncs the Bitcoin wallet.
-  Future<SyncOutcomeDto> bitcoinSync();
+  /// Syncs the Bitcoin wallet within `timeout_ms` (default 60 s), the
+  /// wait for a busy wallet included. Out of time it fails with `timeout`:
+  /// the wallet stays as it was and is free again for a send.
+  Future<SyncOutcomeDto> bitcoinSync({int? timeoutMs});
 
   /// Transaction changes since the last call.
   Future<List<TransactionEventDto>> bitcoinTakeEvents();
@@ -279,8 +281,8 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required BigInt expectedAmount,
   });
 
-  /// Syncs the Liquid wallet.
-  Future<SyncOutcomeDto> liquidSync();
+  /// Syncs the Liquid wallet within `timeout_ms`, as `bitcoin_sync` does.
+  Future<SyncOutcomeDto> liquidSync({int? timeoutMs});
 
   /// Transaction changes since the last call.
   Future<List<TransactionEventDto>> liquidTakeEvents();

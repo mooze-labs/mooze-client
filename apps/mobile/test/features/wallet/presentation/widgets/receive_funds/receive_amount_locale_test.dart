@@ -330,7 +330,7 @@ void main() {
       mode: ReceiveConversionType.fiat,
     );
     // R$ 10,00 at R$ 5,40 per USDt is 1.851852 USDt.
-    await type(tester, '1000');
+    await press(tester, '1000');
     await app.settle(tester);
     expect(app.read(receiveAmountProvider), '1.851852');
 
@@ -376,7 +376,7 @@ void main() {
         'the field keeps what it had', (tester) async {
       const refused = [
         (Locale('pt'), '0,07', ['1.00,5', '1,000.50', '10.50', r'R$ 1,00']),
-        (Locale('en'), '0.07', ['1,0000.5', '1.000,50', '10,50', r'$1.00']),
+        (Locale('en'), '0.07', ['1,0000.5', '1.000,50', '10,50', r'R$1.00']),
       ];
       for (final (locale, kept, texts) in refused) {
         final app = await open(tester, asset: Asset.usdt, locale: locale);
@@ -418,7 +418,7 @@ void main() {
       asset: Asset.btc,
       network: NetworkType.bitcoin,
     );
-    await type(tester, '29000000');
+    await press(tester, '29000000');
     expect(fieldText(tester), '0.29000000');
 
     final uri = await generate(tester, app, 'Gerar fatura');

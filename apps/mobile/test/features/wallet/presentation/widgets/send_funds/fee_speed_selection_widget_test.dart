@@ -264,14 +264,56 @@ void main() {
     expect(field(tester), isEmpty);
   });
 
-  testWidgets('without the custom fee setting, no fee source leaves the '
-      'notice alone, with no field', (tester) async {
-    await pump(tester, customFee: false, source: _Flaky());
+  testWidgets('without the custom fee setting, no fee source still offers '
+      'the rate typed by hand, with its warning: the send is never blocked '
+      'by the setting alone', (tester) async {
+    final container = await pump(tester, customFee: false, source: _Flaky());
 
     expect(find.text(t.wallet_fee_unavailable_title), findsOneWidget);
-    expect(find.text(t.wallet_fee_unavailable_body), findsOneWidget);
-    expect(find.byType(ManualFeeRateOption), findsNothing);
-    expect(find.byType(TextField), findsNothing);
+    expect(find.text(t.wallet_fee_unavailable_body_manual), findsOneWidget);
+    expect(find.byType(ManualFeeRateOption), findsOneWidget);
+    expect(find.text(t.wallet_fee_manual_warning), findsOneWidget);
+    expect(find.byType(CustomFeeRateOption), findsNothing);
+    expect(field(tester), isEmpty);
+    await expectLater(
+      container.read(bitcoinSendFeeRateProvider.future),
+      throwsA(isA<BitcoinFeeUnavailable>()),
+    );
+
+    await tester.enterText(find.byType(TextField), '2,5');
+    await tester.pumpAndSettle();
+
+    expect(container.read(customFeeRateProvider), 2.5);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 2.5);
+  });
+
+  testWidgets('without the setting, a rate typed by hand shows with the '
+      'speeds when the sources answer again, until a speed is picked; then '
+      'only the speeds show, as the setting says', (tester) async {
+    final source = _Flaky();
+    final container = await pump(tester, customFee: false, source: source);
+    await tester.enterText(find.byType(TextField), '3');
+    await tester.pumpAndSettle();
+
+    source.up = true;
+    await tester.tap(find.text(t.common_retry));
+    await tester.pumpAndSettle();
+
+    // The rate of the send is on screen, where it can change.
+    expect(find.text(t.wallet_fee_unavailable_title), findsNothing);
+    expect(selectedSpeed(tester), isNull);
+    expect(
+      tester.widget<CustomFeeRateOption>(find.byType(CustomFeeRateOption)).rate,
+      3,
+    );
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 3);
+
+    await tester.tap(find.text(t.wallet_fee_fast));
+    await tester.pumpAndSettle();
+    expect(container.read(customFeeRateProvider), isNull);
+    expect(await container.read(bitcoinSendFeeRateProvider.future), 9);
+    expect(find.byType(CustomFeeRateOption), findsNothing);
+    expect(selectedSpeed(tester), FeeSpeed.fast);
   });
 
   testWidgets('a rate typed by hand is the rate of the send, and stays the '

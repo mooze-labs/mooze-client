@@ -884,7 +884,6 @@
     }
   },
   "wallet_fee_unavailable_title": "Não foi possível estimar a taxa da rede agora",
-  "wallet_fee_unavailable_body": "O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.",
   "wallet_fee_unavailable_body_manual": "O envio fica bloqueado até a taxa carregar ou até você definir uma taxa à mão.",
   "wallet_fee_manual_warning": "O app não conseguiu consultar as taxas atuais da rede. Confira-as antes de definir a sua: uma taxa baixa pode deixar a transação presa por horas ou dias, e uma alta paga mais do que precisa.",
   "wallet_fee_manual_below_min": "A taxa precisa ser de pelo menos {rate} sat/vB.",
@@ -1030,7 +1029,7 @@
   "pix_generating_qr": "Gerando QR Code...",
   "pix_deposit_timeout": "O servidor demorou demais para responder. Tente de novo.",
   "pix_deposit_unknown_title": "O servidor demorou demais",
-  "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.",
+  "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.",
   "pix_processing_unavailable": "Não é possível processar transações PIX no momento. Por favor, tente novamente mais tarde.",
   "pix_select_asset": "Selecione um ativo",
   "pix_floating_rate_title": "Câmbio Flutuante",
@@ -1285,7 +1284,7 @@
   "qr_validation_liquid_format_error": "Erro ao processar QR Liquid: formato inválido",
   "qr_validation_bitcoin_invalid": "Endereço Bitcoin inválido no QR code",
   "qr_validation_bitcoin_format_error": "Erro ao processar QR Bitcoin: formato inválido",
-  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.",
+  "qr_validation_lightning_unsupported": "Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.",
   "qr_validation_unsupported_asset": "Este pedido de pagamento pede um ativo que a Mooze não suporta.",
   "qr_validation_invalid_amount": "O valor deste pedido de pagamento não é válido.",
   "qr_validation_unsupported_requirement": "Este pedido de pagamento exige uma condição que a Mooze não suporta.",
@@ -2067,7 +2066,7 @@
   "level_desc_gold": "Nível Gold com limites aumentados para movimentações maiores.",
   "level_desc_max": "Nível máximo com os maiores limites e benefícios exclusivos.",
   "wallet_levels_title": "Níveis da Carteira",
-  "wallet_levels_api_down_title": "API Indisponível",
+  "wallet_levels_api_down_title": "Não foi possível atualizar",
   "wallet_levels_api_down_body": "Os dados podem estar desatualizados. Algumas funcionalidades estão temporariamente indisponíveis.",
   "wallet_levels_load_error_title": "Erro ao carregar níveis da carteira",
   "wallet_levels_load_error_body": "Verifique sua conexão com a internet e tente novamente",
@@ -2113,16 +2112,16 @@
   "update_later": "Mais tarde",
   "info_overlay_dismiss_hint": "Toque fora desta área para fechar",
   "auth_syncing": "Sincronizando...",
-  "api_down_dialog_title": "API Indisponível",
-  "api_down_dialog_body": "A API da Mooze está temporariamente indisponível.",
-  "api_down_maintenance_title": "O servidor pode estar em manutenção",
+  "api_down_dialog_title": "Não foi possível atualizar",
+  "api_down_dialog_body": "Algumas funcionalidades estão temporariamente indisponíveis.",
+  "api_down_maintenance_title": "Enquanto isso",
   "api_down_warning_list": "• PIX não disponível\n• Sincronização pausada\n• Dados em cache sendo usados",
   "api_down_dialog_footer": "Por favor, tente novamente em alguns minutos.",
-  "api_down_indicator": "API Indisponível",
+  "api_down_indicator": "Não foi possível atualizar",
   "sync_error_indicator": "Erro de Sync",
   "sync_error_dialog_title": "Erro de Sincronização",
-  "sync_error_dialog_body": "Não foi possível sincronizar os serviços Mooze.",
-  "sync_error_warning": "Operação não autorizada",
+  "sync_error_dialog_body": "Não foi possível atualizar. Tente de novo.",
+  "sync_error_warning": "Algumas funcionalidades estão temporariamente indisponíveis.",
   "status_banner_hint": "Toque para ver detalhes",
   "device_integrity_title": "Aviso de segurança do aparelho",
   "device_integrity_rooted": "Este aparelho parece ter root ou jailbreak.",
@@ -2165,18 +2164,39 @@
   "referral_savings_message": "Você está economizando em todas as transações!",
   "referral_apply_code": "Aplicar Código",
   "referral_validating": "Validando...",
-  "referral_api_down_warning": "A API está indisponível. Não é possível aplicar códigos de indicação no momento.",
+  "referral_api_down_warning": "Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.",
   "referral_input_unavailable": "Indisponível",
   "referral_input_hint": "Ex: MOOZE123",
   "referral_input_label": "Código de Indicação",
   "pix_fee_conversion_title": "Taxas de conversão",
   "pix_fee_discount_active_short": "Desconto ativo",
   "pix_fee_tier1_range": "R$ 20 a R$ 55",
-  "pix_fee_tier1_value": "R$ 2,00 fixo *",
+  "pix_fee_tier1_value": "R$ {amount} fixo *",
+  "@pix_fee_tier1_value": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier2_range": "R$ 55 a R$ 499",
-  "pix_fee_tier2_value": "3,5%",
+  "pix_fee_tier2_value": "{rate}%",
+  "@pix_fee_tier2_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier3_range": "R$ 500 a R$ 3.000",
-  "pix_fee_tier3_value": "3% *",
+  "pix_fee_tier3_value": "{rate}% *",
+  "@pix_fee_tier3_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_footnote_discount": "* 15% de desconto para usuários com código de indicação.",
   "pix_fee_footnote_network": "* Taxas de rede/spread variável por conta do usuário.",
   "pix_fee_discount_chip_15": "−15%",
@@ -2405,7 +2425,7 @@
   },
   "wallet_balance_updated_minutes": "Atualizado há {minutes} min",
   "@wallet_balance_updated_minutes": {
-    "description": "Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.",
+    "description": "Under the wallet total when its data is more than 3 minutes old, also when the balance is hidden. minutes is the whole minutes since the wallet last synced.",
     "placeholders": {
       "minutes": {
         "type": "int"
@@ -2904,7 +2924,7 @@
   "converting_details_explanation_unknown": "Não recebemos a confirmação do depósito. Ele pode já estar na rede: não faça outra conversão. Seguimos verificando e atualizamos esta tela.",
   "converting_details_phase_needs_attention": "Não concluída",
   "converting_details_attention_title": "Esta conversão precisa da sua atenção",
-  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.",
+  "converting_details_attention_below_minimum_peg_in": "O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_below_minimum_peg_out": "O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.",
   "converting_details_attention_failed": "A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.",
   "converting_details_order_id": "ID da ordem SideSwap",

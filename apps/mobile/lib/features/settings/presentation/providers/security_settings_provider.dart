@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart' show Either, Right;
 
 import 'package:mooze_mobile/features/settings/domain/entities/security_settings_authorization.dart';
 import 'package:mooze_mobile/features/settings/domain/entities/session_lock_timeout.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_authorization_provider.dart';
+import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 
 /// Security preferences, persisted via SharedPreferences and read synchronously
@@ -156,3 +158,40 @@ final devicePasscodeUnlockProvider =
     NotifierProvider<DevicePasscodeUnlockNotifier, bool>(
       DevicePasscodeUnlockNotifier.new,
     );
+
+/// "Biometric unlock" — whether Face ID or the fingerprint opens the app in
+/// place of the PIN. The biometric service keeps it and
+/// [isBiometricEnabledProvider] reads it.
+///
+/// Turning it on lets every face or finger enrolled on the device open the
+/// app, so it takes [SecuritySettingsAuthorization] from a check of the app
+/// PIN; turning it off, nothing. The setup turns it on through the service
+/// right after the PIN is created, which is that check.
+class BiometricUnlockSetting {
+  BiometricUnlockSetting(this._ref);
+
+  final Ref _ref;
+
+  /// Writes [enabled]. Right(false) when the change was refused for want of
+  /// a fresh authorization; Left when the storage failed.
+  Future<Either<String, bool>> setEnabled(
+    bool enabled, {
+    SecuritySettingsAuthorization? authorization,
+  }) async {
+    if (!_mayChange(_ref, weakens: enabled, authorization: authorization)) {
+      return const Right(false);
+    }
+    final saved = await _ref
+        .read(biometricServiceProvider)
+        .setEnabled(enabled)
+        .run();
+    return saved.map((_) {
+      _ref.invalidate(isBiometricEnabledProvider);
+      return true;
+    });
+  }
+}
+
+final biometricUnlockSettingProvider = Provider<BiometricUnlockSetting>(
+  BiometricUnlockSetting.new,
+);

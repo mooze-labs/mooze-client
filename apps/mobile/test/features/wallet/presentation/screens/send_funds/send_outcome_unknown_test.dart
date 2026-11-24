@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -83,6 +85,26 @@ void main() {
     expect(find.text(t.send_unknown_rebroadcast), findsOneWidget);
     expect(find.text(t.send_not_sent_retry), findsNothing);
     expect(find.byType(TransactionSentScreen), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('a send that times out in Dart is unknown, never a failure, '
+      'and is not sent again', (tester) async {
+    final wallet = await FakeWallet.connect();
+    wallet.core.throws(
+      #bitcoinConfirmSend,
+      TimeoutException('no answer in time'),
+    );
+    final app = await openOnchain(tester, wallet);
+    await app.settle(tester);
+    wallet.core.returns(#opsList, [_op(OperationStateDto.unknown)]);
+
+    await slideToConfirm(tester);
+    await app.settle(tester);
+
+    expect(find.text(t.ops_unknown_body), findsOneWidget);
+    expect(find.text(t.send_not_sent_retry), findsNothing);
+    expect(wallet.core.count(#bitcoinConfirmSend), 1);
     await app.close(tester);
   });
 

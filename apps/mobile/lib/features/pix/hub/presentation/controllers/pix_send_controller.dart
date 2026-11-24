@@ -13,6 +13,7 @@ import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_wallet.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_br_code.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_key_validator.dart';
+import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 /// Steps of the send flow.
 enum PixSendPhase {
@@ -178,12 +179,14 @@ class PixSendController extends StateNotifier<PixSendState> {
     this.pollInterval = defaultPollInterval,
     this.maxPolls = defaultMaxPolls,
     Future<void> Function()? onFunded,
+    BroadcastBackgroundTask? backgroundTask,
   }) : _repository = repository,
        _wallet = wallet,
        _records = records,
        _now = now ?? DateTime.now,
        _schedule = schedule ?? Timer.new,
        _onFunded = onFunded,
+       _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance,
        super(const PixSendState());
 
   /// Time kept before the funding deadline. A transfer sent later may reach
@@ -207,6 +210,10 @@ class PixSendController extends StateNotifier<PixSendState> {
   final DateTime Function() _now;
   final PixPollScheduler _schedule;
   final Future<void> Function()? _onFunded;
+
+  /// Keeps iOS from suspending the app between the broadcast and the
+  /// record of its outcome.
+  final BroadcastBackgroundTask _backgroundTask;
 
   /// Changes on every new flow. An async step that started in an older flow
   /// drops its result instead of writing it into the new flow.
@@ -526,8 +533,16 @@ class PixSendController extends StateNotifier<PixSendState> {
         return false;
       }
 
-      final result = await _wallet.send(funding);
-      return await _recordFunding(result, record, quote, generation);
+      // From the broadcast to its stored outcome, in one background task.
+      return await _backgroundTask.run(
+        'pix:withdrawalFunding',
+        () async => _recordFunding(
+          await _wallet.send(funding),
+          record,
+          quote,
+          generation,
+        ),
+      );
     } finally {
       _fundingInFlight = false;
     }

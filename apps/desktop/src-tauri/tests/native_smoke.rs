@@ -21,7 +21,7 @@ async fn native_persistence_and_testnet_sync() {
     let result = tokio::time::timeout(std::time::Duration::from_secs(150), async {
         let started = std::time::Instant::now();
         s.import_wallet(
-            mooze_core::wallet::mnemonic::generate(false),
+            mooze_core::wallet::mnemonic::generate(false).to_string(),
             "123456".into(),
         )
         .await

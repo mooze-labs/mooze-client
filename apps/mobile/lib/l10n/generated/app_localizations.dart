@@ -3712,12 +3712,6 @@ abstract class AppLocalizations {
   /// **'Não foi possível estimar a taxa da rede agora'**
   String get wallet_fee_unavailable_title;
 
-  /// No description provided for @wallet_fee_unavailable_body.
-  ///
-  /// In pt, this message translates to:
-  /// **'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.'**
-  String get wallet_fee_unavailable_body;
-
   /// No description provided for @wallet_fee_unavailable_body_manual.
   ///
   /// In pt, this message translates to:
@@ -4219,7 +4213,7 @@ abstract class AppLocalizations {
   /// No description provided for @pix_deposit_unknown_body.
   ///
   /// In pt, this message translates to:
-  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.'**
+  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.'**
   String get pix_deposit_unknown_body;
 
   /// No description provided for @pix_processing_unavailable.
@@ -5227,7 +5221,7 @@ abstract class AppLocalizations {
   /// No description provided for @qr_validation_lightning_unsupported.
   ///
   /// In pt, this message translates to:
-  /// **'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.'**
+  /// **'Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.'**
   String get qr_validation_lightning_unsupported;
 
   /// No description provided for @qr_validation_unsupported_asset.
@@ -8047,7 +8041,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_levels_api_down_title.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get wallet_levels_api_down_title;
 
   /// No description provided for @wallet_levels_api_down_body.
@@ -8239,19 +8233,19 @@ abstract class AppLocalizations {
   /// No description provided for @api_down_dialog_title.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get api_down_dialog_title;
 
   /// No description provided for @api_down_dialog_body.
   ///
   /// In pt, this message translates to:
-  /// **'A API da Mooze está temporariamente indisponível.'**
+  /// **'Algumas funcionalidades estão temporariamente indisponíveis.'**
   String get api_down_dialog_body;
 
   /// No description provided for @api_down_maintenance_title.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor pode estar em manutenção'**
+  /// **'Enquanto isso'**
   String get api_down_maintenance_title;
 
   /// No description provided for @api_down_warning_list.
@@ -8269,7 +8263,7 @@ abstract class AppLocalizations {
   /// No description provided for @api_down_indicator.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get api_down_indicator;
 
   /// No description provided for @sync_error_indicator.
@@ -8287,13 +8281,13 @@ abstract class AppLocalizations {
   /// No description provided for @sync_error_dialog_body.
   ///
   /// In pt, this message translates to:
-  /// **'Não foi possível sincronizar os serviços Mooze.'**
+  /// **'Não foi possível atualizar. Tente de novo.'**
   String get sync_error_dialog_body;
 
   /// No description provided for @sync_error_warning.
   ///
   /// In pt, this message translates to:
-  /// **'Operação não autorizada'**
+  /// **'Algumas funcionalidades estão temporariamente indisponíveis.'**
   String get sync_error_warning;
 
   /// No description provided for @status_banner_hint.
@@ -8509,7 +8503,7 @@ abstract class AppLocalizations {
   /// No description provided for @referral_api_down_warning.
   ///
   /// In pt, this message translates to:
-  /// **'A API está indisponível. Não é possível aplicar códigos de indicação no momento.'**
+  /// **'Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.'**
   String get referral_api_down_warning;
 
   /// No description provided for @referral_input_unavailable.
@@ -8551,8 +8545,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier1_value.
   ///
   /// In pt, this message translates to:
-  /// **'R\$ 2,00 fixo *'**
-  String get pix_fee_tier1_value;
+  /// **'R\$ {amount} fixo *'**
+  String pix_fee_tier1_value(String amount);
 
   /// No description provided for @pix_fee_tier2_range.
   ///
@@ -8563,8 +8557,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier2_value.
   ///
   /// In pt, this message translates to:
-  /// **'3,5%'**
-  String get pix_fee_tier2_value;
+  /// **'{rate}%'**
+  String pix_fee_tier2_value(String rate);
 
   /// No description provided for @pix_fee_tier3_range.
   ///
@@ -8575,8 +8569,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier3_value.
   ///
   /// In pt, this message translates to:
-  /// **'3% *'**
-  String get pix_fee_tier3_value;
+  /// **'{rate}% *'**
+  String pix_fee_tier3_value(String rate);
 
   /// No description provided for @pix_fee_footnote_discount.
   ///
@@ -9274,7 +9268,7 @@ abstract class AppLocalizations {
   /// **'Sem {assets}: preço indisponível'**
   String wallet_balance_partial(String assets);
 
-  /// Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.
+  /// Under the wallet total when its data is more than 3 minutes old, also when the balance is hidden. minutes is the whole minutes since the wallet last synced.
   ///
   /// In pt, this message translates to:
   /// **'Atualizado há {minutes} min'**
@@ -10603,7 +10597,7 @@ abstract class AppLocalizations {
   /// No description provided for @converting_details_attention_below_minimum_peg_in.
   ///
   /// In pt, this message translates to:
-  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.'**
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.'**
   String get converting_details_attention_below_minimum_peg_in;
 
   /// No description provided for @converting_details_attention_below_minimum_peg_out.
