@@ -510,7 +510,9 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
-    use crate::testing::{block_on, FixedClock, MockWs};
+    use crate::domain::{AppNetwork, WalletCredentials};
+    use crate::testing::{block_on, FixedClock, MemoryKv, MockWs};
+    use crate::wallet::{EndpointResolver, LiquidWallet};
 
     const LBTC: &str = "lbtc";
 
@@ -593,6 +595,48 @@ mod tests {
         }
     }
 
+    const ABANDON: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+    /// A PSET the wallet was asked to sign, with the quote it came with.
+    type Asked = Arc<Mutex<Vec<(String, AcceptedQuote)>>>;
+
+    /// Signs the way the Liquid wallet does: only a PSET that matches the
+    /// accepted quote (`LiquidWallet::sign_swap_pset`). The wallet owns no
+    /// coin, so it offers the one a quote of 20 000 sats needs.
+    struct WalletSigner {
+        wallet: LiquidWallet<MemoryKv, FixedClock>,
+        asked: Asked,
+    }
+
+    impl WalletSigner {
+        fn new() -> (Self, Asked) {
+            let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
+            let endpoints = EndpointResolver::new(Default::default(), 1);
+            let wallet =
+                block_on(LiquidWallet::connect(&creds, MemoryKv::new(), FixedClock::new(0), endpoints)).unwrap();
+            let asked = Asked::default();
+            (Self { wallet, asked: asked.clone() }, asked)
+        }
+    }
+
+    impl SwapSigner for WalletSigner {
+        fn liquid_utxos(&self) -> impl Future<Output = Result<Vec<LiquidUtxo>>> + MaybeSend {
+            ready(Ok(vec![utxo(LBTC, 50_000, "f")]))
+        }
+        fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+            ready(Ok("lq1swap".to_owned()))
+        }
+        fn sign_swap_pset(
+            &self,
+            pset_b64: &str,
+            quote: &AcceptedQuote,
+        ) -> impl Future<Output = Result<String>> + MaybeSend {
+            self.asked.lock().unwrap().push((pset_b64.to_owned(), quote.clone()));
+            ready(self.wallet.sign_swap_pset(pset_b64, ABANDON, quote))
+        }
+    }
+
     fn server(frame: &str) -> Vec<String> {
         let v: Value = serde_json::from_str(frame).unwrap();
         let id = v["id"].clone();
@@ -626,8 +670,8 @@ mod tests {
         if p.get("get_quote").is_some() {
             return vec![reply(json!({"get_quote": {"pset": "cHNldA==", "ttl": 30000}}))];
         }
-        if let Some(ts) = p.get("taker_sign") {
-            assert_eq!(ts["pset"], "signed:cHNldA==");
+        // Answered, so a swap that submits ends its test instead of waiting.
+        if p.get("taker_sign").is_some() {
             return vec![reply(json!({"taker_sign": {"txid": "swaptxid"}}))];
         }
         vec![]
@@ -643,12 +687,17 @@ mod tests {
         assert!(signed.lock().unwrap().is_empty());
     }
 
+    // The PSET of the server reaches the wallet with the quote the user
+    // accepted, and the wallet signs nothing it cannot check against it:
+    // "cHNldA==" is base64 for "pset", no transaction at all, so nothing is
+    // signed and nothing goes to SideSwap. Real PSETs take this path in
+    // `recorded.rs` (the testnet sessions) and in the end-to-end tests of
+    // `wallet::liquid::swap_sign`.
     #[test]
-    fn full_swap_flow() {
+    fn full_swap_flow_signs_nothing_the_wallet_cannot_check() {
         let ws = MockWs::new(server);
-        let signed = Arc::new(Mutex::new(Vec::new()));
-        let mut svc =
-            SwapService::new(SideSwapClient::new(ws.clone(), "k"), FakeSigner { signed: signed.clone() }, clock());
+        let (signer, asked) = WalletSigner::new();
+        let mut svc = SwapService::new(SideSwapClient::new(ws.clone(), "k"), signer, clock());
         let out = block_on(svc.start_quote(LBTC, USDT, 20_000, 1_000)).unwrap();
         let StartQuoteOutcome::Started(intent) = out else { panic!("not started") };
         assert_eq!(intent.quote_sub_id, Some(3));
@@ -665,9 +714,25 @@ mod tests {
         assert_eq!(qid, 2);
         assert!(svc.poll_quote_timeout(100_000).is_none(), "response released the lock");
 
-        let txid = block_on(svc.execute_swap(qid)).unwrap();
-        assert_eq!(txid, "swaptxid");
-        assert_eq!(signed.lock().unwrap().as_slice(), ["cHNldA=="]);
+        let err = block_on(svc.execute_swap(qid)).unwrap_err();
+
+        assert_eq!(err, Error::SwapPsetRejected { reason: SwapRejectReason::Unreadable });
+        let asked = asked.lock().unwrap();
+        let [(pset, quote)] = asked.as_slice() else { panic!("asked to sign {} times", asked.len()) };
+        assert_eq!(pset, "cHNldA==");
+        assert_eq!(
+            (
+                quote.quote_id,
+                quote.send_asset.as_str(),
+                quote.send_amount,
+                quote.recv_asset.as_str(),
+                quote.recv_amount
+            ),
+            (2, LBTC, 20_000, USDT, 1_200_000)
+        );
+        assert_eq!(quote.offered_inputs, BTreeSet::from([("f".to_owned(), 0)]));
+        let sent: Vec<Value> = ws.sent().iter().map(|f| serde_json::from_str(f).unwrap()).collect();
+        assert!(sent.iter().all(|f| f["params"].get("taker_sign").is_none()), "nothing went to SideSwap");
         assert!(svc.active().is_none());
     }
 
