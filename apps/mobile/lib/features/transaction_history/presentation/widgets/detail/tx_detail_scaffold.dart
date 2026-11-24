@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/staggered_entrance.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -127,7 +126,6 @@ class _PageBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return IgnorePointer(
       child: Stack(fit: StackFit.expand, children: [const AppBackdrop()]),
     );
