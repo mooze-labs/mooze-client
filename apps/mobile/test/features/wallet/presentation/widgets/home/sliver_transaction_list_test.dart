@@ -216,6 +216,47 @@ void main() {
     }
   });
 
+  testWidgets('the rows at the ends of a panel clip to its round corners', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: wrapForTest(
+          Scaffold(
+            body: _sliver(
+              _transactions(days: 1, perDay: 3),
+              ScrollController(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // The clip of a row, which bounds its ink as the panel did.
+    BorderRadiusGeometry? clipOf(String id) {
+      final clips = find.ancestor(
+        of: find.byKey(ValueKey(id)),
+        matching: find.byType(ClipRRect),
+      );
+      if (clips.evaluate().isEmpty) return null;
+      return tester.widget<ClipRRect>(clips.first).borderRadius;
+    }
+
+    const corners = AppSurfaces.panelRadius;
+    expect(
+      clipOf('tx-0-0'),
+      BorderRadius.only(topLeft: corners.topLeft, topRight: corners.topRight),
+    );
+    expect(clipOf('tx-0-1'), isNull);
+    expect(
+      clipOf('swap-0-2'),
+      BorderRadius.only(
+        bottomLeft: corners.bottomLeft,
+        bottomRight: corners.bottomRight,
+      ),
+    );
+  });
+
   testWidgets('the rows read the tone of the glass', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
