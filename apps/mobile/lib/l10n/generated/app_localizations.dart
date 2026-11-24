@@ -8533,8 +8533,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier1_value.
   ///
   /// In pt, this message translates to:
-  /// **'R\$ 2,00 fixo *'**
-  String get pix_fee_tier1_value;
+  /// **'R\$ {amount} fixo *'**
+  String pix_fee_tier1_value(String amount);
 
   /// No description provided for @pix_fee_tier2_range.
   ///
@@ -8545,8 +8545,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier2_value.
   ///
   /// In pt, this message translates to:
-  /// **'3,5%'**
-  String get pix_fee_tier2_value;
+  /// **'{rate}%'**
+  String pix_fee_tier2_value(String rate);
 
   /// No description provided for @pix_fee_tier3_range.
   ///
@@ -8557,8 +8557,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_fee_tier3_value.
   ///
   /// In pt, this message translates to:
-  /// **'3% *'**
-  String get pix_fee_tier3_value;
+  /// **'{rate}% *'**
+  String pix_fee_tier3_value(String rate);
 
   /// No description provided for @pix_fee_footnote_discount.
   ///

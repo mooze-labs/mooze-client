@@ -2169,11 +2169,32 @@
   "pix_fee_conversion_title": "Taxas de conversão",
   "pix_fee_discount_active_short": "Desconto ativo",
   "pix_fee_tier1_range": "R$ 20 a R$ 55",
-  "pix_fee_tier1_value": "R$ 2,00 fixo *",
+  "pix_fee_tier1_value": "R$ {amount} fixo *",
+  "@pix_fee_tier1_value": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier2_range": "R$ 55 a R$ 499",
-  "pix_fee_tier2_value": "3,5%",
+  "pix_fee_tier2_value": "{rate}%",
+  "@pix_fee_tier2_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_tier3_range": "R$ 500 a R$ 3.000",
-  "pix_fee_tier3_value": "3% *",
+  "pix_fee_tier3_value": "{rate}% *",
+  "@pix_fee_tier3_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
   "pix_fee_footnote_discount": "* 15% de desconto para usuários com código de indicação.",
   "pix_fee_footnote_network": "* Taxas de rede/spread variável por conta do usuário.",
   "pix_fee_discount_chip_15": "−15%",

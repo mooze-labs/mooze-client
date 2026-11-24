@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFeeDto;
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/deposit_amount_provider.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/fee_rate_provider.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/referral_provider.dart';
-import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
+import 'package:mooze_mobile/features/pix/shared/presentation/pix_fee_rate_text.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -14,45 +17,64 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 // Fee tier data
 // ---------------------------------------------------------------------------
 
-typedef _FeeTier = ({String range, String fee, double min, double max});
+typedef _FeeTier = ({String range, String fee});
 
-// Numeric boundaries are locale-independent; range/fee labels are pulled
-// from AppLocalizations at build time so they can be translated.
-const _tierBounds = <({double min, double max})>[
-  (min: 20, max: 55),
-  (min: 55, max: 500),
-  (min: 500, max: 3000),
-];
+/// A deposit inside each tier, in cents: the row shows the fee mooze-core
+/// gives it, like the fee screen. The ranges stay written: the core does not
+/// give its tier bounds.
+const _tierDepositsInCents = <int>[3000, 49900, 300000];
 
-List<_FeeTier> _localizedTiers(AppLocalizations t) => [
-  (
-    range: t.pix_fee_tier1_range,
-    fee: t.pix_fee_tier1_value,
-    min: _tierBounds[0].min,
-    max: _tierBounds[0].max,
-  ),
-  (
-    range: t.pix_fee_tier2_range,
-    fee: t.pix_fee_tier2_value,
-    min: _tierBounds[1].min,
-    max: _tierBounds[1].max,
-  ),
-  (
-    range: t.pix_fee_tier3_range,
-    fee: t.pix_fee_tier3_value,
-    min: _tierBounds[2].min,
-    max: _tierBounds[2].max,
-  ),
-];
+/// Shown in place of a fee when mooze-core fails to give it.
+const String _unavailable = 'N/A';
 
-/// The fee tier of [amountInCents], or -1 for no amount, and whether it pays
-/// the fixed fees. The tier rules run in mooze-core.
-({int activeTier, bool isFixedFee}) _feeTier(int amountInCents) {
-  final fee = CoreSyncHelpers.instance.pixFee(
-    amountInCents: amountInCents,
-    hasReferral: false,
-  );
-  return (activeTier: fee.activeTier ?? -1, isFixedFee: fee.fixedFee);
+/// The fees mooze-core gives a deposit of [amountInCents] with no referral,
+/// or null when it fails.
+PixFeeDto? _watchFee(WidgetRef ref, int amountInCents) =>
+    ref
+        .watch(
+          pixFeeQuoteProvider((
+            amountInCents: amountInCents,
+            hasReferral: false,
+          )),
+        )
+        .valueOrNull;
+
+/// The tiers with the fees of mooze-core. Reais and rates keep the Brazilian
+/// format in every language, like the amounts of the deposit screens.
+List<_FeeTier> _localizedTiers(AppLocalizations t, WidgetRef ref) {
+  final fixed = _watchFee(ref, _tierDepositsInCents[0]);
+  String? rate(int tier) {
+    final percent = _watchFee(ref, _tierDepositsInCents[tier])?.feeRatePercent;
+    return percent == null ? null : pixFeeRateText(percent);
+  }
+
+  final middleRate = rate(1);
+  final topRate = rate(2);
+  return [
+    (
+      range: t.pix_fee_tier1_range,
+      fee:
+          fixed == null
+              ? _unavailable
+              : t.pix_fee_tier1_value(
+                MoneyParser.formatCents(
+                  (fixed.moozeFeeCents + fixed.processorFeeCents).toInt(),
+                  locale: MoneyLocale.ptBr,
+                ),
+              ),
+    ),
+    (
+      range: t.pix_fee_tier2_range,
+      fee:
+          middleRate == null
+              ? _unavailable
+              : t.pix_fee_tier2_value(middleRate),
+    ),
+    (
+      range: t.pix_fee_tier3_range,
+      fee: topRate == null ? _unavailable : t.pix_fee_tier3_value(topRate),
+    ),
+  ];
 }
 
 const _discountColor = Color(0xFF2A9D6B);
@@ -82,10 +104,12 @@ class _PixFeeInfoCardState extends ConsumerState<PixFeeInfoCard> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final depositAmount = ref.watch(depositAmountProvider);
-    final (:activeTier, :isFixedFee) = _feeTier(depositAmount);
+    // The tier rules run in mooze-core. No amount, or no fee, has no tier.
+    final fee = _watchFee(ref, depositAmount);
+    final activeTier = fee?.activeTier ?? -1;
     final hasReferral = ref.watch(hasReferralProvider).valueOrNull == true;
     // Discount only applies to percentage-based tiers, not the fixed-fee tier.
-    final hasDiscount = hasReferral && !isFixedFee;
+    final hasDiscount = hasReferral && fee != null && !fee.fixedFee;
 
     final expanded = _userExpanded ?? (activeTier == -1);
     final hasCollapsedContent = activeTier != -1;
@@ -169,7 +193,7 @@ class _PixFeeInfoCardState extends ConsumerState<PixFeeInfoCard> {
     bool hasDiscount,
   ) {
     final t = AppLocalizations.of(context);
-    final tiers = _localizedTiers(t);
+    final tiers = _localizedTiers(t, ref);
     return [
       Divider(
         height: 1,
@@ -223,7 +247,7 @@ class _PixFeeInfoCardState extends ConsumerState<PixFeeInfoCard> {
     bool hasDiscount,
   ) {
     final t = AppLocalizations.of(context);
-    final tiers = _localizedTiers(t);
+    final tiers = _localizedTiers(t, ref);
     return [
       Divider(
         height: 1,

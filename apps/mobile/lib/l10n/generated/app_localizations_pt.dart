@@ -4793,19 +4793,25 @@ class AppLocalizationsPt extends AppLocalizations {
   String get pix_fee_tier1_range => 'R\$ 20 a R\$ 55';
 
   @override
-  String get pix_fee_tier1_value => 'R\$ 2,00 fixo *';
+  String pix_fee_tier1_value(String amount) {
+    return 'R\$ $amount fixo *';
+  }
 
   @override
   String get pix_fee_tier2_range => 'R\$ 55 a R\$ 499';
 
   @override
-  String get pix_fee_tier2_value => '3,5%';
+  String pix_fee_tier2_value(String rate) {
+    return '$rate%';
+  }
 
   @override
   String get pix_fee_tier3_range => 'R\$ 500 a R\$ 3.000';
 
   @override
-  String get pix_fee_tier3_value => '3% *';
+  String pix_fee_tier3_value(String rate) {
+    return '$rate% *';
+  }
 
   @override
   String get pix_fee_footnote_discount =>
