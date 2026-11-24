@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
-import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/domain/entities/wallet_credentials.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/usecase_providers.dart';
 import 'package:mooze_mobile/shared/key_management/providers/mnemonic_provider.dart';
@@ -136,7 +136,7 @@ class NodeSettingsController extends AsyncNotifier<NodeSettingsState> {
           await sync.reconnect(
             credentials: WalletCredentials(
               mnemonic: mnemonic,
-              network: AppNetwork.mainnet,
+              network: ref.read(appNetworkProvider),
             ),
           );
         }

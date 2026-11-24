@@ -78,8 +78,23 @@ class Env {
   static const _moozeNetwork = 'MOOZE_NETWORK';
 
   /// The older name of [_moozeNetwork], still in the launch configurations.
+  /// It never picks the network: the "Development" launch sets it to
+  /// testnet and has always run on mainnet. A release build still refuses
+  /// it when it names another network.
   static const _blockchainNetworkType = 'BLOCKCHAIN_NETWORK_TYPE';
   static const _networkDefineNames = [_moozeNetwork, _blockchainNetworkType];
+
+  /// The network of this build, as a constant, so that the Liquid asset ids
+  /// can follow it and stay constants (`liquid_asset_ids.dart`). It is
+  /// [network] of [current], by the same rule: `MOOZE_NETWORK` names it
+  /// exactly, outside release only.
+  static const AppNetwork buildNetwork = kReleaseMode
+      ? AppNetwork.mainnet
+      : String.fromEnvironment(_moozeNetwork) == 'testnet'
+      ? AppNetwork.testnet
+      : String.fromEnvironment(_moozeNetwork) == 'regtest'
+      ? AppNetwork.regtest
+      : AppNetwork.mainnet;
 
   static const Map<String, String> _buildDefines = {
     _backendApiUrl: String.fromEnvironment(_backendApiUrl),
@@ -182,11 +197,32 @@ class Env {
   /// The Mooze backend of this build.
   String get backendApiUrl => backendApiUrlOverride ?? defaultBackendApiUrl;
 
-  /// The network the app runs on: mainnet only. The test-network build
-  /// flavor plugs in here, from [networkDefines] and outside release only;
-  /// until then a define that asks for another network is not honoured, and
-  /// a release build refuses it.
-  AppNetwork get network => AppNetwork.mainnet;
+  /// The network the app runs on. Outside release, `MOOZE_NETWORK` picks
+  /// `testnet` or `regtest` for the test-network build (README, "Test
+  /// network"). A release build runs on mainnet whatever the defines say,
+  /// and refuses to start when one names another network. A name that is
+  /// not a network leaves mainnet, and [networkProblem] tells it.
+  AppNetwork get network {
+    if (release) return AppNetwork.mainnet;
+    final name = networkDefines[_moozeNetwork];
+    return name == null
+        ? AppNetwork.mainnet
+        : AppNetwork.values.asNameMap()[name] ?? AppNetwork.mainnet;
+  }
+
+  /// Why `MOOZE_NETWORK` cannot be honoured outside release: it is not the
+  /// exact name of a network. Null when it can, or is not set, and in
+  /// release, where [releaseProblems] rules. A debug run that would
+  /// otherwise fall back to mainnet does not start (`TestNetworkGuard`).
+  String? get networkProblem {
+    final name = networkDefines[_moozeNetwork];
+    if (release ||
+        name == null ||
+        AppNetwork.values.asNameMap().containsKey(name)) {
+      return null;
+    }
+    return '$_moozeNetwork: not a network; use mainnet, testnet or regtest';
+  }
 
   /// Why a release build must not run with this configuration; empty when
   /// it may. Never quotes a key, and of a URL only its scheme and host.

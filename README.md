@@ -136,6 +136,7 @@ Debug Android builds also compile the core for the x86 emulators, so they take l
 - `dev.json`: the backend in the local container, `http://localhost:3000`. Payment links still go to `pay.mooze.app`.
 - `staging.json`: placeholders ending in `.invalid` until the staging URLs are known.
 - `production.json`: `api.mooze.app` and `pay.mooze.app`, the same as a build with no file.
+- `testnet.json` and `regtest.json`: the test network (see below).
 
 ```bash
 fvm flutter run --dart-define-from-file=config/env/dev.json
@@ -150,6 +151,28 @@ Release builds, TestFlight included, use production data and accept only `produc
 The files hold no keys. The SideSwap key keeps its default in `env.dart` unless you pass `--dart-define=SIDESWAP_API_KEY=<key>`, and the PostHog token comes from `config/posthog.production.json`.
 
 `localhost` is the computer only for the iOS Simulator. On an Android emulator, run `adb reverse tcp:3000 tcp:3000` (it also works for a device on USB) or add `--dart-define=BACKEND_API_URL=http://10.0.2.2:3000`. On a device over Wi-Fi, use `http://<computer IP>:3000`, with the container listening on all interfaces. A `--dart-define` takes precedence over the file.
+
+### Test network
+
+`config/env/testnet.json` and `config/env/regtest.json` set `MOOZE_NETWORK`, which runs the app on the Bitcoin and Liquid test networks: coins of no value, for trying sends, receives and swaps end to end. The test app installs beside the production app as **Mooze Dev** (`com.mooze.mooze.dev` on Android, `com.moozelabs.mooze.dev` on iOS) and shares no data, Keychain or Keystore with it.
+
+```bash
+# Android: the define alone makes the test app.
+fvm flutter run --dart-define-from-file=config/env/testnet.json
+# iOS: the dev scheme makes the test app.
+fvm flutter run --flavor dev --dart-define-from-file=config/env/testnet.json
+```
+
+- Only `MOOZE_NETWORK` picks the network, and only outside release (debug and profile). A release build with it exits at start. The older `BLOCKCHAIN_NETWORK_TYPE` never picks it: the "Development" launch configuration still runs on mainnet.
+- A test network runs only in the test app: on iOS, a build without `--flavor dev` stops at start and says so, before it opens the Keychain of the production app. An unknown `MOOZE_NETWORK` value stops it too.
+- Every screen shows a `TESTNET` (or `REGTEST`) ribbon.
+- The core takes its Electrum servers, address formats and SideSwap endpoint (`wss://api-testnet.sideswap.io`) from the network. The send form accepts only addresses of that network.
+- Pix stays closed: it moves real reais and no staging backend exists yet. Bitcoin ↔ Liquid conversions are closed too: SideSwap runs no pegs on its testnet. Asset swaps (L-BTC ↔ USDt) work.
+- Regtest has no SideSwap and no public servers. The core points both chains at `tcp://127.0.0.1:60401` by default, so set the Bitcoin and Liquid node URLs in the app settings to your local Electrum servers. On an Android emulator, forward their ports with `adb reverse`.
+- The test suite runs on mainnet. To check a test-network build end to end, run its tests with the define:
+  ```bash
+  fvm flutter test --dart-define=MOOZE_NETWORK=testnet test/app/network/test_network_build_test.dart test/domain/entities/liquid_asset_ids_test.dart
+  ```
 
 ## Working on the Rust core
 

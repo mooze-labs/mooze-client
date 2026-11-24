@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/app/env_guard.dart';
 import 'package:mooze_mobile/database/database.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/log_config.dart';
 
@@ -160,4 +161,31 @@ void main() {
 
     expect(env.backendApiUrl, 'http://localhost:3000');
   });
+
+  // The test-network files name only the network: the servers stay the
+  // defaults, and the Android build reads the same define for its app id.
+  for (final network in [AppNetwork.testnet, AppNetwork.regtest]) {
+    group(network.name, () {
+      final defines = _environment(network.name);
+
+      test('sets the network alone', () {
+        expect(defines, {'MOOZE_NETWORK': network.name});
+      });
+
+      test('runs on its network in debug and profile', () {
+        final env = Env.fromDefines(defines, release: false);
+
+        expect(env.network, network);
+        expect(env.networkProblem, isNull);
+        expect(env.backendApiUrl, Env.defaultBackendApiUrl);
+      });
+
+      test('is refused in release', () async {
+        await expectLater(guard(defines, release: true).check(), refused);
+
+        expect(exits, [EnvGuard.exitCode]);
+        expect(logger.criticals.single, contains('MOOZE_NETWORK'));
+      });
+    });
+  }
 }

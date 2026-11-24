@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/features/swap/data/models.dart';
 import 'package:mooze_mobile/features/swap/data/services/swap_onboarding_service.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
@@ -95,9 +96,13 @@ void main() {
   /// take that long.
   Completer<void>? limitsHold;
 
+  /// How many times the screen asked for the peg limits.
+  late int limitsAsked;
+
   setUp(() {
     peg = FakePegOrchestrator();
     limitsHold = null;
+    limitsAsked = 0;
     SharedPreferences.setMockInitialValues({
       // The BTC / L-BTC warning was already seen.
       SwapOnboardingService.btcLbtcSwapWarningKey: true,
@@ -125,6 +130,7 @@ void main() {
           swapRepositoryProvider.overrideWith((ref) async => _NoMarkets()),
           pegOrchestratorProvider.overrideWithValue(peg),
           pegLimitsProvider.overrideWith((ref) async {
+            limitsAsked++;
             await limitsHold?.future;
             return testPegLimits;
           }),
@@ -441,6 +447,61 @@ void main() {
       );
       // 2 sat/vB × 100 vB plus 30, on the screen and on the sheet.
       expect(find.text('230 sats'), findsOneWidget);
+    });
+  });
+
+  group('on a test network', () {
+    for (final network in [AppNetwork.testnet, AppNetwork.regtest]) {
+      testWidgets('${network.name}: a peg-in says conversions are closed '
+          'there, keeps Swap off and asks SideSwap nothing', (tester) async {
+        await open(
+          tester,
+          widthPt: 600,
+          overrides: [appNetworkProvider.overrideWithValue(network)],
+        );
+        await pegIn(tester);
+
+        // Said at once, before any amount.
+        expect(find.text(t.swap_peg_unavailable_test_network), findsOneWidget);
+        await type(tester, '30000');
+
+        expect(find.text(t.swap_peg_unavailable_test_network), findsOneWidget);
+        expect(swapEnabled(tester), isFalse);
+        expect(peg.quotes, isEmpty);
+        expect(limitsAsked, 0);
+        await tester.tap(swapButton, warnIfMissed: false);
+        await settle(tester);
+        expect(find.text('Confirmar Swap'), findsNothing);
+        expect(peg.executions, 0);
+      });
+    }
+
+    testWidgets('a peg-out and Max are closed too', (tester) async {
+      peg = FakePegOrchestrator(liquidBalanceSat: 50000);
+      await open(
+        tester,
+        widthPt: 600,
+        overrides: [appNetworkProvider.overrideWithValue(AppNetwork.testnet)],
+      );
+      await pegOut(tester);
+      await tapMax(tester);
+
+      expect(find.text(t.swap_peg_unavailable_test_network), findsOneWidget);
+      expect(swapEnabled(tester), isFalse);
+      expect(peg.quotes, isEmpty);
+      expect(limitsAsked, 0);
+    });
+
+    testWidgets('mainnet keeps pegs open and never shows the notice', (
+      tester,
+    ) async {
+      await open(tester, widthPt: 600);
+      await pegIn(tester);
+      await type(tester, '30000');
+
+      expect(find.text(t.swap_peg_unavailable_test_network), findsNothing);
+      expect(swapEnabled(tester), isTrue);
+      expect(peg.quotes, isNotEmpty);
     });
   });
 

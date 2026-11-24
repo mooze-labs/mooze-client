@@ -47,6 +47,17 @@ class PixGate extends ConsumerWidget {
   }
 }
 
+/// The title of the notice that Pix is closed: on this device, or on the
+/// test network.
+String _title(AppLocalizations t, PixAccess access) => access.testNetwork
+    ? t.pix_unavailable_test_network_title
+    : t.pix_unavailable_title;
+
+/// Why Pix is closed, and that the rest of the wallet works.
+String _body(AppLocalizations t, PixAccess access) => access.testNetwork
+    ? t.pix_unavailable_test_network_body
+    : t.pix_unavailable_body;
+
 /// Tells that Pix is closed on this device, why, and that the rest of the
 /// wallet works. Takes the place of a Pix screen (see [PixGate]).
 class PixUnavailableScreen extends StatelessWidget {
@@ -74,11 +85,13 @@ class PixUnavailableScreen extends StatelessWidget {
                       child: SingleChildScrollView(
                         child: PixStatusView(
                           kind: PixStatusKind.warning,
-                          title: t.pix_unavailable_title,
-                          message: t.pix_unavailable_body,
-                          child: DeviceIntegrityReasons(
-                            issues: access.blockedBy,
-                          ),
+                          title: _title(t, access),
+                          message: _body(t, access),
+                          child: access.testNetwork
+                              ? null
+                              : DeviceIntegrityReasons(
+                                  issues: access.blockedBy,
+                                ),
                         ),
                       ),
                     ),
@@ -123,7 +136,7 @@ class PixUnavailableSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GlassSheetHeader(
-            title: t.pix_unavailable_title,
+            title: _title(t, access),
             leading: GlassSheetBadge(
               icon: PixIcons.shieldAlert,
               color: context.appColors.warning,
@@ -136,10 +149,12 @@ class PixUnavailableSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DeviceIntegrityReasons(issues: access.blockedBy),
-                  const SizedBox(height: 16),
+                  if (!access.testNetwork) ...[
+                    DeviceIntegrityReasons(issues: access.blockedBy),
+                    const SizedBox(height: 16),
+                  ],
                   Text(
-                    t.pix_unavailable_body,
+                    _body(t, access),
                     style: context.textTheme.bodyMedium?.copyWith(
                       color: context.colors.textSecondary,
                       height: 1.45,

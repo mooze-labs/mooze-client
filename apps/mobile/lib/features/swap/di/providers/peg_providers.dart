@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/swap_audit_repository_provider.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 
@@ -9,6 +10,14 @@ import '../../domain/entities/peg.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../../domain/usecases/peg_tracker.dart';
 import 'swap_repository_provider.dart';
+
+/// Whether pegs run on the network of the app: on mainnet only. SideSwap
+/// runs no pegs on its testnet (a peg-in fails, a peg-out is "disabled on
+/// testnet"), and no SideSwap at all on regtest. The swap screen says so
+/// and asks SideSwap nothing.
+final pegsAvailableProvider = Provider<bool>(
+  (ref) => !ref.watch(appNetworkProvider).isTest,
+);
 
 /// Drives a peg from quote through funding, scoped to the active wallet.
 final pegOrchestratorProvider = Provider<PegOrchestrator>((ref) {

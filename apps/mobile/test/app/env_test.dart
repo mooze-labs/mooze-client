@@ -117,15 +117,54 @@ void main() {
       expect(env.networkDefines, isEmpty);
       expect(env.releaseProblems, isEmpty);
     });
+  });
 
-    test('a network define is not honoured yet: the app stays on mainnet', () {
-      for (final release in [false, true]) {
+  group('the network', () {
+    test('outside release, MOOZE_NETWORK picks a test network', () {
+      for (final network in AppNetwork.values) {
         final env = Env.fromDefines({
-          'MOOZE_NETWORK': 'testnet',
-          'BLOCKCHAIN_NETWORK_TYPE': 'regtest',
-        }, release: release);
-        expect(env.network, AppNetwork.mainnet);
+          'MOOZE_NETWORK': network.name,
+        }, release: false);
+        expect(env.network, network);
+        expect(env.networkProblem, isNull);
       }
+    });
+
+    test('a release build runs on mainnet whatever MOOZE_NETWORK says', () {
+      for (final name in ['testnet', 'regtest', 'signet']) {
+        final env = _release({'MOOZE_NETWORK': name});
+        expect(env.network, AppNetwork.mainnet, reason: name);
+        expect(env.networkProblem, isNull, reason: name);
+      }
+    });
+
+    test('the older BLOCKCHAIN_NETWORK_TYPE never picks it: the '
+        '"Development" launch stays on mainnet', () {
+      final env = Env.fromDefines({
+        'BLOCKCHAIN_NETWORK_TYPE': 'testnet',
+      }, release: false);
+      expect(env.network, AppNetwork.mainnet);
+      expect(env.networkProblem, isNull);
+      // MOOZE_NETWORK wins next to it.
+      expect(
+        Env.fromDefines({
+          'MOOZE_NETWORK': 'regtest',
+          'BLOCKCHAIN_NETWORK_TYPE': 'testnet',
+        }, release: false).network,
+        AppNetwork.regtest,
+      );
+    });
+
+    test('a name that is not a network leaves mainnet, and says so', () {
+      for (final name in ['TESTNET', 'test', ' testnet', 'signet']) {
+        final env = Env.fromDefines({'MOOZE_NETWORK': name}, release: false);
+        expect(env.network, AppNetwork.mainnet, reason: name);
+        expect(env.networkProblem, contains('MOOZE_NETWORK'), reason: name);
+      }
+    });
+
+    test('the network of this run is the constant of the build', () {
+      expect(Env.current.network, Env.buildNetwork);
     });
   });
 

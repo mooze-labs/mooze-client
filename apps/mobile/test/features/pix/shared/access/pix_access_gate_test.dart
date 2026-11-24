@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' as v2;
+import 'package:mooze_mobile/app/network/app_network.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal_record.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/providers/pix_hub_providers.dart';
@@ -25,6 +27,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/session_manager_service_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/security/device_integrity.dart';
+import 'package:mooze_mobile/shared/security/device_integrity_warning.dart';
 import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
 
 import '../../../../shared/fake_core_sync_helpers.dart';
@@ -113,6 +116,7 @@ void main() {
     required DeviceIntegrityCheck check,
     List<String>? touched,
     Locale locale = const Locale('pt'),
+    AppNetwork network = AppNetwork.mainnet,
   }) async {
     final app = await pumpApp(
       tester,
@@ -122,6 +126,7 @@ void main() {
       locale: locale,
       overrides: [
         deviceCheckOverride(check),
+        appNetworkProvider.overrideWithValue(network),
         if (touched != null) ..._tripwires(touched),
       ],
     );
@@ -179,6 +184,31 @@ void main() {
         variant: TargetPlatformVariant.only(device.platform),
       );
     }
+
+    testWidgets('a test-network build says Pix is closed on the test network '
+        'in place of each screen, on a clean device, and no request leaves', (
+      tester,
+    ) async {
+      for (final path in _gatedPaths) {
+        final touched = <String>[];
+        final app = await openRoute(
+          tester,
+          path,
+          check: fakeDeviceCheck(),
+          touched: touched,
+          network: AppNetwork.testnet,
+        );
+
+        expect(find.byType(PixUnavailableScreen), findsOneWidget, reason: path);
+        expect(find.text(t.pix_unavailable_test_network_title), findsOneWidget);
+        expect(find.text(t.pix_unavailable_test_network_body), findsOneWidget);
+        // Not the device notice: this device is fine.
+        expect(find.text(t.pix_unavailable_title), findsNothing);
+        expect(find.byType(DeviceIntegrityReasons), findsNothing);
+        expect(touched, isEmpty, reason: path);
+        await app.close(tester);
+      }
+    });
 
     testWidgets('the fee table stays open on a rooted device: it only '
         'informs', (tester) async {
@@ -368,6 +398,7 @@ void main() {
       WidgetTester tester,
       DeviceIntegrityCheck check, {
       Locale locale = const Locale('pt'),
+      AppNetwork network = AppNetwork.mainnet,
     }) async {
       final answers = <bool>[];
       final app = await pumpApp(
@@ -384,12 +415,35 @@ void main() {
             ),
           ),
         ),
-        overrides: [deviceCheckOverride(check)],
+        overrides: [
+          deviceCheckOverride(check),
+          appNetworkProvider.overrideWithValue(network),
+        ],
       );
       await tester.tap(find.text('charge'));
       await app.settle(tester);
       return (app, answers);
     }
+
+    testWidgets('a test-network build shows the sheet of the test network, '
+        'and the flow stops', (tester) async {
+      final (app, answers) = await openButton(
+        tester,
+        fakeDeviceCheck(),
+        network: AppNetwork.regtest,
+      );
+
+      expect(find.byType(PixUnavailableSheet), findsOneWidget);
+      expect(find.text(t.pix_unavailable_test_network_title), findsOneWidget);
+      expect(find.text(t.pix_unavailable_test_network_body), findsOneWidget);
+      expect(find.byType(DeviceIntegrityReasons), findsNothing);
+
+      await tester.tap(find.text(t.common_understood));
+      await app.settle(tester);
+
+      expect(answers, [false]);
+      await app.close(tester);
+    });
 
     for (final device in closedDevices) {
       testWidgets(

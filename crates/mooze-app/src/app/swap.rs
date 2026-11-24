@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use mooze_core::peg::{KvPegStore, PegError, PegOrchestrator, PegRepository};
 use mooze_core::ports::Clock;
-use mooze_core::sideswap::protocol::SIDESWAP_API_URL;
+use mooze_core::sideswap::protocol::sideswap_default_url;
 use mooze_core::sideswap::swap::StartQuoteOutcome;
 use mooze_core::sideswap::{SideSwapClient, SwapService};
 
@@ -58,15 +58,22 @@ fn peg_app_error(e: PegError) -> AppError {
 
 impl<P: Platform> App<P> {
     /// Opens the SideSwap connection and logs in. `url` `None` uses the
-    /// default endpoint. No-op when connected.
+    /// endpoint of the network of the app; regtest has none, so it needs a
+    /// `url`. No-op when connected.
     pub async fn sideswap_connect(&self, api_key: String, url: Option<String>) -> Result<()> {
         let inner = &self.inner;
         let mut guard = inner.sideswap.lock().await;
         if let Some(swap) = guard.as_mut() {
             return Ok(swap.client_mut().connect().await?);
         }
+        let url = match url {
+            Some(url) => url,
+            None => sideswap_default_url(inner.network)
+                .ok_or_else(|| AppError::invalid_state("sideswap has no endpoint on regtest; pass a url"))?
+                .to_owned(),
+        };
         let client = SideSwapClient::new(inner.platform.ws(), api_key)
-            .with_url(url.unwrap_or_else(|| SIDESWAP_API_URL.to_owned()))
+            .with_url(url)
             .with_clock(Arc::new(inner.platform.clock()));
         let mut swap = SwapService::new(client, LiquidPort::new(inner), Arc::new(inner.platform.clock()));
         swap.client_mut().connect().await?;
@@ -316,6 +323,7 @@ mod tests {
     use super::*;
     use crate::events::{AppEvent, EventSink};
     use crate::testing::{test_config, TestPlatform, ABANDON};
+    use mooze_core::domain::ChainId;
     use mooze_core::testing::{block_on, MockWs, TestExecutor};
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
@@ -367,6 +375,51 @@ mod tests {
             exec.run_until_stalled();
             elapsed += 500;
         }
+    }
+
+    /// The SideSwap endpoint a connect without a `url` reaches, on `network`.
+    fn connected_url(network: NetworkDto, url: Option<&str>) -> Result<Vec<String>> {
+        let (plat, _exec) = TestPlatform::new();
+        let ws = MockWs::new(replies);
+        let plat = plat.with_ws(ws.clone());
+        let app = block_on(App::open(AppConfig { network, ..test_config() }, plat)).unwrap();
+        block_on(app.sideswap_connect("key".into(), url.map(str::to_owned)))?;
+        Ok(ws.urls())
+    }
+
+    #[test]
+    fn the_core_reaches_the_sideswap_of_its_network() {
+        assert_eq!(connected_url(NetworkDto::Mainnet, None).unwrap(), ["wss://api.sideswap.io/json-rpc-ws"]);
+        assert_eq!(connected_url(NetworkDto::Testnet, None).unwrap(), ["wss://api-testnet.sideswap.io/json-rpc-ws"]);
+        // A host may still name its own endpoint.
+        assert_eq!(connected_url(NetworkDto::Testnet, Some("wss://local/ws")).unwrap(), ["wss://local/ws"]);
+    }
+
+    #[test]
+    fn a_testnet_app_takes_the_servers_and_addresses_of_testnet() {
+        let (plat, _exec) = TestPlatform::new();
+        let config = AppConfig { network: NetworkDto::Testnet, ..test_config() };
+        let app = block_on(App::open(config, plat)).unwrap();
+        let endpoints = &app.inner.endpoints;
+        assert_eq!(
+            endpoints.endpoints(ChainId::Bitcoin),
+            ["https://blockstream.info/testnet/api", "https://mempool.space/testnet/api"]
+        );
+        assert_eq!(endpoints.current(ChainId::Liquid).unwrap(), "https://blockstream.info/liquidtestnet/api");
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        let btc = block_on(app.bitcoin_receive_address(None)).unwrap().address.unwrap();
+        let lq = block_on(app.liquid_receive_address(None, None)).unwrap().address.unwrap();
+        assert!(btc.starts_with("tb1q"), "{btc}");
+        assert!(lq.contains("tlq1"), "{lq}");
+    }
+
+    #[test]
+    fn regtest_has_no_sideswap_unless_the_host_names_one() {
+        let err = connected_url(NetworkDto::Regtest, None).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidState);
+        assert!(err.message.contains("regtest"), "{}", err.message);
+        assert_eq!(connected_url(NetworkDto::Regtest, Some("ws://127.0.0.1:1/ws")).unwrap(), ["ws://127.0.0.1:1/ws"]);
     }
 
     #[test]

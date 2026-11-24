@@ -956,6 +956,7 @@
       }
     }
   },
+  "swap_peg_unavailable_test_network": "Conversões entre Bitcoin e Liquid não estão disponíveis na rede de teste: a SideSwap não as oferece lá.",
   "swap_min_amount_sats": "Quantidade mínima é {sats} sats",
   "@swap_min_amount_sats": {
     "placeholders": {
@@ -2109,6 +2110,8 @@
   "pix_unavailable_title": "Pix indisponível neste aparelho",
   "pix_unavailable_body": "Por segurança, o Pix não funciona em aparelhos com root ou jailbreak, nem em emuladores. O restante da carteira continua funcionando: saldos, envios, recebimentos, swaps e conversões.",
   "pix_unavailable_action": "Ir para a carteira",
+  "pix_unavailable_test_network_title": "Pix indisponível na rede de teste",
+  "pix_unavailable_test_network_body": "Este app de teste usa uma rede de teste, com moedas sem valor, e o Pix movimenta reais de verdade. O restante da carteira continua funcionando: saldos, envios, recebimentos e swaps.",
   "status_island_sync": "Sync",
   "status_island_sync_error": "Erro",
   "pin_create_title": "Criar PIN",

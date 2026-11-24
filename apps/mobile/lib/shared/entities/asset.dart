@@ -1,10 +1,10 @@
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/domain/entities/liquid_asset_ids.dart';
 
 const btcAssetId = 'btc-native-blockchain';
-const lbtcAssetId =
-    '6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d';
-const usdtAssetId =
-    'ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2';
+// L-BTC and USDt of the network of the build: mainnet in every release.
+const lbtcAssetId = buildLbtcAssetId;
+const usdtAssetId = buildUsdtAssetId;
 const depixAssetId =
     '02f22f8d9c76ab41661a2729e4752e2c5d1a263012141b86ea98af5472df5189';
 
