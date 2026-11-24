@@ -137,15 +137,20 @@ int _maxDifference(Uint8List a, Uint8List b) {
   return max;
 }
 
-/// The difference allowed between the two renders, in color levels.
+/// The difference allowed between the two renders of short days, in color
+/// levels.
 ///
 /// The column draws all the rows of a panel in one layer, the sliver draws
 /// each row in its own layer: the engine can rasterize the same icon a few
-/// levels apart in each. The estimated ends of a panel taller than the
-/// screen move its soft gradients by one level at most. A change of the
-/// look, such as a missing rim, a shifted row or another glass tone, is
-/// tens of levels.
+/// levels apart in each. A change of the look, such as a missing rim, a
+/// shifted row or another glass tone, is tens of levels.
 const _rasterNoise = 8;
+
+/// The difference allowed in a panel taller than the screen, in color
+/// levels: its ends are estimated, which moves its soft gradients by one
+/// level at most. Its top at the first built row, for example, moves them
+/// by three or four.
+const _estimateNoise = 1;
 
 void main() {
   setUp(() {
@@ -211,7 +216,10 @@ void main() {
         for (final end in ['tx-0-0', 'tx-0-29']) {
           expect(find.byKey(ValueKey(end), skipOffstage: false), findsNothing);
         }
-        expect(_maxDifference(before, after), lessThanOrEqualTo(_rasterNoise));
+        expect(
+          _maxDifference(before, after),
+          lessThanOrEqualTo(_estimateNoise),
+        );
       });
     }
   });
