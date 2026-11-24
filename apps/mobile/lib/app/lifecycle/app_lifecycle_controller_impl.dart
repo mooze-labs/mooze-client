@@ -22,6 +22,7 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
     required this.deleteWallet,
     required this.logger,
     required this.clock,
+    this.awaitingWalletChoice = _noChoicePending,
   });
 
   final BootOrchestrator boot;
@@ -29,6 +30,13 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
   final DeleteWalletUseCase deleteWallet;
   final StructuredLogger logger;
   final Clock clock;
+
+  /// True while the recovery phrase in the Keychain may be an earlier
+  /// installation's and the user has not chosen to use it. Read at each
+  /// start.
+  final bool Function() awaitingWalletChoice;
+
+  static bool _noChoicePending() => false;
 
   final ReplayValueStream<AppState> _state =
       ReplayValueStream<AppState>.seeded(AppState.uninitialized);
@@ -47,6 +55,15 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
 
   Future<Either<Failure, AppState>> _runStart() async {
     if (currentState.phase == AppPhase.ready) return Right(currentState);
+
+    // That wallet stays closed until the user chooses to use it: the boot
+    // would connect it, sync it and open its API session. Not a failure,
+    // so the sync supervisor does not retry it; the choice starts again.
+    if (awaitingWalletChoice()) {
+      logger.info('app.start.awaiting_wallet_choice', {});
+      _emit(currentState.copyWith(phase: AppPhase.awaitingWalletChoice));
+      return Right(currentState);
+    }
 
     _emit(currentState.copyWith(
       phase: AppPhase.booting,
