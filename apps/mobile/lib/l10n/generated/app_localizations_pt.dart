@@ -1863,6 +1863,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.';
 
   @override
+  String get peg_address_mismatch_body =>
+      'A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.';
 

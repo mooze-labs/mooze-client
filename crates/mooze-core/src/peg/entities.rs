@@ -230,6 +230,15 @@ impl PegServerLimits {
     }
 }
 
+/// An address of a peg order, as `peg_status` reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PegAddressField {
+    /// `addr_recv`: where SideSwap pays out.
+    Payout,
+    /// `addr`: where the wallet sends the deposit.
+    Deposit,
+}
+
 /// Failure taxonomy for peg operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PegError {
@@ -249,6 +258,13 @@ pub enum PegError {
     WalletBusy(String),
     /// A write may or may not have happened.
     UnknownOutcome { stage: String, detail: String, order_id: Option<String> },
+    /// The external payout address is not an address of the payout chain
+    /// on the app's network. No order was created.
+    InvalidPayoutAddress,
+    /// SideSwap reports the order with an address other than the payout
+    /// address asked for, or the deposit address it gave at creation.
+    /// Nothing was signed or sent; the order is dropped.
+    AddressMismatch { field: PegAddressField, expected: String, actual: String },
 }
 
 impl PegError {
@@ -264,6 +280,10 @@ impl PegError {
             PegError::WalletBusy(d) => d.clone(),
             PegError::UnknownOutcome { .. } => {
                 "Não foi possível confirmar a operação. Verifique o histórico antes de tentar novamente.".to_owned()
+            }
+            PegError::InvalidPayoutAddress => "Endereço de destino inválido para esta rede".to_owned(),
+            PegError::AddressMismatch { .. } => {
+                "A SideSwap informou outro endereço para esta ordem. Nada foi enviado.".to_owned()
             }
         }
     }
@@ -299,8 +319,12 @@ impl From<PegError> for Error {
     fn from(e: PegError) -> Self {
         let msg = e.message();
         match e {
-            PegError::BelowMinimum { .. } | PegError::InsufficientFunds(_) => Error::InvalidInput(msg),
-            PegError::ProviderRejected(_) | PegError::OrderNotFound(_) => Error::Protocol(msg),
+            PegError::BelowMinimum { .. } | PegError::InsufficientFunds(_) | PegError::InvalidPayoutAddress => {
+                Error::InvalidInput(msg)
+            }
+            PegError::ProviderRejected(_) | PegError::OrderNotFound(_) | PegError::AddressMismatch { .. } => {
+                Error::Protocol(msg)
+            }
             PegError::TransportFailure(_) => Error::Network(msg),
             PegError::WalletBusy(_) => Error::InvalidState(msg),
             PegError::UnknownOutcome { .. } => Error::Timeout(msg),

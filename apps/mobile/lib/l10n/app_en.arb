@@ -631,6 +631,7 @@
   "swap_close": "Close",
   "peg_unknown_title": "Conversion not confirmed yet",
   "peg_unknown_body": "We couldn't confirm whether the conversion's deposit went out. Don't convert again: we're checking the network.",
+  "peg_address_mismatch_body": "SideSwap reported a different address for this conversion. Nothing was sent. Try again later.",
   "wallet_send_all_info": "Sending all available funds. Fees will be deducted automatically from the total.",
   "wallet_send_destination_network": "Destination Network",
   "wallet_send_destination_address": "Destination Address",

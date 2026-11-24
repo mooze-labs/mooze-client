@@ -1853,6 +1853,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'We couldn\'t confirm whether the conversion\'s deposit went out. Don\'t convert again: we\'re checking the network.';
 
   @override
+  String get peg_address_mismatch_body =>
+      'SideSwap reported a different address for this conversion. Nothing was sent. Try again later.';
+
+  @override
   String get wallet_send_all_info =>
       'Sending all available funds. Fees will be deducted automatically from the total.';
 

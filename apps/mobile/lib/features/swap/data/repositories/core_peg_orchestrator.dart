@@ -143,6 +143,7 @@ PegError pegErrorFromCore(Object error) {
           stage: 'core',
           detail: error.message,
         ),
+      CoreErrorKind.pegAddressMismatch => const PegAddressMismatch(),
       _ => PegCoreFailure(error.message),
     };
   }
