@@ -134,12 +134,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     // Stale-while-revalidate: split the boot loader from the data loader.
-    // Show the 3px top bar only during a true cold boot (`readyAt == null`)
+    // The sync pill of the status island shows only while the wallet opens
+    // (`readyAt == null`), the first time or in a retry of a failed boot,
     // OR while a background sync is actively running. After first ready,
     // re-entering the screen renders cached holdings/transactions
     // immediately because the underlying providers are no longer
     // `.autoDispose` and consumers use `skipLoadingOnRefresh: true`.
-    // A failed boot ends the bar: the balance shows the error instead.
+    // A failed boot ends the pill: the balance shows the error instead.
     final isLoadingData = ref.watch(walletLoadingProvider);
 
     // Payment links opened from outside open the send flow from here.
