@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 
 import '../../../../support/fake_clock.dart';
+import '../../../../support/fake_mooze_core.dart';
+import '../../../sync/sync_harness.dart';
 
 /// The app's phase and the sync, as the test sets them.
 class _World {
@@ -104,13 +108,13 @@ void main() {
     });
 
     test('follows the per-chain sync times of the open wallet', () async {
-      w.set(app: _ready, sync: w.synced(const Duration(minutes: 3)));
+      w.set(app: _ready, sync: w.synced(const Duration(minutes: 4)));
       await _flush();
       expect(
         sub.read(),
         const SyncFreshness(
           SyncFreshnessLevel.stale,
-          age: Duration(minutes: 3),
+          age: Duration(minutes: 4),
         ),
       );
 
@@ -128,15 +132,20 @@ void main() {
     await tester.pump();
     expect(sub.read().level, SyncFreshnessLevel.fresh);
 
-    // At 2 min 1 s it is stale.
+    // At 2 min 1 s it is still fresh: the note waits for 3 min.
     w.clock.advance(const Duration(seconds: 31));
     await tester.pump(const Duration(seconds: 31));
+    expect(sub.read().level, SyncFreshnessLevel.fresh);
+
+    // At 3 min 1 s it is stale.
+    w.clock.advance(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
     expect(sub.read().level, SyncFreshnessLevel.stale);
-    expect(sub.read().age, const Duration(minutes: 2));
+    expect(sub.read().age, const Duration(minutes: 3));
 
     // At 10 min 1 s it failed.
-    w.clock.advance(const Duration(minutes: 8));
-    await tester.pump(const Duration(minutes: 8));
+    w.clock.advance(const Duration(minutes: 7));
+    await tester.pump(const Duration(minutes: 7));
     expect(sub.read().level, SyncFreshnessLevel.failed);
     expect(sub.read().age, const Duration(minutes: 10));
 
@@ -146,7 +155,7 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
   });
 
-  group('the progress bar of the wallet screens', () {
+  group('the sync pill of the wallet screens', () {
     test('shows while the wallet opens for the first time', () {
       expect(isOpeningWallet(null), isTrue);
       expect(isOpeningWallet(AppState.uninitialized), isTrue);
@@ -193,5 +202,49 @@ void main() {
         expect(sub.read(), isFalse);
       },
     );
+  });
+
+  test('a boot that the supervisor tries again shows in the sync pill, as '
+      'the first boot does', () async {
+    final core = FakeMoozeCore();
+    core.fails(#liquidConnect, CoreErrorKind.storage, once: true);
+    core.fails(#bitcoinConnect, CoreErrorKind.storage, once: true);
+    final retried = core.hold<void>(#liquidConnect, once: true);
+    final h = SyncHarness(core: core);
+    final supervisor = h.supervisor();
+    final container = ProviderContainer(
+      overrides: [
+        appStateProvider.overrideWith((ref) => h.app.state),
+        syncStateProvider.overrideWith((ref) => h.sync.state),
+        clockProvider.overrideWithValue(h.clock),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await supervisor.dispose();
+      await h.dispose();
+    });
+    final pill = container.listen(walletLoadingProvider, (_, _) {});
+    await settle();
+    expect(pill.read(), isTrue, reason: 'the first boot');
+
+    final boot = h.app.start();
+    await settle();
+    await boot;
+    expect(h.app.currentState.phase, AppPhase.error);
+    expect(pill.read(), isFalse, reason: 'a failed boot ends it');
+
+    // The periodic check of the supervisor tries the boot again.
+    supervisor.start();
+    h.timers.elapse(SyncSupervisor.defaultInterval);
+    await retried.arrived;
+    await settle();
+    expect(h.app.currentState.phase, AppPhase.booting);
+    expect(pill.read(), isTrue, reason: 'the retry shows in the pill');
+
+    retried.release(null);
+    await settle();
+    expect(h.app.currentState.phase, AppPhase.ready);
+    expect(supervisor.failures, 0);
   });
 }

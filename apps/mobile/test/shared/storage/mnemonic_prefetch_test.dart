@@ -31,7 +31,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
-    MnemonicPrefetch.clear();
+    MnemonicPrefetch.reset();
   });
 
   test('a failed read is not kept: the next reader, a retry of the boot, '
@@ -50,5 +50,40 @@ void main() {
     expect(await MnemonicPrefetch.start(), _phrase);
     expect(await MnemonicPrefetch.get(), _phrase);
     expect(reads, 1);
+  });
+
+  test('once released, the phrase is not kept: every reader reaches the '
+      'Keychain', () async {
+    locked = false;
+    expect(await MnemonicPrefetch.start(), _phrase);
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(reads, 1, reason: 'the boot readers share one read');
+
+    MnemonicPrefetch.release();
+
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(reads, 3);
+  });
+
+  test('once released, a failed read still leaves the next one to the '
+      'Keychain', () async {
+    MnemonicPrefetch.release();
+    await expectLater(MnemonicPrefetch.get(), throwsA(isA<Exception>()));
+
+    locked = false;
+
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(reads, 2);
+  });
+
+  test('another wallet drops the cache but not the release', () async {
+    locked = false;
+    MnemonicPrefetch.release();
+    MnemonicPrefetch.clear();
+
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(await MnemonicPrefetch.get(), _phrase);
+    expect(reads, 2);
   });
 }

@@ -375,7 +375,7 @@ pub fn address_ownership(wallet: &Wallet, address: &str) -> Result<Option<Addres
 /// Signers for the receive and change descriptors.
 fn build_signers(desc: &BitcoinDescriptors, network: AppNetwork) -> Result<Vec<SignersContainer>> {
     let secp = Secp256k1::new();
-    [desc.external.as_str(), desc.internal.as_str()]
+    [&*desc.external, &*desc.internal]
         .into_iter()
         .map(|d| {
             let (public, keymap) = d.into_wallet_descriptor(&secp, bitcoin_network_kind(network)).map_err(svc)?;
@@ -758,9 +758,11 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let (wallet, persisted) = match stored {
             Some(bytes) => {
                 let cs: ChangeSet = serde_json::from_slice(&bytes).map_err(Error::storage)?;
+                // BDK takes owned descriptors: these copies, like those in
+                // `create`, are out of reach of the zeroing.
                 let loaded = Wallet::load()
-                    .descriptor(KeychainKind::External, Some(desc.external.clone()))
-                    .descriptor(KeychainKind::Internal, Some(desc.internal.clone()))
+                    .descriptor(KeychainKind::External, Some(desc.external.to_string()))
+                    .descriptor(KeychainKind::Internal, Some(desc.internal.to_string()))
                     .check_network(bitcoin_network(network))
                     .lookahead(LOOKAHEAD)
                     .load_wallet_no_persist(cs.clone());
