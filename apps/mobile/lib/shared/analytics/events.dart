@@ -73,8 +73,14 @@ AnalyticsEvent? sanitizeEvent(String name, Map<String, Object> properties) {
   if (name == 'send_started' || name == 'send_submission_succeeded') {
     return AnalyticsEvent(name, {'chain': chain!});
   }
+  // Mobile sends `submission_unknown` for a send that may have reached the
+  // network and `unknown` for any other failure. `rejected` is desktop's.
   if (name == 'send_failed' &&
-      {'rejected', 'unknown'}.contains(properties['error_code'])) {
+      {
+        'rejected',
+        'unknown',
+        'submission_unknown',
+      }.contains(properties['error_code'])) {
     return AnalyticsEvent(name, {
       'chain': chain!,
       'error_code': properties['error_code']!,

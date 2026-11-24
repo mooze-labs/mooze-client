@@ -160,4 +160,53 @@ void main() {
     expect(screenForPath('/settings/view-mnemonic'), isNull);
     expect(screenForPath('/unknown/secret'), isNull);
   });
+
+  test('send_failed passes every error code the app sends, on both chains, '
+      'with nothing else', () {
+    for (final chain in ['bitcoin', 'liquid']) {
+      for (final code in ['rejected', 'unknown', 'submission_unknown']) {
+        expect(
+          sanitizeEvent('send_failed', {
+            'chain': chain,
+            'error_code': code,
+            'address': 'secret',
+            'txid': 'secret',
+            'amount': 123,
+            'error': 'raw core error',
+          })?.properties,
+          {'chain': chain, 'error_code': code},
+          reason: '$chain/$code',
+        );
+      }
+    }
+  });
+
+  test('send_failed drops an error code outside the allow-list', () {
+    for (final code in <Object>[
+      'Submission_Unknown',
+      'submission_unknown ',
+      'submissionUnknown',
+      'submission',
+      'raw core error',
+      '',
+      1,
+    ]) {
+      expect(
+        sanitizeEvent('send_failed', {'chain': 'liquid', 'error_code': code}),
+        isNull,
+        reason: '$code',
+      );
+    }
+    expect(sanitizeEvent('send_failed', {'chain': 'liquid'}), isNull);
+    for (final chain in <Object?>['lightning', 'Liquid', null]) {
+      expect(
+        sanitizeEvent('send_failed', {
+          if (chain != null) 'chain': chain,
+          'error_code': 'submission_unknown',
+        }),
+        isNull,
+        reason: '$chain',
+      );
+    }
+  });
 }
