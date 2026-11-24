@@ -145,7 +145,10 @@ void main() {
           ),
         );
 
-        await tester.enterText(find.byType(TextField), '8450');
+        // Typed one digit at a time: the cents fill from the right.
+        for (final keys in ['0,008', '0,084', '0,845', '8,450']) {
+          await tester.enterText(find.byType(TextField), keys);
+        }
         await tester.pump();
 
         expect(reported, 8450);

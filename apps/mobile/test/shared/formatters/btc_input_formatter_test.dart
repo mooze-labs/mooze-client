@@ -29,7 +29,7 @@ void main() {
 
     test('digitar 1 e depois 2 deve resultar em 0.00000012', () {
       const oldValue = TextEditingValue(text: '0.00000001');
-      const newValue = TextEditingValue(text: '12');
+      const newValue = TextEditingValue(text: '0.000000012');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -38,7 +38,7 @@ void main() {
 
     test('digitar 1, 2, 3, 4, 5, 6, 7, 8 deve resultar em 0.12345678', () {
       const oldValue = TextEditingValue(text: '0.01234567');
-      const newValue = TextEditingValue(text: '12345678');
+      const newValue = TextEditingValue(text: '0.012345678');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -47,7 +47,7 @@ void main() {
 
     test('digitar 9 dígitos deve resultar em 1.23456789', () {
       const oldValue = TextEditingValue(text: '0.12345678');
-      const newValue = TextEditingValue(text: '123456789');
+      const newValue = TextEditingValue(text: '0.123456789');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -56,7 +56,7 @@ void main() {
 
     test('digitar 10 dígitos deve resultar em 12.34567890', () {
       const oldValue = TextEditingValue(text: '1.23456789');
-      const newValue = TextEditingValue(text: '1234567890');
+      const newValue = TextEditingValue(text: '1.234567890');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -65,7 +65,7 @@ void main() {
 
     test('digitar 11 dígitos deve resultar em 123.45678901', () {
       const oldValue = TextEditingValue(text: '12.34567890');
-      const newValue = TextEditingValue(text: '12345678901');
+      const newValue = TextEditingValue(text: '12.345678901');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -74,7 +74,7 @@ void main() {
 
     test('deve permitir valores grandes como 99999999.99999999', () {
       const oldValue = TextEditingValue(text: '9999999.99999999');
-      const newValue = TextEditingValue(text: '9999999999999999');
+      const newValue = TextEditingValue(text: '9999999.999999999');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -84,7 +84,7 @@ void main() {
     test('não deve permitir mais de 16 dígitos', () {
       const oldValue = TextEditingValue(text: '99999999.99999999');
       const newValue = TextEditingValue(
-        text: '99999999999999999',
+        text: '99999999.999999999',
       );
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
@@ -93,12 +93,15 @@ void main() {
     });
 
     test('deve remover zeros à esquerda corretamente', () {
-      const oldValue = TextEditingValue(text: '0.00000000');
-      const newValue = TextEditingValue(text: '00000123');
+      var value = const TextEditingValue(text: '0.00000000');
+      for (final key in '00123'.split('')) {
+        value = formatter.formatEditUpdate(
+          value,
+          TextEditingValue(text: value.text + key),
+        );
+      }
 
-      final result = formatter.formatEditUpdate(oldValue, newValue);
-
-      expect(result.text, '0.00000123');
+      expect(value.text, '0.00000123');
     });
 
     test('parseValue deve funcionar com valores pequenos', () {

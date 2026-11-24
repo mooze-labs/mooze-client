@@ -230,16 +230,30 @@ abstract final class MoneyParser {
     required PriceQuote quote,
     required int assetDecimals,
     RoundingMode rounding = RoundingMode.halfUp,
+  }) => fiatToBaseUnitsAt(
+    fiatMinor: fiatMinor,
+    price: quote.price,
+    assetDecimals: assetDecimals,
+    rounding: rounding,
+  );
+
+  /// [fiatToBaseUnits] at a bare [price], one unit of the asset in the
+  /// currency, for a screen that holds a price and no [PriceQuote].
+  static BigInt fiatToBaseUnitsAt({
+    required BigInt fiatMinor,
+    required double price,
+    required int assetDecimals,
+    RoundingMode rounding = RoundingMode.halfUp,
   }) {
     if (fiatMinor.isNegative) {
       throw ArgumentError.value(fiatMinor, 'fiatMinor', 'must not be negative');
     }
     RangeError.checkNotNegative(assetDecimals, 'assetDecimals');
-    final price = _scaledPrice(quote.price);
+    final scaled = _scaledPrice(price);
     // units = cents / 10^2 / (price / 10^8) * 10^assetDecimals
     return _divide(
       fiatMinor * _ten.pow(_priceDecimals + assetDecimals),
-      price * _ten.pow(centsDecimals),
+      scaled * _ten.pow(centsDecimals),
       rounding,
     );
   }
@@ -257,14 +271,27 @@ abstract final class MoneyParser {
     required PriceQuote quote,
     required int assetDecimals,
     RoundingMode rounding = RoundingMode.halfUp,
+  }) => baseUnitsToFiatMinorAt(
+    units: units,
+    price: quote.price,
+    assetDecimals: assetDecimals,
+    rounding: rounding,
+  );
+
+  /// [baseUnitsToFiatMinor] at a bare [price], as [fiatToBaseUnitsAt].
+  static BigInt baseUnitsToFiatMinorAt({
+    required BigInt units,
+    required double price,
+    required int assetDecimals,
+    RoundingMode rounding = RoundingMode.halfUp,
   }) {
     if (units.isNegative) {
       throw ArgumentError.value(units, 'units', 'must not be negative');
     }
     RangeError.checkNotNegative(assetDecimals, 'assetDecimals');
-    final price = _scaledPrice(quote.price);
+    final scaled = _scaledPrice(price);
     return _divide(
-      units * price * _ten.pow(centsDecimals),
+      units * scaled * _ten.pow(centsDecimals),
       _ten.pow(_priceDecimals + assetDecimals),
       rounding,
     );
