@@ -26,16 +26,23 @@ impl<P: Platform> App<P> {
     }
 
     /// Every journal record that decodes, oldest first. A record that does
-    /// not is left out here but keeps every spend blocked (see
-    /// `OperationJournal::list`).
+    /// not is left out, and stops no spend: see [`Self::ops_unreadable_count`].
     pub async fn ops_list(&self) -> Result<Vec<OutgoingOperationDto>> {
-        Ok(self.journal().readable().await?.iter().map(Into::into).collect())
+        Ok(self.journal().list().await?.iter().map(Into::into).collect())
     }
 
-    /// The oldest operation that blocks new spends from `wallet`, if any.
-    /// Fails while the journal holds a record that does not decode.
-    pub async fn ops_blocking(&self, wallet: ChainDto) -> Result<Option<OutgoingOperationDto>> {
-        Ok(self.journal().blocking(wallet.into()).await?.as_ref().map(Into::into))
+    /// The oldest operation that blocks a new `kind` spend from `wallet`,
+    /// if any.
+    pub async fn ops_blocking(&self, wallet: ChainDto, kind: SpendKindDto) -> Result<Option<OutgoingOperationDto>> {
+        Ok(self.journal().blocking(wallet.into(), kind.into()).await?.as_ref().map(Into::into))
+    }
+
+    /// How many journal records do not decode. Nobody can tell what such a
+    /// record spent, but it stops no spend: the host tells the user and
+    /// leads to support, where a copy of it waits
+    /// (`mooze_core::store::quarantine`).
+    pub async fn ops_unreadable_count(&self) -> Result<u32> {
+        Ok(u32::try_from(self.journal().unreadable().await?.len()).unwrap_or(u32::MAX))
     }
 
     /// Records a successful sync of `wallet`; it counts toward proving that
@@ -127,16 +134,17 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_send_blocks_its_wallet_and_a_check_that_finds_it_frees_it() {
+    fn an_unknown_send_blocks_sends_of_its_wallet_and_a_check_that_finds_it_frees_it() {
         let (app, plat) = open_test_app();
         let id = unknown_send(&plat, "t1");
 
-        let blocking = block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().unwrap();
+        let blocking = block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::Send)).unwrap().unwrap();
         assert_eq!(blocking.local_id, id);
         assert_eq!(blocking.state, OperationStateDto::Unknown);
-        assert!(blocking.blocks_wallet);
+        assert_eq!(blocking.blocks, [SpendKindDto::Send]);
         assert_eq!(blocking.wallet, ChainDto::Bitcoin);
-        assert!(block_on(app.ops_blocking(ChainDto::Liquid)).unwrap().is_none());
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::PegIn)).unwrap().is_none());
+        assert!(block_on(app.ops_blocking(ChainDto::Liquid, SpendKindDto::Send)).unwrap().is_none());
 
         plat.http.on_json(HttpMethod::Get, &format!("{BLOCKSTREAM}/tx/t1/status"), 404, json!({}));
         plat.http.on_json(HttpMethod::Get, &format!("{MEMPOOL}/tx/t1/status"), 200, json!({"confirmed": false}));
@@ -144,7 +152,8 @@ mod tests {
 
         assert_eq!(moved.len(), 1);
         assert_eq!(moved[0].state, OperationStateDto::Succeeded);
-        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_none());
+        assert!(moved[0].blocks.is_empty());
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::Send)).unwrap().is_none());
     }
 
     fn bitcoin_row(id: &str, status: StatusDto) -> TransactionDto {
@@ -206,22 +215,27 @@ mod tests {
         assert_eq!(plat.http.last_request().unwrap().body.as_deref(), Some(&b"02ff"[..]));
     }
 
-    // Nobody can tell what an unreadable record spent: the list shows the
-    // others, the gate of either wallet fails, and a send cannot be
-    // prepared. (A Liquid send syncs over the network before it reads the
-    // journal, so only the Bitcoin one runs here.)
+    // Nobody can tell what an unreadable record spent, but it stops no
+    // spend: holding every spend for good would leave the funds stuck. The
+    // host counts it, to tell the user. (A Liquid send syncs over the
+    // network before it reads the journal, so only the Bitcoin one runs
+    // here.)
     #[test]
-    fn an_unreadable_record_blocks_every_send_but_hides_no_other_record() {
+    fn an_unreadable_record_blocks_no_send_and_is_counted() {
         let (app, plat) = open_test_app();
         block_on(app.bitcoin_connect(crate::testing::ABANDON.into())).unwrap();
+        assert_eq!(block_on(app.ops_unreadable_count()).unwrap(), 0);
         let id = unknown_send(&plat, "t1");
         block_on(mooze_core::ports::KvStore::put(&plat.kv, "ops/0000000000001-broken", b"{\"kind\":".to_vec()))
             .unwrap();
 
         let ops = block_on(app.ops_list()).unwrap();
         assert_eq!(ops.iter().map(|o| o.local_id.as_str()).collect::<Vec<_>>(), [id.as_str()]);
-        for wallet in [ChainDto::Bitcoin, ChainDto::Liquid] {
-            assert_eq!(block_on(app.ops_blocking(wallet)).unwrap_err().code, crate::ErrorCode::Storage);
+        assert_eq!(block_on(app.ops_unreadable_count()).unwrap(), 1);
+        let sends = block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::Send)).unwrap();
+        assert_eq!(sends.map(|o| o.local_id), Some(id));
+        for (wallet, kind) in [(ChainDto::Bitcoin, SpendKindDto::PegIn), (ChainDto::Liquid, SpendKindDto::Send)] {
+            assert!(block_on(app.ops_blocking(wallet, kind)).unwrap().is_none(), "{wallet:?} {kind:?}");
         }
         let request = SendRequestDto {
             destination: "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g".into(),
@@ -233,9 +247,10 @@ mod tests {
             fee_rate_override_sat_per_vbyte: Some(2.0),
             drain: false,
         };
+        // The journal no longer stops it: the empty wallet does.
         let err = block_on(app.bitcoin_prepare_send(request)).unwrap_err();
-        assert_eq!(err.code, crate::ErrorCode::Storage, "{err}");
-        assert!(err.to_string().contains("quarantine/ops/0000000000001-broken"), "{err}");
+        assert_eq!(err.code, crate::ErrorCode::Service, "{err}");
+        assert!(err.to_string().contains("Insufficient funds"), "{err}");
     }
 
     #[test]
@@ -259,6 +274,6 @@ mod tests {
         let ops = block_on(app.ops_list()).unwrap();
         let op = ops.iter().find(|o| o.local_id == id).unwrap();
         assert_eq!(op.state, OperationStateDto::Unknown);
-        assert!(op.blocks_wallet);
+        assert_eq!(op.blocks, [SpendKindDto::Send]);
     }
 }

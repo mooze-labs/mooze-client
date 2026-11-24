@@ -298,7 +298,7 @@ impl<H: HttpClient> Broadcaster for EsploraProbe<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::operations::{OperationKind, OperationSummary};
+    use crate::store::operations::{OperationKind, OperationSummary, SpendKind};
     use crate::testing::{block_on, FixedClock, MemoryKv, MockHttp};
     use crate::Error;
     use serde_json::json;
@@ -408,7 +408,7 @@ mod tests {
         w.clock.advance(1);
         assert_eq!(w.reconcile().len(), 1);
         assert_eq!(w.state(&op), OperationState::NotSent);
-        assert!(block_on(w.reconciler.journal().blocking(ChainId::Bitcoin)).unwrap().is_none());
+        assert!(block_on(w.reconciler.journal().blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().is_none());
     }
 
     #[test]

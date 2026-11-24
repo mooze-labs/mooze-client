@@ -315,6 +315,9 @@ abstract class MoozeCoreLibApiImplPlatform
   List<SkippedRowDto> dco_decode_list_skipped_row_dto(dynamic raw);
 
   @protected
+  List<SpendKindDto> dco_decode_list_spend_kind_dto(dynamic raw);
+
+  @protected
   List<TableCountDto> dco_decode_list_table_count_dto(dynamic raw);
 
   @protected
@@ -496,6 +499,9 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   SourceDto dco_decode_source_dto(dynamic raw);
+
+  @protected
+  SpendKindDto dco_decode_spend_kind_dto(dynamic raw);
 
   @protected
   StartQuoteDto dco_decode_start_quote_dto(dynamic raw);
@@ -855,6 +861,11 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  List<SpendKindDto> sse_decode_list_spend_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TableCountDto> sse_decode_list_table_count_dto(
     SseDeserializer deserializer,
   );
@@ -1082,6 +1093,9 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   SourceDto sse_decode_source_dto(SseDeserializer deserializer);
+
+  @protected
+  SpendKindDto sse_decode_spend_kind_dto(SseDeserializer deserializer);
 
   @protected
   StartQuoteDto sse_decode_start_quote_dto(SseDeserializer deserializer);
@@ -1562,6 +1576,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_spend_kind_dto(
+    List<SpendKindDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_table_count_dto(
     List<TableCountDto> self,
     SseSerializer serializer,
@@ -1845,6 +1865,9 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   void sse_encode_source_dto(SourceDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_spend_kind_dto(SpendKindDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_start_quote_dto(StartQuoteDto self, SseSerializer serializer);

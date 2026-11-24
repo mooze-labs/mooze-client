@@ -54,7 +54,7 @@ mod tests {
     use mooze_core::wallet::bitcoin::STATE_KEY;
     use serde_json::json;
 
-    use crate::dto::ChainDto;
+    use crate::dto::{ChainDto, SpendKindDto};
     use crate::testing::{open_test_app, TestPlatform, ABANDON, JWT_1};
     use crate::ErrorCode;
 
@@ -144,14 +144,14 @@ mod tests {
             journal.record_signed(&send.local_id, "txid", vec![input], "00".into()).await.unwrap();
             journal.record_unknown(&send.local_id, "timeout").await.unwrap();
         });
-        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_some());
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::Send)).unwrap().is_some());
 
         block_on(app.wallet_forget()).unwrap();
 
         // The same mnemonic, imported again.
         plat.secure_insert(super::MNEMONIC_KEY, ABANDON);
         block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
-        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin)).unwrap().is_none());
+        assert!(block_on(app.ops_blocking(ChainDto::Bitcoin, SpendKindDto::Send)).unwrap().is_none());
         assert!(block_on(app.ops_list()).unwrap().is_empty());
     }
 }

@@ -92,7 +92,7 @@ impl<P: Platform> SwapSigner for LiquidPort<P> {
         async move {
             let inner = self.inner()?;
             let guard = inner.liquid.lock().await;
-            guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?.utxos()
+            guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?.utxos().await
         }
     }
 
