@@ -3,10 +3,19 @@ import 'package:mooze_mobile/features/pix/receive_pix/presentation/providers/dep
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 
-/// The text of the amount field after the user types [digits].
-String _typed(String digits) => FiatInputFormatter()
-    .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: digits))
-    .text;
+/// The text of the amount field after the user types [digits], one key at
+/// a time.
+String _typed(String digits) {
+  final formatter = FiatInputFormatter();
+  var value = TextEditingValue.empty;
+  for (var i = 0; i < digits.length; i++) {
+    value = formatter.formatEditUpdate(
+      value,
+      TextEditingValue(text: value.text + digits[i]),
+    );
+  }
+  return value.text;
+}
 
 void main() {
   // The double path read 64,35 as 6434 cents: 64.35 * 100 is 6434.999…

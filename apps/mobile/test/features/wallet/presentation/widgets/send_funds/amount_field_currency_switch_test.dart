@@ -53,7 +53,7 @@ void main() {
     app.read(sendConversionTypeProvider.notifier).state =
         SendConversionType.fiat;
     await app.settle(tester);
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
     expect(app.read(amountStateProvider), 20000, reason: 'R\$ 100 at 500k');
 
@@ -69,7 +69,7 @@ void main() {
         SendConversionType.fiat;
     await app.settle(tester);
     await tester.enterText(find.byType(TextField), '');
-    await tester.enterText(find.byType(TextField), '10000');
+    await tester.enterText(find.byType(TextField), '100,00');
     await tester.pump();
 
     expect(app.read(amountStateProvider), 100000, reason: 'US\$ 100 at 100k');

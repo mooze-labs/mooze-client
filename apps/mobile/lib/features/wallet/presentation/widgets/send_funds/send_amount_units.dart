@@ -60,14 +60,20 @@ abstract final class SendAmountUnits {
         .toInt();
   }
 
-  /// Cents that [units] of [asset] are worth at [quote], rounded half-up;
-  /// null when the price of [quote] cannot convert.
-  static BigInt? centsFromUnits(int units, PriceQuote quote, Asset asset) {
+  /// Cents that [units] of [asset] are worth at [quote], rounded with
+  /// [rounding]; null when the price of [quote] cannot convert.
+  static BigInt? centsFromUnits(
+    int units,
+    PriceQuote quote,
+    Asset asset, {
+    RoundingMode rounding = RoundingMode.halfUp,
+  }) {
     if (!_canConvert(quote) || units < 0) return null;
     return MoneyParser.baseUnitsToFiatMinor(
       units: BigInt.from(units),
       quote: quote,
       assetDecimals: MoneyParser.decimalsOf(asset),
+      rounding: rounding,
     );
   }
 
