@@ -1399,6 +1399,7 @@ fn wire__crate__api__core__MoozeCore_bitcoin_sync_impl(
                 <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
                     &mut deserializer,
                 );
+            let api_timeout_ms = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::types::CoreError>(
@@ -1414,7 +1415,8 @@ fn wire__crate__api__core__MoozeCore_bitcoin_sync_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok = crate::api::core::MoozeCore::bitcoin_sync(&*api_that_guard).await?;
+                        let output_ok =
+                            crate::api::core::MoozeCore::bitcoin_sync(&*api_that_guard, api_timeout_ms).await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -2655,6 +2657,7 @@ fn wire__crate__api__core__MoozeCore_liquid_sync_impl(
                 <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
                     &mut deserializer,
                 );
+            let api_timeout_ms = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::types::CoreError>(
@@ -2670,7 +2673,8 @@ fn wire__crate__api__core__MoozeCore_liquid_sync_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok = crate::api::core::MoozeCore::liquid_sync(&*api_that_guard).await?;
+                        let output_ok =
+                            crate::api::core::MoozeCore::liquid_sync(&*api_that_guard, api_timeout_ms).await?;
                         Ok(output_ok)
                     })()
                     .await,

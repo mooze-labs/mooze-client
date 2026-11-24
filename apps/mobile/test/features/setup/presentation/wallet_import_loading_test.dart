@@ -17,6 +17,8 @@ import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/widgets/motion/motion_test_helpers.dart';
 import 'setup_test_app.dart';
@@ -112,6 +114,8 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       setupTestApp(
         router: GoRouter(
@@ -126,6 +130,7 @@ void main() {
           ],
         ),
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           appLifecycleControllerProvider.overrideWith((ref) async => lifecycle),
           bootStateProvider.overrideWith((ref) => boot.stream),
           syncStateProvider.overrideWith((ref) => sync.stream),

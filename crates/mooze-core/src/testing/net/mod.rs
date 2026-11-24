@@ -21,7 +21,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-pub use electrum::FakeElectrum;
+pub use electrum::{FakeElectrum, HeldCall};
 pub use esplora::FakeEsplora;
 pub use http::{FakeHttpServer, FakeResponse, HttpBehavior, RecordedRequest};
 
