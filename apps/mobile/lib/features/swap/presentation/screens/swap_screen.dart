@@ -31,7 +31,9 @@ import 'package:mooze_mobile/shared/entities/asset.dart' as core;
 import 'package:mooze_mobile/shared/formatters/below_cent.dart';
 import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -1149,8 +1151,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
       final useCase = await ref.read(refreshWalletProvider.future);
       await useCase(strategy: SyncStrategy.light);
-    } catch (e) {
-      debugPrint('[Swap] Erro ao atualizar dados da carteira: $e');
+    } catch (e, st) {
+      // The swap is done; the periodic sync shows the balances anyway.
+      AppLoggerService().caught('SwapScreen', 'wallet refresh failed', e,
+          stackTrace: st);
     }
 
     if (!mounted) {
@@ -1172,8 +1176,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
       ref.invalidate(balanceProvider(oldToAsset));
       ref.invalidate(balanceProvider(_fromAsset));
       ref.invalidate(balanceProvider(_toAsset));
-    } catch (e) {
-      debugPrint('[Swap] Erro ao invalidar providers: $e');
+    } catch (e, st) {
+      // As above: the providers read fresh values on their next run.
+      AppLoggerService().caught('SwapScreen', 'balances not invalidated', e,
+          stackTrace: st);
     }
   }
 
@@ -1369,9 +1375,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         await BtcLbtcSwapWarningSheet.show(context);
         await service.markBtcLbtcSwapWarningAsSeen();
       }
-    } catch (e) {
-      // Silently fail if onboarding service is not available
-      debugPrint('Error checking BTC/LBTC swap warning: $e');
+    } catch (e, st) {
+      // Only the one-time notice: the swap screen works without it.
+      AppLoggerService().caught('SwapScreen', 'BTC/L-BTC notice not checked',
+          e, stackTrace: st, level: LogLevel.debug);
     }
   }
 

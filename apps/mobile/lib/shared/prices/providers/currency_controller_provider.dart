@@ -80,14 +80,14 @@ class CurrencyNotifier extends StateNotifier<Currency> {
     state = currency;
 
     final result = await _repo.setPriceCurrency(currency).run();
+    // Left while the write ran: nothing to revert or refresh.
+    if (!mounted) return;
     result.match(
       (_) {
         state = previous;
       },
       (_) {
-        try {
-          ref.invalidate(assetPriceHistoryCacheProvider);
-        } catch (_) {}
+        ref.invalidate(assetPriceHistoryCacheProvider);
       },
     );
   }

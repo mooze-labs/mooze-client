@@ -7,8 +7,10 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:unique_identifier/unique_identifier.dart';
 
 import '../../app/env.dart';
+import '../../services/app_logger_service.dart' as app_log;
 import '../../shared/authentication/models/device_info.dart';
 import '../../shared/authentication/services/device_info_service.dart';
+import '../../shared/logging/caught_error_log.dart';
 import '../../shared/logging/structured_logger.dart';
 import '../../shared/storage/mnemonic_prefetch.dart';
 import '../../shared/storage/secure_storage.dart';
@@ -151,7 +153,12 @@ class CorePlatformSetup {
     String? serial;
     try {
       serial = await UniqueIdentifier.serial;
-    } catch (_) {}
+    } catch (e, st) {
+      // The core derives the device id without it.
+      app_log.AppLoggerService().caught(
+          'CorePlatformSetup', 'no device serial', e,
+          stackTrace: st, level: app_log.LogLevel.debug);
+    }
     String? platformId;
     try {
       final plugin = DeviceInfoPlugin();
@@ -160,7 +167,12 @@ class CorePlatformSetup {
       } else if (defaultTargetPlatform == TargetPlatform.iOS) {
         platformId = (await plugin.iosInfo).identifierForVendor;
       }
-    } catch (_) {}
+    } catch (e, st) {
+      // As above: the device id is derived without it.
+      app_log.AppLoggerService().caught(
+          'CorePlatformSetup', 'no platform id', e,
+          stackTrace: st, level: app_log.LogLevel.debug);
+    }
     return (serial: serial, platformId: platformId);
   }
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import '../../domain/interfaces/fee_provider.dart';
 import '../../domain/models/bitcoin_fee_estimate.dart';
 import '../providers/blockstream_fee_provider.dart';
@@ -30,12 +32,14 @@ class BitcoinFeeService {
         if (i < _providers.length - 1 && kDebugMode) {
           debugPrint('[BitcoinFeeService] Trying next provider...');
         }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-            '[BitcoinFeeService] Provider ${provider.providerName} error: $e',
-          );
-        }
+      } catch (e, st) {
+        // The next source is asked; with none, the answer is null.
+        AppLoggerService().caught(
+          'BitcoinFeeService',
+          'fee source ${provider.providerName} failed',
+          e,
+          stackTrace: st,
+        );
       }
     }
 

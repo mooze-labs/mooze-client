@@ -10,7 +10,10 @@ import 'package:mooze_mobile/features/swap/data/services/core_sideswap_session.d
 import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/peg_error.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories/swap_audit_repository.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+
+import '../../../support/log_capture.dart';
 
 class _MockCore extends Mock implements MoozeCore {}
 
@@ -263,12 +266,18 @@ void main() {
           metadata: any(named: 'metadata'),
         ),
       ).thenThrow(StateError('db closed'));
+      final logs = LogCapture();
 
       final result = await orchestrator
           .execute(direction: PegDirection.pegIn, amountSat: BigInt.from(1))
           .run();
 
       expect(result.isRight(), isTrue);
+      // The history misses the row: the log says why.
+      final [entry] =
+          await logs.of('PegOrchestrator', level: LogLevel.warning);
+      expect(entry.message, 'peg audit not recorded');
+      expect(entry.error, contains('db closed'));
     });
   });
 

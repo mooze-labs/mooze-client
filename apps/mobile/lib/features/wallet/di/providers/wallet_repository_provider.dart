@@ -49,15 +49,16 @@ Future<Either<WalletError, WalletRepository>> _buildServiceBacked(
 
   // A service that was not available at build time and connects later
   // re-resolves this provider, so the repository picks it up. Deferred to
-  // the next microtask so the invalidation does not run during a build.
+  // the next microtask so the invalidation does not run during a build; a
+  // provider disposed meanwhile has nothing left to re-resolve.
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   void watchRecovery(WalletService service, bool wasOk) {
     if (wasOk) return;
     final sub = service.state.listen((s) {
       if (s.isOperational) {
         Future.microtask(() {
-          try {
-            ref.invalidateSelf();
-          } catch (_) {}
+          if (!disposed) ref.invalidateSelf();
         });
       }
     });

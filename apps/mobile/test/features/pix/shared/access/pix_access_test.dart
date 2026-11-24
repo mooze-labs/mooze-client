@@ -3,11 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/features/pix/shared/access/pix_access.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/security/device_integrity.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../support/device_check_fakes.dart';
+import '../../../../support/log_capture.dart';
 
 void main() {
   late SharedPreferences preferences;
@@ -109,6 +111,24 @@ void main() {
     ).read(pixAccessProvider.future);
 
     expect(access.allowed, isTrue);
+  });
+
+  test('a check that cannot run leaves Pix open, and is logged', () async {
+    final c = ProviderContainer(
+      overrides: [
+        deviceIntegrityProvider.overrideWith(
+          (ref) => throw StateError('no check'),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    final logs = LogCapture();
+
+    final access = await c.read(pixAccessProvider.future);
+
+    expect(access.allowed, isTrue);
+    final [entry] = await logs.of('PixAccess', level: LogLevel.warning);
+    expect(entry.message, 'device check failed, Pix stays open');
   });
 
   test('a debug or profile build never closes Pix, and does not ask the '

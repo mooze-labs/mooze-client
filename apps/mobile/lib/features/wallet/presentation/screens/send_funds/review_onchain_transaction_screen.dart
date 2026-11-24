@@ -20,8 +20,10 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/cus
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_quote_line.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
@@ -97,8 +99,15 @@ class _ReviewOnchainTransactionScreenState
             try {
               final useCase = await ref.read(refreshWalletProvider.future);
               await useCase(strategy: SyncStrategy.light);
-            } catch (_) {
-              // Swallowed by design.
+            } catch (e, st) {
+              // The send went out: a refresh that fails is no send failure,
+              // and the periodic sync shows the balance anyway.
+              AppLoggerService().caught(
+                'ReviewOnchainTransaction',
+                'refresh after send failed',
+                e,
+                stackTrace: st,
+              );
             }
           });
           TransactionSentScreen.show(

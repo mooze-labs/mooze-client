@@ -5,8 +5,11 @@ import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.da
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_payment_link_repository.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/controllers/pix_payment_link_form_controller.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../support/log_capture.dart';
 
 typedef _Create = ({
   int amountInCents,
@@ -118,6 +121,26 @@ void main() {
     },
   );
 
+  test('a reference that cannot be kept still gives the link, and is '
+      'logged', () async {
+    references = _FailingReferences(await SharedPreferences.getInstance());
+    final logs = LogCapture();
+
+    final created = await controller(_FakeLinks([Right(_link)])).create(
+      reference: 'Aula de março',
+      singleUse: true,
+      asset: Asset.lbtc,
+      amountInCents: 4590,
+    );
+
+    expect(created?.id, 'link-1');
+    final [entry] = await logs.of(
+      'PixPaymentLinkForm',
+      level: LogLevel.warning,
+    );
+    expect(entry.message, 'link reference not saved');
+  });
+
   // The identification is optional. A link without one keeps nothing on
   // the device, and shows the generic name.
   test('a link without an identification keeps nothing', () async {
@@ -192,4 +215,12 @@ void main() {
     expect(form.state.failure?.code, PixHubErrorCode.walletUnavailable);
     expect(links.creates, isEmpty);
   });
+}
+
+class _FailingReferences extends PixPaymentLinkReferenceStore {
+  _FailingReferences(super.prefs);
+
+  @override
+  Future<void> save(String id, String reference) async =>
+      throw StateError('disk full');
 }

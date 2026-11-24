@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/selected_receive_network_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/asset_selector_receive.dart';
@@ -113,8 +115,15 @@ class ReceiveValidationController
         selectedNetwork: network,
         isValid: isValid,
       );
-    } catch (e) {
-      // In error case, keep initial state
+    } catch (e, st) {
+      // The form keeps its last selection and validity: nothing is
+      // requested from it until a valid amount is in.
+      AppLoggerService().caught(
+        'ReceiveValidation',
+        'asset change not validated',
+        e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -238,7 +247,14 @@ class ReceiveValidationController
       }
 
       return true;
-    } catch (e) {
+    } catch (e, st) {
+      // Invalid until proven valid.
+      AppLoggerService().caught(
+        'ReceiveValidation',
+        'amount check threw',
+        e,
+        stackTrace: st,
+      );
       return false;
     }
   }

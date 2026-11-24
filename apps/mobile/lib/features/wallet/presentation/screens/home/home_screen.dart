@@ -16,6 +16,7 @@ import 'package:mooze_mobile/app/di/v2_providers.dart' hide balanceProvider;
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/authentication/widgets/auth_initializer_widget.dart';
 import 'package:mooze_mobile/shared/widgets/background_sync_indicator.dart';
@@ -29,6 +30,7 @@ import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/deep_links/pending_payment_link_consumer.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/asset_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_history_provider.dart';
@@ -86,8 +88,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .then((notifier) {
           notifier.setHomeReached();
         })
-        .catchError((_) {
-          /* notifier not ready — will be picked up on resume */
+        .catchError((Object e, StackTrace st) {
+          // The notifier failed to build: no confirmation modal shows until
+          // it does, and the next foreground signal tries again.
+          AppLoggerService().caught(
+            'HomeScreen',
+            'transaction notifier not reached',
+            e,
+            stackTrace: st,
+          );
         });
   }
 
@@ -324,7 +333,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.read(priceQuotesProvider.notifier).refresh(),
         ref.read(assetPriceHistoryCacheProvider.notifier).refresh(histories),
       ]);
-    } catch (_) {}
+    } catch (e, st) {
+      // A pull to refresh only asks sooner: the sync state shows its own
+      // failures, and the periodic sync runs anyway.
+      AppLoggerService().caught(
+        'HomeScreen',
+        'pull to refresh failed',
+        e,
+        stackTrace: st,
+      );
+    }
   }
 }
 

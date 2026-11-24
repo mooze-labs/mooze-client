@@ -15,6 +15,8 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/refresh_scroll_view.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:mooze_mobile/shared/widgets/status_island.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_holdings_provider.dart';
@@ -110,8 +112,15 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
       // Phase 2.3.3: routes through V2 `RefreshWalletUseCase(strategy: full)`.
       final useCase = await ref.read(refreshWalletProvider.future);
       await useCase(strategy: SyncStrategy.full);
-    } catch (e) {
-      debugPrint('Erro durante refresh: $e');
+    } catch (e, st) {
+      // A pull to refresh only asks sooner: the sync state shows its own
+      // failures, and the periodic sync runs anyway.
+      AppLoggerService().caught(
+        'HoldingAsset',
+        'pull to refresh failed',
+        e,
+        stackTrace: st,
+      );
     }
   }
 

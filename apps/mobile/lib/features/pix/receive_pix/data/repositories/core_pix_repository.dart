@@ -10,7 +10,9 @@ import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposi
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 /// [PixRepository] backed by mooze-core.
 ///
@@ -30,6 +32,8 @@ class CorePixRepository implements PixRepository {
     // call. Each call still sees the error when it awaits.
     _core.ignore();
   }
+
+  static const _tag = 'CorePixRepository';
 
   final Future<MoozeCore> _core;
   final Duration? _pollInterval;
@@ -109,9 +113,10 @@ class CorePixRepository implements PixRepository {
       // A deposit paid while the app was away shows up now, not one
       // interval later.
       await _tick();
-    } catch (e) {
+    } catch (e, st) {
       // The next resume tries again.
-      if (kDebugMode) debugPrint('[CorePixRepository] resume failed: $e');
+      AppLoggerService().caught(_tag, 'deposit polls not resumed', e,
+          stackTrace: st);
     }
   }
 
@@ -154,7 +159,13 @@ class CorePixRepository implements PixRepository {
     _pollTimer?.cancel();
     _pollTimer = null;
     unawaited(
-      _core.then((core) => core.pixCancelPolls()).catchError((Object _) {}),
+      _core.then((core) => core.pixCancelPolls()).catchError(
+        (Object e, StackTrace st) {
+          // Disposed: the core stops its polls with the session anyway.
+          AppLoggerService().caught(_tag, 'deposit polls not cancelled', e,
+              stackTrace: st, level: LogLevel.debug);
+        },
+      ),
     );
     _statusUpdates.close();
   }
@@ -179,9 +190,10 @@ class CorePixRepository implements PixRepository {
         _pollTimer?.cancel();
         _pollTimer = null;
       }
-    } catch (e) {
+    } catch (e, st) {
       // A failed tick keeps the timer. The next tick tries again.
-      if (kDebugMode) debugPrint('[CorePixRepository] poll tick failed: $e');
+      AppLoggerService().caught(_tag, 'deposit poll tick failed', e,
+          stackTrace: st);
     } finally {
       _tickRunning = false;
     }

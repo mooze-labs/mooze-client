@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import '../../domain/interfaces/fee_provider.dart';
 import '../../domain/models/bitcoin_fee_estimate.dart';
 
@@ -23,7 +25,15 @@ class BlockstreamFeeProvider implements FeeProvider {
       }
 
       return null;
-    } catch (e) {
+    } catch (e, st) {
+      // No rate from this source: the next one is asked, and with none a
+      // Bitcoin send waits rather than pick a rate.
+      AppLoggerService().caught(
+        'BlockstreamFeeProvider',
+        'fee estimate unavailable',
+        e,
+        stackTrace: st,
+      );
       return null;
     }
   }

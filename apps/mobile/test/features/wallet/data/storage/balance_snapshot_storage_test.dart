@@ -3,7 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mooze_mobile/features/wallet/data/storage/balance_snapshot_storage.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories/balance_snapshot_store.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+
+import '../../../../support/log_capture.dart';
 
 void main() {
   late SharedPreferencesBalanceSnapshotStore store;
@@ -110,6 +113,42 @@ void main() {
       store = SharedPreferencesBalanceSnapshotStore();
 
       expect(await store.load('wallet-a'), isNull);
+    });
+
+    test('a corrupt entry is logged, not only dropped', () async {
+      SharedPreferences.setMockInitialValues({
+        '${SharedPreferencesBalanceSnapshotStore.keyPrefix}wallet-a': 'not-json',
+      });
+      store = SharedPreferencesBalanceSnapshotStore();
+      final logs = LogCapture();
+
+      expect(await store.load('wallet-a'), isNull);
+
+      final entries =
+          await logs.of('BalanceSnapshotStore', level: LogLevel.warning);
+      expect(entries.map((e) => e.message), ['snapshot unreadable, ignored']);
+    });
+
+    test('a storage fault never escapes, and each one is logged', () async {
+      store = SharedPreferencesBalanceSnapshotStore(
+        preferences: () async => throw StateError('storage unavailable'),
+      );
+      final logs = LogCapture();
+
+      await store.save('wallet-a', snap({Asset.btc: BigInt.from(10)}));
+      expect(await store.load('wallet-a'), isNull);
+      await store.clear('wallet-a');
+      await store.clearAll();
+
+      final entries =
+          await logs.of('BalanceSnapshotStore', level: LogLevel.warning);
+      expect(entries.map((e) => e.message), [
+        'snapshot not saved',
+        'snapshot unreadable, ignored',
+        'snapshot not cleared',
+        'snapshots not cleared',
+      ]);
+      expect(entries.first.error, contains('storage unavailable'));
     });
 
     test('an empty balance map round-trips as an empty (not null) snapshot',

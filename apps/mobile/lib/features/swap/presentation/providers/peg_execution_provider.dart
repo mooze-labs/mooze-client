@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/analytics/events.dart';
 import 'package:mooze_mobile/shared/analytics/product_flows.dart';
 import 'package:mooze_mobile/shared/analytics/providers.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import '../../di/providers/peg_providers.dart';
 import '../../domain/entities/peg.dart';
@@ -40,6 +42,8 @@ class PegTerms {
 
 /// How often the unknown peg rows are checked against the core.
 const unknownPegCheckInterval = Duration(seconds: 30);
+
+const _pegTag = 'PegExecution';
 
 /// Whether a peg is being funded now.
 ///
@@ -167,8 +171,14 @@ class PegExecutionNotifier extends Notifier<bool> {
           fundingTxId: execution.fundingTxId,
         ),
       );
-    } catch (_) {
+    } catch (e, st) {
       // The core tracks the order already; the poller resumes it.
+      AppLoggerService().caught(
+        _pegTag,
+        'peg not handed to the tracker',
+        e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -180,7 +190,14 @@ class PegExecutionNotifier extends Notifier<bool> {
       ref
           .read(outgoingOperationsProvider.notifier)
           .reload()
-          .catchError((Object _) {}),
+          .catchError(
+            (Object e, StackTrace st) => AppLoggerService().caught(
+              _pegTag,
+              'journal not reloaded after an unknown peg',
+              e,
+              stackTrace: st,
+            ),
+          ),
     );
   }
 }
@@ -202,12 +219,20 @@ final unknownPegReconcilerProvider = Provider<void>((ref) {
       try {
         final tracker = await ref.read(pegTrackerProvider.future);
         await tracker.restore();
-      } catch (_) {
+      } catch (e, st) {
         // Settling the stored orders still works without it.
+        AppLoggerService().caught(
+          _pegTag,
+          'peg tracking not resumed',
+          e,
+          stackTrace: st,
+        );
       }
       final stored = await ref.read(pegOrchestratorProvider).storedPegs().run();
       stored.match(
-        (_) {},
+        // The rows stay unknown; the next check reads the orders again.
+        (error) =>
+            AppLoggerService().caught(_pegTag, 'stored pegs unreadable', error),
         ref.read(pendingSwapsProvider.notifier).settleUnknownPegs,
       );
     } finally {

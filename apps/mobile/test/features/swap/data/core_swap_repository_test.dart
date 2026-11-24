@@ -8,6 +8,9 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/swap/data/models.dart';
 import 'package:mooze_mobile/features/swap/data/repositories/core_swap_repository.dart';
 import 'package:mooze_mobile/features/swap/data/services/core_sideswap_session.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+
+import '../../../support/log_capture.dart';
 
 class _MockCore extends Mock implements MoozeCore {}
 
@@ -235,6 +238,50 @@ void main() {
           amount: BigInt.from(1000),
         ),
       ).called(2);
+    });
+
+    test('a quote that cannot restart after a drop is logged', () async {
+      await repo.startQuote(
+        sendAsset: _lbtc,
+        receiveAsset: _usdt,
+        amount: BigInt.from(1000),
+      );
+      when(
+        () => core.sideswapStartQuote(
+          sendAssetId: any(named: 'sendAssetId'),
+          receiveAssetId: any(named: 'receiveAssetId'),
+          amount: any(named: 'amount'),
+        ),
+      ).thenThrow(StateError('not connected'));
+      final logs = LogCapture();
+
+      events.add(
+        const SideSwapEventDto(kind: SideSwapEventKind.disconnected),
+      );
+
+      final [entry] =
+          await logs.of('CoreSwapRepository', level: LogLevel.warning);
+      expect(entry.message, 'quote not restarted after a drop');
+    });
+
+    test('an error on the event stream is logged, and the stream stays',
+        () async {
+      await repo.startQuote(
+        sendAsset: _lbtc,
+        receiveAsset: _usdt,
+        amount: BigInt.from(1000),
+      );
+      final logs = LogCapture();
+      final quotes = <QuoteResponse>[];
+      repo.quoteStream.listen(quotes.add);
+
+      events.addError(StateError('frame unreadable'));
+      events.add(_quoteEvent());
+
+      final [entry] =
+          await logs.of('CoreSwapRepository', level: LogLevel.warning);
+      expect(entry.message, 'swap event error');
+      expect(quotes, hasLength(1));
     });
 
     test('after stopQuote a disconnect does not restart a quote', () async {

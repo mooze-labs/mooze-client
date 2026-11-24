@@ -6,6 +6,8 @@ import 'package:mooze_mobile/features/favorite_payers/presentation/controllers/o
 import 'package:mooze_mobile/features/pix/shared/cpf/domain/cpf_validator.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 /// The payer of the user's own deposits: the favorite payer marked as
 /// "my user", or null.
@@ -24,7 +26,14 @@ final ownDepositPayerProvider = FutureProvider<FavoritePayer?>((ref) async {
 Future<FavoritePayer?> readOwnDepositPayer(WidgetRef ref) async {
   try {
     return await ref.read(ownDepositPayerProvider.future);
-  } catch (_) {
+  } catch (e, st) {
+    // No document, no deposit: the user is asked for one again.
+    AppLoggerService().caught(
+      'OwnDepositPayer',
+      'favorite payers unreadable',
+      e,
+      stackTrace: st,
+    );
     return null;
   }
 }

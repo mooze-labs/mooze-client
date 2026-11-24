@@ -8,6 +8,8 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/d
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:share_plus/share_plus.dart';
@@ -87,7 +89,14 @@ class _MerchantPaymentLinkScreenState extends State<MerchantPaymentLinkScreen> {
           AppSnackBar.error(context, t.merchant_payment_link_open_failed);
         }
       }
-    } catch (_) {
+    } catch (e, st) {
+      // The user is told; the link stays on screen to copy or share.
+      AppLoggerService().caught(
+        'MerchantPaymentLink',
+        'link not opened',
+        e,
+        stackTrace: st,
+      );
       if (mounted) {
         AppSnackBar.error(context, t.merchant_payment_link_open_failed);
       }

@@ -1,6 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import '../models/cached_price_data.dart';
 import '../models/price_service_config.dart';
 
@@ -48,7 +50,11 @@ class PriceCacheService {
       try {
         final cachedData = CachedPriceData.fromJsonString(cachedString);
         return Option.of(cachedData);
-      } catch (e) {
+      } catch (e, st) {
+        // A cache entry that cannot be read is dropped: the price is
+        // fetched again, never guessed.
+        AppLoggerService().caught('PriceCache', 'unreadable price dropped', e,
+            stackTrace: st, level: LogLevel.debug);
         await sharedPreferences.remove(key);
         return Option<CachedPriceData>.none();
       }
@@ -107,7 +113,10 @@ class PriceCacheService {
         if (cachedString == null) continue;
         try {
           CachedPriceData.fromJsonString(cachedString);
-        } catch (_) {
+        } catch (e, st) {
+          // As in [getCachedPrice].
+          AppLoggerService().caught('PriceCache', 'unreadable price dropped',
+              e, stackTrace: st, level: LogLevel.debug);
           await sharedPreferences.remove(key);
         }
       }

@@ -21,11 +21,13 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_ope
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/infra/core/core_operations_repository.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../support/fake_peg_orchestrator.dart';
+import '../../../support/log_capture.dart';
 import '../../../support/pump_app.dart';
 
 /// The peg-out the user confirms: 30 000 sats.
@@ -50,6 +52,9 @@ class _Tracker implements PegTracker {
   final tracked = <TrackedPeg>[];
   var restores = 0;
 
+  /// When set, [restore] and [track] throw it.
+  Object? failure;
+
   @override
   Stream<List<TrackedPeg>> get pegs => const Stream.empty();
 
@@ -57,10 +62,16 @@ class _Tracker implements PegTracker {
   List<TrackedPeg> get current => tracked;
 
   @override
-  Future<void> restore() async => restores++;
+  Future<void> restore() async {
+    restores++;
+    if (failure case final failure?) throw failure;
+  }
 
   @override
-  void track(TrackedPeg peg) => tracked.add(peg);
+  void track(TrackedPeg peg) {
+    if (failure case final failure?) throw failure;
+    tracked.add(peg);
+  }
 
   @override
   void untrack(String orderId) {}
@@ -89,9 +100,13 @@ class _Effects implements PostSwapEffects {
 class _Journal implements OperationsRepository {
   var reads = 0;
 
+  /// When set, [list] throws it.
+  Object? failure;
+
   @override
   Future<List<OutgoingOperation>> list() async {
     reads++;
+    if (failure case final failure?) throw failure;
     return const [];
   }
 
@@ -516,12 +531,116 @@ void main() {
     ) async {
       final row = unknownRow();
       orchestrator.storedError = const PegCoreFailure('core closed');
+      final logs = LogCapture();
 
       container.read(unknownPegReconcilerProvider);
       await tester.pump();
 
       expect(phaseOf(row), PendingSwapPhase.unknown);
+      expect(
+        logs.seen('PegExecution').map((e) => e.message),
+        contains('stored pegs unreadable'),
+      );
       container.dispose();
+    });
+
+    testWidgets('settles the rows when the tracking cannot resume, and logs '
+        'it', (tester) async {
+      final proven = unknownRow(orderId: 'gone');
+      tracker.failure = StateError('sideswap down');
+      orchestrator.stored = [
+        StoredPeg(
+          orderId: 'gone',
+          direction: PegDirection.pegOut,
+          amountSat: BigInt.from(30000),
+          createdAt: DateTime.now(),
+          status: StoredPegStatus.failed,
+        ),
+      ];
+      final logs = LogCapture();
+
+      container.read(unknownPegReconcilerProvider);
+      await tester.pump();
+
+      expect(phaseOf(proven), PendingSwapPhase.failed);
+      final [entry] = logs.seen('PegExecution', level: LogLevel.warning);
+      expect(entry.message, 'peg tracking not resumed');
+      container.dispose();
+      // The failed row's removal timer.
+      await tester.pump(const Duration(seconds: 9));
+    });
+  });
+
+  group('a peg that went out', () {
+    late FakePegOrchestrator orchestrator;
+    late _Tracker tracker;
+    late _Journal journal;
+    late ProviderContainer container;
+
+    final terms = PegTerms(
+      direction: PegDirection.pegOut,
+      amountSat: BigInt.from(30000),
+      estimatedReceiveSat: BigInt.from(29000),
+    );
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      orchestrator = FakePegOrchestrator();
+      tracker = _Tracker();
+      journal = _Journal();
+      container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          pegOrchestratorProvider.overrideWithValue(orchestrator),
+          pegTrackerProvider.overrideWith((ref) async => tracker),
+          postSwapEffectsProvider.overrideWithValue(_Effects()),
+          operationsRepositoryProvider.overrideWithValue(journal),
+        ],
+      );
+      addTearDown(container.dispose);
+    });
+
+    test('stands when the tracker cannot take it, which is logged', () async {
+      orchestrator.onExecute = (_, _) async => Right(
+        PegExecution(order: _order('order-1'), fundingTxId: 'funding-tx'),
+      );
+      tracker.failure = StateError('tracker closed');
+      final logs = LogCapture();
+
+      final result = await container
+          .read(pegExecutionProvider.notifier)
+          .run(orchestrator, terms);
+
+      expect(result.isRight(), isTrue);
+      expect(
+        container.read(pendingSwapsProvider).single.phase,
+        PendingSwapPhase.broadcasted,
+      );
+      final [entry] = await logs.of('PegExecution', level: LogLevel.warning);
+      expect(entry.message, 'peg not handed to the tracker');
+    });
+
+    test('stays unknown when the journal cannot be read again, which is '
+        'logged', () async {
+      orchestrator.onExecute = (_, _) async =>
+          const Left(PegUnknownOutcome(stage: 'execute', detail: 'timeout'));
+      journal.failure = StateError('core closed');
+      final logs = LogCapture();
+
+      await container
+          .read(pegExecutionProvider.notifier)
+          .run(orchestrator, terms);
+
+      expect(
+        container.read(pendingSwapsProvider).single.phase,
+        PendingSwapPhase.unknown,
+      );
+      final messages = (await logs.of(
+        'PegExecution',
+        level: LogLevel.warning,
+      )).map((e) => e.message);
+      expect(messages, contains('journal not reloaded after an unknown peg'));
     });
   });
 }

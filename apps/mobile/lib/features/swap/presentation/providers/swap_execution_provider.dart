@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import '../../domain/repositories/swap_repository.dart';
 import '../utils/post_swap_refresh.dart';
@@ -169,7 +171,14 @@ class SwapExecutionNotifier extends Notifier<SwapExecution?> {
           ref
               .read(outgoingOperationsProvider.notifier)
               .reload()
-              .catchError((Object _) {}),
+              .catchError(
+                (Object e, StackTrace st) => AppLoggerService().caught(
+                  'SwapExecution',
+                  'journal not reloaded after an unknown swap',
+                  e,
+                  stackTrace: st,
+                ),
+              ),
         );
       default:
         break;

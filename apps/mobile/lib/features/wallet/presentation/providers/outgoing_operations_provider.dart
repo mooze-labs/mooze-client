@@ -5,6 +5,8 @@ import 'package:mooze_mobile/app/di/v2_providers.dart' show moozeCoreProvider;
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/infra/core/core_operations_repository.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 final operationsRepositoryProvider = Provider<OperationsRepository>(
   (ref) => CoreOperationsRepository(() => ref.read(moozeCoreProvider.future)),
@@ -24,6 +26,8 @@ class OutgoingOperationsNotifier
     extends AsyncNotifier<List<OutgoingOperation>> {
   /// How often an open operation is checked while the app runs.
   static const pollInterval = Duration(minutes: 1);
+
+  static const _tag = 'OutgoingOperations';
 
   Timer? _poll;
   bool _checking = false;
@@ -58,8 +62,15 @@ class OutgoingOperationsNotifier
       for (final wallet in {for (final o in open) o.wallet}) {
         try {
           await _repo.check(wallet);
-        } catch (_) {
-          // The next check tries again.
+        } catch (e, st) {
+          // The records stay as they are, an unknown outcome stays unknown,
+          // and the next poll checks again. The other wallets still go.
+          AppLoggerService().caught(
+            _tag,
+            'status check of ${wallet.name} failed',
+            e,
+            stackTrace: st,
+          );
         }
       }
       await reload();

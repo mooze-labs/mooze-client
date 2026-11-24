@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../services/app_logger_service.dart';
+import '../../shared/logging/caught_error_log.dart';
 import '../di/v2_providers.dart';
 import '../session/privacy_shield_controller.dart';
 import '../session/privacy_shield_state.dart';
@@ -70,7 +72,11 @@ class _AppForegroundObserverState extends ConsumerState<AppForegroundObserver>
     // foregrounded=true on construction, so dropping the signal is safe.
     ref.read(transactionNotifierProvider.future).then((notifier) {
       notifier.setForegrounded(foregrounded);
-    }).catchError((_) {});
+    }).catchError((Object e, StackTrace st) {
+      AppLoggerService().caught('AppForegroundObserver',
+          'foreground signal not delivered', e,
+          stackTrace: st, level: LogLevel.debug);
+    });
   }
 
   /// Forces the shield frame to paint now rather than waiting for the next

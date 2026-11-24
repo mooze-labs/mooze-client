@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../services/app_logger_service.dart';
+import '../logging/caught_error_log.dart';
 import 'mutex.dart';
 
 class LiquidSpendCoordinator {
@@ -54,7 +56,16 @@ class LiquidSpendCoordinator {
         if (afterSpend != null) {
           try {
             await afterSpend();
-          } catch (_) {}
+          } catch (e, st) {
+            // The spend's own outcome stands: a failed follow-up must never
+            // turn a sent payment into a failure.
+            AppLoggerService().caught(
+              'LiquidSpendCoordinator',
+              'after-spend step of $label failed',
+              e,
+              stackTrace: st,
+            );
+          }
         }
         _holder = null;
       }

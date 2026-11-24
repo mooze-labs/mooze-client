@@ -8,7 +8,10 @@ import 'package:mooze_mobile/features/pix/receive_pix/data/models/pix_status_eve
 import 'package:mooze_mobile/features/pix/receive_pix/data/repositories/core_pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+
+import '../../../support/log_capture.dart';
 
 class _MockCore extends Mock implements MoozeCore {}
 
@@ -220,6 +223,23 @@ void main() {
       expect(repo.isPolling, isTrue);
     });
 
+    test('a failed tick is logged', () async {
+      stubCreate();
+      var calls = 0;
+      when(() => core.pixPollTick()).thenAnswer((_) async {
+        if (++calls == 1) throw StateError('offline');
+        return [];
+      });
+      when(() => core.pixActivePolls()).thenAnswer((_) async => 1);
+      final logs = LogCapture();
+
+      await repo.newDeposit(5000).run();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      final failed = await logs.of('CorePixRepository', level: LogLevel.warning);
+      expect(failed.map((e) => e.message), ['deposit poll tick failed']);
+    });
+
     test('dispose cancels the timer and the core polls', () async {
       stubCreate();
       when(() => core.pixPollTick()).thenAnswer((_) async => []);
@@ -290,6 +310,18 @@ void main() {
       await resumed.resumePolling();
 
       expect(resumed.isPolling, isFalse);
+    });
+
+    test('a failing core is logged', () async {
+      when(() => core.pixResumePolls()).thenThrow(StateError('locked'));
+      final logs = LogCapture();
+
+      await resumed.resumePolling();
+
+      final [entry] =
+          await logs.of('CorePixRepository', level: LogLevel.warning);
+      expect(entry.message, 'deposit polls not resumed');
+      expect(entry.error, contains('locked'));
     });
 
     test('does nothing after dispose', () async {

@@ -9,6 +9,7 @@ import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 /// Controller to manage all conversion logic when receiving
 class ReceiveConversionController extends StateNotifier<void> {
@@ -153,7 +154,15 @@ class ReceiveConversionController extends StateNotifier<void> {
           );
         },
       );
-    } catch (e) {
+    } catch (e, st) {
+      // No price, no converted amount: the field stays empty rather than
+      // show one that nobody quoted.
+      AppLoggerService().caught(
+        'ReceiveConversion',
+        'fiat conversion failed',
+        e,
+        stackTrace: st,
+      );
       ref.read(receiveAmountProvider.notifier).state = '';
     } finally {
       ref.read(receiveConversionLoadingProvider.notifier).state = false;

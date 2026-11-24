@@ -12,6 +12,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/screens/pix_succes
 import 'package:mooze_mobile/features/pix/shared/presentation/screens/pix_error_screen.dart';
 import 'package:mooze_mobile/routes.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 
 /// Shows the outcome of a Pix deposit, and keeps the deposits polled.
@@ -146,7 +147,13 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener>
                           },
                         );
                       } catch (e, stack) {
-                        debugPrint('Stack: $stack');
+                        // Only the screen: the history lists the deposit.
+                        AppLoggerService().caught(
+                          'PixStatus',
+                          'deposit success screen not shown',
+                          e,
+                          stackTrace: stack,
+                        );
                       }
                     } else {
                       debugPrint('Navigator context não disponível');
@@ -194,7 +201,13 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener>
                           depositId: deposit.depositId,
                         );
                       } catch (e, stack) {
-                        debugPrint('Stack: $stack');
+                        // As above: the history lists the deposit.
+                        AppLoggerService().caught(
+                          'PixStatus',
+                          'deposit error screen not shown',
+                          e,
+                          stackTrace: stack,
+                        );
                       }
                     } else {
                       debugPrint('Navigator context não disponível');

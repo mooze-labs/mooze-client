@@ -16,11 +16,13 @@ import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/rev
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/review_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/slide_to_confirm_button.dart';
 
 import '../../../../support/fake_prices.dart';
 import '../../../../support/fake_wallet.dart';
+import '../../../../support/log_capture.dart';
 import '../../../../support/pump_app.dart';
 
 const _btcDestination = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
@@ -111,6 +113,30 @@ void main() {
       await c.read(outgoingOperationsProvider.notifier).checkStatus();
 
       expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNotNull);
+    });
+
+    test('a failed check is logged, and the other wallets are still checked, '
+        'with every record left as it was', () async {
+      wallet.core.returns(#opsList, [
+        _op(),
+        _op(id: 'op-2', wallet: ChainDto.liquid),
+      ]);
+      wallet.core.fails(#opsCheck, CoreErrorKind.network, once: true);
+      wallet.core.returns(#opsCheck, const <OutgoingOperationDto>[]);
+      await c.read(outgoingOperationsProvider.future);
+      final logs = LogCapture();
+
+      await c.read(outgoingOperationsProvider.notifier).checkStatus();
+
+      expect(wallet.core.callsTo(#opsCheck), hasLength(2));
+      final failed = await logs.of(
+        'OutgoingOperations',
+        level: LogLevel.warning,
+      );
+      expect(failed, hasLength(1));
+      expect(failed.single.message, startsWith('status check of '));
+      expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNotNull);
+      expect(c.read(blockingOperationProvider(ChainId.liquid)), isNotNull);
     });
 
     test(

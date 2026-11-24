@@ -18,6 +18,8 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/finalizar_ve
 import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
 import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
@@ -379,8 +381,14 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
           valorDigitado = '0.00';
         });
       }
-    } catch (e) {
-      // Silently ignore errors during tutorial data cleanup
+    } catch (e, st) {
+      // Only the sample product of the tutorial: the user can remove it.
+      AppLoggerService().caught(
+        'MerchantMode',
+        'tutorial data not cleaned up',
+        e,
+        stackTrace: st,
+      );
     }
   }
 
