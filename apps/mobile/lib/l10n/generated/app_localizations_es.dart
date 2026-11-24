@@ -553,6 +553,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Esta pantalla muestra tu frase de recuperación, así que solo se abre con esa protección activa.';
 
   @override
+  String get screen_protection_warning =>
+      'Tu dispositivo no confirmó el bloqueo de capturas y grabaciones de pantalla. Lo que escribas o muestres aquí puede ser capturado.';
+
+  @override
   String get seed_reveal => 'Toca para revelar';
 
   @override
@@ -690,6 +694,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'Esta no es la frase de recuperación de esta billetera.';
+
+  @override
+  String get pin_recover_storage_error =>
+      'No se pudo comprobar la frase ahora: falló el almacenamiento del dispositivo. No se cambió nada.';
 
   @override
   String get previous_wallet_title =>
@@ -3001,9 +3009,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo guardar la frase de recuperación en este dispositivo.';
 
   @override
-  String get setup_phrase_save_retry => 'Intentar de nuevo';
-
-  @override
   String setup_seed_word_label(int position) {
     return 'Palabra #$position: ';
   }
@@ -4682,20 +4687,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'La app se está ejecutando en un emulador.';
 
   @override
-  String get device_integrity_external_storage =>
-      'La app está instalada en el almacenamiento externo.';
-
-  @override
-  String get device_integrity_check_failed =>
-      'No se pudo verificar la seguridad de este dispositivo.';
-
-  @override
   String get device_integrity_body =>
       'En un dispositivo así, otras apps podrían leer los datos de la billetera o cambiar lo que aparece en la pantalla. Puedes seguir usando la app, pero guarda tu frase de recuperación fuera de este dispositivo y mantén aquí solo montos del día a día.';
 
   @override
   String get device_integrity_advisory =>
-      'Esta verificación es solo un aviso: puede equivocarse y no protege la billetera.';
+      'Esta verificación puede equivocarse y no protege la billetera.';
+
+  @override
+  String get device_integrity_pix_unavailable =>
+      'Por eso, Pix no está disponible en este dispositivo.';
+
+  @override
+  String get pix_unavailable_title =>
+      'Pix no está disponible en este dispositivo';
+
+  @override
+  String get pix_unavailable_body =>
+      'Por seguridad, Pix no funciona en dispositivos con root o jailbreak, ni en emuladores. El resto de la billetera sigue funcionando: saldos, envíos, recepciones, swaps y conversiones.';
+
+  @override
+  String get pix_unavailable_action => 'Ir a la billetera';
 
   @override
   String get status_island_sync => 'Sync';

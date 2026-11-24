@@ -15,6 +15,7 @@ import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
+import 'package:mooze_mobile/shared/widgets/glass/sliver_glass_panel_list.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -28,6 +29,22 @@ const int _homePreviewLimit = 5;
 
 /// Mask that replaces a hidden transaction amount.
 const String _amountMask = '•••••••';
+
+/// The persisted rows of the home preview: the newest ones, without the
+/// legs of the swaps in flight.
+///
+/// It runs once per transaction list and pending swap change, not on every
+/// build of the home list, such as a toggle of the balance eye.
+final _homePreviewProvider = Provider.autoDispose<List<Transaction>>((ref) {
+  final transactions = ref.watch(
+    v2LegacyTransactionsProvider.select((state) => state.valueOrNull),
+  );
+  final pendingSwaps = ref.watch(pendingSwapsProvider);
+  return _hideInFlightLegs(
+    transactions ?? const [],
+    pendingSwaps,
+  ).take(_homePreviewLimit).toList(growable: false);
+});
 
 class TransactionList extends ConsumerStatefulWidget {
   const TransactionList({super.key});
@@ -136,7 +153,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         }
         _onPaint(pendingSwaps.length, source: 'loading+pending');
         return _TransactionListBody(
-          transactions: const [],
+          preview: const [],
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -148,7 +165,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         }
         _onPaint(pendingSwaps.length, source: 'error+pending');
         return _TransactionListBody(
-          transactions: const [],
+          preview: const [],
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -156,14 +173,10 @@ class _TransactionListState extends ConsumerState<TransactionList> {
       },
       data: (transactions) {
         _onPaint(transactions.length + pendingSwaps.length, source: 'data');
-        _trackInserts(
-          _hideInFlightLegs(
-            transactions,
-            pendingSwaps,
-          ).take(_homePreviewLimit).toList(),
-        );
+        final preview = ref.watch(_homePreviewProvider);
+        _trackInserts(preview);
         return _TransactionListBody(
-          transactions: transactions,
+          preview: preview,
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -174,13 +187,14 @@ class _TransactionListState extends ConsumerState<TransactionList> {
 }
 
 class _TransactionListBody extends StatelessWidget {
-  final List<Transaction> transactions;
+  /// The persisted rows of the preview, see [_homePreviewProvider].
+  final List<Transaction> preview;
   final List<PendingSwap> pendingSwaps;
   final bool isVisible;
   final Set<String> insertedIds;
 
   const _TransactionListBody({
-    required this.transactions,
+    required this.preview,
     required this.pendingSwaps,
     required this.isVisible,
     required this.insertedIds,
@@ -188,20 +202,12 @@ class _TransactionListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // While an optimistic peg-in/out row is alive, hide the raw send
-    // leg that belongs to it from the persisted list — otherwise the
-    // user briefly sees two rows for the same operation (the
-    // animated optimistic card + a plain "BTC sent" / "LBTC sent"
-    // entry) for the ~minutes-to-hours gap between the lockup tx
-    // appearing and the unifier pairing both legs.
-    final filtered = _hideInFlightLegs(transactions, pendingSwaps);
-
-    if (pendingSwaps.isEmpty && filtered.isEmpty) {
+    if (pendingSwaps.isEmpty && preview.isEmpty) {
       return const EmptyTransactionList(glass: true);
     }
 
     return SuccessfulTransactionList(
-      transactions: filtered,
+      transactions: preview,
       isVisible: isVisible,
       glass: true,
       // Home preview: cap at 5 most-recent rows. The full list
@@ -236,6 +242,12 @@ bool _isRefundedBtcPeg(Transaction tx) {
   return true;
 }
 
+// While an optimistic peg-in/out row is alive, hide the raw send
+// leg that belongs to it from the persisted list — otherwise the
+// user briefly sees two rows for the same operation (the
+// animated optimistic card + a plain "BTC sent" / "LBTC sent"
+// entry) for the ~minutes-to-hours gap between the lockup tx
+// appearing and the unifier pairing both legs.
 List<Transaction> _hideInFlightLegs(
   List<Transaction> persisted,
   List<PendingSwap> pendingSwaps,
@@ -344,7 +356,7 @@ class SuccessfulTransactionList extends ConsumerWidget {
       );
     }
 
-    final groups = _groupByDay(source);
+    final groups = groupTransactionsByDay(source);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -378,22 +390,6 @@ class SuccessfulTransactionList extends ConsumerWidget {
     );
   }
 
-  /// Splits [source] into runs of transactions from the same day. The order
-  /// of [source] stays the same.
-  static List<List<Transaction>> _groupByDay(List<Transaction> source) {
-    final groups = <List<Transaction>>[];
-    for (final tx in source) {
-      final day = DateUtils.dateOnly(tx.createdAt);
-      if (groups.isNotEmpty &&
-          DateUtils.dateOnly(groups.last.first.createdAt) == day) {
-        groups.last.add(tx);
-      } else {
-        groups.add([tx]);
-      }
-    }
-    return groups;
-  }
-
   Widget _row(
     BuildContext context,
     AppLocalizations t,
@@ -401,38 +397,21 @@ class SuccessfulTransactionList extends ConsumerWidget {
     required String time,
     required bool divider,
   }) {
-    return _RowInsert(
-      key: ValueKey(transaction.id),
+    return _transactionRow(
+      context,
+      t,
+      transaction,
+      time: time,
+      divider: divider,
+      isVisible: isVisible,
       animate: animateInIds.contains(transaction.id),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (divider)
-            const PanelDivider(indent: HomeTransactionItem.textInset),
-          MergeSemantics(
-            child: InkWell(
-              onTap: () {
-                context.push('/transactions/details', extra: transaction);
-              },
-              child: HomeTransactionItem(
-                icon: transaction.asset.iconPath,
-                title: _getTransactionTitle(t, transaction),
-                subtitle: _getTransactionSubtitle(t, transaction),
-                value: TransactionValueFormatter.formatTransactionValue(
-                  transaction: transaction,
-                ),
-                time: time,
-                isVisible: isVisible,
-                transaction: transaction,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
-  String _getTransactionTitle(AppLocalizations t, Transaction transaction) {
+  static String _getTransactionTitle(
+    AppLocalizations t,
+    Transaction transaction,
+  ) {
     if (transaction.fromAsset != null &&
         transaction.toAsset != null &&
         transaction.sentAmount != null &&
@@ -482,11 +461,14 @@ class SuccessfulTransactionList extends ConsumerWidget {
     }
   }
 
-  String _getTransactionSubtitle(AppLocalizations t, Transaction transaction) {
+  static String _getTransactionSubtitle(
+    AppLocalizations t,
+    Transaction transaction,
+  ) {
     return _getStatusText(t, transaction.status);
   }
 
-  String _getStatusText(AppLocalizations t, TransactionStatus status) {
+  static String _getStatusText(AppLocalizations t, TransactionStatus status) {
     switch (status) {
       case TransactionStatus.pending:
         return t.tx_status_pending;
@@ -499,6 +481,174 @@ class SuccessfulTransactionList extends ConsumerWidget {
       case TransactionStatus.replaced:
         return t.tx_status_replaced;
     }
+  }
+}
+
+/// Splits [source] into runs of transactions from the same day. The order
+/// of [source] stays the same.
+List<List<Transaction>> groupTransactionsByDay(List<Transaction> source) {
+  final groups = <List<Transaction>>[];
+  for (final tx in source) {
+    final day = DateUtils.dateOnly(tx.createdAt);
+    if (groups.isNotEmpty &&
+        DateUtils.dateOnly(groups.last.first.createdAt) == day) {
+      groups.last.add(tx);
+    } else {
+      groups.add([tx]);
+    }
+  }
+  return groups;
+}
+
+/// One row of a transaction list, which opens the details, under a hairline
+/// when [divider] is true.
+Widget _transactionRow(
+  BuildContext context,
+  AppLocalizations t,
+  Transaction transaction, {
+  required String time,
+  required bool divider,
+  required bool isVisible,
+  bool animate = false,
+}) {
+  return _RowInsert(
+    key: ValueKey(transaction.id),
+    animate: animate,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (divider) const PanelDivider(indent: HomeTransactionItem.textInset),
+        MergeSemantics(
+          child: InkWell(
+            onTap: () {
+              context.push('/transactions/details', extra: transaction);
+            },
+            child: HomeTransactionItem(
+              icon: transaction.asset.iconPath,
+              title: SuccessfulTransactionList._getTransactionTitle(
+                t,
+                transaction,
+              ),
+              subtitle: SuccessfulTransactionList._getTransactionSubtitle(
+                t,
+                transaction,
+              ),
+              value: TransactionValueFormatter.formatTransactionValue(
+                transaction: transaction,
+              ),
+              time: time,
+              isVisible: isVisible,
+              transaction: transaction,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// An item of [SliverTransactionList]: the header of a day, or a row.
+sealed class TransactionListItem {
+  const TransactionListItem();
+}
+
+/// The header above the rows of the day of [date].
+final class TransactionDayItem extends TransactionListItem {
+  const TransactionDayItem(this.date, {required this.isFirst});
+
+  final DateTime date;
+
+  /// The first header needs no space above it.
+  final bool isFirst;
+}
+
+/// A row, on the panel of its day.
+final class TransactionRowItem extends TransactionListItem {
+  const TransactionRowItem(this.transaction, this.panel);
+
+  final Transaction transaction;
+
+  /// The items of the panel of the row.
+  final GlassPanelSpan panel;
+}
+
+/// Lays out [transactions] as [SuccessfulTransactionList] groups them by
+/// date: the header of each day, then the rows of that day on one panel.
+List<TransactionListItem> transactionListItems(List<Transaction> transactions) {
+  final items = <TransactionListItem>[];
+  for (final group in groupTransactionsByDay(transactions)) {
+    items.add(
+      TransactionDayItem(group.first.createdAt, isFirst: items.isEmpty),
+    );
+    final panel = (first: items.length, last: items.length + group.length - 1);
+    for (final tx in group) {
+      items.add(TransactionRowItem(tx, panel));
+    }
+  }
+  return items;
+}
+
+/// A transaction list grouped by date on glass, as a sliver.
+///
+/// It looks like [SuccessfulTransactionList] with `groupByDate` and `glass`,
+/// but builds only the rows on screen, so a long history scrolls without
+/// building every row first. [leading] and [trailing] are items above and
+/// below the rows, in the same lazy list.
+class SliverTransactionList extends StatelessWidget {
+  const SliverTransactionList({
+    super.key,
+    required this.items,
+    required this.isVisible,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  /// The headers and the rows, see [transactionListItems].
+  final List<TransactionListItem> items;
+
+  /// True when the balance is hidden.
+  final bool isVisible;
+
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final dates = TransactionDates(context, t);
+    final lead = leading.length;
+    return SliverGlassPanelList(
+      itemCount: lead + items.length + trailing.length,
+      panelOf: (index) {
+        final i = index - lead;
+        if (i < 0 || i >= items.length) return null;
+        return switch (items[i]) {
+          TransactionRowItem(:final panel) => (
+            first: panel.first + lead,
+            last: panel.last + lead,
+          ),
+          TransactionDayItem() => null,
+        };
+      },
+      itemBuilder: (context, index) {
+        final i = index - lead;
+        if (i < 0) return leading[index];
+        if (i >= items.length) return trailing[i - items.length];
+        return switch (items[i]) {
+          TransactionDayItem(:final date, :final isFirst) =>
+            TransactionDateHeader(label: dates.day(date), isFirst: isFirst),
+          TransactionRowItem(:final transaction, :final panel) =>
+            _transactionRow(
+              context,
+              t,
+              transaction,
+              time: dates.time(transaction.createdAt),
+              divider: i > panel.first,
+              isVisible: isVisible,
+            ),
+        };
+      },
+    );
   }
 }
 

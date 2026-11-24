@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mooze_mobile/features/swap/presentation/providers/peg_execution_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/home/pending_swap_item.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -21,6 +25,53 @@ class _NoPendingSwaps extends PendingSwapsNotifier {
   List<PendingSwap> build() => const [];
 }
 
+class _FixedPendingSwaps extends PendingSwapsNotifier {
+  _FixedPendingSwaps(this.swaps);
+
+  final List<PendingSwap> swaps;
+
+  @override
+  List<PendingSwap> build() => swaps;
+}
+
+/// A peg-in in flight whose lockup is the persisted transaction [lockupId].
+PendingSwap _pegIn(String lockupId) => PendingSwap(
+  localId: 'peg-1',
+  fromAsset: Asset.btc,
+  toAsset: Asset.lbtc,
+  sentAmount: BigInt.from(30000),
+  estimatedReceivedAmount: BigInt.from(29000),
+  destination: null,
+  phase: PendingSwapPhase.broadcasted,
+  createdAt: DateTime(2026, 10, 27, 12),
+  breezTxId: lockupId,
+);
+
+/// A read-only list that counts the reads of its elements, to tell when a
+/// build walks the whole history.
+class _CountingList extends ListBase<Transaction> {
+  _CountingList(this._items);
+
+  final List<Transaction> _items;
+  int reads = 0;
+
+  @override
+  int get length => _items.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+
+  @override
+  Transaction operator [](int index) {
+    reads++;
+    return _items[index];
+  }
+
+  @override
+  void operator []=(int index, Transaction value) =>
+      throw UnsupportedError('read only');
+}
+
 Transaction _tx(String id, {TransactionType type = TransactionType.receive}) {
   return Transaction(
     id: id,
@@ -33,17 +84,24 @@ Transaction _tx(String id, {TransactionType type = TransactionType.receive}) {
   );
 }
 
-/// Pumps the home transaction list fed by [transactions].
+/// Pumps the home transaction list fed by [transactions], with
+/// [pendingSwaps] in flight.
 Future<void> _pumpList(
   WidgetTester tester,
-  StreamController<List<Transaction>> transactions,
-) async {
+  StreamController<List<Transaction>> transactions, {
+  List<PendingSwap> pendingSwaps = const [],
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         v2LegacyTransactionsProvider.overrideWith((ref) => transactions.stream),
-        pendingSwapsProvider.overrideWith(_NoPendingSwaps.new),
+        pendingSwaps.isEmpty
+            ? pendingSwapsProvider.overrideWith(_NoPendingSwaps.new)
+            : pendingSwapsProvider.overrideWith(
+                () => _FixedPendingSwaps(pendingSwaps),
+              ),
         pendingSwapsReconciliationProvider.overrideWith((ref) {}),
+        unknownPegReconcilerProvider.overrideWith((ref) {}),
       ],
       child: wrapForTest(
         const Scaffold(body: SingleChildScrollView(child: TransactionList())),
@@ -195,5 +253,54 @@ void main() {
 
     expect(_inserts, findsNothing);
     expect(_messages(tester), isEmpty);
+  });
+
+  group('A wallet of 2,000 transactions', () {
+    final history = [for (var i = 0; i < 2000; i++) _tx('tx-$i')];
+    final rows = find.byType(HomeTransactionItem, skipOffstage: false);
+
+    List<String> rowIds(WidgetTester tester) => [
+      for (final row in tester.widgetList<HomeTransactionItem>(rows))
+        row.transaction!.id,
+    ];
+
+    testWidgets('the home builds only the five newest rows', (tester) async {
+      await _pumpList(tester, transactions);
+      await _emit(tester, transactions, history);
+
+      expect(rowIds(tester), ['tx-0', 'tx-1', 'tx-2', 'tx-3', 'tx-4']);
+    });
+
+    testWidgets('a swap in flight hides its lockup leg from the preview', (
+      tester,
+    ) async {
+      await _pumpList(tester, transactions, pendingSwaps: [_pegIn('tx-1')]);
+      await _emit(tester, transactions, history);
+
+      expect(find.byType(PendingSwapItem), findsOneWidget);
+      expect(rowIds(tester), ['tx-0', 'tx-2', 'tx-3', 'tx-4', 'tx-5']);
+    });
+
+    testWidgets('a toggle of the balance eye does not walk the history '
+        'again', (tester) async {
+      // With a swap in flight, the preview reads the whole history to hide
+      // the lockup leg.
+      final counted = _CountingList(history);
+      await _pumpList(tester, transactions, pendingSwaps: [_pegIn('tx-1')]);
+      await _emit(tester, transactions, counted);
+      final reads = counted.reads;
+      expect(reads, greaterThanOrEqualTo(2000));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TransactionList)),
+      );
+      container.read(isVisibleProvider.notifier).toggle();
+      // The row of the swap in flight never settles: it pulses.
+      await tester.pump();
+      await tester.pump(Motion.durationFast);
+
+      expect(find.text('•••••••'), findsWidgets);
+      expect(counted.reads, reads);
+    });
   });
 }

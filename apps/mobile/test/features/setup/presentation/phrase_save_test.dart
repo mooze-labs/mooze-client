@@ -152,7 +152,7 @@ void main() {
   }
 
   Future<void> retry(WidgetTester tester) async {
-    await tester.tap(find.text(t.setup_phrase_save_retry));
+    await tester.tap(find.text(t.common_retry));
     await settle(tester);
   }
 
@@ -164,7 +164,7 @@ void main() {
 
   void expectSaveFailedShown() {
     expect(find.text(t.setup_phrase_save_error), findsOneWidget);
-    expect(find.text(t.setup_phrase_save_retry), findsOneWidget);
+    expect(find.text(t.common_retry), findsOneWidget);
   }
 
   void expectNoPhraseLogged() {

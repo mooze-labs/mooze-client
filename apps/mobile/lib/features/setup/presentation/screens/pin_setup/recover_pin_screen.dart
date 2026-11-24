@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/di/v2_providers.dart' show loggerProvider;
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/log_redaction.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/providers/mnemonic_store_provider.dart';
 import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
@@ -16,6 +19,9 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// process and opens the new-PIN screen with a one-time change token. The
 /// user then unlocks with the new PIN. A wrong phrase changes nothing, and
 /// nothing is ever wiped.
+///
+/// A storage failure is not a wrong phrase: the screen says the phrase
+/// could not be checked, keeps the words, and offers a retry.
 class RecoverPinScreen extends ConsumerStatefulWidget {
   const RecoverPinScreen({super.key});
 
@@ -23,10 +29,13 @@ class RecoverPinScreen extends ConsumerStatefulWidget {
   ConsumerState<RecoverPinScreen> createState() => _RecoverPinScreenState();
 }
 
+/// What the last check left on screen.
+enum _Problem { none, mismatch, storage }
+
 class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
   final _phrase = TextEditingController();
   bool _checking = false;
-  bool _mismatch = false;
+  _Problem _problem = _Problem.none;
 
   @override
   void dispose() {
@@ -39,18 +48,31 @@ class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
     if (_checking || _phrase.text.trim().isEmpty) return;
     setState(() {
       _checking = true;
-      _mismatch = false;
+      _problem = _Problem.none;
     });
-    final recovered = await ref
+    final logger = ref.read(loggerProvider);
+    final check = await ref
         .read(pinServiceProvider)
         .recoverWithPhrase(_phrase.text, ref.read(mnemonicStoreProvider));
     if (!mounted) return;
-    if (!recovered) {
-      setState(() {
-        _checking = false;
-        _mismatch = true;
-      });
-      return;
+    switch (check) {
+      case PhraseAccepted():
+        break;
+      case PhraseRejected():
+        setState(() {
+          _checking = false;
+          _problem = _Problem.mismatch;
+        });
+        return;
+      case PhraseUnavailable(:final reason):
+        logger.warn('pin.recover.storage_failed', {
+          'reason': redactUntrustedText(reason),
+        });
+        setState(() {
+          _checking = false;
+          _problem = _Problem.storage;
+        });
+        return;
     }
     _phrase.clear();
     ref.read(pinLockoutRevisionProvider.notifier).state++;
@@ -89,19 +111,73 @@ class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
             keyboardType: TextInputType.visiblePassword,
             textInputAction: TextInputAction.done,
             onChanged: (_) {
-              if (_mismatch) setState(() => _mismatch = false);
+              if (_problem != _Problem.none) {
+                setState(() => _problem = _Problem.none);
+              }
             },
             decoration: InputDecoration(
               hintText: t.pin_recover_hint,
-              errorText: _mismatch ? t.pin_recover_mismatch : null,
+              errorText: _problem == _Problem.mismatch
+                  ? t.pin_recover_mismatch
+                  : null,
             ),
           ),
+          if (_problem == _Problem.storage) ...[
+            const SizedBox(height: 16),
+            _StorageFailed(onRetry: _confirm),
+          ],
           const Spacer(),
           PrimaryButton(
             text: t.pin_recover_confirm,
             onPressed: _confirm,
             isEnabled: !_checking,
             isLoading: _checking,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The phrase could not be checked, with a retry of the same words. It is
+/// no answer about the phrase, so the field is not marked wrong.
+class _StorageFailed extends StatelessWidget {
+  const _StorageFailed({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: context.appColors.warning,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  t.pin_recover_storage_error,
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(onPressed: onRetry, child: Text(t.common_retry)),
           ),
         ],
       ),
