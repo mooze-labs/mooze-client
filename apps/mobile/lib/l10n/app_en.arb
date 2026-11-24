@@ -775,7 +775,7 @@
   "pix_generating_qr": "Generating QR Code...",
   "pix_deposit_timeout": "The server took too long to answer. Try again.",
   "pix_deposit_unknown_title": "The server took too long",
-  "pix_deposit_unknown_body": "The charge may have been created without its code reaching the app. Without the code, no one can pay it. Check your Pix history and wait a few minutes before you try again.",
+  "pix_deposit_unknown_body": "The charge may have been created without its code reaching the app. Without the code, no one can pay it. Wait a few minutes before you try again.",
   "pix_processing_unavailable": "PIX transactions can't be processed right now. Please try again later.",
   "pix_select_asset": "Select an asset",
   "pix_floating_rate_title": "Floating Exchange Rate",

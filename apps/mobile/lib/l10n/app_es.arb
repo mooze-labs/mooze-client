@@ -775,7 +775,7 @@
   "pix_generating_qr": "Generando código QR...",
   "pix_deposit_timeout": "El servidor tardó demasiado en responder. Inténtalo de nuevo.",
   "pix_deposit_unknown_title": "El servidor tardó demasiado",
-  "pix_deposit_unknown_body": "Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Revisa tu historial de Pix y espera unos minutos antes de intentarlo de nuevo.",
+  "pix_deposit_unknown_body": "Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Espera unos minutos antes de intentarlo de nuevo.",
   "pix_processing_unavailable": "No es posible procesar transacciones PIX en este momento. Inténtalo más tarde.",
   "pix_select_asset": "Selecciona un activo",
   "pix_floating_rate_title": "Tipo de Cambio Flotante",

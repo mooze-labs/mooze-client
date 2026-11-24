@@ -2319,7 +2319,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pix_deposit_unknown_body =>
-      'The charge may have been created without its code reaching the app. Without the code, no one can pay it. Check your Pix history and wait a few minutes before you try again.';
+      'The charge may have been created without its code reaching the app. Without the code, no one can pay it. Wait a few minutes before you try again.';
 
   @override
   String get pix_processing_unavailable =>

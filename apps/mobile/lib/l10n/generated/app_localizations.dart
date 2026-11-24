@@ -4207,7 +4207,7 @@ abstract class AppLocalizations {
   /// No description provided for @pix_deposit_unknown_body.
   ///
   /// In pt, this message translates to:
-  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.'**
+  /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.'**
   String get pix_deposit_unknown_body;
 
   /// No description provided for @pix_processing_unavailable.

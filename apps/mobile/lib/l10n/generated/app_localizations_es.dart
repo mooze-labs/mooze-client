@@ -2339,7 +2339,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pix_deposit_unknown_body =>
-      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Revisa tu historial de Pix y espera unos minutos antes de intentarlo de nuevo.';
+      'Es posible que el cobro se haya creado sin que su código llegara a la app. Sin el código, nadie puede pagarlo. Espera unos minutos antes de intentarlo de nuevo.';
 
   @override
   String get pix_processing_unavailable =>

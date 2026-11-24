@@ -32,6 +32,7 @@ void main() {
       'pix_request_started',
       'pix_request_created',
       'pix_request_failed',
+      'pix_deposit_outcome_unknown',
       'pix_code_copied',
     ]) {
       expect(
@@ -39,6 +40,8 @@ void main() {
           'pix_key': 'secret',
           'tax_id': 'secret',
           'amount': 123,
+          'address': 'secret',
+          'txid': 'secret',
         })?.properties,
         <String, Object>{},
       );
