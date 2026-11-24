@@ -5,10 +5,24 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::domain::LiquidUtxo;
+use crate::domain::{AppNetwork, LiquidUtxo};
 
 /// SideSwap WebSocket endpoint.
 pub const SIDESWAP_API_URL: &str = "wss://api.sideswap.io/json-rpc-ws";
+
+/// SideSwap WebSocket endpoint of the Liquid testnet. It runs asset swaps
+/// only: its pegs are off.
+pub const SIDESWAP_TESTNET_API_URL: &str = "wss://api-testnet.sideswap.io/json-rpc-ws";
+
+/// The SideSwap endpoint of `network`. `None` on regtest: SideSwap runs no
+/// regtest server, so a regtest host must name its own.
+pub fn sideswap_default_url(network: AppNetwork) -> Option<&'static str> {
+    match network {
+        AppNetwork::Mainnet => Some(SIDESWAP_API_URL),
+        AppNetwork::Testnet => Some(SIDESWAP_TESTNET_API_URL),
+        AppNetwork::Regtest => None,
+    }
+}
 
 /// User agent sent in `login_client`.
 pub const USER_AGENT: &str = "MoozeClient";
@@ -673,6 +687,13 @@ mod tests {
     fn ids_increment_from_one() {
         let mut g = RequestIdGen::default();
         assert_eq!((g.allocate(), g.allocate(), g.allocate()), (1, 2, 3));
+    }
+
+    #[test]
+    fn each_network_has_its_sideswap_and_regtest_none() {
+        assert_eq!(sideswap_default_url(AppNetwork::Mainnet), Some("wss://api.sideswap.io/json-rpc-ws"));
+        assert_eq!(sideswap_default_url(AppNetwork::Testnet), Some("wss://api-testnet.sideswap.io/json-rpc-ws"));
+        assert_eq!(sideswap_default_url(AppNetwork::Regtest), None);
     }
 
     #[test]

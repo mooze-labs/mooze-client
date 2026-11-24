@@ -239,6 +239,7 @@ pub struct MockWs {
     responder: WsResponder,
     preload: Vec<String>,
     sent: Arc<Mutex<Vec<String>>>,
+    urls: Arc<Mutex<Vec<String>>>,
 }
 
 impl std::fmt::Debug for MockWs {
@@ -250,7 +251,7 @@ impl std::fmt::Debug for MockWs {
 impl MockWs {
     /// Connector with a responder.
     pub fn new(responder: impl Fn(&str) -> Vec<String> + Send + Sync + 'static) -> Self {
-        Self { responder: Arc::new(responder), preload: Vec::new(), sent: Arc::default() }
+        Self { responder: Arc::new(responder), preload: Vec::new(), sent: Arc::default(), urls: Arc::default() }
     }
 
     /// Frames every new connection receives before any send.
@@ -262,6 +263,11 @@ impl MockWs {
     /// Every frame sent on any connection.
     pub fn sent(&self) -> Vec<String> {
         self.sent.lock().expect("poisoned").clone()
+    }
+
+    /// The URL of every connection, in order.
+    pub fn urls(&self) -> Vec<String> {
+        self.urls.lock().expect("poisoned").clone()
     }
 }
 
@@ -276,7 +282,8 @@ pub struct MockWsConnection {
 impl WsConnector for MockWs {
     type Connection = MockWsConnection;
 
-    fn connect(&self, _url: &str) -> impl Future<Output = Result<Self::Connection>> + MaybeSend {
+    fn connect(&self, url: &str) -> impl Future<Output = Result<Self::Connection>> + MaybeSend {
+        self.urls.lock().expect("poisoned").push(url.to_owned());
         ready(Ok(MockWsConnection {
             responder: self.responder.clone(),
             inbox: self.preload.iter().cloned().collect(),
