@@ -34,10 +34,9 @@ final balanceFreshnessProvider = Provider.autoDispose<SyncFreshness>((ref) {
 
 /// Whether the wallet screens show the loading part of their status island,
 /// the "Sync" pill: while the wallet opens for the first time, and while a
-/// sync runs. A failed boot ends it. A retry of the boot, by the supervisor
-/// or by "Tentar de novo", shows it again until it ends: the pill is the
-/// only progress of a retry, as of the first boot. The app has no other
-/// loading bar.
+/// sync runs. A failed boot ends it. A retry of the boot by the supervisor
+/// shows it again until it ends: the pill is the only progress of a retry,
+/// as of the first boot. The app has no other loading bar.
 final walletLoadingProvider = Provider.autoDispose<bool>((ref) {
   final app = ref.watch(appStateProvider).valueOrNull;
   final syncing = ref.watch(

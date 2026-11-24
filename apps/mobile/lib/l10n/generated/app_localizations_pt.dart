@@ -5272,12 +5272,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get wallet_balance_sync_failed => 'Não foi possível atualizar o saldo';
-
-  @override
-  String get wallet_balance_sync_retry => 'Tentar de novo';
-
-  @override
   String get wallet_amount_hidden => 'Valor oculto';
 
   @override

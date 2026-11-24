@@ -5236,12 +5236,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get wallet_balance_sync_failed => 'Couldn\'t update the balance';
-
-  @override
-  String get wallet_balance_sync_retry => 'Try again';
-
-  @override
   String get wallet_amount_hidden => 'Amount hidden';
 
   @override
