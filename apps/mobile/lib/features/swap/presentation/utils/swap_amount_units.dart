@@ -5,7 +5,9 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// the base units it stands for, with no `double` in between.
 ///
 /// The field is written the app language's way (`10,5` in pt-BR), as
-/// `DecimalAmountInputFormatter` keeps it.
+/// `DecimalAmountInputFormatter` keeps it. In the fiat mode, the field
+/// holds cents, and the amount asked stays in base units: an amount shown
+/// in fiat is cut down, never rounded up.
 abstract final class SwapAmountUnits {
   /// Decimals the field shows for an amount the screen writes, such as Max:
   /// the 2 the screen shows stablecoins with.
@@ -34,4 +36,48 @@ abstract final class SwapAmountUnits {
         maxFractionDigits: shownDecimals,
         rounding: RoundingMode.down,
       ).replaceFirst('.', locale.decimalSeparator);
+
+  /// Base units of [asset] that [cents] typed in fiat ask for at [price],
+  /// one unit of [asset] in the currency: the fewest worth at least
+  /// [cents]. Cut down to cents again ([centsFromUnits]), they show the
+  /// cents typed while a base unit is worth less than a cent. Null when
+  /// [price] cannot convert.
+  static BigInt? unitsFromCents(BigInt cents, Asset asset, double price) {
+    if (!canConvert(price) || cents.isNegative) return null;
+    return MoneyParser.fiatToBaseUnitsAt(
+      fiatMinor: cents,
+      price: price,
+      assetDecimals: MoneyParser.decimalsOf(asset),
+      rounding: RoundingMode.up,
+    );
+  }
+
+  /// Cents that [units] of [asset] are worth at [price], cut down: never
+  /// more than they are worth, so Max and the balance never show more than
+  /// the balance. Null when [price] cannot convert.
+  static BigInt? centsFromUnits(BigInt units, Asset asset, double price) {
+    if (!canConvert(price) || units.isNegative) return null;
+    return MoneyParser.baseUnitsToFiatMinorAt(
+      units: units,
+      price: price,
+      assetDecimals: MoneyParser.decimalsOf(asset),
+      rounding: RoundingMode.down,
+    );
+  }
+
+  /// Whether [price] converts: finite, from 10⁻⁸ and below 10²¹.
+  static bool canConvert(double? price) =>
+      price != null && price.isFinite && price >= 1e-8 && price < 1e21;
+
+  /// [units] of a stablecoin [asset] as the screen shows them next to the
+  /// field, the [locale] way, grouped, with 2 decimals cut down.
+  static String formatShown(BigInt units, Asset asset, MoneyLocale locale) =>
+      MoneyParser.formatUnits(
+        units,
+        decimals: MoneyParser.decimalsOf(asset),
+        locale: locale,
+        minFractionDigits: shownDecimals,
+        maxFractionDigits: shownDecimals,
+        rounding: RoundingMode.down,
+      );
 }

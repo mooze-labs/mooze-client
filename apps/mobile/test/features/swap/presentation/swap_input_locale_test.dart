@@ -59,6 +59,7 @@ void main() {
     WidgetTester tester, {
     Locale locale = const Locale('pt'),
     int balance = _balance,
+    double price = 1.0,
   }) async {
     tester.view.physicalSize = const Size(900 * 3, 2868);
     tester.view.devicePixelRatio = 3;
@@ -82,9 +83,7 @@ void main() {
               }),
             ),
           ),
-          fiatPriceProvider.overrideWith(
-            (ref, asset) async => const Right(1.0),
-          ),
+          fiatPriceProvider.overrideWith((ref, asset) async => Right(price)),
           isUsingCacheProvider.overrideWithValue(false),
           operationsRepositoryProvider.overrideWithValue(_NoOperations()),
         ],
@@ -411,6 +410,60 @@ void main() {
         expect(swaps.asked.last, BigInt.from(units));
       });
     }
+  });
+
+  group('in reais, the amounts are cents and base units, never doubles', () {
+    Future<void> toReais(WidgetTester tester) async {
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    }
+
+    Finder balanceRow(String text) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_BalanceRow',
+      ),
+      matching: find.text(text),
+    );
+
+    testWidgets('Max on 10.999 Depix shows R\$10,99, cut down, and asks the '
+        'exact balance; the balance and the line above say the same', (
+      tester,
+    ) async {
+      await open(tester);
+      // The switch turns on once the screen holds the price.
+      await tapMax(tester);
+      await toReais(tester);
+      expect(fieldText(tester), 'R\$10,99');
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), 'R\$10,99');
+      expect(swaps.asked.last, BigInt.from(_balance));
+      expect(balanceRow('R\$10,99'), findsOneWidget);
+      expect(find.text('≈ 10,99 DEPIX'), findsOneWidget);
+    });
+
+    testWidgets('R\$ 10,00 at R\$ 3,00 per Depix asks 333 333 334 base units, '
+        'the fewest worth R\$ 10,00, and shows R\$10,00 again after the '
+        'asset', (tester) async {
+      await open(tester, price: 3.0);
+      await type(tester, '5');
+      await toReais(tester);
+
+      await tester.enterText(amountField, '10,00');
+      await settle(tester);
+
+      expect(fieldText(tester), 'R\$10,00');
+      expect(swaps.asked.last, BigInt.from(333333334));
+
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(fieldText(tester), '3,33');
+      await toReais(tester);
+      expect(fieldText(tester), 'R\$10,00');
+      expect(swaps.asked.last, BigInt.from(333333334));
+    });
   });
 
   group('in English', () {

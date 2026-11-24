@@ -599,8 +599,22 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                       if (_isFiatMode) {
                         final locale =
                             Localizations.localeOf(context).toString();
+                        // A stablecoin is cut down to the cent, as the
+                        // field shows it: never more than is asked.
+                        final assetAmount =
+                            _fromAsset == core.Asset.btc ||
+                                    _fromAsset == core.Asset.lbtc
+                                ? _fromAsset.formatAmount(
+                                  amount.toInt(),
+                                  locale: locale,
+                                )
+                                : SwapAmountUnits.formatShown(
+                                  amount,
+                                  _fromAsset,
+                                  _moneyLocale,
+                                );
                         final assetDisplay =
-                            '${_fromAsset.formatAmount(amount.toInt(), locale: locale)} ${_fromAsset.displayUnit}';
+                            '$assetAmount ${_fromAsset.displayUnit}';
                         return AnimatedSwitcher(
                           duration: const Duration(milliseconds: 200),
                           child: Text(
@@ -610,13 +624,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                           ),
                         );
                       }
-                      final usd = _fromAsset.toUsd(amount, price);
                       return Text(
-                        _formatFiatFromDouble(
-                          usd,
-                          currencyEnum,
-                          withSymbol: true,
-                        ),
+                        _fiatTextOf(amount, _fromAsset, price, currencyEnum) ??
+                            '—',
                         style: secondaryStyle,
                       );
                     },
@@ -632,19 +642,19 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                   final balance = await _getBalanceRaw(_fromAsset);
                   if (!mounted) return;
                   _fromAmountController.text = balance.toString();
-                  if (_isFiatMode &&
-                      _cachedFromPrice != null &&
-                      _cachedFromPrice! > 0) {
-                    final fiatValue = _fromAsset.toUsd(
-                      balance,
-                      _cachedFromPrice!,
-                    );
-                    _fromAmountDecimalController.text = _formatFiatFromDouble(
-                      fiatValue,
-                      currencyEnum,
-                      withSymbol: true,
-                    );
-                  }
+                  // The exact balance is asked; the field shows it cut
+                  // down, never more than the balance.
+                  final price = _cachedFromPrice;
+                  final fiat =
+                      _isFiatMode && price != null
+                          ? _fiatTextOf(
+                            balance,
+                            _fromAsset,
+                            price,
+                            currencyEnum,
+                          )
+                          : null;
+                  if (fiat != null) _fromAmountDecimalController.text = fiat;
                   setState(() => _useDrain = true);
                   _requestQuote();
                 },
@@ -792,17 +802,21 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                               return;
                             }
                             if (_isFiatMode) {
-                              final fiatAmount = _parseFiatToDouble(value);
-                              if (_cachedFromPrice != null &&
-                                  _cachedFromPrice! > 0) {
-                                final sats = _fromAsset.fromUsd(
-                                  fiatAmount,
-                                  _cachedFromPrice!,
-                                );
-                                if (_fromAmountController.text !=
-                                    sats.toString()) {
-                                  _fromAmountController.text = sats.toString();
-                                }
+                              // Exact base units, never through a double:
+                              // the fewest worth at least the cents typed.
+                              final price = _cachedFromPrice;
+                              final units =
+                                  price == null
+                                      ? null
+                                      : SwapAmountUnits.unitsFromCents(
+                                        _fiatCentsOf(value),
+                                        _fromAsset,
+                                        price,
+                                      );
+                              if (units != null &&
+                                  _fromAmountController.text !=
+                                      units.toString()) {
+                                _fromAmountController.text = units.toString();
                               }
                             } else {
                               final isBtcOrLbtc =
@@ -1364,20 +1378,18 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         BigInt.tryParse(_fromAmountController.text.trim()) ?? BigInt.zero;
 
     if (_isFiatMode) {
-      // Switching TO fiat mode: convert current sats to fiat display
-      if (sats > BigInt.zero &&
-          _cachedFromPrice != null &&
-          _cachedFromPrice! > 0) {
-        final fiatValue = _fromAsset.toUsd(sats, _cachedFromPrice!);
-        final currencyEnum = ref.read(currencyControllerProvider);
-        _fromAmountDecimalController.text = _formatFiatFromDouble(
-          fiatValue,
-          currencyEnum,
-          withSymbol: true,
-        );
-      } else {
-        _fromAmountDecimalController.text = '';
-      }
+      // Switching TO fiat mode: the base units in fiat, cut down.
+      final price = _cachedFromPrice;
+      final fiat =
+          sats > BigInt.zero && price != null
+              ? _fiatTextOf(
+                sats,
+                _fromAsset,
+                price,
+                ref.read(currencyControllerProvider),
+              )
+              : null;
+      _fromAmountDecimalController.text = fiat ?? '';
     } else {
       // Switching TO asset mode: convert sats back to asset decimal.
       // Programmatic `.text = ...` assignments bypass the field's
@@ -1583,17 +1595,8 @@ class _StatusBanner extends StatelessWidget {
   }
 }
 
-String _localeForCurrency(Currency currency) {
-  switch (currency) {
-    case Currency.brl:
-      return 'pt_BR';
-    case Currency.usd:
-      return 'en_US';
-  }
-}
-
-/// How the swap screen writes an amount in [currency], as
-/// [_localeForCurrency] does.
+/// How the swap screen writes an amount in [currency]: `1.234,56` in reais,
+/// `1,234.56` in dollars.
 MoneyLocale _moneyLocaleForCurrency(Currency currency) {
   switch (currency) {
     case Currency.brl:
@@ -1617,10 +1620,27 @@ String _formatFiatFromCents(
   Currency currency, {
   bool withSymbol = false,
 }) {
-  final value = cents.toDouble() / 100.0;
-  final fmt = NumberFormat('#,##0.00', _localeForCurrency(currency));
-  final body = fmt.format(value);
+  final body = MoneyParser.formatUnits(
+    cents,
+    decimals: MoneyParser.centsDecimals,
+    locale: _moneyLocaleForCurrency(currency),
+    minFractionDigits: MoneyParser.centsDecimals,
+  );
   return withSymbol ? '${_symbolForCurrency(currency)}$body' : body;
+}
+
+/// [units] of [asset] in [currency] at [price], with the symbol, as the
+/// fiat mode writes an amount: cut down to the cent, never more than they
+/// are worth. Null when [price] cannot convert.
+String? _fiatTextOf(
+  BigInt units,
+  core.Asset asset,
+  double price,
+  Currency currency,
+) {
+  final cents = SwapAmountUnits.centsFromUnits(units, asset, price);
+  if (cents == null) return null;
+  return _formatFiatFromCents(cents, currency, withSymbol: true);
 }
 
 String _formatFiatFromDouble(
@@ -1632,11 +1652,10 @@ String _formatFiatFromDouble(
   return _formatFiatFromCents(cents, currency, withSymbol: withSymbol);
 }
 
-double _parseFiatToDouble(String text) {
+/// Cents of [text], the fiat field as [_FiatCentInputFormatter] writes it.
+BigInt _fiatCentsOf(String text) {
   final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
-  if (digits.isEmpty) return 0.0;
-  final cents = BigInt.tryParse(digits) ?? BigInt.zero;
-  return cents.toDouble() / 100.0;
+  return digits.isEmpty ? BigInt.zero : BigInt.parse(digits);
 }
 
 /// Locale-aware thousands-separator formatter for integer sat amounts
@@ -1787,12 +1806,10 @@ class _BalanceRow extends ConsumerWidget {
             : null;
 
     String body(BigInt balance) {
-      if (currency != null && fiatPrice != null && fiatPrice > 0) {
-        return _formatFiatFromDouble(
-          asset.toUsd(balance, fiatPrice),
-          currency,
-          withSymbol: true,
-        );
+      if (currency != null && fiatPrice != null) {
+        // Cut down: never more than the balance.
+        final fiat = _fiatTextOf(balance, asset, fiatPrice, currency);
+        if (fiat != null) return fiat;
       }
       return '${asset.formatAmount(balance.toInt(), locale: locale)} ${asset.displayUnit}';
     }
