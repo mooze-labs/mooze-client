@@ -16,6 +16,7 @@ import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_execution_provider.dart';
 import '../screens/swap_success_screen.dart';
 import '../widgets/btc_lbtc_confirm_bottom_sheet.dart';
+import 'peg_error_text.dart';
 
 
 class PegSwapHelper {
@@ -118,9 +119,9 @@ class PegSwapHelper {
       _showUnknown();
       return;
     }
-    final message = error is PegAddressMismatch
-        ? AppLocalizations.of(context).peg_address_mismatch_body
-        : error.message;
-    AppSnackBar.error(context, message);
+    AppSnackBar.error(
+      context,
+      pegErrorText(AppLocalizations.of(context), error),
+    );
   }
 }

@@ -276,7 +276,9 @@ void main() {
     await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
     await advance(tester, const Duration(seconds: 3));
 
-    expect(find.text('Falha simulada'), findsOneWidget);
+    // The copy of the failure, never the core's text.
+    expect(find.text(t.pix_deposit_create_failed), findsOneWidget);
+    expect(find.text('Falha simulada'), findsNothing);
     expect(find.byType(PixQrScene), findsNothing);
     final slide = slideOf(PixConfirmationScreen);
     expect(tester.widget<SlideToConfirmButton>(slide).isLoading, isFalse);
@@ -287,7 +289,7 @@ void main() {
 
     // The error stays over the slide for a while.
     await advance(tester, const Duration(seconds: 6));
-    expect(find.text('Falha simulada'), findsNothing);
+    expect(find.text(t.pix_deposit_create_failed), findsNothing);
     await tester.drag(thumbOf(PixConfirmationScreen), const Offset(800, 0));
     await advance(tester, const Duration(seconds: 3));
     expect(repository.requests, hasLength(2));

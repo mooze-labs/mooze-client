@@ -14,7 +14,7 @@ class WalletController {
   WalletController(WalletRepository walletRepository)
     : _walletRepository = walletRepository;
 
-  TaskEither<String, PartiallySignedTransaction> beginNewTransaction({
+  TaskEither<WalletError, PartiallySignedTransaction> beginNewTransaction({
     required String destination,
     required Asset asset,
     required PaymentNetwork blockchain,
@@ -40,7 +40,7 @@ class WalletController {
         stablecoinAmount,
       );
 
-      return psbt.mapLeft((err) => err.description);
+      return psbt;
     }
 
     switch (blockchain) {
@@ -52,13 +52,14 @@ class WalletController {
           asset,
         );
       case PaymentNetwork.liquid:
-        return _walletRepository
-            .buildLiquidBitcoinPaymentTransaction(destination, amount)
-            .mapLeft((err) => err.description);
+        return _walletRepository.buildLiquidBitcoinPaymentTransaction(
+          destination,
+          amount,
+        );
     }
   }
 
-  TaskEither<String, PartiallySignedTransaction> beginDrainTransaction({
+  TaskEither<WalletError, PartiallySignedTransaction> beginDrainTransaction({
     required String destination,
     required Asset asset,
     required PaymentNetwork blockchain,
@@ -66,26 +67,23 @@ class WalletController {
     double? feeRateSatPerVByte,
   }) {
     if (asset != Asset.btc && asset != Asset.lbtc) {
-      return _walletRepository
-          .buildDrainStablecoinTransaction(destination, asset)
-          .mapLeft((err) => err.description);
+      return _walletRepository.buildDrainStablecoinTransaction(
+        destination,
+        asset,
+      );
     }
 
     switch (blockchain) {
       case PaymentNetwork.bitcoin:
-        return _walletRepository
-            .buildDrainOnchainBitcoinTransaction(
-              destination,
-              asset: asset,
-              feeRateSatPerVbyte: feeRateSatPerVByte,
-            )
-            .mapLeft((err) {
-              return err.description;
-            });
+        return _walletRepository.buildDrainOnchainBitcoinTransaction(
+          destination,
+          asset: asset,
+          feeRateSatPerVbyte: feeRateSatPerVByte,
+        );
       case PaymentNetwork.liquid:
-        return _walletRepository
-            .buildDrainLiquidBitcoinTransaction(destination)
-            .mapLeft((err) => err.description);
+        return _walletRepository.buildDrainLiquidBitcoinTransaction(
+          destination,
+        );
     }
   }
 
@@ -104,33 +102,25 @@ class WalletController {
     }
   }
 
-  TaskEither<String, PartiallySignedTransaction> _buildOnchainPsbt(
+  TaskEither<WalletError, PartiallySignedTransaction> _buildOnchainPsbt(
     String destination,
     BigInt amount,
     double? feeRateSatPerVByte, [
     Asset? asset,
   ]) {
-    return _walletRepository
-        .buildOnchainBitcoinPaymentTransaction(
-          destination,
-          amount,
-          feeRateSatPerVByte,
-          asset,
-        )
-        .mapLeft((err) {
-          return err.description;
-        });
-  }
-
-  TaskEither<String, String> getBitcoinReceiveAddress() {
-    return _walletRepository.getBitcoinReceiveAddress().mapLeft(
-      (err) => err.description,
+    return _walletRepository.buildOnchainBitcoinPaymentTransaction(
+      destination,
+      amount,
+      feeRateSatPerVByte,
+      asset,
     );
   }
 
-  TaskEither<String, String> getLiquidReceiveAddress() {
-    return _walletRepository.getLiquidReceiveAddress().mapLeft(
-      (err) => err.description,
-    );
+  TaskEither<WalletError, String> getBitcoinReceiveAddress() {
+    return _walletRepository.getBitcoinReceiveAddress();
+  }
+
+  TaskEither<WalletError, String> getLiquidReceiveAddress() {
+    return _walletRepository.getLiquidReceiveAddress();
   }
 }

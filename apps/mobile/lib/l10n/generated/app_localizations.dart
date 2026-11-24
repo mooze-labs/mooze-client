@@ -322,18 +322,6 @@ abstract class AppLocalizations {
   /// **'Não foi possível abrir o navegador.'**
   String get error_open_browser;
 
-  /// No description provided for @error_unexpected.
-  ///
-  /// In pt, this message translates to:
-  /// **'Erro inesperado: {error}'**
-  String error_unexpected(String error);
-
-  /// No description provided for @error_generic.
-  ///
-  /// In pt, this message translates to:
-  /// **'Erro: {error}'**
-  String error_generic(String error);
-
   /// No description provided for @error_load_data.
   ///
   /// In pt, this message translates to:
@@ -361,38 +349,14 @@ abstract class AppLocalizations {
   /// No description provided for @error_server_timeout.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor demorou demais para responder.'**
+  /// **'A operação demorou demais para responder.'**
   String get error_server_timeout;
-
-  /// No description provided for @error_server_unavailable.
-  ///
-  /// In pt, this message translates to:
-  /// **'Servidor temporariamente indisponível. Tente novamente.'**
-  String get error_server_unavailable;
-
-  /// No description provided for @error_server_communication.
-  ///
-  /// In pt, this message translates to:
-  /// **'Erro de comunicação com o servidor. Tente novamente.'**
-  String get error_server_communication;
 
   /// No description provided for @error_authentication_failed.
   ///
   /// In pt, this message translates to:
   /// **'Não foi possível autenticar.'**
   String get error_authentication_failed;
-
-  /// No description provided for @error_access_denied.
-  ///
-  /// In pt, this message translates to:
-  /// **'Acesso negado. Verifique suas permissões.'**
-  String get error_access_denied;
-
-  /// No description provided for @error_service_not_found.
-  ///
-  /// In pt, this message translates to:
-  /// **'Serviço não encontrado. Tente novamente mais tarde.'**
-  String get error_service_not_found;
 
   /// No description provided for @settings_title.
   ///
@@ -1335,6 +1299,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.'**
   String get pin_recover_storage_error;
+
+  /// No description provided for @pin_check_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível conferir o PIN agora. Tente de novo.'**
+  String get pin_check_unavailable;
+
+  /// No description provided for @pin_save_error.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar o PIN. Tente de novo.'**
+  String get pin_save_error;
 
   /// No description provided for @previous_wallet_title.
   ///
@@ -3007,14 +2983,26 @@ abstract class AppLocalizations {
   /// No description provided for @receive_qr_error.
   ///
   /// In pt, this message translates to:
-  /// **'Erro ao gerar QR: {error}'**
-  String receive_qr_error(String error);
+  /// **'Não foi possível gerar o QR code. Tente novamente.'**
+  String get receive_qr_error;
 
   /// No description provided for @receive_connection_error.
   ///
   /// In pt, this message translates to:
   /// **'Houve um problema de conexão. Por favor, tente novamente.'**
   String get receive_connection_error;
+
+  /// No description provided for @receive_amount_error_prices_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cotação indisponível agora. Tente novamente mais tarde.'**
+  String get receive_amount_error_prices_unavailable;
+
+  /// No description provided for @receive_amount_error_invalid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível validar o valor. Tente novamente.'**
+  String get receive_amount_error_invalid;
 
   /// No description provided for @receive_network_bitcoin_onchain.
   ///
@@ -3405,6 +3393,24 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.'**
   String get peg_address_mismatch_body;
+
+  /// No description provided for @peg_error_generic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível fazer a conversão agora. Tente novamente.'**
+  String get peg_error_generic;
+
+  /// No description provided for @peg_error_provider_rejected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideSwap recusou esta conversão. Tente de novo mais tarde.'**
+  String get peg_error_provider_rejected;
+
+  /// No description provided for @peg_error_wallet_busy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outra operação da carteira está em andamento. Tente de novo em instantes.'**
+  String get peg_error_wallet_busy;
 
   /// No description provided for @wallet_send_all_info.
   ///
@@ -4006,6 +4012,12 @@ abstract class AppLocalizations {
   /// **'A revisão deste envio não vale mais. Revise o envio de novo.'**
   String get wallet_errors_draft_stale;
 
+  /// No description provided for @wallet_errors_insufficient_fee_asset.
+  ///
+  /// In pt, this message translates to:
+  /// **'Saldo de L-BTC insuficiente para a taxa da rede.'**
+  String get wallet_errors_insufficient_fee_asset;
+
   /// No description provided for @wallet_errors_internal.
   ///
   /// In pt, this message translates to:
@@ -4207,13 +4219,13 @@ abstract class AppLocalizations {
   /// No description provided for @pix_deposit_timeout.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor demorou demais para responder. Tente de novo.'**
+  /// **'A operação demorou demais para responder. Tente de novo.'**
   String get pix_deposit_timeout;
 
   /// No description provided for @pix_deposit_unknown_title.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor demorou demais'**
+  /// **'A resposta demorou demais'**
   String get pix_deposit_unknown_title;
 
   /// No description provided for @pix_deposit_unknown_body.
@@ -4221,6 +4233,24 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.'**
   String get pix_deposit_unknown_body;
+
+  /// No description provided for @pix_deposit_create_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível gerar a cobrança Pix. Tente novamente.'**
+  String get pix_deposit_create_failed;
+
+  /// No description provided for @pix_deposit_not_found.
+  ///
+  /// In pt, this message translates to:
+  /// **'Depósito não encontrado.'**
+  String get pix_deposit_not_found;
+
+  /// No description provided for @pix_deposit_failed_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível concluir este depósito. Se precisar de ajuda, fale com o suporte e informe o ID do depósito.'**
+  String get pix_deposit_failed_body;
 
   /// No description provided for @pix_processing_unavailable.
   ///
@@ -6451,8 +6481,8 @@ abstract class AppLocalizations {
   /// No description provided for @swap_error_unexpected.
   ///
   /// In pt, this message translates to:
-  /// **'Erro inesperado: {error}'**
-  String swap_error_unexpected(String error);
+  /// **'Não foi possível concluir a troca agora. Tente novamente.'**
+  String get swap_error_unexpected;
 
   /// No description provided for @tx_refund_failed_title.
   ///
@@ -9115,8 +9145,8 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_error_validation_failed.
   ///
   /// In pt, this message translates to:
-  /// **'Não foi possível validar a transação: {error}'**
-  String wallet_send_error_validation_failed(String error);
+  /// **'Não foi possível validar a transação. Tente novamente.'**
+  String get wallet_send_error_validation_failed;
 
   /// No description provided for @wallet_send_error_amount_exceeds_balance.
   ///
@@ -9145,14 +9175,14 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_error_fee_calc_failed.
   ///
   /// In pt, this message translates to:
-  /// **'Não foi possível calcular as taxas: {error}'**
-  String wallet_send_error_fee_calc_failed(String error);
+  /// **'Não foi possível calcular as taxas. Tente novamente.'**
+  String get wallet_send_error_fee_calc_failed;
 
   /// No description provided for @wallet_send_error_validate_balance_fees.
   ///
   /// In pt, this message translates to:
-  /// **'Erro ao validar saldo e taxas: {error}'**
-  String wallet_send_error_validate_balance_fees(String error);
+  /// **'Não foi possível validar o saldo e as taxas. Tente novamente.'**
+  String get wallet_send_error_validate_balance_fees;
 
   /// No description provided for @wallet_send_error_min_usdt.
   ///
@@ -9169,8 +9199,8 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_error_validate_limits.
   ///
   /// In pt, this message translates to:
-  /// **'Erro ao validar limites de envio: {error}'**
-  String wallet_send_error_validate_limits(String error);
+  /// **'Não foi possível validar os limites de envio. Tente novamente.'**
+  String get wallet_send_error_validate_limits;
 
   /// No description provided for @wallet_action_receive.
   ///
@@ -9634,12 +9664,6 @@ abstract class AppLocalizations {
   /// **'Swap'**
   String get wallet_holding_action_swap;
 
-  /// No description provided for @wallet_holding_unexpected_error.
-  ///
-  /// In pt, this message translates to:
-  /// **'Erro inesperado: {error}'**
-  String wallet_holding_unexpected_error(String error);
-
   /// No description provided for @wallet_holding_empty.
   ///
   /// In pt, this message translates to:
@@ -9853,8 +9877,8 @@ abstract class AppLocalizations {
   /// No description provided for @pix_payment_qr_error.
   ///
   /// In pt, this message translates to:
-  /// **'Falha ao gerar QR code: {error}'**
-  String pix_payment_qr_error(String error);
+  /// **'Não foi possível carregar o QR code. Tente novamente.'**
+  String get pix_payment_qr_error;
 
   /// No description provided for @pix_payment_time_expired_body.
   ///
@@ -12127,7 +12151,7 @@ abstract class AppLocalizations {
   /// No description provided for @pix_hub_failure_network.
   ///
   /// In pt, this message translates to:
-  /// **'Sem conexão com o servidor. Verifique a internet e tente novamente.'**
+  /// **'Sem conexão. Verifique a internet e tente novamente.'**
   String get pix_hub_failure_network;
 
   /// No description provided for @pix_hub_failure_session.
@@ -12151,13 +12175,13 @@ abstract class AppLocalizations {
   /// No description provided for @pix_hub_failure_unavailable.
   ///
   /// In pt, this message translates to:
-  /// **'O serviço está indisponível agora. Tente novamente mais tarde.'**
+  /// **'Não foi possível concluir agora. Tente novamente mais tarde.'**
   String get pix_hub_failure_unavailable;
 
   /// No description provided for @pix_hub_failure_invalid_response.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor respondeu sem o link de pagamento. Tente novamente.'**
+  /// **'Não foi possível concluir a operação. Tente novamente.'**
   String get pix_hub_failure_invalid_response;
 
   /// No description provided for @pix_hub_failure_wallet.
@@ -12571,7 +12595,7 @@ abstract class AppLocalizations {
   /// No description provided for @pix_hub_failure_invalid_request.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor recusou os dados. Confira a chave, o CPF/CNPJ e o valor.'**
+  /// **'Os dados foram recusados. Confira a chave, o CPF/CNPJ e o valor.'**
   String get pix_hub_failure_invalid_request;
 
   /// No description provided for @pix_hub_failure_limit_exceeded.
@@ -13249,8 +13273,8 @@ abstract class AppLocalizations {
   /// No description provided for @speed_up_failed.
   ///
   /// In pt, this message translates to:
-  /// **'Não foi possível acelerar: {error}'**
-  String speed_up_failed(String error);
+  /// **'Não foi possível acelerar esta transação. Tente novamente.'**
+  String get speed_up_failed;
 }
 
 class _AppLocalizationsDelegate

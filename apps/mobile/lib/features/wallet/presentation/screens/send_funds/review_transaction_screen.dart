@@ -29,6 +29,7 @@ import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
+import '../../providers/send_funds/fee_speed_provider.dart';
 import '../../providers/send_funds/network_detection_provider.dart';
 import '../../providers/send_funds/partially_signed_transaction_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
@@ -89,7 +90,7 @@ class _ReviewTransactionScreenState
       data: (psbtEither) => psbtEither.fold(
         (error) {
           _log.error(_tag, 'PSBT preparation returned an error: $error');
-          return _buildErrorScreen(context, error);
+          return _buildErrorScreen(context, error.localize(context));
         },
         (psbt) {
           _log.debug(
@@ -118,7 +119,13 @@ class _ReviewTransactionScreenState
           error: error,
           stackTrace: stackTrace,
         );
-        return _buildErrorScreen(context, error.toString());
+        final t = AppLocalizations.of(context);
+        return _buildErrorScreen(
+          context,
+          error is BitcoinFeeUnavailable
+              ? t.wallet_send_review_fee_unavailable
+              : t.wallet_send_review_prepare_error,
+        );
       },
     );
   }
@@ -147,13 +154,14 @@ class _ReviewTransactionScreenState
     );
   }
 
-  Widget _buildErrorScreen(BuildContext context, String error) {
+  /// [message] is already in the user's language.
+  Widget _buildErrorScreen(BuildContext context, String message) {
     final t = AppLocalizations.of(context);
     return SendStatusScaffold(
       status: PixStatusView(
         kind: PixStatusKind.failure,
         title: t.wallet_send_prepare_error,
-        message: error,
+        message: message,
       ),
       bottomAction: PrimaryButton(
         text: t.common_back,
@@ -385,9 +393,10 @@ class _ReviewTransactionScreenState
         stackTrace: stackTrace,
       );
       if (context.mounted) {
+        // The detail is in the log above, never on the screen.
         _showErrorDialog(
           context,
-          AppLocalizations.of(context).error_unexpected(e.toString()),
+          AppLocalizations.of(context).error_something_went_wrong,
         );
       }
     } finally {
@@ -397,7 +406,8 @@ class _ReviewTransactionScreenState
     }
   }
 
-  void _showErrorDialog(BuildContext context, String error) {
+  /// [message] is already in the user's language.
+  void _showErrorDialog(BuildContext context, String message) {
     showDialog(
       context: context,
       builder: (context) {
@@ -445,10 +455,9 @@ class _ReviewTransactionScreenState
                     border: Border.all(color: negative.withValues(alpha: 0.30)),
                   ),
                   child: Text(
-                    error,
+                    message,
                     style: context.textTheme.bodySmall?.copyWith(
                       color: context.colors.textPrimary,
-                      fontFamily: 'monospace',
                       height: 1.4,
                     ),
                   ),

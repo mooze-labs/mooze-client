@@ -1,10 +1,10 @@
 /// Failure taxonomy for peg operations.
+///
+/// No variant carries copy for the user: the screens show the text of the
+/// variant in the user's language (`pegErrorText`). [toString] and the
+/// details are for the logs.
 sealed class PegError {
   const PegError();
-
-  /// Portuguese message suitable for a snackbar. Matches the app's existing
-  /// user-facing language.
-  String get message;
 }
 
 /// Amount is below SideSwap's published minimum for this direction.
@@ -14,7 +14,7 @@ class PegBelowMinimum extends PegError {
   final int actualSat;
 
   @override
-  String get message => 'Valor mínimo é $minimumSat sats';
+  String toString() => 'PegBelowMinimum(min=$minimumSat, actual=$actualSat)';
 }
 
 /// Wallet cannot cover the amount plus fees.
@@ -23,7 +23,7 @@ class PegInsufficientFunds extends PegError {
   final String detail;
 
   @override
-  String get message => 'Saldo insuficiente: $detail';
+  String toString() => 'PegInsufficientFunds($detail)';
 }
 
 /// SideSwap rejected the request or returned an unusable payload.
@@ -32,7 +32,7 @@ class PegProviderRejected extends PegError {
   final String detail;
 
   @override
-  String get message => 'SideSwap recusou a operação: $detail';
+  String toString() => 'PegProviderRejected($detail)';
 }
 
 /// The peg order does not exist (bad order id, or SideSwap forgot it).
@@ -41,7 +41,7 @@ class PegOrderNotFound extends PegError {
   final String orderId;
 
   @override
-  String get message => 'Ordem não encontrada';
+  String toString() => 'PegOrderNotFound($orderId)';
 }
 
 /// Transport-level problem — socket down, no response in time. Retryable
@@ -51,7 +51,7 @@ class PegTransportFailure extends PegError {
   final String detail;
 
   @override
-  String get message => 'Falha de conexão com a SideSwap. Tente novamente.';
+  String toString() => 'PegTransportFailure($detail)';
 }
 
 /// The wallet could not build, sign, or broadcast the funding transaction.
@@ -60,7 +60,7 @@ class PegWalletFailure extends PegError {
   final String detail;
 
   @override
-  String get message => 'Erro na carteira: $detail';
+  String toString() => 'PegWalletFailure($detail)';
 }
 
 /// No Bitcoin fee rate to fund a peg-in: no fee source answered. Nothing
@@ -69,9 +69,7 @@ class PegFeeUnavailable extends PegError {
   const PegFeeUnavailable();
 
   @override
-  String get message =>
-      'Não foi possível estimar a taxa da rede agora. Tente novamente em '
-      'instantes.';
+  String toString() => 'PegFeeUnavailable()';
 }
 
 /// Another Liquid spend is holding the shared UTXO lock.
@@ -80,7 +78,7 @@ class PegWalletBusy extends PegError {
   final String detail;
 
   @override
-  String get message => detail;
+  String toString() => 'PegWalletBusy($detail)';
 }
 
 class PegUnknownOutcome extends PegError {
@@ -99,29 +97,34 @@ class PegUnknownOutcome extends PegError {
   final String? orderId;
 
   @override
-  String get message =>
-      'Não foi possível confirmar a operação. Verifique o histórico '
-      'antes de tentar novamente.';
+  String toString() => 'PegUnknownOutcome($stage, $detail, order=$orderId)';
+}
+
+/// The external payout address is not an address of the payout chain on
+/// the app's network. No order was created.
+class PegInvalidPayoutAddress extends PegError {
+  const PegInvalidPayoutAddress();
+
+  @override
+  String toString() => 'PegInvalidPayoutAddress()';
 }
 
 /// SideSwap reported the order with a payout or deposit address other than
 /// the one asked for or given. Nothing was signed or sent, and the order is
-/// failed. The sheet shows `peg_address_mismatch_body` in the user's
-/// language.
+/// failed.
 class PegAddressMismatch extends PegError {
   const PegAddressMismatch();
 
   @override
-  String get message =>
-      'A SideSwap informou um endereço diferente para esta conversão. Nada '
-      'foi enviado.';
+  String toString() => 'PegAddressMismatch()';
 }
 
-/// A failure that mooze-core reported. [message] is the core's Portuguese
-/// text, ready for a snackbar.
+/// A failure of mooze-core with no peg code of its own. [detail] is the
+/// core's text, for the logs.
 class PegCoreFailure extends PegError {
-  const PegCoreFailure(this.message);
+  const PegCoreFailure(this.detail);
+  final String detail;
 
   @override
-  final String message;
+  String toString() => 'PegCoreFailure($detail)';
 }

@@ -250,7 +250,6 @@ class _ConfirmSwapBottomSheetState
       ref.read(swapExecutionProvider.notifier).markHandled();
       final navigator = Navigator.of(context);
       final route = ModalRoute.of(context);
-      final t = AppLocalizations.of(context);
       // This sheet only: never a route pushed on top of it.
       if (route != null && route.isCurrent) {
         navigator.pop();
@@ -268,9 +267,7 @@ class _ConfirmSwapBottomSheetState
         result.match(
           (err) => AppSnackBar.error(
             navigator.context,
-            err.code == sc.SwapErrorCode.noActiveQuote
-                ? t.swap_error_no_active_quote
-                : err.rawMessage ?? t.swap_error_unexpected(''),
+            err.localize(navigator.context),
           ),
           (_) {},
         );

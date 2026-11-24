@@ -391,7 +391,9 @@ void main() {
     await confirm(tester, s.app);
     await s.app.settle(tester);
 
-    expect(find.text('quote expired'), findsOneWidget);
+    // The swap's own copy: the core's text stays in the logs.
+    expect(find.text(t.swap_error_unexpected), findsOneWidget);
+    expect(find.text('quote expired'), findsNothing);
     expect(find.byType(SwapOutcomeUnknownScreen), findsNothing);
     expect(s.execution!.phase, SwapExecutionPhase.failed);
     await s.app.close(tester);

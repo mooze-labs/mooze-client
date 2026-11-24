@@ -61,7 +61,7 @@ class PegExecutionNotifier extends Notifier<bool> {
     PegTerms terms,
   ) async {
     if (state) {
-      return const Left(PegWalletBusy('Outra conversão está em andamento.'));
+      return const Left(PegWalletBusy('another peg is running'));
     }
     state = true;
     try {
@@ -132,7 +132,8 @@ class PegExecutionNotifier extends Notifier<bool> {
         pendingSwaps.markUnknown(localId, pegOrderId: error.orderId);
         _followUnknown();
       case Left(value: final error):
-        pendingSwaps.markFailed(localId, error: error.message);
+        // For support and the logs: the row shows its own copy.
+        pendingSwaps.markFailed(localId, error: error.toString());
       case Right(value: final execution):
         if (execution.outcomeUnknown) {
           pendingSwaps.markUnknown(

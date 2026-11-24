@@ -7,6 +7,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/exceptions/user_friendly_exception.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
@@ -167,6 +168,7 @@ class _LimitsError extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final error = this.error;
+    // Debug builds only: release builds never show it.
     final technical = error is UserFriendlyException
         ? error.getTechnicalMessage()
         : null;
@@ -203,7 +205,7 @@ class _LimitsError extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        error.toString(),
+                        humanizeError(context, error),
                         style: context.textTheme.bodySmall?.copyWith(
                           color: context.colors.textSecondary,
                           height: 1.4,

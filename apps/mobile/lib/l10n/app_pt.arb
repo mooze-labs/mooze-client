@@ -37,32 +37,12 @@
   "error_open_link": "Não foi possível abrir o link",
   "error_opening_link": "Erro ao abrir o link",
   "error_open_browser": "Não foi possível abrir o navegador.",
-  "error_unexpected": "Erro inesperado: {error}",
-  "@error_unexpected": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "error_generic": "Erro: {error}",
-  "@error_generic": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "error_load_data": "Erro ao carregar dados. Tente novamente.",
   "error_load_data_short": "Erro ao carregar dados",
   "error_load_data_title": "Erro ao Carregar Dados",
   "error_no_internet": "Sem conexão com a internet. Verifique sua conexão.",
-  "error_server_timeout": "O servidor demorou demais para responder.",
-  "error_server_unavailable": "Servidor temporariamente indisponível. Tente novamente.",
-  "error_server_communication": "Erro de comunicação com o servidor. Tente novamente.",
+  "error_server_timeout": "A operação demorou demais para responder.",
   "error_authentication_failed": "Não foi possível autenticar.",
-  "error_access_denied": "Acesso negado. Verifique suas permissões.",
-  "error_service_not_found": "Serviço não encontrado. Tente novamente mais tarde.",
   "settings_title": "Configurações",
   "settings_section_security": "SEGURANÇA",
   "settings_section_appearance": "APARÊNCIA",
@@ -290,6 +270,8 @@
   "pin_recover_confirm": "Confirmar frase",
   "pin_recover_mismatch": "Essa não é a frase de recuperação desta carteira.",
   "pin_recover_storage_error": "Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.",
+  "pin_check_unavailable": "Não foi possível conferir o PIN agora. Tente de novo.",
+  "pin_save_error": "Não foi possível salvar o PIN. Tente de novo.",
   "previous_wallet_title": "Uma carteira de uma instalação anterior foi encontrada",
   "previous_wallet_body": "Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.",
   "previous_wallet_use": "Usar",
@@ -683,15 +665,10 @@
   "receive_qr_copy_address": "Copiar Endereço",
   "receive_qr_copied": "Copiado!",
   "receive_qr_request_copied": "Endereço completo copiado",
-  "receive_qr_error": "Erro ao gerar QR: {error}",
-  "@receive_qr_error": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "receive_qr_error": "Não foi possível gerar o QR code. Tente novamente.",
   "receive_connection_error": "Houve um problema de conexão. Por favor, tente novamente.",
+  "receive_amount_error_prices_unavailable": "Cotação indisponível agora. Tente novamente mais tarde.",
+  "receive_amount_error_invalid": "Não foi possível validar o valor. Tente novamente.",
   "receive_network_bitcoin_onchain": "Bitcoin On-chain",
   "receive_network_liquid_network": "Liquid Network",
   "receive_network_unknown": "Desconhecida",
@@ -784,6 +761,9 @@
   "peg_unknown_title": "Conversão sem confirmação",
   "peg_unknown_body": "Não conseguimos confirmar se o depósito da conversão saiu. Não faça outra conversão: estamos verificando a rede.",
   "peg_address_mismatch_body": "A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.",
+  "peg_error_generic": "Não foi possível fazer a conversão agora. Tente novamente.",
+  "peg_error_provider_rejected": "A SideSwap recusou esta conversão. Tente de novo mais tarde.",
+  "peg_error_wallet_busy": "Outra operação da carteira está em andamento. Tente de novo em instantes.",
   "wallet_send_all_info": "Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.",
   "wallet_send_destination_network": "Rede de Destino",
   "wallet_send_destination_address": "Endereço de Destino",
@@ -947,6 +927,7 @@
   "wallet_errors_fee_changed": "A taxa mudou desde a revisão. Revise o envio de novo.",
   "wallet_errors_amount_changed": "O valor mudou desde a revisão. Revise o envio de novo.",
   "wallet_errors_draft_stale": "A revisão deste envio não vale mais. Revise o envio de novo.",
+  "wallet_errors_insufficient_fee_asset": "Saldo de L-BTC insuficiente para a taxa da rede.",
   "wallet_errors_internal": "Falha interna",
   "swap_title": "Swap",
   "swap_you_send": "Você envia",
@@ -1028,9 +1009,12 @@
   },
   "pix_confirm_title": "Confirmar transação",
   "pix_generating_qr": "Gerando QR Code...",
-  "pix_deposit_timeout": "O servidor demorou demais para responder. Tente de novo.",
-  "pix_deposit_unknown_title": "O servidor demorou demais",
+  "pix_deposit_timeout": "A operação demorou demais para responder. Tente de novo.",
+  "pix_deposit_unknown_title": "A resposta demorou demais",
   "pix_deposit_unknown_body": "A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.",
+  "pix_deposit_create_failed": "Não foi possível gerar a cobrança Pix. Tente novamente.",
+  "pix_deposit_not_found": "Depósito não encontrado.",
+  "pix_deposit_failed_body": "Não foi possível concluir este depósito. Se precisar de ajuda, fale com o suporte e informe o ID do depósito.",
   "pix_processing_unavailable": "Não é possível processar transações PIX no momento. Por favor, tente novamente mais tarde.",
   "pix_select_asset": "Selecione um ativo",
   "pix_floating_rate_title": "Câmbio Flutuante",
@@ -1591,14 +1575,7 @@
   "tx_unknown_asset_amount": "{amount} unidades",
   "@tx_unknown_asset_amount": {"placeholders": {"amount": {"type": "String"}}},
   "tx_unknown_assets_section": "Ativos não reconhecidos",
-  "swap_error_unexpected": "Erro inesperado: {error}",
-  "@swap_error_unexpected": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "swap_error_unexpected": "Não foi possível concluir a troca agora. Tente novamente.",
   "tx_refund_failed_title": "Transação Falhada",
   "tx_refund_failed_body": "Sua transação de peg-in não pode ser concluída. Clicando em OK, os seus bitcoins serão restituídos para sua carteira onchain.",
   "tx_refund_status_label": "Status",
@@ -2336,14 +2313,7 @@
   "wallet_send_error_address_unrecognized": "Endereço inválido ou não reconhecido",
   "wallet_send_error_self_transfer": "Você não pode enviar para o seu próprio endereço",
   "wallet_send_error_pending_payments": "Não é possível enviar o saldo total enquanto há pagamentos pendentes. Aguarde a conclusão dos pagamentos e tente novamente.",
-  "wallet_send_error_validation_failed": "Não foi possível validar a transação: {error}",
-  "@wallet_send_error_validation_failed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "wallet_send_error_validation_failed": "Não foi possível validar a transação. Tente novamente.",
   "wallet_send_error_amount_exceeds_balance": "Valor informado é maior que o saldo disponível",
   "wallet_send_error_insufficient_with_fees": "Saldo insuficiente. Você precisa de {total} sats ({amount} + {fee} {satText} de taxa), mas tem apenas {balance} sats disponíveis",
   "@wallet_send_error_insufficient_with_fees": {
@@ -2373,32 +2343,11 @@
       }
     }
   },
-  "wallet_send_error_fee_calc_failed": "Não foi possível calcular as taxas: {error}",
-  "@wallet_send_error_fee_calc_failed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "wallet_send_error_validate_balance_fees": "Erro ao validar saldo e taxas: {error}",
-  "@wallet_send_error_validate_balance_fees": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "wallet_send_error_fee_calc_failed": "Não foi possível calcular as taxas. Tente novamente.",
+  "wallet_send_error_validate_balance_fees": "Não foi possível validar o saldo e as taxas. Tente novamente.",
   "wallet_send_error_min_usdt": "Valor mínimo para USDT é 0.5 USDT",
   "wallet_send_error_min_depix": "Valor mínimo para Depix é 1.0 Depix",
-  "wallet_send_error_validate_limits": "Erro ao validar limites de envio: {error}",
-  "@wallet_send_error_validate_limits": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "wallet_send_error_validate_limits": "Não foi possível validar os limites de envio. Tente novamente.",
   "wallet_action_receive": "RECEBER",
   "wallet_action_send": "ENVIAR",
   "wallet_action_buy": "PIX",
@@ -2586,14 +2535,6 @@
   "wallet_holding_action_send": "Enviar",
   "wallet_holding_action_receive": "Receber",
   "wallet_holding_action_swap": "Swap",
-  "wallet_holding_unexpected_error": "Erro inesperado: {error}",
-  "@wallet_holding_unexpected_error": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "wallet_holding_empty": "Nenhum ativo encontrado",
   "wallet_holding_no_balance": "Sem saldo",
   "wallet_holding_load_error_title": "Erro ao carregar ativos",
@@ -2660,14 +2601,7 @@
   "pix_tip_outside_rules_returned": "Pagamentos fora das regras são devolvidos automaticamente ao remetente.",
   "pix_tip_processing_avg_time": "Processamento em 5–25 min. PIX com sinal de risco bancário pode levar 3–7 dias (estornável).",
   "pix_payment_appbar_title": "Pagamento PIX",
-  "pix_payment_qr_error": "Falha ao gerar QR code: {error}",
-  "@pix_payment_qr_error": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
+  "pix_payment_qr_error": "Não foi possível carregar o QR code. Tente novamente.",
   "pix_payment_time_expired_body": "O tempo para realizar o pagamento expirou. Por favor, gere um novo PIX.",
   "tx_filter_pix_title": "Filtros PIX",
   "tx_filter_deposit_status": "Status do depósito",
@@ -3279,12 +3213,12 @@
   "pix_hub_failure_recipient": "Nenhum recebedor corresponde a esses dados.",
   "pix_hub_failure_amount": "O valor está fora do limite aceito.",
   "pix_hub_failure_unknown": "Algo deu errado. Tente novamente.",
-  "pix_hub_failure_network": "Sem conexão com o servidor. Verifique a internet e tente novamente.",
+  "pix_hub_failure_network": "Sem conexão. Verifique a internet e tente novamente.",
   "pix_hub_failure_session": "Não foi possível validar sua sessão. Tente novamente.",
   "pix_hub_failure_not_eligible": "Sua conta ainda não pode criar links de pagamento. Suba de nível para liberar o recurso.",
   "pix_hub_failure_rate_limited": "Muitas tentativas seguidas. Aguarde um pouco e tente novamente.",
-  "pix_hub_failure_unavailable": "O serviço está indisponível agora. Tente novamente mais tarde.",
-  "pix_hub_failure_invalid_response": "O servidor respondeu sem o link de pagamento. Tente novamente.",
+  "pix_hub_failure_unavailable": "Não foi possível concluir agora. Tente novamente mais tarde.",
+  "pix_hub_failure_invalid_response": "Não foi possível concluir a operação. Tente novamente.",
   "pix_hub_failure_wallet": "Não foi possível obter um endereço da sua carteira. Tente novamente.",
   "pix_hub_subtitle": "Envie, receba e gerencie seus pagamentos pelo Pix.",
   "pix_hub_other_operations": "Outras operações",
@@ -3374,7 +3308,7 @@
   "pix_hub_limits_subtitle": "Os valores abaixo vêm da sua conta Mooze.",
   "pix_hub_limits_how_it_works": "Como os limites funcionam",
   "pix_hub_shortcut_receive_description": "Compartilhe sua chave ou gere um QR Code",
-  "pix_hub_failure_invalid_request": "O servidor recusou os dados. Confira a chave, o CPF/CNPJ e o valor.",
+  "pix_hub_failure_invalid_request": "Os dados foram recusados. Confira a chave, o CPF/CNPJ e o valor.",
   "pix_hub_failure_limit_exceeded": "O valor passa do seu limite atual, ou sua conta ainda não pode enviar Pix.",
   "pix_hub_failure_provider_refused": "O provedor Pix recusou o envio. Confira se a chave pertence ao CPF/CNPJ informado.",
   "pix_hub_failure_provider_refused_reason": "O provedor Pix recusou o envio. Nenhum valor saiu da sua carteira. Motivo informado pelo provedor: {reason}",
@@ -3581,12 +3515,5 @@
   "speed_up_extra_from_change": "A taxa extra sai do troco desta transação. Nenhuma outra moeda é usada.",
   "speed_up_sent_title": "Transação acelerada",
   "speed_up_sent_body": "A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.",
-  "speed_up_failed": "Não foi possível acelerar: {error}",
-  "@speed_up_failed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  }
+  "speed_up_failed": "Não foi possível acelerar esta transação. Tente novamente."
 }
