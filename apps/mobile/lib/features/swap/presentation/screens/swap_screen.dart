@@ -29,6 +29,7 @@ import '../utils/swap_rate_format.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' as core;
 import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -727,7 +728,12 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                           textAlign: TextAlign.end,
                           inputFormatters:
                               _isFiatMode
-                                  ? [_FiatCentInputFormatter(currencyEnum)]
+                                  ? [
+                                    _FiatCentInputFormatter(
+                                      currencyEnum,
+                                      _moneyLocale,
+                                    ),
+                                  ]
                                   : (_fromAsset == core.Asset.btc ||
                                       _fromAsset == core.Asset.lbtc)
                                   ? [
@@ -735,6 +741,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                       Localizations.localeOf(
                                         context,
                                       ).toString(),
+                                      _moneyLocale,
                                     ),
                                   ]
                                   : [
@@ -1584,6 +1591,17 @@ String _localeForCurrency(Currency currency) {
   }
 }
 
+/// How the swap screen writes an amount in [currency], as
+/// [_localeForCurrency] does.
+MoneyLocale _moneyLocaleForCurrency(Currency currency) {
+  switch (currency) {
+    case Currency.brl:
+      return MoneyLocale.ptBr;
+    case Currency.usd:
+      return MoneyLocale.en;
+  }
+}
+
 String _symbolForCurrency(Currency currency) {
   switch (currency) {
     case Currency.brl:
@@ -1625,18 +1643,32 @@ double _parseFiatToDouble(String text) {
 /// LBTC). Strips non-digits from the buffer, re-formats with the
 /// active locale, and collapses the cursor to the end so editing
 /// remains predictable.
+///
+/// A paste is a whole number of sats, read the way [language] writes
+/// amounts ([PastedAmount]); one with decimals, or that is not an amount,
+/// keeps the field as it was.
 class _IntegerThousandsFormatter extends TextInputFormatter {
   final String locale;
-  const _IntegerThousandsFormatter(this.locale);
+  final MoneyLocale language;
+  const _IntegerThousandsFormatter(this.locale, this.language);
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    final pasted = PastedAmount.textOf(oldValue, newValue);
+    if (pasted != null) {
+      final sats = PastedAmount.parse(pasted, decimals: 0, language: language);
+      if (sats == null) return oldValue;
+      return _written(sats.toInt());
+    }
     final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.isEmpty) return const TextEditingValue(text: '');
-    final value = int.tryParse(digits) ?? 0;
+    return _written(int.tryParse(digits) ?? 0);
+  }
+
+  TextEditingValue _written(int value) {
     final formatted = NumberFormat('#,##0', locale).format(value);
     return TextEditingValue(
       text: formatted,
@@ -1645,21 +1677,42 @@ class _IntegerThousandsFormatter extends TextInputFormatter {
   }
 }
 
+/// Fills a fiat amount from the right, as `R$1.234,56`: each digit typed
+/// comes in as the last cent.
+///
+/// A paste is a whole amount ([PastedAmount]): `950` is R$950,00. It is
+/// read the way [language] writes amounts, then the way the field shows
+/// them in [currency]. A paste that is not an amount keeps the field as it
+/// was.
 class _FiatCentInputFormatter extends TextInputFormatter {
   final Currency currency;
+  final MoneyLocale language;
 
-  const _FiatCentInputFormatter(this.currency);
+  const _FiatCentInputFormatter(this.currency, this.language);
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) {
-      return const TextEditingValue(text: '');
+    final BigInt cents;
+    final pasted = PastedAmount.textOf(oldValue, newValue);
+    if (pasted != null) {
+      final read = PastedAmount.parse(
+        pasted,
+        decimals: MoneyParser.centsDecimals,
+        language: language,
+        shown: _moneyLocaleForCurrency(currency),
+      );
+      if (read == null) return oldValue;
+      cents = read;
+    } else {
+      final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+      if (digits.isEmpty) {
+        return const TextEditingValue(text: '');
+      }
+      cents = BigInt.tryParse(digits) ?? BigInt.zero;
     }
-    final cents = BigInt.tryParse(digits) ?? BigInt.zero;
     final formatted = _formatFiatFromCents(cents, currency, withSymbol: true);
     return TextEditingValue(
       text: formatted,

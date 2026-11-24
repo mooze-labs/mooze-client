@@ -29,7 +29,7 @@ void main() {
 
     test('digitar 1 e depois 2 deve resultar em 0,12', () {
       const oldValue = TextEditingValue(text: '0,01');
-      const newValue = TextEditingValue(text: '12');
+      const newValue = TextEditingValue(text: '0,012');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -38,7 +38,7 @@ void main() {
 
     test('digitar 1, 2, 3 deve resultar em 1,23', () {
       const oldValue = TextEditingValue(text: '0,12');
-      const newValue = TextEditingValue(text: '123');
+      const newValue = TextEditingValue(text: '0,123');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -47,7 +47,7 @@ void main() {
 
     test('digitar 1, 2, 3, 4 deve resultar em 12,34', () {
       const oldValue = TextEditingValue(text: '1,23');
-      const newValue = TextEditingValue(text: '1234');
+      const newValue = TextEditingValue(text: '1,234');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -56,7 +56,7 @@ void main() {
 
     test('digitar 1, 2, 3, 4, 5 deve resultar em 123,45', () {
       const oldValue = TextEditingValue(text: '12,34');
-      const newValue = TextEditingValue(text: '12345');
+      const newValue = TextEditingValue(text: '12,345');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -64,8 +64,8 @@ void main() {
     });
 
     test('deve adicionar separador de milhares em 1000', () {
-      const oldValue = TextEditingValue(text: '999,99');
-      const newValue = TextEditingValue(text: '100000');
+      const oldValue = TextEditingValue(text: '100,00');
+      const newValue = TextEditingValue(text: '100,000');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -74,7 +74,7 @@ void main() {
 
     test('deve adicionar separador de milhares em 1.234,56', () {
       const oldValue = TextEditingValue(text: '123,45');
-      const newValue = TextEditingValue(text: '123456');
+      const newValue = TextEditingValue(text: '123,456');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -82,8 +82,8 @@ void main() {
     });
 
     test('deve formatar 1 milhão corretamente', () {
-      const oldValue = TextEditingValue(text: '99.999,99');
-      const newValue = TextEditingValue(text: '100000000');
+      const oldValue = TextEditingValue(text: '100.000,00');
+      const newValue = TextEditingValue(text: '100.000,000');
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
 
@@ -91,12 +91,15 @@ void main() {
     });
 
     test('deve remover zeros à esquerda corretamente', () {
-      const oldValue = TextEditingValue(text: '0,00');
-      const newValue = TextEditingValue(text: '00000123');
+      var value = const TextEditingValue(text: '0,00');
+      for (final key in '00123'.split('')) {
+        value = formatter.formatEditUpdate(
+          value,
+          TextEditingValue(text: value.text + key),
+        );
+      }
 
-      final result = formatter.formatEditUpdate(oldValue, newValue);
-
-      expect(result.text, '1,23');
+      expect(value.text, '1,23');
     });
 
     test('parseValue deve converter texto formatado para double', () {

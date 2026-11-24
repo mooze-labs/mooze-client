@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/fake_core_sync_helpers.dart';
 import '../../../support/fake_peg_orchestrator.dart';
+import '../../../support/paste.dart';
 import '../../../support/fake_swap_repository.dart';
 import 'fixed_fee_provider.dart';
 
@@ -292,6 +293,57 @@ void main() {
 
       expect(fieldText(tester), '10,99');
       expect(swaps.asked.last, BigInt.from(_balance));
+    });
+  });
+
+  group('a paste is a whole amount', () {
+    Future<void> pasteText(WidgetTester tester, String text) async {
+      await pasteInto(tester, amountField, text);
+      await settle(tester);
+    }
+
+    testWidgets('950 Depix pasted asks 950 Depix', (tester) async {
+      await open(tester);
+      await pasteText(tester, '950');
+
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(95000000000));
+    });
+
+    testWidgets('950 pasted in reais is R\$950,00, not R\$9,50', (
+      tester,
+    ) async {
+      await open(tester);
+      // The switch turns on once the screen holds the price.
+      await type(tester, '5');
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+      await pasteText(tester, '950');
+
+      expect(fieldText(tester), r'R$950,00');
+      // At R$ 1,00 per Depix.
+      expect(swaps.asked.last, BigInt.from(95000000000));
+    });
+
+    testWidgets('950 sats pasted asks 950 sats; a paste with decimals is '
+        'refused', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_SwapDirectionChip',
+        ),
+      );
+      await settle(tester);
+
+      await pasteText(tester, '950');
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(950));
+
+      await pasteText(tester, '0,5');
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(950));
     });
   });
 

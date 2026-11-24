@@ -330,7 +330,7 @@ void main() {
       mode: ReceiveConversionType.fiat,
     );
     // R$ 10,00 at R$ 5,40 per USDt is 1.851852 USDt.
-    await type(tester, '1000');
+    await press(tester, '1000');
     await app.settle(tester);
     expect(app.read(receiveAmountProvider), '1.851852');
 
@@ -418,7 +418,7 @@ void main() {
       asset: Asset.btc,
       network: NetworkType.bitcoin,
     );
-    await type(tester, '29000000');
+    await press(tester, '29000000');
     expect(fieldText(tester), '0.29000000');
 
     final uri = await generate(tester, app, 'Gerar fatura');

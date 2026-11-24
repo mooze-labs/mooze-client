@@ -88,15 +88,16 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
     ReceiveConversionType conversionType,
     MoneyLocale moneyLocale,
   ) {
+    // A paste is read the way the app language writes amounts first.
     if (conversionType == ReceiveConversionType.asset &&
         (selectedAsset == Asset.btc || selectedAsset == Asset.lbtc)) {
-      return [BtcInputFormatter()];
+      return [BtcInputFormatter(language: moneyLocale)];
     }
     if (conversionType == ReceiveConversionType.sats) {
-      return [SatsInputFormatter()];
+      return [SatsInputFormatter(language: moneyLocale)];
     }
     if (conversionType == ReceiveConversionType.fiat) {
-      return [FiatInputFormatter()];
+      return [FiatInputFormatter(language: moneyLocale)];
     }
     // The field is disabled without an asset.
     if (selectedAsset == null) return const [];

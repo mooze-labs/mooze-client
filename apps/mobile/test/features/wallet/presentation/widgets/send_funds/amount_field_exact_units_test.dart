@@ -166,7 +166,7 @@ void main() {
         mode: SendConversionType.fiat,
         prices: {Asset.depix: 1.0},
       );
-      await type(tester, '6435');
+      await type(tester, '64,35');
 
       expect(fieldText(tester), '64,35');
       expect(app.read(amountStateProvider), 6435000000);
@@ -183,7 +183,7 @@ void main() {
         prices: {Asset.usdt: 6.0},
       );
       // R$ 1,00 at R$ 6.00 is 16,666,666.67 base units.
-      await type(tester, '100');
+      await type(tester, '1,00');
 
       expect(app.read(amountStateProvider), 16666667);
       expect(find.text('≈ 0.16666667 ${Asset.usdt.ticker}'), findsOneWidget);
@@ -198,7 +198,7 @@ void main() {
         asset: Asset.btc,
         mode: SendConversionType.fiat,
       );
-      await type(tester, '10000');
+      await type(tester, '100,00');
 
       expect(app.read(amountStateProvider), 20000);
       expect(find.text('≈ 0.0002 BTC · 20.000 sats'), findsOneWidget);

@@ -13,6 +13,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
@@ -157,14 +158,19 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
     }
   }
 
-  List<TextInputFormatter> _inputFormattersFor(SendConversionType type) {
+  /// The formatter of [type]. A paste is read the way [language] writes
+  /// amounts first.
+  List<TextInputFormatter> _inputFormattersFor(
+    SendConversionType type,
+    MoneyLocale language,
+  ) {
     switch (type) {
       case SendConversionType.asset:
-        return [BtcInputFormatter()];
+        return [BtcInputFormatter(language: language)];
       case SendConversionType.sats:
-        return [SatsInputFormatter()];
+        return [SatsInputFormatter(language: language)];
       case SendConversionType.fiat:
-        return [FiatInputFormatter()];
+        return [FiatInputFormatter(language: language)];
     }
   }
 
@@ -353,7 +359,10 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
           controller: _textController,
           focusNode: _focusNode,
           isError: amountError != null,
-          inputFormatters: _inputFormattersFor(conversionType),
+          inputFormatters: _inputFormattersFor(
+            conversionType,
+            MoneyLocale.of(t.localeName),
+          ),
           onChanged: _onUserInput,
         ),
         const SizedBox(height: 10),

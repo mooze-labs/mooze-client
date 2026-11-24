@@ -20,6 +20,7 @@ import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/test_app.dart';
+import '../../support/paste.dart';
 import '../../shared/widgets/motion/motion_test_helpers.dart';
 
 final _createdAt = DateTime(2026, 10, 28);
@@ -320,7 +321,12 @@ void main() {
       expect(saved, isNull);
 
       await tester.enterText(find.byType(TextField).first, '  Café  ');
-      await tester.enterText(find.byType(TextField).last, '650');
+      // Typed one digit at a time: the cents fill from the right.
+      final price = find.byType(TextField).last;
+      for (final key in '650'.split('')) {
+        final text = tester.widget<TextField>(price).controller!.text;
+        await tester.enterText(price, text + key);
+      }
       await tester.pump();
       // The messages update while the merchant types.
       expect(find.text('Informe o nome do produto.'), findsNothing);
@@ -331,6 +337,31 @@ void main() {
       expect(saved?.name, 'Café');
       expect(saved?.price, 6.5);
       expect(find.byType(GlassSheet), findsNothing);
+    });
+
+    testWidgets('a price pasted is a whole amount: 950 is R\$ 950,00', (
+      tester,
+    ) async {
+      _phone(tester);
+      ProductEntity? saved;
+      await tester.pumpWidget(
+        _launcher(
+          (context) => AddEditItemModal.mostrarBottomSheetAdicionar(
+            context,
+            (product) => saved = product,
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Café');
+      await pasteInto(tester, find.byType(TextField).last, '950');
+      expect(find.text('950,00'), findsOneWidget);
+
+      await tester.tap(find.text('Adicionar'));
+      await tester.pumpAndSettle();
+      expect(saved?.price, 950);
     });
 
     testWidgets('edits a product and keeps its id and date', (tester) async {
