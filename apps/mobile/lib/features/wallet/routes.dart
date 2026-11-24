@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/screens/pix_hub_screen.dart';
+import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/main_settings_screen.dart';
 import 'package:mooze_mobile/features/swap/presentation/screens/swap_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/converting_details_screen.dart';
@@ -148,7 +149,8 @@ class _MainNavigationScaffoldState
             children: [
               const HomeScreen(),
               const HoldingsAsseetScreen(),
-              const PixHubScreen(),
+              // Where Pix is closed, the tab tells why instead.
+              const PixGate(child: PixHubScreen()),
               const SwapScreen(),
               const MainSettingsScreen(),
             ],
@@ -255,7 +257,7 @@ List<RouteBase> buildWalletRoutes({
       GoRoute(
         path: '/pix',
         pageBuilder: (context, state) =>
-            const NoTransitionPage(child: PixHubScreen()),
+            const NoTransitionPage(child: PixGate(child: PixHubScreen())),
       ),
       GoRoute(
         path: '/swap',

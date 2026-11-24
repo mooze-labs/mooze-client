@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/providers/transaction_history_view_provider.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/unknown_asset_activity_tile.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
-import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/transaction_history/widgets/transaction_filter.dart';
 import 'package:mooze_mobile/features/transaction_history/widgets/asset_filter_entity.dart';
 import 'package:mooze_mobile/features/transaction_history/widgets/filter_glass_widgets.dart';
@@ -41,67 +41,6 @@ class _TransactionHistoryScreenState
               ),
             )
             .toList();
-  }
-
-  List<Transaction> _applyFilters(List<Transaction> transactions) {
-    List<Transaction> filtered = List.from(transactions);
-
-    final type = _filters.filter?['type'] as String?;
-    if (type != null && type != 'all') {
-      filtered = filtered.where((tx) => tx.type.name == type).toList();
-    }
-
-    final status = _filters.filter?['status'] as String?;
-    if (status != null && status != 'all') {
-      filtered = filtered.where((tx) => tx.status.name == status).toList();
-    }
-
-    final assetIds = _filters.filter?['assets'] as List<String>?;
-    if (assetIds != null && assetIds.isNotEmpty) {
-      filtered =
-          filtered.where((tx) => assetIds.contains(tx.asset.id)).toList();
-    }
-
-    if (_filters.startDate != null) {
-      filtered =
-          filtered
-              .where(
-                (tx) =>
-                    tx.createdAt.isAfter(_filters.startDate!) ||
-                    tx.createdAt.isAtSameMomentAs(_filters.startDate!),
-              )
-              .toList();
-    }
-    if (_filters.endDate != null) {
-      final endOfDay = DateTime(
-        _filters.endDate!.year,
-        _filters.endDate!.month,
-        _filters.endDate!.day,
-        23,
-        59,
-        59,
-        999,
-      );
-      filtered =
-          filtered
-              .where(
-                (tx) =>
-                    tx.createdAt.isBefore(endOfDay) ||
-                    tx.createdAt.isAtSameMomentAs(endOfDay),
-              )
-              .toList();
-    }
-
-    final orderByMostRecent = _filters.orderByMostRecent ?? true;
-    filtered.sort((a, b) {
-      if (orderByMostRecent) {
-        return b.createdAt.compareTo(a.createdAt);
-      } else {
-        return a.createdAt.compareTo(b.createdAt);
-      }
-    });
-
-    return filtered;
   }
 
   void _openFilterSheet() async {
@@ -158,24 +97,19 @@ class _TransactionHistoryScreenState
             await ref.read(v2LegacyTransactionsProvider.future);
           } catch (_) {}
         },
-        child: SingleChildScrollView(
+        // A lazy list: only the rows on screen are built, so a long history
+        // opens and scrolls without building every row.
+        child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight:
-                  MediaQuery.of(context).size.height -
-                  MediaQuery.of(context).padding.top -
-                  kToolbarHeight -
-                  32,
-            ),
-            child: Padding(
+          slivers: [
+            SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 BackdropPageScaffold.gutter,
                 8,
                 BackdropPageScaffold.gutter,
                 0,
               ),
-              child: Consumer(
+              sliver: Consumer(
                 builder: (context, ref, _) {
                   final transactionHistory = ref.watch(
                     v2LegacyTransactionsProvider,
@@ -183,33 +117,40 @@ class _TransactionHistoryScreenState
                   final isVisible = ref.watch(isVisibleProvider);
                   return transactionHistory.when(
                     data: (transactions) {
-                          final filteredTransactions = _applyFilters(
-                            transactions,
+                          // Filtered and sorted once per filter state, not
+                          // on every build.
+                          final view = ref.watch(
+                            transactionHistoryViewProvider(_filters),
                           );
+                          final filteredTransactions = view.transactions;
 
                             if (filteredTransactions.isEmpty) {
-                              return Column(
-                                children: [
-                                  if (_hasActiveFilters)
-                                    ActiveFiltersBar(
-                                      icon: Icons.info_outline_rounded,
-                                      text: t.tx_history_filters_active(
-                                        _getActiveFiltersDescription(),
+                              return SliverToBoxAdapter(
+                                child: Column(
+                                  children: [
+                                    if (_hasActiveFilters)
+                                      ActiveFiltersBar(
+                                        icon: Icons.info_outline_rounded,
+                                        text: t.tx_history_filters_active(
+                                          _getActiveFiltersDescription(),
+                                        ),
+                                        clearLabel: t.tx_history_clear,
+                                        onClear: _clearFilters,
                                       ),
-                                      clearLabel: t.tx_history_clear,
-                                      onClear: _clearFilters,
-                                    ),
-                                  const EmptyTransactionList(glass: true),
-                                  // Transfers of assets Mooze does not know:
-                                  // never money rows, shown apart.
-                                  const UnknownAssetActivitySection(),
-                                  SizedBox(height: _listBottomSpace(context)),
-                                ],
+                                    const EmptyTransactionList(glass: true),
+                                    // Transfers of assets Mooze does not
+                                    // know: never money rows, shown apart.
+                                    const UnknownAssetActivitySection(),
+                                    SizedBox(height: _listBottomSpace(context)),
+                                  ],
+                                ),
                               );
                             }
 
-                            return Column(
-                              children: [
+                            return SliverTransactionList(
+                              items: view.items,
+                              isVisible: isVisible,
+                              leading: [
                                 if (_hasActiveFilters)
                                   ActiveFiltersBar(
                                     text: t.tx_history_filter_count(
@@ -222,23 +163,23 @@ class _TransactionHistoryScreenState
                                     clearLabel: t.tx_history_clear,
                                     onClear: _clearFilters,
                                   ),
-                                SuccessfulTransactionList(
-                                  transactions: filteredTransactions,
-                                  isVisible: isVisible,
-                                  glass: true,
-                                ),
+                              ],
+                              trailing: [
                                 const UnknownAssetActivitySection(),
                                 SizedBox(height: _listBottomSpace(context)),
                               ],
                             );
                           },
-                    error: (err, stackTrace) => ErrorTransactionList(),
-                    loading: () => const LoadingTransactionList(glass: true),
+                    error: (err, stackTrace) =>
+                        SliverToBoxAdapter(child: ErrorTransactionList()),
+                    loading: () => const SliverToBoxAdapter(
+                      child: LoadingTransactionList(glass: true),
+                    ),
                   );
                 },
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

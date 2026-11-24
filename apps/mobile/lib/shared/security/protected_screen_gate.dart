@@ -25,11 +25,19 @@ import 'protected_content.dart';
 /// and is the only brand color of the screen. The content fades and rises
 /// in, section by section, unless reduced motion is on.
 class ProtectedScreenGate extends StatefulWidget {
-  const ProtectedScreenGate({super.key, required this.child, this.logo});
+  const ProtectedScreenGate({
+    super.key,
+    required this.mode,
+    required this.child,
+    this.logo,
+  });
 
   final Widget child;
 
   final Widget? logo;
+
+  /// What the screen does when the protection is not confirmed.
+  final ProtectionMode mode;
 
   @override
   State<ProtectedScreenGate> createState() => _ProtectedScreenGateState();
@@ -68,7 +76,9 @@ class _ProtectedScreenGateState extends State<ProtectedScreenGate>
 
   @override
   Widget build(BuildContext context) {
-    if (_revealed) return ProtectedContent(child: widget.child);
+    if (_revealed) {
+      return ProtectedContent(mode: widget.mode, child: widget.child);
+    }
 
     final t = AppLocalizations.of(context);
     Widget section(int index, Widget child) => FadeSlideIn(
