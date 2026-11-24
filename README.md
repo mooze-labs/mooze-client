@@ -204,6 +204,30 @@ cd .. && fvm flutter test test/bridge_smoke_test.dart
   - The core builds and tests for the host and for wasm32 when `crates/` or `packages/mooze_core_bridge` changes.
   - The bridge crate is tested, the Dart smoke test runs, and `cargo deny` checks dependencies.
 
+### Proving a fix: counter-proof and mutations
+
+A test proves a fix only once it has been seen failing on the code before the fix.
+The scripts below run in a temporary git worktree, never in your working tree, and remove it when they exit.
+`--help` lists their options and exit codes.
+
+- `tools/counterproof.sh <commit before the fix> <test file>...` runs the fix's tests on that commit.
+  It copies the tests and the gitignored generated Dart files there, runs `flutter pub get` and a baseline test (a suite that does not load makes every test look caught), then each test file.
+  Exit 0: every test failed there, as it should. Exit 1: one passed, so it does not catch the defect.
+  Exit 5: one does not compile there; write a variant that does and pass it with `--variant`, or `--rust-unit` for a Rust unit test.
+  ```bash
+  tools/counterproof.sh d890e3011 apps/mobile/test/shared/concurrency/liquid_spend_coordinator_test.dart
+  tools/counterproof.sh <commit> --rust-unit /tmp/cents_cp.rs=crates/mooze-core/src/pix/rules.rs
+  ```
+- `tools/mutate.py --report mutations.md plan.json` breaks each guard of the plan on purpose and runs the tests that must catch it.
+  A plan entry is `{name, file, old, new}` plus the Dart `tests` or a cargo `filter`. It mutates a commit (`--commit`, default `HEAD`): commit first.
+  Exit 0: every mutant was killed. Exit 1: one survived, so a test is missing, or the mutant changes nothing (say why in its `note`).
+  The report is a table for the pull request.
+- Pull requests follow `.github/pull_request_template.md`. Its "Counter-proof" and "Mutations" sections take that output, or "Not applicable: <reason>".
+  `tools/check_pr_body.py` refuses a body without them. Its `--help` shows a GitHub Actions job to run it; making that job a required check blocks the merge.
+- `tools/selftest.sh` checks the three scripts on a known-red case in a throwaway repository. `--no-dart` skips the Flutter half, which takes a few minutes.
+
+Set `CARGO_TARGET_DIR` to an existing target directory to reuse built dependencies. The scripts touch the crate's sources before each cargo run, so cargo never reuses a test binary built from another worktree. `FLUTTER` overrides the Flutter command (default `fvm flutter`).
+
 ## Security notes
 
 - Never share your mnemonic phrase or PIN with anyone.
