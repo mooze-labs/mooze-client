@@ -17,6 +17,7 @@ pub mod peg;
 pub mod pix;
 pub mod ports;
 pub mod prices;
+pub mod secret;
 pub mod sideswap;
 pub mod store;
 pub mod sync;
