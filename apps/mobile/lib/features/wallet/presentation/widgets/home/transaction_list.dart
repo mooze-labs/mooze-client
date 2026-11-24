@@ -500,8 +500,8 @@ List<List<Transaction>> groupTransactionsByDay(List<Transaction> source) {
   return groups;
 }
 
-/// One row of a transaction list: the hairline above it, unless it is the
-/// first of its panel, and the row, which opens the details.
+/// One row of a transaction list, which opens the details, under a hairline
+/// when [divider] is true.
 Widget _transactionRow(
   BuildContext context,
   AppLocalizations t,
