@@ -27,7 +27,21 @@ void main() {
         'lnurlp://pay.example.com/lnurlp/satoshi',
         'lnurl1user@otherprovider.com',
         'keyauth://example.com/login?k1=00',
+        'lightning:user@walletofsatoshi.com',
       ];
+
+      for (final input in [...invoices, ...lnurls]) {
+        test('refuses $input', () {
+          final result = QrValidationService.validateQrData(input);
+
+          expect(result.isValid, false);
+          expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
+          expect(result.cleanedData, isNull);
+        });
+      }
+
+      // A bare user@domain reads as an e-mail: it is refused as no
+      // address, without the Lightning message.
       const addresses = [
         'user@walletofsatoshi.com',
         'user@phoenixwallet.me',
@@ -38,12 +52,12 @@ void main() {
         'user\$payment@domain.com',
       ];
 
-      for (final input in [...invoices, ...lnurls, ...addresses]) {
-        test('refuses $input', () {
+      for (final input in addresses) {
+        test('refuses $input as no address', () {
           final result = QrValidationService.validateQrData(input);
 
           expect(result.isValid, false);
-          expect(result.errorCode, QrValidationErrorCode.lightningUnsupported);
+          expect(result.errorCode, QrValidationErrorCode.unrecognized);
           expect(result.cleanedData, isNull);
         });
       }

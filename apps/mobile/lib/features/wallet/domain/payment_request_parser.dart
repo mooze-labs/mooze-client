@@ -13,8 +13,10 @@ enum QrValidationErrorCode {
   bitcoinInvalid,
   bitcoinFormatError,
 
-  /// Lightning in any form: an invoice, LNURL, a `lightning:` link or a
-  /// Lightning address. The wallet pays on-chain only.
+  /// Lightning: an invoice, an offer, LNURL or a `lightning:` link. The
+  /// wallet pays on-chain only. A bare `user@domain` is not read as
+  /// Lightning: it reads as an e-mail, and gets [unrecognized] like any
+  /// other text that is no address.
   lightningUnsupported,
 
   /// The request names an asset Mooze does not support.
@@ -159,13 +161,6 @@ const List<String> _lightningPrefixes = [
   'lnr1',
 ];
 
-/// A Lightning address (`user@domain`, BIP353's `₿user@domain`). Read
-/// only by the crypto send flow: Pix keys can be e-mails, and the Pix send
-/// flow has its own reader.
-final RegExp _lightningAddress = RegExp(
-  r'^₿?[^\s@?&=:/]+@[^\s@?&=:/]+\.[^\s@?&=:/]+$',
-);
-
 final RegExp _scheme = RegExp(r'^([A-Za-z][A-Za-z0-9+.\-]*):');
 
 /// A lowercase bech32 address with a known HRP: the `1` separator, then
@@ -191,8 +186,8 @@ final RegExp _base58Shape = RegExp(r'^[1-9A-HJ-NP-Za-km-z]{25,100}$');
 /// valid when the wallet can pay its destination on [network]: a Bitcoin
 /// address, or a confidential Liquid address, with a payment scheme that
 /// agrees with it, if any. Its query is read strictly ([parsePaymentQuery]).
-/// Lightning, in any form, is refused here, as soon as it is scanned or
-/// pasted, with its own error.
+/// Lightning (an invoice, an offer, LNURL, a `lightning:` link) is refused
+/// here, as soon as it is scanned or pasted, with its own error.
 ParsedPaymentRequest parsePaymentRequest(
   String input, {
   required AppNetwork network,
@@ -274,10 +269,13 @@ ParsedPaymentRequest parsePaymentRequest(
 }
 
 /// Whether [text] is a Lightning payment input, in any case.
+///
+/// A bare `user@domain` is left out: it is most often an e-mail typed in
+/// the wrong field, and the Lightning message would only confuse it. It
+/// gets the message of any input that is no address.
 bool _isLightning(String text) {
   final lower = text.toLowerCase();
-  return _lightningPrefixes.any(lower.startsWith) ||
-      _lightningAddress.hasMatch(text);
+  return _lightningPrefixes.any(lower.startsWith);
 }
 
 /// Whether the query of a BIP21 request offers a Lightning payment

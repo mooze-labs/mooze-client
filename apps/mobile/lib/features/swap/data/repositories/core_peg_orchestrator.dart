@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import 'package:mooze_mobile/features/wallet/domain/repositories/swap_audit_repository.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 import '../../domain/entities/peg.dart';
 import '../../domain/entities/peg_error.dart';
@@ -22,15 +25,20 @@ class CorePegOrchestrator implements PegOrchestrator {
     required Future<String> walletId,
     SwapAuditRepository? audit,
     LiquidSpendCoordinator? coordinator,
+    BroadcastBackgroundTask? backgroundTask,
   })  : _session = session,
         _walletId = walletId,
         _audit = audit,
-        _coordinator = coordinator ?? LiquidSpendCoordinator.instance;
+        _coordinator = coordinator ?? LiquidSpendCoordinator.instance,
+        _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance;
 
   final CoreSideswapSession _session;
   final Future<String> _walletId;
   final SwapAuditRepository? _audit;
   final LiquidSpendCoordinator _coordinator;
+
+  /// Keeps iOS from suspending the app while a funding is signed and sent.
+  final BroadcastBackgroundTask _backgroundTask;
 
   @override
   TaskEither<PegError, PegServerLimits> limits() => _guard(
@@ -72,20 +80,31 @@ class CorePegOrchestrator implements PegOrchestrator {
     }
     return _guard((core) async {
       final walletId = await _walletId;
-      Future<PegExecutionDto> run() => core.pegExecute(
-            walletId: walletId,
-            direction: pegDirectionToDto(direction),
-            amountSat: amountSat,
-            feeRateSatPerVbyte: feeRateSatPerVByte,
-            drain: drain,
-            externalPayoutAddress:
-                external == null || external.isEmpty ? null : external,
+      // The core creates the order, then signs, journals and sends the
+      // funding.
+      Future<PegExecutionDto> run() => _backgroundTask.run(
+            'sideswap:pegFunding',
+            () => core.pegExecute(
+              walletId: walletId,
+              direction: pegDirectionToDto(direction),
+              amountSat: amountSat,
+              feeRateSatPerVbyte: feeRateSatPerVByte,
+              drain: drain,
+              externalPayoutAddress:
+                  external == null || external.isEmpty ? null : external,
+            ),
           );
-      // A peg-out spends Liquid UTXOs: hold the lock that the other Liquid
-      // spends (sends, asset swaps) use.
-      final dto = direction.isPegIn
-          ? await run()
-          : await _coordinator.protect('sideswap:pegOutFunding', run);
+      final PegExecutionDto dto;
+      try {
+        // A peg-out spends Liquid UTXOs: hold the lock that the other
+        // Liquid spends (sends, asset swaps) use.
+        dto = direction.isPegIn
+            ? await run()
+            : await _coordinator.protect('sideswap:pegOutFunding', run);
+      } on TimeoutException catch (e) {
+        // A Dart timeout says nothing of the funding: never a failure.
+        throw PegUnknownOutcome(stage: 'execute', detail: '$e');
+      }
       final execution = pegExecutionFromDto(dto);
       await _recordAudit(execution.order, amountSat);
       return execution;

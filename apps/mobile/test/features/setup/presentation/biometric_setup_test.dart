@@ -623,6 +623,8 @@ void main() {
     final sync = StreamController<SyncState>.broadcast();
     addTearDown(boot.close);
     addTearDown(sync.close);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
     final router = GoRouter(
       initialLocation: '/before',
       routes: [
@@ -635,6 +637,7 @@ void main() {
       setupTestApp(
         router: router,
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
           biometricServiceProvider.overrideWithValue(biometrics),
           appLifecycleControllerProvider.overrideWith((_) async => lifecycle),
           bootStateProvider.overrideWith((_) => boot.stream),

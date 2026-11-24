@@ -1,6 +1,7 @@
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
+import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 import 'core_dto_mapper.dart';
 
@@ -18,9 +19,13 @@ abstract interface class OperationsRepository {
 
 /// [OperationsRepository] over the opened core.
 class CoreOperationsRepository implements OperationsRepository {
-  CoreOperationsRepository(this._core);
+  CoreOperationsRepository(
+    this._core, {
+    BroadcastBackgroundTask? backgroundTask,
+  }) : _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance;
 
   final Future<MoozeCore> Function() _core;
+  final BroadcastBackgroundTask _backgroundTask;
 
   @override
   Future<List<OutgoingOperation>> list() async =>
@@ -32,9 +37,18 @@ class CoreOperationsRepository implements OperationsRepository {
         wallet: chainToDto(wallet),
       )).map(operationFromDto).toList();
 
+  /// A broadcast like the first: iOS must not suspend the app before the
+  /// core has answered and updated its journal.
   @override
-  Future<OutgoingOperation> rebroadcast(String localId) async =>
-      operationFromDto(await (await _core()).opsRebroadcast(localId: localId));
+  Future<OutgoingOperation> rebroadcast(String localId) async {
+    final core = await _core();
+    return operationFromDto(
+      await _backgroundTask.run(
+        'ops:rebroadcast',
+        () => core.opsRebroadcast(localId: localId),
+      ),
+    );
+  }
 }
 
 OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(

@@ -150,7 +150,8 @@ void main() {
       for (final r in results) {
         expect(r.getLeft().toNullable()?.message, 'not connected');
       }
-      verifyNever(() => core.liquidSync());
+      verifyNever(
+          () => core.liquidSync(timeoutMs: any(named: 'timeoutMs')));
     });
   });
 
@@ -160,8 +161,9 @@ void main() {
     });
 
     test('sync emits TransactionEvents from take_events', () async {
-      when(() => core.liquidSync()).thenAnswer(
-          (_) async => syncDto(ChainDto.liquid, fetched: 3, changed: 1));
+      when(() => core.liquidSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenAnswer(
+              (_) async => syncDto(ChainDto.liquid, fetched: 3, changed: 1));
       when(() => core.liquidTakeEvents()).thenAnswer((_) async =>
           [createdEvent(txDto(id: 'in', chain: ChainDto.liquid))]);
       final events = <TransactionEvent>[];
@@ -177,18 +179,42 @@ void main() {
     });
 
     test('sync timeout and errors map like the old service', () async {
-      when(() => core.liquidSync())
-          .thenAnswer((_) => Completer<SyncOutcomeDto>().future);
+      when(() => core.liquidSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenThrow(const CoreError(
+        kind: CoreErrorKind.timeout,
+        message: 'liquid sync exceeded 10 ms waiting for the wallet',
+      ));
       final timedOut =
           await service.sync(timeout: const Duration(milliseconds: 10));
       expect(timedOut.getLeft().toNullable()!.message, 'lwk sync timeout');
+      // The core keeps to the budget of the sync, and then frees the wallet.
+      verify(() => core.liquidSync(timeoutMs: 10)).called(1);
 
-      when(() => core.liquidSync()).thenThrow(const CoreError(
+      when(() => core.liquidSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenThrow(const CoreError(
         kind: CoreErrorKind.service,
         message: 'wallet service failed on Liquid: lwk sync failed: eof',
       ));
       final failed = await service.sync();
       expect(failed.getLeft().toNullable()!.message, 'lwk sync failed: eof');
+      verify(() => core.liquidSync(
+              timeoutMs: CoreLiquidWalletService
+                  .defaultSyncTimeout.inMilliseconds))
+          .called(1);
+    });
+
+    test('sync stops waiting for a core that never answers',
+        () async {
+      when(() => core.liquidSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenAnswer((_) => Completer<SyncOutcomeDto>().future);
+      final started = DateTime.now();
+
+      final r = await service.sync(timeout: const Duration(milliseconds: 10));
+
+      expect(r.getLeft().toNullable()!.message, 'lwk sync timeout');
+      expect(DateTime.now().difference(started),
+          greaterThanOrEqualTo(CoreLiquidWalletService.syncAnswerGrace),
+          reason: 'the core keeps to the budget itself');
     });
 
     test('buildLbtcSend validates in Dart, then drains pre-sync events',

@@ -47,10 +47,12 @@ import '../../shared/clock/clock.dart';
 import '../../shared/infra/db/providers/app_database_provider.dart';
 import '../../shared/logging/app_logger_bridge.dart';
 import '../../shared/logging/structured_logger.dart';
+import '../../shared/storage/mnemonic_prefetch.dart';
 import '../env.dart';
 import '../lifecycle/app_lifecycle_controller.dart';
 import '../lifecycle/app_lifecycle_controller_impl.dart';
 import '../lifecycle/app_state.dart';
+import '../session/previous_install.dart';
 import 'wallet_cleanup_hooks.dart';
 
 // ─────────────────────────────────────────── primitives
@@ -185,6 +187,8 @@ final bootOrchestratorProvider =
     logger: ref.read(loggerProvider),
     clock: ref.read(clockProvider),
     authTimeout: bootAuthTimeout,
+    // The prefetched phrase lives only until the boot is done with it.
+    releaseCredentials: MnemonicPrefetch.release,
   );
   ref.onDispose(o.dispose);
   return o;
@@ -243,6 +247,10 @@ final appLifecycleControllerProvider =
     deleteWallet: delete,
     logger: ref.read(loggerProvider),
     clock: ref.read(clockProvider),
+    // A wallet left by an earlier installation opens only once the user
+    // chose to use it.
+    awaitingWalletChoice: () =>
+        ref.read(previousInstallProvider).walletPending,
   );
   ref.onDispose(c.dispose);
   return c;

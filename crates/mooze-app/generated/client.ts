@@ -21,7 +21,7 @@ export interface CoreClient {
   apiRequest(method: T.HttpMethodDto, path: string, jsonBody: string | null): Promise<T.ApiResponseDto>;
   bitcoinConnect(mnemonic: string): Promise<null>;
   bitcoinDisconnect(): Promise<null>;
-  bitcoinSync(): Promise<T.SyncOutcomeDto>;
+  bitcoinSync(timeoutMs: number | null): Promise<T.SyncOutcomeDto>;
   bitcoinBalance(): Promise<T.BalanceDto>;
   walletHoldings(): Promise<Array<T.HoldingDto>>;
   walletActivity(): Promise<Array<T.WalletActivityDto>>;
@@ -46,7 +46,7 @@ export interface CoreClient {
   bitcoinRegisterExternalBroadcast(transaction: T.TransactionDto): Promise<null>;
   liquidConnect(mnemonic: string): Promise<null>;
   liquidDisconnect(): Promise<null>;
-  liquidSync(): Promise<T.SyncOutcomeDto>;
+  liquidSync(timeoutMs: number | null): Promise<T.SyncOutcomeDto>;
   liquidBalance(): Promise<T.BalanceDto>;
   liquidRefreshBalance(): Promise<T.BalanceDto>;
   liquidApplyBalanceDelta(assetIds: Array<string>, deltas: Array<number>): Promise<T.BalanceDto>;

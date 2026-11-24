@@ -34,6 +34,7 @@ use super::explorer::{
 use super::fee_bump::{self, FeeBumpDraft, FeeBumpQuote, FeeBumpRefusal};
 use super::fees::{bitcoin_fee_rate, BitcoinFeeEstimate};
 use super::tracker::{sort_newest_first, TxTracker};
+use super::unless_stopped;
 use crate::domain::{
     AppNetwork, AssetBalance, Balance, BroadcastResult, ChainId, FeeEstimate, ReceiveAddress, SendDraft, SendRequest,
     ServiceLifecycle, ServiceState, SyncOutcome, Transaction, TransactionDirection, TransactionEvent,
@@ -374,7 +375,7 @@ pub fn address_ownership(wallet: &Wallet, address: &str) -> Result<Option<Addres
 /// Signers for the receive and change descriptors.
 fn build_signers(desc: &BitcoinDescriptors, network: AppNetwork) -> Result<Vec<SignersContainer>> {
     let secp = Secp256k1::new();
-    [desc.external.as_str(), desc.internal.as_str()]
+    [&*desc.external, &*desc.internal]
         .into_iter()
         .map(|d| {
             let (public, keymap) = d.into_wallet_descriptor(&secp, bitcoin_network_kind(network)).map_err(svc)?;
@@ -757,9 +758,11 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let (wallet, persisted) = match stored {
             Some(bytes) => {
                 let cs: ChangeSet = serde_json::from_slice(&bytes).map_err(Error::storage)?;
+                // BDK takes owned descriptors: these copies, like those in
+                // `create`, are out of reach of the zeroing.
                 let loaded = Wallet::load()
-                    .descriptor(KeychainKind::External, Some(desc.external.clone()))
-                    .descriptor(KeychainKind::Internal, Some(desc.internal.clone()))
+                    .descriptor(KeychainKind::External, Some(desc.external.to_string()))
+                    .descriptor(KeychainKind::Internal, Some(desc.internal.to_string()))
                     .check_network(bitcoin_network(network))
                     .lookahead(LOOKAHEAD)
                     .load_wallet_no_persist(cs.clone());
@@ -973,12 +976,26 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
 
     /// Full scan on the first call of the session, then revealed-script
     /// syncs. Applies the update, persists, diffs and queues events.
-    /// NOTE: the platform enforces the sync timeout.
+    /// NOTE: the host bounds it, through [`Self::sync_until`].
     pub async fn sync(&mut self) -> Result<SyncOutcome> {
+        self.sync_until(futures::future::pending()).await
+    }
+
+    /// [`Self::sync`], stopped when `stop` resolves before the server has
+    /// answered.
+    ///
+    /// Only the scan waits on the network, so only the scan stops: what it
+    /// found is applied and stored whole, or not at all. A stopped sync
+    /// leaves the wallet as it was, drops the connection, which a blocking
+    /// Electrum call may still hold, and fails with [`Error::Timeout`].
+    pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
         let start_s = t0 / 1000;
         let full = self.needs_full_scan;
-        let update = self.fetch_update(full, start_s).await?;
+        let Some(fetched) = unless_stopped(self.fetch_update(full, start_s), stop).await else {
+            return Err(self.sync_stopped());
+        };
+        let update = fetched?;
         self.endpoints.report_success(CHAIN);
         let changed = self.apply_chain_update(update).await?;
         if full {
@@ -987,6 +1004,17 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let end = self.clock.now_ms();
         self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
         Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+    }
+
+    /// Forgets the connection of a stopped scan, so the next call opens a
+    /// new one, and counts the stop as a failure of the endpoint.
+    fn sync_stopped(&mut self) -> Error {
+        #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+        {
+            self.electrum = None;
+        }
+        self.endpoints.report_failure(CHAIN);
+        Error::Timeout("bdk sync stopped: no answer from the server in time".into())
     }
 
     /// Applies what a scan found, persists, queues the history changes,
@@ -2069,9 +2097,17 @@ mod tests {
     /// client against a fake server.
     #[cfg(feature = "electrum")]
     mod journaled_sends {
+        use std::sync::Arc;
+        use std::task::Context;
+        use std::time::Instant;
+
+        use futures::FutureExt;
+
         use super::*;
+        use crate::ports::Timer;
         use crate::store::operations::{At, OperationJournal, OperationState};
         use crate::testing::net::{Broadcast, FakeElectrum};
+        use crate::testing::{ManualTimer, ThreadSpawner};
 
         const DEST: &str = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
 
@@ -2102,6 +2138,52 @@ mod tests {
 
         fn inputs(tx: &bdk_wallet::bitcoin::Transaction) -> Vec<String> {
             tx.input.iter().map(|i| i.previous_output.to_string()).collect()
+        }
+
+        #[test]
+        fn a_stopped_sync_changes_nothing_and_frees_the_wallet_for_a_send() {
+            let mut s = setup();
+            // Each Electrum call on a thread of its own, as on a phone: a
+            // call the server holds then holds that thread only.
+            let config = ElectrumConfig { spawner: Arc::new(ThreadSpawner), timeout_s: 60, ..s.electrum.config() };
+            s.w.set_backend(ChainBackend::Electrum(config), s.electrum.resolver()).unwrap();
+            // A scan starts with the tip.
+            let scan = s.electrum.hold_next("blockchain.headers.subscribe");
+            let timer = ManualTimer::new();
+            let balance = s.w.bdk().balance().total();
+
+            let mut sync = Box::pin(s.w.sync_until(timer.sleep(1_000)));
+            let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+            let give_up = Instant::now() + Duration::from_secs(10);
+            while !scan.is_held() {
+                assert!(sync.poll_unpin(&mut cx).is_pending(), "it ended before the server held the scan");
+                assert!(Instant::now() < give_up, "the scan never reached the server");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            timer.advance(1_000);
+            // Well before the client would give up on the held call itself,
+            // a minute after it.
+            let give_up = Instant::now() + Duration::from_secs(30);
+            let err = loop {
+                if let std::task::Poll::Ready(out) = sync.poll_unpin(&mut cx) {
+                    break out.unwrap_err();
+                }
+                assert!(Instant::now() < give_up, "still waiting for the held server");
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            drop(sync);
+
+            assert!(matches!(err, Error::Timeout(_)), "{err:?}");
+            assert_eq!(s.w.bdk().balance().total(), balance);
+            assert!(s.w.needs_full_scan, "the full scan is still to do");
+            assert_eq!(s.w.state().last_sync_at_ms, None, "not a sync");
+            assert!(s.w.electrum.is_none(), "the held connection is dropped");
+            // Free again: the send goes out over a new connection, while the
+            // server still holds the old one.
+            block_on(s.w.send_onchain(&request(30_000))).unwrap();
+            assert!(scan.is_held());
+            assert_eq!(s.electrum.broadcasts().len(), 1);
+            assert_eq!(s.electrum.connections(), 2);
         }
 
         #[test]

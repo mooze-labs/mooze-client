@@ -2340,7 +2340,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_deposit_unknown_body =>
-      'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Confira seu histórico de Pix e espere alguns minutos antes de tentar de novo.';
+      'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.';
 
   @override
   String get pix_processing_unavailable =>
@@ -2910,7 +2910,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get qr_validation_lightning_unsupported =>
-      'Pagamentos Lightning (faturas, LNURL e endereços nome@domínio) não são suportados. Use um endereço Bitcoin ou Liquid.';
+      'Pagamentos Lightning (faturas e LNURL) não são suportados. Use um endereço Bitcoin ou Liquid.';
 
   @override
   String get qr_validation_unsupported_asset =>
@@ -4520,7 +4520,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get wallet_levels_title => 'Níveis da Carteira';
 
   @override
-  String get wallet_levels_api_down_title => 'API Indisponível';
+  String get wallet_levels_api_down_title => 'Não foi possível atualizar';
 
   @override
   String get wallet_levels_api_down_body =>
@@ -4630,15 +4630,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get auth_syncing => 'Sincronizando...';
 
   @override
-  String get api_down_dialog_title => 'API Indisponível';
+  String get api_down_dialog_title => 'Não foi possível atualizar';
 
   @override
   String get api_down_dialog_body =>
-      'A API da Mooze está temporariamente indisponível.';
+      'Algumas funcionalidades estão temporariamente indisponíveis.';
 
   @override
-  String get api_down_maintenance_title =>
-      'O servidor pode estar em manutenção';
+  String get api_down_maintenance_title => 'Enquanto isso';
 
   @override
   String get api_down_warning_list =>
@@ -4649,7 +4648,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Por favor, tente novamente em alguns minutos.';
 
   @override
-  String get api_down_indicator => 'API Indisponível';
+  String get api_down_indicator => 'Não foi possível atualizar';
 
   @override
   String get sync_error_indicator => 'Erro de Sync';
@@ -4659,10 +4658,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get sync_error_dialog_body =>
-      'Não foi possível sincronizar os serviços Mooze.';
+      'Não foi possível atualizar. Tente de novo.';
 
   @override
-  String get sync_error_warning => 'Operação não autorizada';
+  String get sync_error_warning =>
+      'Algumas funcionalidades estão temporariamente indisponíveis.';
 
   @override
   String get status_banner_hint => 'Toque para ver detalhes';
@@ -4783,7 +4783,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get referral_api_down_warning =>
-      'A API está indisponível. Não é possível aplicar códigos de indicação no momento.';
+      'Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.';
 
   @override
   String get referral_input_unavailable => 'Indisponível';
@@ -4804,19 +4804,25 @@ class AppLocalizationsPt extends AppLocalizations {
   String get pix_fee_tier1_range => 'R\$ 20 a R\$ 55';
 
   @override
-  String get pix_fee_tier1_value => 'R\$ 2,00 fixo *';
+  String pix_fee_tier1_value(String amount) {
+    return 'R\$ $amount fixo *';
+  }
 
   @override
   String get pix_fee_tier2_range => 'R\$ 55 a R\$ 499';
 
   @override
-  String get pix_fee_tier2_value => '3,5%';
+  String pix_fee_tier2_value(String rate) {
+    return '$rate%';
+  }
 
   @override
   String get pix_fee_tier3_range => 'R\$ 500 a R\$ 3.000';
 
   @override
-  String get pix_fee_tier3_value => '3% *';
+  String pix_fee_tier3_value(String rate) {
+    return '$rate% *';
+  }
 
   @override
   String get pix_fee_footnote_discount =>
@@ -6040,7 +6046,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'O depósito chegou à SideSwap abaixo do mínimo dela, e a SideSwap não devolve BTC automaticamente nesse caso. Fale com o suporte e informe o ID da ordem.';
+      'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>

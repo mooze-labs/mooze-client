@@ -27,7 +27,7 @@ void main() {
       expect(h.sync.currentState.failedChains, isEmpty);
 
       // Esplora goes down for Bitcoin only.
-      h.clock.advance(const Duration(minutes: 3));
+      h.clock.advance(const Duration(minutes: 4));
       core.fails(#bitcoinSync, CoreErrorKind.network, once: true);
       await h.sync.refresh();
 
