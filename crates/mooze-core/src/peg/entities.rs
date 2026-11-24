@@ -268,7 +268,44 @@ pub enum PegError {
 }
 
 impl PegError {
-    /// Portuguese user-facing message.
+    /// Stable tag of the variant. The hosts pick their own copy from it, in
+    /// the user's language; it never changes for a variant.
+    pub fn code(&self) -> &'static str {
+        match self {
+            PegError::BelowMinimum { .. } => "below_minimum",
+            PegError::InsufficientFunds(_) => "insufficient_funds",
+            PegError::ProviderRejected(_) => "provider_rejected",
+            PegError::OrderNotFound(_) => "order_not_found",
+            PegError::TransportFailure(_) => "transport_failure",
+            PegError::WalletFailure(_) => "wallet_failure",
+            PegError::WalletBusy(_) => "wallet_busy",
+            PegError::UnknownOutcome { .. } => "unknown_outcome",
+            PegError::InvalidPayoutAddress => "invalid_payout_address",
+            PegError::AddressMismatch { .. } => "address_mismatch",
+        }
+    }
+
+    /// Detail for the logs, never for the screen. It leaves out the
+    /// addresses of a mismatched order.
+    pub fn diagnostic(&self) -> String {
+        match self {
+            PegError::BelowMinimum { minimum_sat, actual_sat } => {
+                format!("minimum_sat={minimum_sat} actual_sat={actual_sat}")
+            }
+            PegError::InsufficientFunds(d)
+            | PegError::ProviderRejected(d)
+            | PegError::OrderNotFound(d)
+            | PegError::TransportFailure(d)
+            | PegError::WalletFailure(d)
+            | PegError::WalletBusy(d) => d.clone(),
+            PegError::UnknownOutcome { stage, detail, .. } => format!("stage={stage} {detail}"),
+            PegError::InvalidPayoutAddress => String::new(),
+            PegError::AddressMismatch { field, .. } => format!("field={field:?}"),
+        }
+    }
+
+    /// Portuguese summary, kept for the stored order and the logs. The
+    /// hosts never show it: they show their own text for [`Self::code`].
     pub fn message(&self) -> String {
         match self {
             PegError::BelowMinimum { minimum_sat, .. } => format!("Valor mínimo é {minimum_sat} sats"),
@@ -424,6 +461,49 @@ mod tests {
         assert!(matches!(classify_wallet_error("boom"), PegError::WalletFailure(_)));
         assert_eq!(PegError::BelowMinimum { minimum_sat: 10, actual_sat: 1 }.message(), "Valor mínimo é 10 sats");
         assert!(PegError::TransportFailure("x".into()).to_string().starts_with("Falha"));
+    }
+
+    // The hosts read these tags; a renamed one would show the generic text.
+    #[test]
+    fn every_variant_has_its_own_stable_code() {
+        let all = [
+            (PegError::BelowMinimum { minimum_sat: 10, actual_sat: 1 }, "below_minimum"),
+            (PegError::InsufficientFunds("x".into()), "insufficient_funds"),
+            (PegError::ProviderRejected("x".into()), "provider_rejected"),
+            (PegError::OrderNotFound("o".into()), "order_not_found"),
+            (PegError::TransportFailure("x".into()), "transport_failure"),
+            (PegError::WalletFailure("x".into()), "wallet_failure"),
+            (PegError::WalletBusy("x".into()), "wallet_busy"),
+            (PegError::UnknownOutcome { stage: "s".into(), detail: "d".into(), order_id: None }, "unknown_outcome"),
+            (PegError::InvalidPayoutAddress, "invalid_payout_address"),
+            (
+                PegError::AddressMismatch {
+                    field: PegAddressField::Payout,
+                    expected: "bc1qexpected".into(),
+                    actual: "bc1qactual".into(),
+                },
+                "address_mismatch",
+            ),
+        ];
+        for (error, code) in &all {
+            assert_eq!(error.code(), *code);
+        }
+        let mut codes: Vec<_> = all.iter().map(|(e, _)| e.code()).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), all.len());
+    }
+
+    #[test]
+    fn the_diagnostic_carries_the_minimum_and_no_address() {
+        let below = PegError::BelowMinimum { minimum_sat: 25_000, actual_sat: 1_000 };
+        assert_eq!(below.diagnostic(), "minimum_sat=25000 actual_sat=1000");
+        let mismatch = PegError::AddressMismatch {
+            field: PegAddressField::Deposit,
+            expected: "bc1qexpected".into(),
+            actual: "bc1qactual".into(),
+        };
+        assert_eq!(mismatch.diagnostic(), "field=Deposit");
     }
 
     #[test]

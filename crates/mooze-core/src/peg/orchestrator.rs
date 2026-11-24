@@ -225,7 +225,7 @@ impl<R: PegRepository, W: PegWallet, S: PegStore> PegOrchestrator<R, W, S> {
             return Ok(None);
         };
         if direction.is_peg_in() {
-            return Err(PegError::WalletFailure("peg-in deve receber em endereço da própria carteira".into()));
+            return Err(PegError::WalletFailure("a peg-in pays out to the own wallet only".into()));
         }
         canonical_address(ext, ChainId::Bitcoin, self.network).map(Some).ok_or(PegError::InvalidPayoutAddress)
     }
