@@ -604,6 +604,28 @@ void main() {
       expect(sheets, findsOneWidget);
       expect(reviews.opened, ['peg_in', 'peg_in']);
     });
+
+    testWidgets('after a drag down closes the sheet, Swap opens it again', (
+      tester,
+    ) async {
+      final reviews = await openRecording(tester);
+      await pegIn(tester);
+      await type(tester, '30000');
+      await tester.tap(swapButton);
+      await settle(tester);
+      expect(sheets, findsOneWidget);
+
+      final top = tester.getRect(find.byType(BottomSheet)).topCenter;
+      await tester.dragFrom(top + const Offset(0, 8), const Offset(0, 900));
+      await settle(tester);
+      expect(sheets, findsNothing);
+      expect(peg.executions, 0);
+
+      await tester.tap(swapButton);
+      await settle(tester);
+      expect(sheets, findsOneWidget);
+      expect(reviews.opened, ['peg_in', 'peg_in']);
+    });
   });
 }
 

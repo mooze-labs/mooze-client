@@ -19,6 +19,7 @@ import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_lis
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 
 import '../../../support/fake_swap_repository.dart';
 import '../../../support/fake_wallet.dart';
@@ -164,6 +165,89 @@ void main() {
   /// A swap whose signature stays in flight until the test answers it.
   Completer<Either<SwapFailure, String>> held() => Completer();
 
+  /// A point on the top edge of the sheet, above its content.
+  Offset topOf(WidgetTester tester) =>
+      tester.getRect(find.byType(BottomSheet)).topCenter + const Offset(0, 8);
+
+  /// A point on the side margin of the sheet, beside its glass. The rect of
+  /// the [BottomSheet] spans the screen: it centres a narrower sheet.
+  Offset sideOf(WidgetTester tester) =>
+      tester.getRect(find.byType(GlassSheet)).topLeft + const Offset(4, 80);
+
+  Future<void> dragDown(WidgetTester tester) =>
+      tester.dragFrom(topOf(tester), const Offset(0, 900));
+
+  Future<void> dragDownFromSide(WidgetTester tester) =>
+      tester.dragFrom(sideOf(tester), const Offset(0, 900));
+
+  Future<void> flingDown(WidgetTester tester) =>
+      tester.flingFrom(topOf(tester), const Offset(0, 400), 3000);
+
+  Future<void> tapOutside(WidgetTester tester) =>
+      tester.tapAt(const Offset(20, 20));
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+  }
+
+  group('before the swap, the sheet closes and opens again', () {
+    Future<void> expectClosedAndOpensAgain(WidgetTester tester, _Swap s) async {
+      await s.app.settle(tester);
+      expect(find.byType(ConfirmSwapBottomSheet), findsNothing);
+      expect(s.repository.signed, isEmpty);
+      // Its guard is free: the next tap opens a new sheet.
+      await tester.tap(find.text('open'));
+      await s.app.settle(tester, frames: 5);
+      expect(find.byType(ConfirmSwapBottomSheet), findsOneWidget);
+      // Closed for the next test: the guard is static, and a sheet whose
+      // app goes away is never popped.
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.close));
+      await s.app.settle(tester, frames: 5);
+    }
+
+    for (final (name, close) in [
+      ('with a drag down', dragDown),
+      ('with a drag down from its side', dragDownFromSide),
+      ('with a fling down', flingDown),
+      ('with a tap outside', tapOutside),
+      ('with back', back),
+    ]) {
+      testWidgets(name, (tester) async {
+        final s = await sheet(tester, execute: (_) async => right('swap-tx'));
+
+        await close(tester);
+
+        await expectClosedAndOpensAgain(tester, s);
+        await s.app.close(tester);
+      });
+    }
+
+    // A quote that loads from scratch, after an error for example, is no
+    // swap.
+    for (final (name, close) in [
+      ('with a drag down', dragDown),
+      ('with back', back),
+    ]) {
+      testWidgets('while a new quote loads, $name', (tester) async {
+        final s = await sheet(tester, execute: (_) async => right('swap-tx'));
+        await s.app
+            .read(swapControllerProvider.notifier)
+            .startQuote(
+              sendAsset: _depix,
+              receiveAsset: _lbtc,
+              amount: BigInt.from(_thousandDepix),
+            );
+        await tester.pump();
+        expect(s.app.read(swapControllerProvider).loading, isTrue);
+
+        await close(tester);
+
+        await expectClosedAndOpensAgain(tester, s);
+        await s.app.close(tester);
+      });
+    }
+  });
+
   testWidgets('a swap that answers after 61 s says it is slow, never that it '
       'failed, and its success applies', (tester) async {
     final s = await sheet(
@@ -226,6 +310,65 @@ void main() {
     answer.complete(right('swap-tx'));
     await s.app.settle(tester);
     expect(find.byType(SwapSuccessScreen), findsOneWidget);
+    await s.app.close(tester);
+  });
+
+  testWidgets('while the swap runs, no drag on the edges of the sheet, fling, '
+      'tap outside or back closes it, nor opens a second one; its success '
+      'then shows', (tester) async {
+    final answer = held();
+    final s = await sheet(tester, execute: (_) => answer.future);
+    await confirm(tester, s.app);
+
+    for (final attempt in [
+      dragDown,
+      dragDownFromSide,
+      flingDown,
+      tapOutside,
+      back,
+    ]) {
+      await attempt(tester);
+      await s.app.settle(tester);
+      expect(find.byType(ConfirmSwapBottomSheet), findsOneWidget);
+    }
+    // The barrier takes the taps on the host: ask for a sheet as it does.
+    final host = tester.element(find.byType(_SwapHost));
+    expect(await ConfirmSwapBottomSheet.show(host), isFalse);
+
+    answer.complete(right('swap-tx'));
+    await s.app.settle(tester);
+    expect(find.byType(ConfirmSwapBottomSheet), findsNothing);
+    expect(find.byType(SwapSuccessScreen), findsOneWidget);
+    expect(s.effects.balances, [
+      {_depix: -_thousandDepix, _lbtc: _received},
+    ]);
+    expect(s.repository.signed, [1]);
+    await s.app.close(tester);
+  });
+
+  testWidgets('a success that comes during a drag still shows, once', (
+    tester,
+  ) async {
+    final answer = held();
+    final s = await sheet(tester, execute: (_) => answer.future);
+    await confirm(tester, s.app);
+
+    final drag = await tester.startGesture(topOf(tester));
+    await drag.moveBy(const Offset(0, 300));
+    await tester.pump();
+    answer.complete(right('swap-tx'));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 300));
+    await drag.up();
+    await s.app.settle(tester);
+
+    expect(find.byType(ConfirmSwapBottomSheet), findsNothing);
+    expect(find.byType(SwapSuccessScreen, skipOffstage: false), findsOneWidget);
+    expect(s.execution!.phase, SwapExecutionPhase.succeeded);
+    expect(s.execution!.handled, isTrue);
+    expect(s.effects.balances, [
+      {_depix: -_thousandDepix, _lbtc: _received},
+    ]);
     await s.app.close(tester);
   });
 

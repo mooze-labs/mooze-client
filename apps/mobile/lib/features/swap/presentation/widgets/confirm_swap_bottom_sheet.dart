@@ -16,6 +16,7 @@ import 'package:mooze_mobile/shared/widgets/buttons/slide_to_confirm_button.dart
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../providers/swap_execution_provider.dart';
 import '../screens/swap_outcome_unknown_screen.dart';
+import 'confirm_sheet_hold.dart';
 import 'swap_deal_card.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
@@ -45,14 +46,11 @@ class ConfirmSwapBottomSheet extends ConsumerStatefulWidget {
     if (_isOpen) return false;
     _isOpen = true;
     try {
-      // Never closed by a tap outside or a drag: while a swap runs, closing
-      // would look like a failure and invite a second swap. The close
-      // button and back close it when no swap runs.
+      // A drag down, a tap outside, back and the close button close it
+      // until the swap starts. While it runs, the sheet holds itself open.
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        isDismissible: false,
-        enableDrag: false,
         backgroundColor: Colors.transparent,
         builder:
             (context) =>
@@ -87,13 +85,13 @@ class _ConfirmSwapBottomSheetState
     });
   }
 
-  /// No swap runs: back and the close button may close the sheet.
-  bool get _canLeave =>
-      !_isConfirming && !ref.watch(sc.swapControllerProvider).loading;
+  /// No swap runs: a drag down, a tap outside, back and the close button
+  /// may close the sheet. A quote that loads is no swap.
+  bool get _canLeave => !_isConfirming;
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(canPop: _canLeave, child: _sheet(context));
+    return ConfirmSheetHold(held: !_canLeave, child: _sheet(context));
   }
 
   Widget _sheet(BuildContext context) {

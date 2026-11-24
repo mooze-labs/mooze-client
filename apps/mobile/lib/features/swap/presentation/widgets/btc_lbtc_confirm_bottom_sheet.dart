@@ -20,6 +20,7 @@ import '../../domain/entities/peg_error.dart';
 import '../helpers/peg_error_text.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_quote_controller.dart';
+import 'confirm_sheet_hold.dart';
 
 /// Confirms a peg on the live quote of the swap screen.
 ///
@@ -76,7 +77,9 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
   /// Opens the sheet. Its future completes with the result of the peg the
   /// user confirmed, or `null` when the sheet closed without one.
   ///
-  /// While the peg runs, nothing closes the sheet: it waits for the result.
+  /// Before a peg, a drag down, a tap outside, back and the close button
+  /// close the sheet. While the peg runs, nothing closes it: it waits for
+  /// the result.
   /// While a sheet is open, a second call opens nothing and completes with
   /// `null` at once.
   static Future<Either<PegError, PegExecution>?> show(
@@ -104,10 +107,6 @@ class BtcLbtcConfirmBottomSheet extends ConsumerStatefulWidget {
       return await showModalBottomSheet<Either<PegError, PegExecution>>(
         context: context,
         isScrollControlled: true,
-        // Closed with its button: a tap outside or a drag could end it
-        // while the peg runs.
-        isDismissible: false,
-        enableDrag: false,
         backgroundColor: Colors.transparent,
         builder: (context) => _ReleaseOnDispose(
           sheet: sheet,
@@ -186,7 +185,7 @@ class _BtcLbtcConfirmBottomSheetState
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(canPop: !_isConfirming, child: _sheet(context));
+    return ConfirmSheetHold(held: _isConfirming, child: _sheet(context));
   }
 
   Widget _sheet(BuildContext context) {
