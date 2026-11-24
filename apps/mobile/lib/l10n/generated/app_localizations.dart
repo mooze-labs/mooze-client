@@ -3712,12 +3712,6 @@ abstract class AppLocalizations {
   /// **'Não foi possível estimar a taxa da rede agora'**
   String get wallet_fee_unavailable_title;
 
-  /// No description provided for @wallet_fee_unavailable_body.
-  ///
-  /// In pt, this message translates to:
-  /// **'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.'**
-  String get wallet_fee_unavailable_body;
-
   /// No description provided for @wallet_fee_unavailable_body_manual.
   ///
   /// In pt, this message translates to:

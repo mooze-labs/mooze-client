@@ -2053,10 +2053,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível estimar a taxa da rede agora';
 
   @override
-  String get wallet_fee_unavailable_body =>
-      'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.';
-
-  @override
   String get wallet_fee_unavailable_body_manual =>
       'O envio fica bloqueado até a taxa carregar ou até você definir uma taxa à mão.';
 
