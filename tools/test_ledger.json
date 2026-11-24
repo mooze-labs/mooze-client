@@ -77,8 +77,7 @@
         {"file": "apps/mobile/test/shared/key_management/pin_service_test.dart", "name": "the tenth wrong PIN locks hard: no PIN opens, not even the right one, and no time ends it", "group": "lockout"},
         {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_test.dart", "name": "eleven wrong PINs, each after any wait, lock the PIN: the right one no longer opens"},
         {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_ui_test.dart", "name": "a restart in the middle of a wait keeps it: the screen opens with the keypad off and the time left"},
-        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_device_credential_test.dart", "name": "offers no device passcode, even with the setting on", "group": "a forced PIN check (seed, deletion, PIN change)"},
-        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_device_credential_test.dart", "name": "never takes the device passcode for the PIN", "group": "a forced PIN check (seed, deletion, PIN change)"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_device_credential_test.dart", "name": "a sensitive action, with the setting on"},
         {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_ui_test.dart", "name": "the PIN the onboarding creates is the one the PIN screen checks, through one service and as a v2 hash"},
         {"file": "apps/mobile/test/shared/key_management/pin_service_authorization_test.dart", "name": "an existing PIN is never overwritten as an initial setup"},
         {"file": "apps/mobile/test/shared/key_management/pin_service_authorization_test.dart", "name": "a token that was not issued is refused"}
