@@ -51,6 +51,7 @@ import '../env.dart';
 import '../lifecycle/app_lifecycle_controller.dart';
 import '../lifecycle/app_lifecycle_controller_impl.dart';
 import '../lifecycle/app_state.dart';
+import '../session/previous_install.dart';
 import 'wallet_cleanup_hooks.dart';
 
 // ─────────────────────────────────────────── primitives
@@ -243,6 +244,10 @@ final appLifecycleControllerProvider =
     deleteWallet: delete,
     logger: ref.read(loggerProvider),
     clock: ref.read(clockProvider),
+    // A wallet left by an earlier installation opens only once the user
+    // chose to use it.
+    awaitingWalletChoice: () =>
+        ref.read(previousInstallProvider).walletPending,
   );
   ref.onDispose(c.dispose);
   return c;

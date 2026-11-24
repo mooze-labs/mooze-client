@@ -13,6 +13,10 @@ abstract interface class AppLifecycleController implements Disposable {
   /// Boots the wallet, then starts the sync. After a failed boot
   /// ([AppPhase.error]) it boots again: the sync supervisor calls it to
   /// retry. Concurrent calls join the one running.
+  ///
+  /// While the wallet of an earlier installation awaits the user's choice
+  /// it opens nothing and ends in [AppPhase.awaitingWalletChoice]; the
+  /// choice calls it again.
   Future<Either<Failure, AppState>> start();
   Future<void> shutdown();
 

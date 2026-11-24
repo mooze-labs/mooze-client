@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart' show Left, Right;
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
@@ -15,7 +18,8 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 /// A recovery phrase in the Keychain outlived an earlier installation of
 /// the app (see [PreviousInstall]). Nothing of that wallet opens until the
-/// user chooses:
+/// user chooses, not even in the background: the boot waits
+/// (`AppPhase.awaitingWalletChoice`) and starts once the user uses it.
 /// - use it: the PIN of that wallet, through `PinService` and its lockout;
 /// - remove it: a warning that funds without a backup are lost, a typed
 ///   confirmation word, the PIN of that wallet in the same way when it has
@@ -58,34 +62,50 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
     setState(() => _opening = true);
     final previous = ref.read(previousInstallProvider);
     final auth = ref.read(appAuthStateProvider);
-    final hasPin = await ref.read(pinServiceProvider).hasPin();
+    final pin = await ref.read(pinServiceProvider).pinStored().run();
     if (!mounted) return;
     setState(() => _opening = false);
-    if (!hasPin) {
-      // Its setup never ended: it goes on with a new PIN, as the splash
-      // does for a wallet without one.
-      await previous.resolve();
-      if (!mounted) return;
-      auth.setNoWallet();
-      context.go('/setup/pin/new');
-      return;
+    switch (pin) {
+      case Left():
+        // Not knowing is not "no PIN": nothing opens without it.
+        AppSnackBar.error(
+          context,
+          AppLocalizations.of(context).error_authentication_failed,
+        );
+      case Right(value: false):
+        // Its setup never ended: it goes on with a new PIN, as the splash
+        // does for a wallet without one.
+        await _chosen(previous);
+        if (!mounted) return;
+        auth.setNoWallet();
+        context.go('/setup/pin/new');
+      case Right(value: true):
+        await context.push(
+          '/setup/pin/verify',
+          extra: VerifyPinArgs(
+            forceAuth: true,
+            onPinConfirmed: () => _opened(previous, auth),
+          ),
+        );
     }
-    await context.push(
-      '/setup/pin/verify',
-      extra: VerifyPinArgs(
-        forceAuth: true,
-        onPinConfirmed: () => _opened(previous, auth),
-      ),
-    );
   }
 
   /// The PIN screen is done. Only a confirmed PIN authenticated the
   /// process, and only then is the wallet this installation's.
   Future<void> _opened(PreviousInstall previous, AppAuthState auth) async {
     if (!auth.isAuthenticated) return;
-    await previous.resolve();
+    await _chosen(previous);
     if (!mounted) return;
     context.go(auth.takePendingLocation() ?? '/home');
+  }
+
+  /// The user chose to use the wallet: it is this installation's now, and
+  /// the boot that waited for the choice runs, in the background as on any
+  /// launch.
+  Future<void> _chosen(PreviousInstall previous) async {
+    final app = ref.read(appLifecycleControllerProvider.future);
+    await previous.resolve();
+    unawaited((await app).start());
   }
 
   void _askRemove() => setState(() => _removing = true);

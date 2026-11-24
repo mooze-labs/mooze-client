@@ -44,9 +44,13 @@ const _phrase =
     'abandon abandon abandon abandon abandon abandon '
     'abandon abandon abandon abandon abandon about';
 
-/// A lifecycle controller whose deletes the test settles by hand.
+/// A lifecycle controller whose deletes the test settles by hand, and
+/// that counts the boots it is asked for.
 class _FakeLifecycle implements AppLifecycleController {
   final deletes = <Completer<Either<Failure, DeleteWalletResult>>>[];
+
+  /// Calls to [start].
+  int starts = 0;
 
   @override
   Future<Either<Failure, DeleteWalletResult>> deleteWalletAndReimport() {
@@ -62,7 +66,10 @@ class _FakeLifecycle implements AppLifecycleController {
   AppState get currentState => const AppState(phase: AppPhase.ready);
 
   @override
-  Future<Either<Failure, AppState>> start() => throw UnimplementedError();
+  Future<Either<Failure, AppState>> start() async {
+    starts++;
+    return Right(currentState);
+  }
 
   @override
   Future<void> shutdown() async {}
@@ -203,13 +210,13 @@ void main() {
     expect(find.text(t.previous_wallet_remove), findsOneWidget);
     expect(app.stubs.locations, isEmpty);
     expect(auth.status, AuthStatus.locked);
+    expect(lifecycle.starts, 0);
     await app.close(tester);
   });
 
   testWidgets('using it takes the PIN of that wallet: a wrong one opens '
-      'nothing and counts in the lockout, the right one opens it', (
-    tester,
-  ) async {
+      'nothing and counts in the lockout, the right one opens it and starts '
+      'its boot', (tester) async {
     await givenPin();
     final app = await open(tester);
 
@@ -222,6 +229,7 @@ void main() {
     expect(app.stubs.locations, isEmpty);
     expect(auth.isAuthenticated, isFalse);
     expect(pending(app), isTrue);
+    expect(lifecycle.starts, 0);
     expect((await app.read(pinServiceProvider).status()).failures, 1);
 
     await enterPin(tester, _pin);
@@ -229,6 +237,7 @@ void main() {
     expect(app.stubs.last, '/home');
     expect(auth.isAuthenticated, isTrue);
     expect(pending(app), isFalse);
+    expect(lifecycle.starts, 1);
     await app.close(tester);
   });
 
@@ -244,6 +253,7 @@ void main() {
     expect(find.text(t.previous_wallet_title), findsOneWidget);
     expect(pending(app), isTrue);
     expect(auth.isAuthenticated, isFalse);
+    expect(lifecycle.starts, 0);
     await app.close(tester);
   });
 
@@ -261,12 +271,12 @@ void main() {
 
     expect(app.stubs.locations, isEmpty);
     expect(pending(app), isTrue);
+    expect(lifecycle.starts, 0);
     await app.close(tester);
   });
 
-  testWidgets('a wallet whose setup never ended goes on with a new PIN', (
-    tester,
-  ) async {
+  testWidgets('a wallet whose setup never ended goes on with a new PIN, and '
+      'its boot starts', (tester) async {
     final app = await open(tester);
 
     await tester.tap(find.text(t.previous_wallet_use));
@@ -275,6 +285,25 @@ void main() {
     expect(app.stubs.last, '/setup/pin/new');
     expect(auth.status, AuthStatus.noWallet);
     expect(pending(app), isFalse);
+    expect(lifecycle.starts, 1);
+    await app.close(tester);
+  });
+
+  testWidgets('using it with a PIN the storage cannot read opens nothing', (
+    tester,
+  ) async {
+    await givenPin();
+    final app = await open(tester, keys: _UnreadablePin(storage.keys));
+
+    await tester.tap(find.text(t.previous_wallet_use));
+    await app.settle(tester);
+
+    expect(find.text(t.error_authentication_failed), findsOneWidget);
+    expect(find.byType(VerifyPinScreen), findsNothing);
+    expect(app.stubs.locations, isEmpty);
+    expect(pending(app), isTrue);
+    expect(auth.status, AuthStatus.locked);
+    expect(lifecycle.starts, 0);
     await app.close(tester);
   });
 
@@ -333,6 +362,8 @@ void main() {
     expect(app.stubs.last, '/setup/onboarding');
     expect(auth.status, AuthStatus.noWallet);
     expect(auth.isAuthenticated, isFalse);
+    // Removing the wallet never opened it.
+    expect(lifecycle.starts, 0);
     await app.close(tester);
   });
 
