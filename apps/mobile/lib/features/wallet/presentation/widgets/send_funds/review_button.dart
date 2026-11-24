@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -30,6 +32,9 @@ import 'send_flow_parts.dart';
 /// preparation shows above the button.
 class ReviewButton extends ConsumerWidget {
   const ReviewButton({super.key});
+
+  static const _tag = 'ReviewButton';
+  static final _log = AppLoggerService();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -132,8 +137,8 @@ class ReviewButton extends ConsumerWidget {
         // that nobody chose.
         preparationController.setError(t.wallet_send_review_fee_unavailable);
       } catch (e) {
-        final errorMessage = await _parseError(e.toString(), ref, t);
-        preparationController.setError(errorMessage);
+        _log.error(_tag, 'Bitcoin send preparation threw: $e');
+        preparationController.setError(t.wallet_send_review_prepare_error);
       }
       return;
     }
@@ -180,22 +185,14 @@ class ReviewButton extends ConsumerWidget {
         },
       );
     } catch (e) {
-      if (!context.mounted) return;
-      final isLbtcError = await _handleInsufficientLbtcError(
-        e.toString(),
-        ref,
-        context,
-        preparationController,
-      );
-      if (!isLbtcError) {
-        final errorMessage = await _parseError(e.toString(), ref, t);
-        preparationController.setError(errorMessage);
-      }
+      // Not a typed failure of the build: the text stays in the log.
+      _log.error(_tag, 'Send preparation threw: $e');
+      preparationController.setError(t.wallet_send_review_prepare_error);
     }
   }
 
   Future<bool> _handleInsufficientLbtcError(
-    String error,
+    WalletError error,
     WidgetRef ref,
     BuildContext context,
     dynamic preparationController,
@@ -241,17 +238,14 @@ class ReviewButton extends ConsumerWidget {
     return false;
   }
 
-  bool _isInsufficientFundsError(String error) {
-    final errorLower = error.toLowerCase();
-    return errorLower.contains('not enough funds') ||
-        errorLower.contains('insufficient') ||
-        errorLower.contains('insuficient') ||
-        errorLower.contains('insufficientfunds') ||
-        errorLower.contains('cannot pay');
-  }
+  /// The wallet classifies the build failure (see `liquid_spend_wallet`):
+  /// the form reads its type, never its text.
+  bool _isInsufficientFundsError(WalletError error) =>
+      error.type == WalletErrorType.insufficientFunds ||
+      error.type == WalletErrorType.insufficientFeeAsset;
 
   Future<String> _parseError(
-    String error,
+    WalletError error,
     WidgetRef ref,
     AppLocalizations t,
   ) async {
@@ -264,7 +258,7 @@ class ReviewButton extends ConsumerWidget {
         final assetName = asset == Asset.depix ? 'DePIX' : 'USDT';
         // The core says when the L-BTC balance cannot pay the fee, even a
         // balance above zero. The token balance is not what is short.
-        if (error.toLowerCase().contains('insufficient l-btc')) {
+        if (error.type == WalletErrorType.insufficientFeeAsset) {
           return t.wallet_send_review_lbtc_insufficient_error(assetName);
         }
         try {
@@ -286,6 +280,7 @@ class ReviewButton extends ConsumerWidget {
       return t.wallet_send_review_insufficient_error;
     }
 
+    _log.error(_tag, 'Send preparation failed: ${error.description}');
     return t.wallet_send_review_prepare_error;
   }
 }

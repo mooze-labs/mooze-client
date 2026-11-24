@@ -272,7 +272,7 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
         ),
         const SizedBox(height: 8),
         _FocusLine(focused: _isFocused, isError: hasAmountError),
-        _InlineError(message: validationState.amountError),
+        _InlineError(message: validationState.amountError?.localize(t)),
         const SizedBox(height: 10),
         SizeFadeSwitcher(
           alignment: AlignmentDirectional.topStart,

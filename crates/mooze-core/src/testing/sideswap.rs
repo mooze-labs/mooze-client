@@ -673,14 +673,28 @@ mod tests {
     use std::task::Context;
 
     use super::*;
-    use crate::domain::{ChainId, LiquidUtxo};
+    use crate::domain::{AppNetwork, ChainId, LiquidUtxo, WalletCredentials};
     use crate::sideswap::protocol::QuoteOutcome;
     use crate::sideswap::swap::StartQuoteOutcome;
-    use crate::sideswap::{SwapService, SwapSigner};
-    use crate::testing::block_on;
+    use crate::sideswap::{AcceptedQuote, SwapRejectReason, SwapService, SwapSigner};
+    use crate::testing::{block_on, FixedClock, MemoryKv};
+    use crate::wallet::{EndpointResolver, LiquidWallet};
 
     const LBTC: &str = "lbtc";
     const USDT: &str = "usdt";
+    const ABANDON: &str =
+        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+    fn utxos() -> Vec<LiquidUtxo> {
+        vec![LiquidUtxo {
+            txid: "f".into(),
+            vout: 0,
+            asset_id: LBTC.into(),
+            asset_blinding_factor: "abf".into(),
+            value_sat: 500_000,
+            value_blinding_factor: "vbf".into(),
+        }]
+    }
 
     struct Signer {
         signed: Arc<Mutex<Vec<String>>>,
@@ -688,14 +702,7 @@ mod tests {
 
     impl SwapSigner for Signer {
         fn liquid_utxos(&self) -> impl Future<Output = Result<Vec<LiquidUtxo>>> + MaybeSend {
-            ready(Ok(vec![LiquidUtxo {
-                txid: "f".into(),
-                vout: 0,
-                asset_id: LBTC.into(),
-                asset_blinding_factor: "abf".into(),
-                value_sat: 500_000,
-                value_blinding_factor: "vbf".into(),
-            }]))
+            ready(Ok(utxos()))
         }
         fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
             ready(Ok("lq1swap".to_owned()))
@@ -703,10 +710,36 @@ mod tests {
         fn sign_swap_pset(
             &self,
             pset_b64: &str,
-            _quote: &crate::sideswap::AcceptedQuote,
+            _quote: &AcceptedQuote,
         ) -> impl Future<Output = Result<String>> + MaybeSend {
             self.signed.lock().unwrap().push(pset_b64.to_owned());
             ready(Ok(format!("signed:{pset_b64}")))
+        }
+    }
+
+    /// Signs the way the Liquid wallet does: only a PSET that matches the
+    /// accepted quote (`LiquidWallet::sign_swap_pset`). The wallet owns no
+    /// coin, so it offers the ones [`Signer`] offers. It keeps the PSETs it
+    /// was asked to sign.
+    struct WalletSigner {
+        wallet: LiquidWallet<MemoryKv, FixedClock>,
+        asked: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl SwapSigner for WalletSigner {
+        fn liquid_utxos(&self) -> impl Future<Output = Result<Vec<LiquidUtxo>>> + MaybeSend {
+            ready(Ok(utxos()))
+        }
+        fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+            ready(Ok("lq1swap".to_owned()))
+        }
+        fn sign_swap_pset(
+            &self,
+            pset_b64: &str,
+            quote: &AcceptedQuote,
+        ) -> impl Future<Output = Result<String>> + MaybeSend {
+            self.asked.lock().unwrap().push(pset_b64.to_owned());
+            ready(self.wallet.sign_swap_pset(pset_b64, ABANDON, quote))
         }
     }
 
@@ -732,6 +765,11 @@ mod tests {
         quote.quote().expect("a success quote").quote_id
     }
 
+    // A swap through the real service and the fake server, up to the
+    // wallet's check: the injected PSET reaches the wallet verbatim, and
+    // "cHNldA==" (base64 for "pset", no transaction) is refused, so nothing
+    // is submitted. Signed swaps go through the fake server in
+    // `wallet::liquid::swap_sign` and `sideswap::recorded`.
     #[test]
     fn full_swap_flow_through_the_real_service() {
         let fake = fake();
@@ -743,8 +781,15 @@ mod tests {
             ttl: 30_000,
         });
         fake.inject_pset("cHNldA==");
-        let signed = Arc::default();
-        let mut svc = service(fake.clone(), &signed);
+        let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
+        let endpoints = EndpointResolver::new(Default::default(), 1);
+        let wallet = block_on(LiquidWallet::connect(&creds, MemoryKv::new(), FixedClock::new(0), endpoints)).unwrap();
+        let asked = Arc::default();
+        let mut svc = SwapService::new(
+            SideSwapClient::new(fake.clone(), FAKE_API_KEY),
+            WalletSigner { wallet, asked: Arc::clone(&asked) },
+            Arc::new(FixedClock::new(0)),
+        );
 
         let out = block_on(svc.start_quote(LBTC, USDT, 20_000, 0)).unwrap();
         let StartQuoteOutcome::Started(intent) = out else { panic!("not started") };
@@ -754,20 +799,13 @@ mod tests {
         let terms = quote.quote().unwrap().clone();
         assert_eq!((terms.quote_id, terms.base_amount, terms.quote_amount), (1, 20_000, 1_200_000));
 
-        let txid = block_on(svc.execute_swap(terms.quote_id)).unwrap();
-        assert_eq!(txid, FAKE_SWAP_TXID);
-        assert_eq!(signed.lock().unwrap().as_slice(), ["cHNldA=="], "the injected PSET reached the signer");
-        assert_eq!(fake.taker_sign_psets(), ["signed:cHNldA=="]);
+        let err = block_on(svc.execute_swap(terms.quote_id)).unwrap_err();
+        assert_eq!(err, Error::SwapPsetRejected { reason: SwapRejectReason::Unreadable });
+        assert_eq!(asked.lock().unwrap().as_slice(), ["cHNldA=="], "the injected PSET reached the wallet");
+        assert!(fake.taker_sign_psets().is_empty(), "nothing was submitted");
         assert_eq!(
             fake.calls(),
-            [
-                "login_client",
-                "market.list_markets",
-                "market.start_quotes",
-                "market.stop_quotes",
-                "market.get_quote",
-                "market.taker_sign"
-            ]
+            ["login_client", "market.list_markets", "market.start_quotes", "market.stop_quotes", "market.get_quote"]
         );
         let start = &fake.received()[2]["params"]["start_quotes"];
         assert_eq!(

@@ -1,6 +1,7 @@
 /// Why a Pix deposit was not created.
 enum PixDepositErrorCode {
-  /// The request failed. [PixDepositFailure.message] says why.
+  /// The request failed. [PixDepositFailure.message] says why, for the
+  /// logs.
   failed,
 
   /// The server took too long before the deposit request left the app,
@@ -19,14 +20,13 @@ enum PixDepositErrorCode {
 class PixDepositFailure {
   const PixDepositFailure(this.code, {this.message});
 
-  /// A failure with the text to show.
+  /// A failure with the core's text, for the logs.
   const PixDepositFailure.failed(String this.message)
     : code = PixDepositErrorCode.failed;
 
   final PixDepositErrorCode code;
 
-  /// The text to show for [PixDepositErrorCode.failed]. For the other codes
-  /// it is the core text, kept for the logs: screens show their own copy.
+  /// The core text, kept for the logs. Screens show the copy of [code].
   final String? message;
 
   @override

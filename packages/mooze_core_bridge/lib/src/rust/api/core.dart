@@ -265,22 +265,6 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Re-reads balances from the local wallet, no network.
   Future<BalanceDto> liquidRefreshBalance();
 
-  /// A Liquid send that refuses, before signing, a fee above
-  /// `max_fee_sat`. Reads the mnemonic from the secure store. A broadcast
-  /// whose outcome is not known fails with `SubmissionUnknown`.
-  Future<BroadcastResultDto> liquidSendBounded({
-    required SendRequestDto request,
-    required BigInt maxFeeSat,
-  });
-
-  /// [`Self::liquid_send_bounded`] that also refuses a recipient amount
-  /// other than `expected_amount` (`AmountChanged`).
-  Future<BroadcastResultDto> liquidSendExact({
-    required SendRequestDto request,
-    required BigInt maxFeeSat,
-    required BigInt expectedAmount,
-  });
-
   /// Syncs the Liquid wallet within `timeout_ms`, as `bitcoin_sync` does.
   Future<SyncOutcomeDto> liquidSync({int? timeoutMs});
 

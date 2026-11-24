@@ -47,7 +47,6 @@ macro_rules! for_each_app_method {
             bitcoin_prepare_fee_bump(txid: String, fee_rate_sat_per_vbyte: f64) -> FeeBumpDraftDto;
             bitcoin_confirm_fee_bump(draft_id: String) -> BroadcastResultDto;
             bitcoin_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
-            liquid_send_bounded(request: SendRequestDto, max_fee_sat: u64) -> BroadcastResultDto;
             bitcoin_send(request: SendRequestDto) -> BroadcastResultDto;
             bitcoin_block_height() -> u32;
             bitcoin_derived_addresses(keychain: KeychainDto, start: u32, count: u32) -> Vec<DerivedAddressDto>;
