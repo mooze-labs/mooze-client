@@ -125,9 +125,9 @@ pub fn parse_status_event(data: &str) -> Result<VerificationStatus> {
 ///
 /// NOTE: a base ending in `/` does not give `//subscribe`. The `event_id` value is the
 /// verification id, not the phone number.
-pub fn status_subscribe_url(base_url: &str, verification_id: &str) -> String {
-    let base = join_url(base_url, "/subscribe");
-    format!("{base}?event_type=phone_verification&event_id={}", crate::api::encode_path_segment(verification_id))
+pub fn status_subscribe_url(base_url: &str, verification_id: &str) -> Result<String> {
+    let base = join_url(base_url, "/subscribe")?;
+    Ok(format!("{base}?event_type=phone_verification&event_id={}", crate::api::encode_path_segment(verification_id)))
 }
 
 /// Delay before SSE reconnect `attempt` (1-based). `None` after the last attempt.
@@ -192,13 +192,13 @@ impl<H: HttpClient> PhoneVerificationClient<H> {
     }
 
     /// The SSE URL for `verification_id`.
-    pub fn status_url(&self, verification_id: &str) -> String {
+    pub fn status_url(&self, verification_id: &str) -> Result<String> {
         status_subscribe_url(&self.base_url, verification_id)
     }
 
     async fn post(&self, path: &str, body: &Value) -> Result<HttpResponse> {
         let request = with_backend_user_agent(
-            HttpRequest::json(HttpMethod::Post, join_url(&self.base_url, path), body)?.timeout_ms(PHONE_TIMEOUT_MS),
+            HttpRequest::json(HttpMethod::Post, join_url(&self.base_url, path)?, body)?.timeout_ms(PHONE_TIMEOUT_MS),
         );
         let response = self.http.send(request).await?;
         if response.status == 200 || response.status == 201 {
@@ -293,9 +293,10 @@ mod tests {
     #[test]
     fn status_stream_helpers() {
         assert_eq!(
-            status_subscribe_url(DEFAULT_PHONE_BASE_URL, "ver-1"),
+            status_subscribe_url(DEFAULT_PHONE_BASE_URL, "ver-1").unwrap(),
             "https://api.mooze.app/v1/subscribe?event_type=phone_verification&event_id=ver-1"
         );
+        assert!(status_subscribe_url("https://api.mooze.app@evil.com", "ver-1").is_err());
         let s = parse_status_event(r#"{"status":"verified","message":"ok"}"#).unwrap();
         assert_eq!(s, VerificationStatus { status: "verified".into(), message: Some("ok".into()) });
         assert_eq!(parse_status_event(r#"{"status":"pending"}"#).unwrap().message, None);

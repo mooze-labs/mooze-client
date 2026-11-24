@@ -428,6 +428,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn api_request_never_sends_the_session_to_another_host() {
+        let (app, plat) = open_test_app();
+        plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        plat.secure_insert("jwt", JWT_1);
+        plat.secure_insert("refresh_token", "rt");
+        for path in ["https://evil.example/users/me", "//evil.example/users/me", ".evil.example/x", "/v1/../../x"] {
+            let err = block_on(app.api_request(HttpMethodDto::Get, path.into(), None)).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidInput, "{path}");
+        }
+        assert!(plat.http.requests().is_empty(), "{:?}", plat.http.requests());
+    }
+
+    #[test]
     fn sign_in_then_api_request_refreshes_on_401() {
         let (app, plat) = open_test_app();
         plat.secure_insert("mnemonic_mainWallet", ABANDON);
