@@ -13,6 +13,7 @@ import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 
 import '../../providers/balance_provider.dart';
 import '../../providers/outgoing_operations_provider.dart';
@@ -45,12 +46,14 @@ class ReviewButton extends ConsumerWidget {
     final preparationState = ref.watch(
       transactionPreparationControllerProvider,
     );
-    // A send of the same wallet with an unknown outcome could be spent a
-    // second time: Review stays off until the core settles it.
+    // A send of the same wallet with an unknown outcome could be paid a
+    // second time: Review stays off until the core settles it. A swap or a
+    // peg of unknown outcome leaves it on.
     final wallet = ref.watch(selectedNetworkProvider) == PaymentNetwork.bitcoin
         ? ChainId.bitcoin
         : ChainId.liquid;
-    final blocked = ref.watch(blockingOperationProvider(wallet)) != null;
+    final blocked =
+        ref.watch(blockingOperationProvider((wallet, SpendKind.send))) != null;
     final canReview =
         validation.canProceed && !preparationState.isLoading && !blocked;
 

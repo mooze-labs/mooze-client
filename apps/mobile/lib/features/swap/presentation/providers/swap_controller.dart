@@ -66,6 +66,20 @@ SwapError swapExecutionError(String message) => SwapError(
   rawMessage: message,
 );
 
+/// How the core words a quote it cannot fund from the coins the wallet may
+/// spend (`select_utxos` of mooze-core; a test there pins it). The coins of
+/// an operation whose outcome is unknown are not among them.
+const String _shortOfCoinsText = 'Insufficient funds';
+
+/// The error of a quote that could not start, from the message of the
+/// core. Coins short of the amount take the usual short balance path.
+SwapError swapStartError(String message) => SwapError(
+  code: message.contains(_shortOfCoinsText)
+      ? SwapErrorCode.insufficientBalance
+      : SwapErrorCode.upstream,
+  rawMessage: message,
+);
+
 /// Locale-agnostic swap error payload — UI calls [localize] to render it
 class SwapError {
   final SwapErrorCode code;
@@ -674,10 +688,7 @@ class SwapController extends StateNotifier<SwapState> {
       (err) {
         _log.error(_tag, 'Failed to start quote stream: $err');
         if (!mounted) return;
-        state = state.copyWith(
-          loading: false,
-          error: SwapError(code: SwapErrorCode.upstream, rawMessage: err),
-        );
+        state = state.copyWith(loading: false, error: swapStartError(err));
       },
       (stream) {
         _quoteSub = stream.listen((quote) {

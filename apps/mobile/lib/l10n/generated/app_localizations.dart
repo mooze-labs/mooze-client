@@ -3280,6 +3280,30 @@ abstract class AppLocalizations {
   /// **'Verificar status'**
   String get ops_check_status;
 
+  /// No description provided for @ops_pix_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pix sem confirmação'**
+  String get ops_pix_unknown_title;
+
+  /// No description provided for @ops_pix_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se o DePix de um Pix saiu da carteira. Não pague de novo: estamos verificando a rede.'**
+  String get ops_pix_unknown_body;
+
+  /// No description provided for @ops_unreadable_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos ler uma operação'**
+  String get ops_unreadable_title;
+
+  /// No description provided for @ops_unreadable_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Encontramos o registro de uma operação que não conseguimos ler. Se algum pagamento parecer estar faltando, fale com o suporte.'**
+  String get ops_unreadable_body;
+
   /// No description provided for @send_unknown_rebroadcast.
   ///
   /// In pt, this message translates to:

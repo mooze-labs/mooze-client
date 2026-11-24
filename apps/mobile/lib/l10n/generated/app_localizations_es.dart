@@ -1810,6 +1810,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ops_check_status => 'Verificar estado';
 
   @override
+  String get ops_pix_unknown_title => 'Pix sin confirmación';
+
+  @override
+  String get ops_pix_unknown_body =>
+      'No pudimos confirmar si el DePix de un Pix salió de la billetera. No pagues de nuevo: estamos verificando la red.';
+
+  @override
+  String get ops_unreadable_title => 'No pudimos leer una operación';
+
+  @override
+  String get ops_unreadable_body =>
+      'Encontramos el registro de una operación que no pudimos leer. Si parece que falta algún pago, habla con soporte.';
+
+  @override
   String get send_unknown_rebroadcast => 'Reenviar la misma transacción';
 
   @override

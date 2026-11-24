@@ -246,7 +246,7 @@ void main() {
     }
 
     test('of a Pix withdrawal funding is uncertain', () async {
-      wallet.core.throws(#liquidConfirmSend, timeout);
+      wallet.core.throws(#liquidConfirmPixWithdrawal, timeout);
 
       final funded = await LiquidPixWithdrawalWallet(wallet.liquid).send(
         const PixFundingDraft(
@@ -258,7 +258,7 @@ void main() {
       );
 
       expect(funded, isA<PixFundingUncertain>());
-      expect(wallet.core.count(#liquidConfirmSend), 1);
+      expect(wallet.core.count(#liquidConfirmPixWithdrawal), 1);
     });
 
     group('over SideSwap', () {

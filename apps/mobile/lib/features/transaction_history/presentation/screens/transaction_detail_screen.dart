@@ -11,6 +11,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/domain/entities/fee_bump.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
@@ -511,7 +512,7 @@ class _TransactionDetailScreenState
 
   /// "Speed up", on an unconfirmed Bitcoin send of this wallet that
   /// signals replaceability: the core quotes a bump only for those. Off
-  /// while a payment of the wallet has an unknown outcome.
+  /// while a send or a bump of the wallet has an unknown outcome.
   Widget? _buildSpeedUpAction(AppLocalizations t) {
     final tx = widget.transaction;
     if (!mayBumpFee(tx)) return null;
@@ -520,7 +521,10 @@ class _TransactionDetailScreenState
         .valueOrNull;
     if (quote == null) return null;
     final blocked =
-        ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null;
+        ref.watch(
+          blockingOperationProvider((ChainId.bitcoin, SpendKind.send)),
+        ) !=
+        null;
     return InCardActionButton(
       label: t.tx_speed_up_action,
       subtitle: blocked ? t.tx_speed_up_blocked : t.tx_speed_up_subtitle,

@@ -183,7 +183,7 @@ class PegExecutionNotifier extends Notifier<bool> {
   }
 
   /// Keeps checking the row until its outcome is proven. The journal
-  /// record of the funding blocks a new spend of the wallet meanwhile.
+  /// record of the funding blocks a new peg from the wallet meanwhile.
   void _followUnknown() {
     ref.read(unknownPegReconcilerProvider);
     unawaited(

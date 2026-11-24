@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/domain/entities/fee_bump.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
@@ -233,10 +234,13 @@ class _SpeedUpTransactionScreenState
       );
     }
 
-    // A payment of this wallet with an unknown outcome blocks every new
-    // spend of it, a bump included.
+    // A bump is a send again: a send or a bump of this wallet with an
+    // unknown outcome blocks it. A peg-in of unknown outcome does not.
     final blocked =
-        ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null;
+        ref.watch(
+          blockingOperationProvider((ChainId.bitcoin, SpendKind.send)),
+        ) !=
+        null;
     final estimate = ref.watch(bitcoinFeeEstimateProvider);
     final rate = _rate(estimate.valueOrNull);
     final problem = rate == null ? null : _rateProblem(t, rate);

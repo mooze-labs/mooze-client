@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/pix/hub/data/datasources/pix_withdrawal_record_store.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_key.dart';
@@ -29,6 +31,8 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_forma
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_send_scene.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_underline_field.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/infra/core/core_operations_repository.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -58,7 +62,11 @@ void main() {
   late List<void Function()> scheduled;
   late PixSendController controller;
 
+  /// The records of the core's journal of outgoing operations.
+  late List<OutgoingOperation> journal;
+
   setUp(() async {
+    journal = [];
     SharedPreferences.setMockInitialValues({});
     store = PixWithdrawalRecordStore(await SharedPreferences.getInstance());
     repository = FakeWithdrawalRepository();
@@ -126,6 +134,7 @@ void main() {
         pixSendControllerProvider.overrideWith((ref) => controller),
         pixDepixBalanceProvider.overrideWith((ref) async => balance),
         pixPendingWithdrawalsProvider.overrideWith((ref) => const []),
+        operationsRepositoryProvider.overrideWithValue(_Journal(journal)),
       ],
       child: MaterialApp.router(
         routerConfig: router,
@@ -556,6 +565,46 @@ void main() {
       await settle(tester);
 
       expect(wallet.sends, isEmpty);
+    });
+
+    // A Pix withdrawal whose outcome is unknown could be paid a second
+    // time: no new one until the core settles it.
+    testWidgets('a Pix withdrawal of unknown outcome keeps the slide off, '
+        'and says why', (tester) async {
+      useTallView(tester);
+      journal.add(_unknown(SpendKind.pixWithdrawal));
+      await quoted();
+      await tester.pumpWidget(host(initial: '/pix/send/review'));
+      await settle(tester);
+
+      expect(find.text('Pix not confirmed yet'), findsOneWidget);
+      expect(
+        tester
+            .widget<SlideToConfirmButton>(find.byType(SlideToConfirmButton))
+            .isEnabled,
+        isFalse,
+      );
+      await slideToPay(tester);
+      await settle(tester);
+
+      expect(wallet.sends, isEmpty);
+    });
+
+    // A send of unknown outcome stops no Pix withdrawal: the core never
+    // spends its coins for the deposit.
+    testWidgets('a send of unknown outcome leaves the slide on, with no '
+        'warning', (tester) async {
+      useTallView(tester);
+      journal.add(_unknown(SpendKind.send));
+      await quoted();
+      await tester.pumpWidget(host(initial: '/pix/send/review'));
+      await settle(tester);
+
+      expect(find.text('Unconfirmed payment'), findsNothing);
+      await slideToPay(tester);
+      await settle(tester);
+
+      expect(wallet.sends, hasLength(1));
     });
 
     testWidgets('a tap pays nothing; a slide sends once and opens the result', (
@@ -1147,4 +1196,37 @@ void main() {
       expect(keys('es'), pt);
     });
   });
+}
+
+/// A Liquid operation whose outcome is unknown, blocking [kind].
+OutgoingOperation _unknown(SpendKind kind) => OutgoingOperation(
+  localId: 'op-${kind.name}',
+  kind: OperationKind.liquidSend,
+  wallet: ChainId.liquid,
+  state: OperationState.unknown,
+  blocks: {kind},
+  createdAt: DateTime(2026),
+  destination: 'lq1qqdeposit',
+  amountSat: 1000,
+  feeSat: 30,
+);
+
+/// The core journal, with the records of the test.
+class _Journal implements OperationsRepository {
+  _Journal(this.ops);
+
+  final List<OutgoingOperation> ops;
+
+  @override
+  Future<List<OutgoingOperation>> list() async => ops;
+
+  @override
+  Future<List<OutgoingOperation>> check(ChainId wallet) async => const [];
+
+  @override
+  Future<OutgoingOperation> rebroadcast(String localId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<int> unreadableCount() async => 0;
 }

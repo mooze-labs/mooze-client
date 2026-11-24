@@ -195,6 +195,7 @@ class FakeMoozeCore implements MoozeCore {
     // The journal of outgoing operations: empty, nothing blocks.
     standing(#opsList, const <OutgoingOperationDto>[]);
     standing<OutgoingOperationDto?>(#opsBlocking, null);
+    standing(#opsUnreadableCount, 0);
     if (!_standing.containsKey(#opsRecordSync)) {
       answer<void>(#opsRecordSync, (_) {});
     }

@@ -97,15 +97,23 @@ class OutgoingOperationsNotifier
   }
 }
 
-/// The operation that blocks new spends from [ChainId], if any. While one
-/// exists, Review and Confirm stay off for that wallet.
-final blockingOperationProvider = Provider.family<OutgoingOperation?, ChainId>((
-  ref,
-  wallet,
-) {
-  final ops = ref.watch(outgoingOperationsProvider).valueOrNull ?? const [];
-  for (final op in ops) {
-    if (op.wallet == wallet && op.blocksWallet) return op;
-  }
-  return null;
+/// The operation that blocks a new spend of a kind from a wallet, if any.
+/// While one exists, the actions of that kind stay off for that wallet;
+/// the other kinds go on.
+final blockingOperationProvider =
+    Provider.family<OutgoingOperation?, (ChainId, SpendKind)>((ref, key) {
+      final (wallet, kind) = key;
+      final ops = ref.watch(outgoingOperationsProvider).valueOrNull ?? const [];
+      for (final op in ops) {
+        if (op.wallet == wallet && op.blocks.contains(kind)) return op;
+      }
+      return null;
+    });
+
+/// Whether the journal holds a record the app cannot read. It blocks no
+/// spend, so the home tells the user and leads to support. Read again
+/// with the journal.
+final unreadableOperationRecordProvider = FutureProvider<bool>((ref) async {
+  ref.watch(outgoingOperationsProvider);
+  return await ref.read(operationsRepositoryProvider).unreadableCount() > 0;
 });

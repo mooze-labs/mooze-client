@@ -14,6 +14,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/s
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_validation_controller.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/send_funds/review_onchain_transaction_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/unreadable_operation_notice.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/review_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -27,25 +28,31 @@ import '../../../../support/pump_app.dart';
 
 const _btcDestination = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
 
+/// A journal record. While its outcome is unknown it blocks [blocks], a
+/// send by default.
 OutgoingOperationDto _op({
   String id = 'op-1',
   OperationStateDto state = OperationStateDto.unknown,
   ChainDto wallet = ChainDto.bitcoin,
-  bool? blocks,
+  OperationKindDto? kind,
+  SpendKindDto blocks = SpendKindDto.send,
 }) => OutgoingOperationDto(
   localId: id,
-  kind: wallet == ChainDto.bitcoin
-      ? OperationKindDto.btcSend
-      : OperationKindDto.liquidSend,
+  kind:
+      kind ??
+      (wallet == ChainDto.bitcoin
+          ? OperationKindDto.btcSend
+          : OperationKindDto.liquidSend),
   wallet: wallet,
   state: state,
-  blocksWallet:
-      blocks ??
-      const {
-        OperationStateDto.signed,
-        OperationStateDto.submitting,
-        OperationStateDto.unknown,
-      }.contains(state),
+  blocks: [
+    if (const {
+      OperationStateDto.signed,
+      OperationStateDto.submitting,
+      OperationStateDto.unknown,
+    }.contains(state))
+      blocks,
+  ],
   createdAtMs: BigInt.from(1700000000000),
   destination: _btcDestination,
   amountSat: BigInt.from(100000),
@@ -66,18 +73,77 @@ void main() {
       addTearDown(c.dispose);
     });
 
-    test('an unknown send blocks its wallet only', () async {
+    test('an unknown send blocks sends of its wallet only', () async {
       wallet.core.returns(#opsList, [_op()]);
 
       final ops = await c.read(outgoingOperationsProvider.future);
 
       expect(ops.single.state, OperationState.unknown);
       expect(ops.single.outcomeUnknown, isTrue);
+      expect(ops.single.blocks, {SpendKind.send});
       expect(
-        c.read(blockingOperationProvider(ChainId.bitcoin))?.localId,
+        c
+            .read(blockingOperationProvider((ChainId.bitcoin, SpendKind.send)))
+            ?.localId,
         'op-1',
       );
-      expect(c.read(blockingOperationProvider(ChainId.liquid)), isNull);
+      expect(
+        c.read(blockingOperationProvider((ChainId.bitcoin, SpendKind.pegIn))),
+        isNull,
+      );
+      expect(
+        c.read(blockingOperationProvider((ChainId.liquid, SpendKind.send))),
+        isNull,
+      );
+    });
+
+    test('each kind the core names reaches the gate as it is', () async {
+      final cases = {
+        SpendKindDto.send: SpendKind.send,
+        SpendKindDto.pixWithdrawal: SpendKind.pixWithdrawal,
+        SpendKindDto.swap: SpendKind.swap,
+        SpendKindDto.pegIn: SpendKind.pegIn,
+        SpendKindDto.pegOut: SpendKind.pegOut,
+      };
+      wallet.core.returns(#opsList, [
+        for (final dto in cases.keys)
+          _op(id: dto.name, wallet: ChainDto.liquid, blocks: dto),
+      ]);
+      await c.read(outgoingOperationsProvider.future);
+
+      for (final MapEntry(key: dto, value: kind) in cases.entries) {
+        expect(
+          c.read(blockingOperationProvider((ChainId.liquid, kind)))?.localId,
+          dto.name,
+          reason: '$kind',
+        );
+      }
+    });
+
+    test(
+      'a record the core cannot read is reported, and blocks nothing',
+      () async {
+        wallet.core.returns(#opsUnreadableCount, 1);
+        // As the home watches it: read again with the journal.
+        c.listen(unreadableOperationRecordProvider, (_, _) {});
+
+        expect(await c.read(unreadableOperationRecordProvider.future), isTrue);
+        for (final wallet in ChainId.values) {
+          for (final kind in SpendKind.values) {
+            expect(
+              c.read(blockingOperationProvider((wallet, kind))),
+              isNull,
+              reason: '$wallet $kind',
+            );
+          }
+        }
+      },
+    );
+
+    test('a journal it reads whole reports nothing', () async {
+      c.listen(unreadableOperationRecordProvider, (_, _) {});
+
+      expect(await c.read(unreadableOperationRecordProvider.future), isFalse);
     });
 
     test('a check asks the core about each wallet with an open operation, '
@@ -102,7 +168,10 @@ void main() {
           .map((call) => call.arg<ChainDto>('wallet'))
           .toSet();
       expect(asked, {ChainDto.bitcoin, ChainDto.liquid});
-      expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNull);
+      expect(
+        c.read(blockingOperationProvider((ChainId.bitcoin, SpendKind.send))),
+        isNull,
+      );
     });
 
     test('a failed check leaves the outcome unknown', () async {
@@ -112,7 +181,10 @@ void main() {
 
       await c.read(outgoingOperationsProvider.notifier).checkStatus();
 
-      expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNotNull);
+      expect(
+        c.read(blockingOperationProvider((ChainId.bitcoin, SpendKind.send))),
+        isNotNull,
+      );
     });
 
     test('a failed check is logged, and the other wallets are still checked, '
@@ -135,8 +207,13 @@ void main() {
       );
       expect(failed, hasLength(1));
       expect(failed.single.message, startsWith('status check of '));
-      expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNotNull);
-      expect(c.read(blockingOperationProvider(ChainId.liquid)), isNotNull);
+      for (final wallet in [ChainId.bitcoin, ChainId.liquid]) {
+        expect(
+          c.read(blockingOperationProvider((wallet, SpendKind.send))),
+          isNotNull,
+          reason: '$wallet',
+        );
+      }
     });
 
     test(
@@ -158,7 +235,10 @@ void main() {
           wallet.core.callsTo(#opsRebroadcast).single.arg<String>('localId'),
           'op-1',
         );
-        expect(c.read(blockingOperationProvider(ChainId.bitcoin)), isNull);
+        expect(
+          c.read(blockingOperationProvider((ChainId.bitcoin, SpendKind.send))),
+          isNull,
+        );
       },
     );
 
@@ -212,6 +292,156 @@ void main() {
 
     expect(wallet.core.count(#opsCheck), 1);
     expect(find.text(t.ops_unknown_body), findsNothing);
+    await app.close(tester);
+  });
+
+  group('the banner of each screen', () {
+    Future<TestApp> banner(
+      WidgetTester tester,
+      List<OutgoingOperationDto> ops, {
+      ChainId? wallet,
+      SpendKind? kind,
+    }) async {
+      final fake = await FakeWallet.connect();
+      fake.core.returns(#opsList, ops);
+      final app = await pumpApp(
+        tester,
+        home: Scaffold(
+          body: PendingOperationBanner(wallet: wallet, kind: kind),
+        ),
+        wallet: fake,
+      );
+      await app.settle(tester);
+      return app;
+    }
+
+    testWidgets('the home names each kind of unknown outcome', (tester) async {
+      final cases = {
+        (OperationKindDto.btcSend, SpendKindDto.send): t.ops_unknown_title,
+        (OperationKindDto.liquidSend, SpendKindDto.pixWithdrawal):
+            t.ops_pix_unknown_title,
+        (OperationKindDto.assetSwap, SpendKindDto.swap): t.swap_unknown_title,
+        (OperationKindDto.pegOut, SpendKindDto.pegOut): t.peg_unknown_title,
+      };
+      for (final MapEntry(key: (kind, blocks), value: title) in cases.entries) {
+        final app = await banner(tester, [_op(kind: kind, blocks: blocks)]);
+        expect(find.text(title), findsOneWidget, reason: '$kind');
+        expect(find.text(t.ops_check_status), findsOneWidget);
+        await app.close(tester);
+      }
+    });
+
+    testWidgets('a screen of another kind shows nothing', (tester) async {
+      final app = await banner(
+        tester,
+        [_op(wallet: ChainDto.liquid)],
+        wallet: ChainId.liquid,
+        kind: SpendKind.swap,
+      );
+
+      expect(find.text(t.ops_unknown_title), findsNothing);
+      expect(find.text(t.ops_check_status), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('a screen of the same kind warns', (tester) async {
+      final app = await banner(
+        tester,
+        [
+          _op(
+            wallet: ChainDto.liquid,
+            kind: OperationKindDto.assetSwap,
+            blocks: SpendKindDto.swap,
+          ),
+        ],
+        wallet: ChainId.liquid,
+        kind: SpendKind.swap,
+      );
+
+      expect(find.text(t.swap_unknown_body), findsOneWidget);
+      await app.close(tester);
+    });
+  });
+
+  group('the notice of an unreadable record', () {
+    testWidgets('tells the user in plain words and leads to support', (
+      tester,
+    ) async {
+      final wallet = await FakeWallet.connect();
+      wallet.core.returns(#opsUnreadableCount, 1);
+      final app = await pumpApp(
+        tester,
+        home: const Scaffold(body: UnreadableOperationNotice()),
+        wallet: wallet,
+        stubs: const ['/settings/support'],
+      );
+      await app.settle(tester);
+
+      expect(find.text(t.ops_unreadable_title), findsOneWidget);
+      expect(find.text(t.ops_unreadable_body), findsOneWidget);
+      await tester.tap(find.text(t.support_contact_button));
+      await app.settle(tester);
+
+      expect(app.stubs.locations, ['/settings/support']);
+      await app.close(tester);
+    });
+
+    testWidgets('shows nothing while every record reads', (tester) async {
+      final wallet = await FakeWallet.connect();
+      final app = await pumpApp(
+        tester,
+        home: const Scaffold(body: UnreadableOperationNotice()),
+        wallet: wallet,
+      );
+      await app.settle(tester);
+
+      expect(find.text(t.ops_unreadable_title), findsNothing);
+      expect(find.text(t.support_contact_button), findsNothing);
+      await app.close(tester);
+    });
+  });
+
+  testWidgets('Review stays on while only a peg-in of the wallet is '
+      'unknown', (tester) async {
+    final wallet = await FakeWallet.connect();
+    wallet.balances[Asset.btc] = BigInt.from(1000000);
+    wallet.core.returns(#opsList, [
+      _op(kind: OperationKindDto.pegIn, blocks: SpendKindDto.pegIn),
+    ]);
+    wallet.core.returns(
+      #bitcoinPrepareSend,
+      draftDto(
+        id: 'draft-1',
+        destination: _btcDestination,
+        amountSat: 100000,
+        feeSat: 282,
+      ),
+    );
+    final app = await pumpApp(
+      tester,
+      home: const Scaffold(body: ReviewButton()),
+      wallet: wallet,
+      stubs: const ['/send-funds/review-onchain'],
+      overrides: [
+        seededPrices({Asset.btc: 500000}),
+      ],
+      before: (c) {
+        c.read(selectedAssetProvider.notifier).state = Asset.btc;
+        c.read(addressStateProvider.notifier).state = _btcDestination;
+        c.read(amountStateProvider.notifier).state = 100000;
+        c.read(customFeeRateProvider.notifier).state = 2;
+      },
+    );
+    await app
+        .read(sendValidationControllerProvider.notifier)
+        .validateTransaction();
+    await app.settle(tester);
+
+    await tester.tap(find.text(t.wallet_send_review_transaction));
+    await app.settle(tester);
+
+    expect(wallet.core.count(#bitcoinPrepareSend), 1);
+    expect(app.stubs.locations, ['/send-funds/review-onchain']);
     await app.close(tester);
   });
 

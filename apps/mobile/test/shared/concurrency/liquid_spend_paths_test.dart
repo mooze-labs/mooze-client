@@ -66,17 +66,22 @@ void main() {
     hold = null;
     wallet = await FakeWallet.connect();
     final core = wallet.core;
-    core.answer<BroadcastResultDto>(
+    for (final confirm in const [
       #liquidConfirmSend,
-      (call) => sign(
-        broadcastDto(
-          txid: 'tx-${call.arg<String>('draftId')}',
-          destination: _lq,
-          amountSat: 1000,
-          chain: ChainDto.liquid,
+      #liquidConfirmPixWithdrawal,
+    ]) {
+      core.answer<BroadcastResultDto>(
+        confirm,
+        (call) => sign(
+          broadcastDto(
+            txid: 'tx-${call.arg<String>('draftId')}',
+            destination: _lq,
+            amountSat: 1000,
+            chain: ChainDto.liquid,
+          ),
         ),
-      ),
-    );
+      );
+    }
     core.answer<String>(#sideswapExecuteSwap, (_) => sign('swap-tx'));
     core.answer<PegExecutionDto>(
       #pegExecute,
@@ -194,13 +199,19 @@ void main() {
   group('no Liquid send outside the list', () {
     test('the Liquid service sends only a reviewed draft, which the lwk and '
         'pix paths sign', () {
-      expect(_broadcastMethods('LiquidWalletService'), {'sendDraft'});
+      expect(_broadcastMethods('LiquidWalletService'), {
+        'sendDraft',
+        'sendPixWithdrawalDraft',
+      });
     });
 
     test('the Liquid service signs only through the confirm of a draft', () {
       final calls = _calls(File(_liquidService).readAsStringSync());
 
-      expect(calls.intersection(_bridgeBroadcasts()), {'liquidConfirmSend'});
+      expect(calls.intersection(_bridgeBroadcasts()), {
+        'liquidConfirmSend',
+        'liquidConfirmPixWithdrawal',
+      });
     });
 
     test('nothing else in the app calls a Liquid broadcast of the bridge', () {
@@ -224,7 +235,7 @@ void main() {
     test('the bridge has no Liquid send but the confirm of a draft', () {
       expect(
         _bridgeBroadcasts().where((member) => member.startsWith('liquid')),
-        ['liquidConfirmSend'],
+        ['liquidConfirmPixWithdrawal', 'liquidConfirmSend'],
       );
     });
   });

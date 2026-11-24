@@ -160,7 +160,7 @@ void main() {
               .run(),
         ),
         'Pix withdrawal funding': (
-          #liquidConfirmSend,
+          #liquidConfirmPixWithdrawal,
           () => sent(ChainDto.liquid),
           () => LiquidPixWithdrawalWallet(wallet.liquid).send(
             const PixFundingDraft(
@@ -203,7 +203,7 @@ void main() {
             kind: OperationKindDto.btcSend,
             wallet: ChainDto.bitcoin,
             state: OperationStateDto.submitted,
-            blocksWallet: false,
+            blocks: const [],
             createdAtMs: BigInt.from(1700000000000),
             destination: _btc,
             amountSat: BigInt.from(1000),

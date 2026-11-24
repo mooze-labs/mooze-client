@@ -86,10 +86,11 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
     final Either<ServiceFailure, BroadcastResult> result;
     try {
       // A send, swap or peg-out that runs meanwhile could spend the coins
-      // of this draft: one Liquid spend at a time.
+      // of this draft: one Liquid spend at a time. The core journals it as
+      // a Pix withdrawal, apart from a payment.
       result = await _coordinator.protect(
         'pix:withdrawalFunding',
-        () => _liquid.sendDraft(draft.id),
+        () => _liquid.sendPixWithdrawalDraft(draft.id),
       );
     } on LiquidSpendLockTimeout catch (e) {
       // The lock was never taken, so nothing was signed.

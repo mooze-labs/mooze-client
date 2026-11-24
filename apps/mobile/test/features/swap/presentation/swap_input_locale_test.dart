@@ -621,4 +621,7 @@ class _NoOperations implements OperationsRepository {
   @override
   Future<OutgoingOperation> rebroadcast(String localId) =>
       throw UnimplementedError();
+
+  @override
+  Future<int> unreadableCount() async => 0;
 }

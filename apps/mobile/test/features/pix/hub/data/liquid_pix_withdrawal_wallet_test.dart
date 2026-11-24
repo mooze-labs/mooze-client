@@ -79,8 +79,10 @@ class _FakeLiquid implements LiquidWalletService {
     return onPrepare(request);
   }
 
+  /// The Pix withdrawal signs its draft as one, apart from a payment:
+  /// [sendDraft] reaches [noSuchMethod].
   @override
-  Future<Either<ServiceFailure, BroadcastResult>> sendDraft(
+  Future<Either<ServiceFailure, BroadcastResult>> sendPixWithdrawalDraft(
     String draftId,
   ) async {
     signed.add(draftId);

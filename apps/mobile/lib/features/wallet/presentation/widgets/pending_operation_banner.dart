@@ -13,12 +13,15 @@ import 'send_funds/send_flow_parts.dart';
 /// Tells the user that a payment's outcome is not known yet, and that it
 /// must not be sent again, with a "Check status" action.
 ///
-/// It shows while any operation of [wallet] (or of any wallet, without
-/// one) has an unknown outcome, and goes away once the core settles it.
+/// It shows while an operation of [wallet] (or of any wallet, without one)
+/// that blocks [kind] (or anything, without one) has an unknown outcome,
+/// and goes away once the core settles it. A screen of another kind shows
+/// none: that operation does not stop it.
 class PendingOperationBanner extends ConsumerStatefulWidget {
-  const PendingOperationBanner({super.key, this.wallet});
+  const PendingOperationBanner({super.key, this.wallet, this.kind});
 
   final ChainId? wallet;
+  final SpendKind? kind;
 
   @override
   ConsumerState<PendingOperationBanner> createState() =>
@@ -46,13 +49,18 @@ class _PendingOperationBannerState
         .where(
           (o) =>
               o.outcomeUnknown &&
-              (widget.wallet == null || o.wallet == widget.wallet),
+              (widget.wallet == null || o.wallet == widget.wallet) &&
+              (widget.kind == null || o.blocks.contains(widget.kind)),
         )
         .firstOrNull;
     final (title, message) = switch (pending?.kind) {
       OperationKind.assetSwap => (t.swap_unknown_title, t.swap_unknown_body),
       OperationKind.pegIn ||
       OperationKind.pegOut => (t.peg_unknown_title, t.peg_unknown_body),
+      _ when _isPixWithdrawal(pending) => (
+        t.ops_pix_unknown_title,
+        t.ops_pix_unknown_body,
+      ),
       _ => (t.ops_unknown_title, t.ops_unknown_body),
     };
     return SizeFadeSwitcher(
@@ -78,4 +86,11 @@ class _PendingOperationBannerState
             ),
     );
   }
+
+  /// A Pix withdrawal, as the core journals it. A Liquid send journaled
+  /// before the core told the two apart blocks both, and reads as a send.
+  static bool _isPixWithdrawal(OutgoingOperation? op) =>
+      op != null &&
+      op.blocks.contains(SpendKind.pixWithdrawal) &&
+      !op.blocks.contains(SpendKind.send);
 }

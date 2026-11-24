@@ -1,6 +1,7 @@
 import 'package:fpdart/fpdart.dart';
 
 import '../entities/balance.dart';
+import '../entities/broadcast_result.dart';
 import '../entities/liquid_send_draft.dart';
 import '../entities/liquid_utxo.dart';
 import '../failures/failure.dart';
@@ -37,6 +38,13 @@ abstract interface class LiquidWalletService
   /// is signed by LWK and the receive output has to be derivable from
   /// the same descriptor that produced the signing keys.
   Future<Either<ServiceFailure, String>> getReceiveAddress();
+
+  /// [sendDraft] for the DePix deposit of a Pix withdrawal. The core
+  /// journals it as one: while its outcome is unknown it blocks other Pix
+  /// withdrawals, not sends, swaps or pegs.
+  Future<Either<ServiceFailure, BroadcastResult>> sendPixWithdrawalDraft(
+    String draftId,
+  );
 
   Future<Either<ServiceFailure, LiquidSendDraft>> buildLbtcSend({
     required String destination,

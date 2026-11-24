@@ -42,8 +42,8 @@ class SendOutcomeUnknownScreen extends ConsumerStatefulWidget {
   final String destination;
 
   /// Opens over the review. The review below cannot be confirmed again:
-  /// the journal blocks the wallet while the outcome is unknown, and this
-  /// screen leaves for home, not back to it.
+  /// the journal blocks sends of the wallet while the outcome is unknown,
+  /// and this screen leaves for home, not back to it.
   static Future<void> show(
     BuildContext context, {
     required ChainId wallet,
