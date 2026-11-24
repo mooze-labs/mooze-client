@@ -121,16 +121,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get error_open_browser => 'Não foi possível abrir o navegador.';
 
   @override
-  String error_unexpected(String error) {
-    return 'Erro inesperado: $error';
-  }
-
-  @override
-  String error_generic(String error) {
-    return 'Erro: $error';
-  }
-
-  @override
   String get error_load_data => 'Erro ao carregar dados. Tente novamente.';
 
   @override
@@ -145,25 +135,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get error_server_timeout =>
-      'O servidor demorou demais para responder.';
-
-  @override
-  String get error_server_unavailable =>
-      'Servidor temporariamente indisponível. Tente novamente.';
-
-  @override
-  String get error_server_communication =>
-      'Erro de comunicação com o servidor. Tente novamente.';
+      'A operação demorou demais para responder.';
 
   @override
   String get error_authentication_failed => 'Não foi possível autenticar.';
-
-  @override
-  String get error_access_denied => 'Acesso negado. Verifique suas permissões.';
-
-  @override
-  String get error_service_not_found =>
-      'Serviço não encontrado. Tente novamente mais tarde.';
 
   @override
   String get settings_title => 'Configurações';
@@ -696,6 +671,13 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get pin_recover_storage_error =>
       'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.';
+
+  @override
+  String get pin_check_unavailable =>
+      'Não foi possível conferir o PIN agora. Tente de novo.';
+
+  @override
+  String get pin_save_error => 'Não foi possível salvar o PIN. Tente de novo.';
 
   @override
   String get previous_wallet_title =>
@@ -1655,13 +1637,20 @@ class AppLocalizationsPt extends AppLocalizations {
   String get receive_qr_request_copied => 'Endereço completo copiado';
 
   @override
-  String receive_qr_error(String error) {
-    return 'Erro ao gerar QR: $error';
-  }
+  String get receive_qr_error =>
+      'Não foi possível gerar o QR code. Tente novamente.';
 
   @override
   String get receive_connection_error =>
       'Houve um problema de conexão. Por favor, tente novamente.';
+
+  @override
+  String get receive_amount_error_prices_unavailable =>
+      'Cotação indisponível agora. Tente novamente mais tarde.';
+
+  @override
+  String get receive_amount_error_invalid =>
+      'Não foi possível validar o valor. Tente novamente.';
 
   @override
   String get receive_network_bitcoin_onchain => 'Bitcoin On-chain';
@@ -1879,6 +1868,18 @@ class AppLocalizationsPt extends AppLocalizations {
       'A SideSwap informou um endereço diferente para esta conversão. Nada foi enviado. Tente de novo mais tarde.';
 
   @override
+  String get peg_error_generic =>
+      'Não foi possível fazer a conversão agora. Tente novamente.';
+
+  @override
+  String get peg_error_provider_rejected =>
+      'A SideSwap recusou esta conversão. Tente de novo mais tarde.';
+
+  @override
+  String get peg_error_wallet_busy =>
+      'Outra operação da carteira está em andamento. Tente de novo em instantes.';
+
+  @override
   String get wallet_send_all_info =>
       'Enviando todos os fundos disponíveis. As taxas serão deduzidas automaticamente do valor total.';
 
@@ -2053,10 +2054,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não foi possível estimar a taxa da rede agora';
 
   @override
-  String get wallet_fee_unavailable_body =>
-      'O envio fica bloqueado até a taxa carregar, para a transação não ficar presa na rede.';
-
-  @override
   String get wallet_fee_unavailable_body_manual =>
       'O envio fica bloqueado até a taxa carregar ou até você definir uma taxa à mão.';
 
@@ -2216,6 +2213,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'A revisão deste envio não vale mais. Revise o envio de novo.';
 
   @override
+  String get wallet_errors_insufficient_fee_asset =>
+      'Saldo de L-BTC insuficiente para a taxa da rede.';
+
+  @override
   String get wallet_errors_internal => 'Falha interna';
 
   @override
@@ -2333,14 +2334,25 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_deposit_timeout =>
-      'O servidor demorou demais para responder. Tente de novo.';
+      'A operação demorou demais para responder. Tente de novo.';
 
   @override
-  String get pix_deposit_unknown_title => 'O servidor demorou demais';
+  String get pix_deposit_unknown_title => 'A resposta demorou demais';
 
   @override
   String get pix_deposit_unknown_body =>
       'A cobrança pode ter sido criada sem que o código chegasse ao app. Sem o código, ninguém consegue pagá-la. Espere alguns minutos antes de tentar de novo.';
+
+  @override
+  String get pix_deposit_create_failed =>
+      'Não foi possível gerar a cobrança Pix. Tente novamente.';
+
+  @override
+  String get pix_deposit_not_found => 'Depósito não encontrado.';
+
+  @override
+  String get pix_deposit_failed_body =>
+      'Não foi possível concluir este depósito. Se precisar de ajuda, fale com o suporte e informe o ID do depósito.';
 
   @override
   String get pix_processing_unavailable =>
@@ -3607,9 +3619,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get tx_unknown_assets_section => 'Ativos não reconhecidos';
 
   @override
-  String swap_error_unexpected(String error) {
-    return 'Erro inesperado: $error';
-  }
+  String get swap_error_unexpected =>
+      'Não foi possível concluir a troca agora. Tente novamente.';
 
   @override
   String get tx_refund_failed_title => 'Transação Falhada';
@@ -5136,9 +5147,8 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não é possível enviar o saldo total enquanto há pagamentos pendentes. Aguarde a conclusão dos pagamentos e tente novamente.';
 
   @override
-  String wallet_send_error_validation_failed(String error) {
-    return 'Não foi possível validar a transação: $error';
-  }
+  String get wallet_send_error_validation_failed =>
+      'Não foi possível validar a transação. Tente novamente.';
 
   @override
   String get wallet_send_error_amount_exceeds_balance =>
@@ -5161,14 +5171,12 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String wallet_send_error_fee_calc_failed(String error) {
-    return 'Não foi possível calcular as taxas: $error';
-  }
+  String get wallet_send_error_fee_calc_failed =>
+      'Não foi possível calcular as taxas. Tente novamente.';
 
   @override
-  String wallet_send_error_validate_balance_fees(String error) {
-    return 'Erro ao validar saldo e taxas: $error';
-  }
+  String get wallet_send_error_validate_balance_fees =>
+      'Não foi possível validar o saldo e as taxas. Tente novamente.';
 
   @override
   String get wallet_send_error_min_usdt => 'Valor mínimo para USDT é 0.5 USDT';
@@ -5178,9 +5186,8 @@ class AppLocalizationsPt extends AppLocalizations {
       'Valor mínimo para Depix é 1.0 Depix';
 
   @override
-  String wallet_send_error_validate_limits(String error) {
-    return 'Erro ao validar limites de envio: $error';
-  }
+  String get wallet_send_error_validate_limits =>
+      'Não foi possível validar os limites de envio. Tente novamente.';
 
   @override
   String get wallet_action_receive => 'RECEBER';
@@ -5466,11 +5473,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get wallet_holding_action_swap => 'Swap';
 
   @override
-  String wallet_holding_unexpected_error(String error) {
-    return 'Erro inesperado: $error';
-  }
-
-  @override
   String get wallet_holding_empty => 'Nenhum ativo encontrado';
 
   @override
@@ -5593,9 +5595,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get pix_payment_appbar_title => 'Pagamento PIX';
 
   @override
-  String pix_payment_qr_error(String error) {
-    return 'Falha ao gerar QR code: $error';
-  }
+  String get pix_payment_qr_error =>
+      'Não foi possível carregar o QR code. Tente novamente.';
 
   @override
   String get pix_payment_time_expired_body =>
@@ -6896,7 +6897,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_hub_failure_network =>
-      'Sem conexão com o servidor. Verifique a internet e tente novamente.';
+      'Sem conexão. Verifique a internet e tente novamente.';
 
   @override
   String get pix_hub_failure_session =>
@@ -6912,11 +6913,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_hub_failure_unavailable =>
-      'O serviço está indisponível agora. Tente novamente mais tarde.';
+      'Não foi possível concluir agora. Tente novamente mais tarde.';
 
   @override
   String get pix_hub_failure_invalid_response =>
-      'O servidor respondeu sem o link de pagamento. Tente novamente.';
+      'Não foi possível concluir a operação. Tente novamente.';
 
   @override
   String get pix_hub_failure_wallet =>
@@ -7157,7 +7158,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_hub_failure_invalid_request =>
-      'O servidor recusou os dados. Confira a chave, o CPF/CNPJ e o valor.';
+      'Os dados foram recusados. Confira a chave, o CPF/CNPJ e o valor.';
 
   @override
   String get pix_hub_failure_limit_exceeded =>
@@ -7556,7 +7557,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.';
 
   @override
-  String speed_up_failed(String error) {
-    return 'Não foi possível acelerar: $error';
-  }
+  String get speed_up_failed =>
+      'Não foi possível acelerar esta transação. Tente novamente.';
 }

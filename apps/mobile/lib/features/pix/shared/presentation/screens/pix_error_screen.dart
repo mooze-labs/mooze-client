@@ -12,22 +12,20 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 /// Tells the user that a Pix deposit failed.
 ///
-/// The screen shows the failure state, the reason when the backend sends
-/// one, the amount, and the deposit ID, which the user can copy for
-/// support. It slides up from the bottom over [Motion.durationEmphasis], or
-/// appears at once with reduced motion.
+/// The screen shows the failure state, the amount, and the deposit ID,
+/// which the user can copy for support. The backend's reason stays in the
+/// logs: it is no copy of the app. It slides up from the bottom over
+/// [Motion.durationEmphasis], or appears at once with reduced motion.
 class PixErrorScreen extends StatefulWidget {
   final Asset asset;
   final int amountInCents;
   final String depositId;
-  final String? errorMessage;
 
   const PixErrorScreen({
     super.key,
     required this.asset,
     required this.amountInCents,
     required this.depositId,
-    this.errorMessage,
   });
 
   static void show(
@@ -35,7 +33,6 @@ class PixErrorScreen extends StatefulWidget {
     required Asset asset,
     required int amountInCents,
     required String depositId,
-    String? errorMessage,
   }) {
     final duration = Motion.of(context, Motion.durationEmphasis);
     Navigator.of(context).push(
@@ -44,7 +41,6 @@ class PixErrorScreen extends StatefulWidget {
           asset: asset,
           amountInCents: amountInCents,
           depositId: depositId,
-          errorMessage: errorMessage,
         ),
         transitionDuration: duration,
         reverseTransitionDuration: duration,
@@ -86,7 +82,7 @@ class _PixErrorScreenState extends State<PixErrorScreen> {
         PixStatusView(
           kind: PixStatusKind.failure,
           title: t.pix_hub_result_failed_title,
-          message: widget.errorMessage ?? t.error_something_went_wrong,
+          message: t.pix_deposit_failed_body,
           child: _OutcomeAmount(amountInCents: widget.amountInCents),
         ),
         const SizedBox(height: 32),

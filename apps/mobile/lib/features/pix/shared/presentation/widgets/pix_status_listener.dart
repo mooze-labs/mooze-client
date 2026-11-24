@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_re
 import 'package:mooze_mobile/features/pix/shared/presentation/screens/pix_success_screen.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/screens/pix_error_screen.dart';
 import 'package:mooze_mobile/routes.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 
 /// Shows the outcome of a Pix deposit, and keeps the deposits polled.
@@ -179,6 +180,11 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener>
                   },
                   (deposit) {
                     final navigatorContext = rootNavigatorKey.currentContext;
+                    // The backend's reason is for support, not the screen.
+                    AppLoggerService().warning(
+                      'PixStatus',
+                      'Deposit failed: ${statusEvent.errorMessage}',
+                    );
                     if (navigatorContext != null && mounted) {
                       try {
                         PixErrorScreen.show(
@@ -186,7 +192,6 @@ class _PixStatusListenerState extends ConsumerState<PixStatusListener>
                           asset: deposit.asset,
                           amountInCents: deposit.amountInCents,
                           depositId: deposit.depositId,
-                          errorMessage: statusEvent.errorMessage,
                         );
                       } catch (e, stack) {
                         debugPrint('Stack: $stack');

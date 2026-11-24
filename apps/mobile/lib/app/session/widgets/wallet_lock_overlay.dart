@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widge
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_seal.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
+import 'package:mooze_mobile/shared/authentication/services/biometric_error_text.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_haptics.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -247,7 +248,7 @@ class _LockedViewState extends ConsumerState<_LockedView>
       (error) {
         _seal.fail();
         setState(() => _biometricLoading = false);
-        AppSnackBar.error(context, t.biometric_auth_error(error.message));
+        AppSnackBar.error(context, biometricErrorText(t, error));
       },
       (authenticated) {
         if (authenticated) {

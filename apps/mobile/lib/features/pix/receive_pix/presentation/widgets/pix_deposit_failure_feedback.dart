@@ -7,11 +7,14 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// Snack bar text of a deposit failure whose outcome is known: nothing was
 /// created. [PixDepositErrorCode.outcomeUnknown] gets
 /// [PixDepositUnknownDialog] instead.
+///
+/// [PixDepositFailure.message] is the core's text, for the logs: it can
+/// name the server or come in Portuguese in every language.
 String pixDepositFailureText(AppLocalizations t, PixDepositFailure failure) {
   return switch (failure.code) {
     PixDepositErrorCode.timeout => t.pix_deposit_timeout,
-    PixDepositErrorCode.failed || PixDepositErrorCode.outcomeUnknown =>
-      failure.message ?? t.error_something_went_wrong,
+    PixDepositErrorCode.failed ||
+    PixDepositErrorCode.outcomeUnknown => t.pix_deposit_create_failed,
   };
 }
 

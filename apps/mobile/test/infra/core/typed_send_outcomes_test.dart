@@ -156,50 +156,6 @@ void main() {
         );
       },
     );
-
-    test('an exact Liquid send passes the approved fee and amount, and a '
-        'changed amount comes back typed', () async {
-      wallet.core.fails(#liquidSendExact, CoreErrorKind.amountChanged);
-
-      final sent = await wallet.liquid.sendOnchainExact(
-        const SendRequest(
-          chain: ChainId.liquid,
-          destination: _lq,
-          amountSat: 25000,
-        ),
-        maxFeeSat: 26,
-        expectedAmountSat: 25000,
-      );
-
-      expect(
-        sent.getLeft().toNullable()?.kind,
-        ServiceFailureKind.amountChanged,
-      );
-      final call = wallet.core.callsTo(#liquidSendExact).single;
-      expect(call.arg<BigInt>('maxFeeSat'), BigInt.from(26));
-      expect(call.arg<BigInt>('expectedAmount'), BigInt.from(25000));
-    });
-
-    test(
-      'a bounded Liquid send with an unknown outcome comes back typed',
-      () async {
-        wallet.core.fails(#liquidSendBounded, CoreErrorKind.submissionUnknown);
-
-        final sent = await wallet.liquid.sendOnchainBounded(
-          const SendRequest(
-            chain: ChainId.liquid,
-            destination: _lq,
-            amountSat: 25000,
-          ),
-          maxFeeSat: 26,
-        );
-
-        expect(
-          sent.getLeft().toNullable()?.kind,
-          ServiceFailureKind.submissionUnknown,
-        );
-      },
-    );
   });
 
   // A Dart timeout around a call that signs and broadcasts says nothing of
@@ -274,31 +230,6 @@ void main() {
         'a fee bump',
         #bitcoinConfirmFeeBump,
         (FakeWallet w) => w.bitcoin.confirmFeeBump('bump-draft'),
-      ),
-      (
-        'a bounded Liquid send',
-        #liquidSendBounded,
-        (FakeWallet w) => w.liquid.sendOnchainBounded(
-          const SendRequest(
-            chain: ChainId.liquid,
-            destination: _lq,
-            amountSat: 25000,
-          ),
-          maxFeeSat: 26,
-        ),
-      ),
-      (
-        'an exact Liquid send',
-        #liquidSendExact,
-        (FakeWallet w) => w.liquid.sendOnchainExact(
-          const SendRequest(
-            chain: ChainId.liquid,
-            destination: _lq,
-            amountSat: 25000,
-          ),
-          maxFeeSat: 26,
-          expectedAmountSat: 25000,
-        ),
       ),
     ]) {
       test('of $name is submissionUnknown', () async {

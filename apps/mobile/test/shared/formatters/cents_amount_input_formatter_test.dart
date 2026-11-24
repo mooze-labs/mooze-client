@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/shared/formatters/cents_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
 void main() {
   TextEditingValue value(String text) => TextEditingValue(
@@ -178,9 +179,7 @@ void main() {
             '1.000,',
             ',5',
             '10.000.000.000,00', // 11 whole digits
-            r'R$ 1,00',
-            ' 1,00',
-            '1,00 ',
+            r'R$ 1,00', // no mark for this field
             '-1,00',
             '1e5',
           ],
@@ -203,6 +202,24 @@ void main() {
           expect(paste(formatter, before, text), before, reason: text);
         }
       }
+    });
+
+    test('spaces, and the marks of the asset, go', () {
+      final depix = CentsAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        marks: AmountMarks.depix,
+      );
+      expect(paste(depix, '7,00', 'R\$\u00A01.234,56'), '1.234,56');
+      expect(paste(depix, '7,00', '1.234,56 DEPIX'), '1.234,56');
+      expect(paste(ptBr, '7,00', ' 1,00 '), '1,00');
+      final usdt = CentsAmountInputFormatter(
+        locale: MoneyLocale.en,
+        marks: AmountMarks.usdt,
+      );
+      expect(paste(usdt, '7.00', '\$1,234.56'), '1,234.56');
+      expect(paste(usdt, '7.00', '10 USDT'), '10.00');
+      // Reais are not dollars.
+      expect(paste(usdt, '7.00', 'R\$ 10.00'), '7.00');
     });
 
     test('the caret goes after the amount', () {

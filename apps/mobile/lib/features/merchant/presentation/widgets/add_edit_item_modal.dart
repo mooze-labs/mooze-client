@@ -4,6 +4,7 @@ import 'package:mooze_mobile/features/merchant/domain/entities/product_entity.da
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
@@ -183,7 +184,11 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      inputFormatters: [FiatInputFormatter()],
+                      inputFormatters: [
+                        FiatInputFormatter(
+                          language: MoneyLocale.of(t.localeName),
+                        ),
+                      ],
                       textInputAction: TextInputAction.done,
                       onChanged: _onChanged,
                       onSubmitted: (_) => _submit(),

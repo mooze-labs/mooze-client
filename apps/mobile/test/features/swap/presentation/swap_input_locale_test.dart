@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/fake_core_sync_helpers.dart';
 import '../../../support/fake_peg_orchestrator.dart';
+import '../../../support/paste.dart';
 import '../../../support/fake_swap_repository.dart';
 import 'fixed_fee_provider.dart';
 
@@ -58,6 +59,7 @@ void main() {
     WidgetTester tester, {
     Locale locale = const Locale('pt'),
     int balance = _balance,
+    double price = 1.0,
   }) async {
     tester.view.physicalSize = const Size(900 * 3, 2868);
     tester.view.devicePixelRatio = 3;
@@ -81,9 +83,7 @@ void main() {
               }),
             ),
           ),
-          fiatPriceProvider.overrideWith(
-            (ref, asset) async => const Right(1.0),
-          ),
+          fiatPriceProvider.overrideWith((ref, asset) async => Right(price)),
           isUsingCacheProvider.overrideWithValue(false),
           operationsRepositoryProvider.overrideWithValue(_NoOperations()),
         ],
@@ -292,6 +292,246 @@ void main() {
 
       expect(fieldText(tester), '10,99');
       expect(swaps.asked.last, BigInt.from(_balance));
+    });
+  });
+
+  group('a paste is a whole amount', () {
+    Future<void> pasteText(WidgetTester tester, String text) async {
+      await pasteInto(tester, amountField, text);
+      await settle(tester);
+    }
+
+    testWidgets('950 Depix pasted asks 950 Depix', (tester) async {
+      await open(tester);
+      await pasteText(tester, '950');
+
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(95000000000));
+    });
+
+    testWidgets('950 pasted in reais is R\$950,00, not R\$9,50', (
+      tester,
+    ) async {
+      await open(tester);
+      // The switch turns on once the screen holds the price.
+      await type(tester, '5');
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+      await pasteText(tester, '950');
+
+      expect(fieldText(tester), r'R$950,00');
+      // At R$ 1,00 per Depix.
+      expect(swaps.asked.last, BigInt.from(95000000000));
+    });
+
+    testWidgets('950 sats pasted asks 950 sats; a paste with decimals is '
+        'refused', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_SwapDirectionChip',
+        ),
+      );
+      await settle(tester);
+
+      await pasteText(tester, '950');
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(950));
+
+      await pasteText(tester, '0,5');
+      expect(fieldText(tester), '950');
+      expect(swaps.asked.last, BigInt.from(950));
+    });
+  });
+
+  group('the currency or ticker of the field and the spaces of a copied '
+      'amount go', () {
+    testWidgets('R\$ 1.234,56 in Depix', (tester) async {
+      await open(tester);
+      await pasteInto(tester, amountField, 'R\$\u00A01.234,56');
+      await settle(tester);
+
+      expect(fieldText(tester), '1234,56');
+      expect(swaps.asked.last, BigInt.from(123456000000));
+    });
+
+    testWidgets('R\$ 1.234,56 in reais', (tester) async {
+      await open(tester);
+      await type(tester, '5');
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+
+      await pasteInto(tester, amountField, 'R\$ 1.234,56');
+      await settle(tester);
+
+      expect(fieldText(tester), 'R\$1.234,56');
+      expect(swaps.asked.last, BigInt.from(123456000000));
+    });
+
+    testWidgets('1.000 sats in L-BTC', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_SwapDirectionChip',
+        ),
+      );
+      await settle(tester);
+
+      await pasteInto(tester, amountField, '1.000 sats');
+      await settle(tester);
+
+      expect(fieldText(tester), '1.000');
+      expect(swaps.asked.last, BigInt.from(1000));
+    });
+  });
+
+  group('a paste grouped the language way', () {
+    const cases = [
+      // locale, pasted, field, base units
+      (Locale('pt'), '1.000', '1000', 100000000000),
+      (Locale('es'), '1.000', '1000', 100000000000),
+      (Locale('en'), '1,000', '1000', 100000000000),
+      (Locale('pt'), '1.000,50', '1000,50', 100050000000),
+      (Locale('en'), '1,000.50', '1000.50', 100050000000),
+      // The decimal separator of the language: one.
+      (Locale('pt'), '1,000', '1,000', 100000000),
+      (Locale('en'), '1.000', '1.000', 100000000),
+    ];
+    for (final (locale, pasted, shown, units) in cases) {
+      testWidgets('in ${locale.languageCode}, $pasted asks $units base '
+          'units', (tester) async {
+        await open(tester, locale: locale);
+        await pasteInto(tester, amountField, pasted);
+        await settle(tester);
+
+        expect(fieldText(tester), shown);
+        expect(swaps.asked.last, BigInt.from(units));
+      });
+    }
+  });
+
+  group('in reais, the amounts are cents and base units, never doubles', () {
+    Future<void> toReais(WidgetTester tester) async {
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    }
+
+    Finder balanceRow(String text) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_BalanceRow',
+      ),
+      matching: find.text(text),
+    );
+
+    testWidgets('Max on 10.999 Depix shows R\$10,99, cut down, and asks the '
+        'exact balance; the balance and the line above say the same', (
+      tester,
+    ) async {
+      await open(tester);
+      // The switch turns on once the screen holds the price.
+      await tapMax(tester);
+      await toReais(tester);
+      expect(fieldText(tester), 'R\$10,99');
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), 'R\$10,99');
+      expect(swaps.asked.last, BigInt.from(_balance));
+      expect(balanceRow('R\$10,99'), findsOneWidget);
+      expect(find.text('≈ 10,99 DEPIX'), findsOneWidget);
+    });
+
+    testWidgets('R\$ 10,00 at R\$ 3,00 per Depix asks 333 333 334 base units, '
+        'the fewest worth R\$ 10,00, and shows R\$10,00 again after the '
+        'asset', (tester) async {
+      await open(tester, price: 3.0);
+      await type(tester, '5');
+      await toReais(tester);
+
+      await tester.enterText(amountField, '10,00');
+      await settle(tester);
+
+      expect(fieldText(tester), 'R\$10,00');
+      expect(swaps.asked.last, BigInt.from(333333334));
+
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(fieldText(tester), '3,33');
+      await toReais(tester);
+      expect(fieldText(tester), 'R\$10,00');
+      expect(swaps.asked.last, BigInt.from(333333334));
+    });
+  });
+
+  group('an amount below a cent shows as < 0,01, never 0,00', () {
+    /// 0.004 Depix.
+    const dust = 400000;
+
+    Finder balanceRow(String text) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_BalanceRow',
+      ),
+      matching: find.text(text),
+    );
+
+    testWidgets('Max on 0.004 Depix shows < 0,01 and asks the exact '
+        'balance; the balance says the same, and the line above in reais', (
+      tester,
+    ) async {
+      await open(tester, balance: dust);
+      expect(balanceRow('< 0,01 DEPIX'), findsOneWidget);
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), '< 0,01');
+      expect(swaps.asked.last, BigInt.from(dust));
+      expect(find.text('< R\$0,01'), findsOneWidget);
+    });
+
+    testWidgets('a key typed over < 0,01 starts a new amount; backspace '
+        'empties the field', (tester) async {
+      await open(tester, balance: dust);
+      await tapMax(tester);
+
+      await type(tester, '5');
+      expect(fieldText(tester), '5');
+      expect(swaps.asked.last, BigInt.from(500000000));
+
+      await tapMax(tester);
+      final text = fieldText(tester);
+      await tester.enterText(amountField, text.substring(0, text.length - 1));
+      await settle(tester);
+      expect(fieldText(tester), '');
+    });
+
+    testWidgets('in reais, Max shows < R\$0,01, and so does the balance', (
+      tester,
+    ) async {
+      await open(tester, balance: dust);
+      await tapMax(tester);
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+      expect(fieldText(tester), '< R\$0,01');
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), '< R\$0,01');
+      expect(swaps.asked.last, BigInt.from(dust));
+      expect(balanceRow('< R\$0,01'), findsOneWidget);
+
+      await type(tester, '5');
+      expect(fieldText(tester), 'R\$0,05');
+      expect(swaps.asked.last, BigInt.from(5000000));
+    });
+
+    testWidgets('the balance of a stablecoin is cut down, never rounded up: '
+        '10.999 Depix is 10,99', (tester) async {
+      await open(tester);
+
+      expect(balanceRow('10,99 DEPIX'), findsOneWidget);
     });
   });
 

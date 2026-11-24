@@ -5,6 +5,7 @@ import 'package:mooze_mobile/shared/analytics/product_flows.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/repositories/pix_repository.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit_failure.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
 class PixDepositController {
@@ -37,10 +38,14 @@ class PixDepositController {
             .newDeposit(amountInCents, asset: asset, taxIdNumber: taxIdNumber)
             .run(),
       );
-      result.map((deposit) {
-        _observe?.call(deposit);
-        return deposit;
-      });
+      result.match(
+        // The core's text is for support: screens show the copy of the code.
+        (failure) => AppLoggerService().warning(
+          'PixDeposit',
+          'Deposit request failed: $failure',
+        ),
+        (deposit) => _observe?.call(deposit),
+      );
       return result;
     });
   }
@@ -57,13 +62,17 @@ class PixDepositController {
     Left() => 'pix_request_failed',
   }, const {});
 
-  TaskEither<String, PixDeposit> getDeposit(String depositId) {
+  /// The stored deposit [depositId]. The repository's error text stays in
+  /// the error for the logs; screens show the copy of its code.
+  TaskEither<PixDepositLookupError, PixDeposit> getDeposit(String depositId) {
     return _pixRepository
         .getDeposit(depositId)
+        .mapLeft(PixDepositLookupError.failed)
         .flatMap(
           (optionDeposit) => optionDeposit.fold(
-            () =>
-                TaskEither<String, PixDeposit>.left("Depósito não encontrado"),
+            () => TaskEither<PixDepositLookupError, PixDeposit>.left(
+              const PixDepositLookupError.notFound(),
+            ),
             (deposit) {
               _observe?.call(deposit);
               return TaskEither.right(deposit);
@@ -71,4 +80,31 @@ class PixDepositController {
           ),
         );
   }
+}
+
+/// Why a stored deposit could not be read.
+enum PixDepositLookupErrorCode {
+  /// No deposit has the id.
+  notFound,
+
+  /// The read failed.
+  failed,
+}
+
+/// A failed read of a stored deposit.
+class PixDepositLookupError {
+  const PixDepositLookupError.notFound()
+    : code = PixDepositLookupErrorCode.notFound,
+      detail = null;
+
+  const PixDepositLookupError.failed(String this.detail)
+    : code = PixDepositLookupErrorCode.failed;
+
+  final PixDepositLookupErrorCode code;
+
+  /// The repository's text, for the logs. Never shown.
+  final String? detail;
+
+  @override
+  String toString() => 'PixDepositLookupError(${code.name}, $detail)';
 }

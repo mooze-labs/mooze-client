@@ -4,6 +4,10 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 enum WalletErrorType {
   insufficientFunds,
+
+  /// A Liquid send whose L-BTC balance does not pay the network fee. The
+  /// amount itself may be covered: a token send pays its fee in L-BTC.
+  insufficientFeeAsset,
   invalidAddress,
   networkError,
   transactionFailed,
@@ -77,7 +81,8 @@ class WalletError {
   final WalletErrorType type;
   final String? customDescription;
 
-  /// Locale-agnostic fallback used in logs / toString. UI should call [localize].
+  /// Text for the logs, with the technical detail. Never shown: the UI calls
+  /// [localize].
   String get description {
     if (customDescription != null) {
       return '${_getDefaultDescription(type)}: $customDescription';
@@ -85,19 +90,14 @@ class WalletError {
     return _getDefaultDescription(type);
   }
 
-  /// Returns the user-facing localized message via ARB.
-  String localize(BuildContext context) {
-    final base = _localizedDescription(context, type);
-    if (customDescription != null) {
-      return '$base: $customDescription';
-    }
-    return base;
-  }
+  /// The user-facing message of [type], in the app language.
+  ///
+  /// [customDescription] is the core's or the SDK's text: it stays in the
+  /// logs ([description]) and never reaches the screen.
+  String localize(BuildContext context) => _localizedDescription(context, type);
 
-  /// The user-facing message of [type] alone, without the technical
-  /// detail.
-  String localizeType(BuildContext context) =>
-      _localizedDescription(context, type);
+  /// Same as [localize].
+  String localizeType(BuildContext context) => localize(context);
 
   @override
   String toString() {
@@ -108,6 +108,8 @@ class WalletError {
     switch (type) {
       case WalletErrorType.insufficientFunds:
         return 'Fundos insuficientes na carteira.';
+      case WalletErrorType.insufficientFeeAsset:
+        return 'L-BTC insuficiente para a taxa da rede.';
       case WalletErrorType.invalidAddress:
         return 'Endereço inválido.';
       case WalletErrorType.networkError:
@@ -138,6 +140,8 @@ class WalletError {
     switch (type) {
       case WalletErrorType.insufficientFunds:
         return t.wallet_errors_insufficient_funds;
+      case WalletErrorType.insufficientFeeAsset:
+        return t.wallet_errors_insufficient_fee_asset;
       case WalletErrorType.invalidAddress:
         return t.wallet_errors_invalid_address;
       case WalletErrorType.networkError:

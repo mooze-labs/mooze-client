@@ -63,7 +63,7 @@ void main() {
       amount: 100,
       mode: AmountDisplayMode.fiat,
     );
-    expect(state.amountError, contains('Serviços de preço indisponíveis'));
+    expect(state.amountError, ReceiveAmountError.pricesUnavailable);
     expect(state.isValid, isFalse);
   });
 
@@ -75,7 +75,7 @@ void main() {
       amount: 10,
       mode: AmountDisplayMode.selectedAsset,
     );
-    expect(stale.amountError, contains('Serviços de preço indisponíveis'));
+    expect(stale.amountError, ReceiveAmountError.pricesUnavailable);
 
     final fresh = await validate(
       seededPrices({Asset.btc: 500000, Asset.usdt: 5.4}),

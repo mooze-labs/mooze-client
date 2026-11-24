@@ -204,7 +204,11 @@ class _PixDepositAmountInputState extends ConsumerState<PixDepositAmountInput> {
                         contentPadding: EdgeInsets.zero,
                         isDense: true,
                       ),
-                      inputFormatters: [_PixFiatInputFormatter()],
+                      inputFormatters: [
+                        _PixFiatInputFormatter(
+                          language: MoneyLocale.of(t.localeName),
+                        ),
+                      ],
                       onChanged: (val) {
                         depositAmountNotifier.state = depositCentsFromInput(
                           val,
@@ -420,6 +424,8 @@ class _LevelSheet extends StatelessWidget {
 // Caps input at 6 raw digits (R$ 9.999,99) to prevent the value text from
 // overflowing the layout on any screen size.
 class _PixFiatInputFormatter extends FiatInputFormatter {
+  _PixFiatInputFormatter({super.language});
+
   static const int _maxRawDigits = 6;
 
   @override
@@ -427,8 +433,13 @@ class _PixFiatInputFormatter extends FiatInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^\d]'), '');
+    // Counted on the amount written: a paste of `10000` is 10.000,00, seven
+    // digits, while its own text has five.
+    final written = super.formatEditUpdate(oldValue, newValue);
+    final digits = written.text
+        .replaceAll(RegExp(r'[^\d]'), '')
+        .replaceFirst(RegExp('^0+'), '');
     if (digits.length > _maxRawDigits) return oldValue;
-    return super.formatEditUpdate(oldValue, newValue);
+    return written;
   }
 }

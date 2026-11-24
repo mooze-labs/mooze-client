@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/features/wallet/providers/receive_funds/selected_receive_network_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
@@ -8,8 +9,29 @@ import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 
 enum AmountDisplayMode { fiat, bitcoin, selectedAsset }
 
+/// Why the amount of a receive is not valid. The field shows the copy of the
+/// code; the cause stays out of the screen.
+enum ReceiveAmountError {
+  /// A fiat amount, or one of another asset, has no fresh quote to convert.
+  pricesUnavailable,
+
+  /// The check failed for another reason.
+  invalid;
+
+  String localize(AppLocalizations t) => switch (this) {
+    ReceiveAmountError.pricesUnavailable =>
+      t.receive_amount_error_prices_unavailable,
+    ReceiveAmountError.invalid => t.receive_amount_error_invalid,
+  };
+}
+
+/// No fresh quote converts the amount.
+class _PricesUnavailable implements Exception {
+  const _PricesUnavailable();
+}
+
 class ReceiveValidationState {
-  final String? amountError;
+  final ReceiveAmountError? amountError;
   final bool isValid;
   final bool isLoading;
   final double? amountValue;
@@ -26,7 +48,7 @@ class ReceiveValidationState {
   });
 
   ReceiveValidationState copyWith({
-    String? amountError,
+    ReceiveAmountError? amountError,
     bool? isValid,
     bool? isLoading,
     double? amountValue,
@@ -103,16 +125,12 @@ class ReceiveValidationController
     final asset = ref.read(selectedReceiveAssetProvider);
     final network = ref.read(selectedReceiveNetworkProvider);
 
-    String? errorMessage;
-
     try {
       if (network == NetworkType.bitcoin) {
         // Sem validações pois é onchain
       } else if (amount != null) {
-        final btcAmount = await _convertToBitcoin(amount, displayMode);
-        if (btcAmount < 0.00025 && network == NetworkType.bitcoin) {
-          errorMessage = 'Valor mínimo: 0.00025 BTC';
-        }
+        // Throws without fresh quotes: the catch below says so.
+        await _convertToBitcoin(amount, displayMode);
       }
 
       final isFormValid = await _checkIfValid(
@@ -124,23 +142,20 @@ class ReceiveValidationController
 
       state = state.copyWith(
         amountValue: amount,
-        amountError: errorMessage,
+        amountError: null,
         isValid: isFormValid,
       );
     } catch (e) {
       state = state.copyWith(
         amountValue: amount,
         amountError:
-            e.toString().contains('Serviços de preço indisponíveis')
-                ? 'Serviços de preço indisponíveis. Tente novamente mais tarde.'
-                : 'Erro ao validar valor. Tente novamente.',
+            e is _PricesUnavailable
+                ? ReceiveAmountError.pricesUnavailable
+                : ReceiveAmountError.invalid,
         isValid: false,
       );
     }
   }
-
-  static const _pricesUnavailable =
-      'Serviços de preço indisponíveis. Tente novamente mais tarde.';
 
   /// [amount] in BTC. A fiat amount, or an amount of another asset,
   /// converts only with quotes at most five minutes old in the current
@@ -158,12 +173,12 @@ class ReceiveValidationController
 
     await ref.read(priceQuotesProvider.notifier).waitFirstReady();
     final btcPrice = ref.read(conversionQuoteProvider(Asset.btc)).price;
-    if (btcPrice == null) throw Exception(_pricesUnavailable);
+    if (btcPrice == null) throw const _PricesUnavailable();
     if (displayMode == AmountDisplayMode.fiat) return amount / btcPrice;
 
-    if (selectedAsset == null) throw Exception(_pricesUnavailable);
+    if (selectedAsset == null) throw const _PricesUnavailable();
     final assetPrice = ref.read(conversionQuoteProvider(selectedAsset)).price;
-    if (assetPrice == null) throw Exception(_pricesUnavailable);
+    if (assetPrice == null) throw const _PricesUnavailable();
     return amount * assetPrice / btcPrice;
   }
 
