@@ -690,6 +690,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Essa não é a frase de recuperação desta carteira.';
 
   @override
+  String get pin_recover_storage_error =>
+      'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.';
+
+  @override
   String get previous_wallet_title =>
       'Uma carteira de uma instalação anterior foi encontrada';
 

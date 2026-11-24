@@ -1324,6 +1324,12 @@ abstract class AppLocalizations {
   /// **'Essa não é a frase de recuperação desta carteira.'**
   String get pin_recover_mismatch;
 
+  /// No description provided for @pin_recover_storage_error.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.'**
+  String get pin_recover_storage_error;
+
   /// No description provided for @previous_wallet_title.
   ///
   /// In pt, this message translates to:

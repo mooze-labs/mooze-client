@@ -204,6 +204,7 @@
   "pin_recover_hint": "palabra1 palabra2 palabra3 …",
   "pin_recover_confirm": "Confirmar frase",
   "pin_recover_mismatch": "Esta no es la frase de recuperación de esta billetera.",
+  "pin_recover_storage_error": "No se pudo comprobar la frase ahora: falló el almacenamiento del dispositivo. No se cambió nada.",
   "previous_wallet_title": "Se encontró una billetera de una instalación anterior",
   "previous_wallet_body": "Este dispositivo todavía guarda una billetera de una instalación anterior de Mooze. Para usarla, confirma su PIN. Si no es tuya, o ya no quieres usarla, elimínala.",
   "previous_wallet_use": "Usar",

@@ -204,6 +204,7 @@
   "pin_recover_hint": "word1 word2 word3 …",
   "pin_recover_confirm": "Confirm phrase",
   "pin_recover_mismatch": "This is not the recovery phrase of this wallet.",
+  "pin_recover_storage_error": "The phrase could not be checked right now: the device storage failed. Nothing was changed.",
   "previous_wallet_title": "A wallet from a previous installation was found",
   "previous_wallet_body": "This device still holds a wallet from a previous installation of Mooze. To use it, confirm its PIN. If it is not yours, or you no longer want it, remove it.",
   "previous_wallet_use": "Use",

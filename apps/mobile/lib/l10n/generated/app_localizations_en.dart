@@ -684,6 +684,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This is not the recovery phrase of this wallet.';
 
   @override
+  String get pin_recover_storage_error =>
+      'The phrase could not be checked right now: the device storage failed. Nothing was changed.';
+
+  @override
   String get previous_wallet_title =>
       'A wallet from a previous installation was found';
 

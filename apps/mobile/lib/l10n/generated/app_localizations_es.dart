@@ -692,6 +692,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Esta no es la frase de recuperación de esta billetera.';
 
   @override
+  String get pin_recover_storage_error =>
+      'No se pudo comprobar la frase ahora: falló el almacenamiento del dispositivo. No se cambió nada.';
+
+  @override
   String get previous_wallet_title =>
       'Se encontró una billetera de una instalación anterior';
 
