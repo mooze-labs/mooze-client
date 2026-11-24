@@ -63,7 +63,7 @@ Future<List<AnalyticsEvent>> _sendFailingWith(
         kind: OperationKindDto.liquidSend,
         wallet: ChainDto.liquid,
         state: OperationStateDto.unknown,
-        blocksWallet: true,
+        blocks: const [SpendKindDto.send],
         createdAtMs: BigInt.from(1700000000000),
         destination: _lq,
         amountSat: BigInt.from(25000),
