@@ -12,7 +12,6 @@ import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
-import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/wallet_deleting_screen.dart';
 import 'package:mooze_mobile/features/setup/di/providers/pin_setup_repository_provider.dart';
@@ -94,6 +93,11 @@ GoRoute get _removingRoute => setupRoutes.whereType<GoRoute>().singleWhere(
   (route) => route.path == '/setup/previous-wallet/removing',
 );
 
+/// The PIN check route of the app.
+GoRoute get _verifyRoute => setupRoutes.whereType<GoRoute>().singleWhere(
+  (route) => route.path == '/setup/pin/verify',
+);
+
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
   late MemoryKeyStore storage;
@@ -138,19 +142,7 @@ void main() {
     final app = await pumpApp(
       tester,
       home: const PreviousWalletScreen(),
-      routes: [
-        GoRoute(
-          path: '/setup/pin/verify',
-          builder: (_, state) {
-            final args = state.extra! as VerifyPinArgs;
-            return VerifyPinScreen(
-              onPinConfirmed: args.onPinConfirmed!,
-              forceAuth: args.forceAuth ?? false,
-            );
-          },
-        ),
-        _removingRoute,
-      ],
+      routes: [_verifyRoute, _removingRoute],
       stubs: const ['/home', '/setup/pin/new', '/setup/onboarding'],
       preferences: {
         PreviousInstall.installIdKey: 'install-1',
@@ -172,6 +164,9 @@ void main() {
   }
 
   bool pending(TestApp app) => app.read(previousInstallProvider).walletPending;
+
+  Finder devicePasscode() =>
+      find.textContaining(t.pin_use_device_password, findRichText: true);
 
   Future<void> enterPin(WidgetTester tester, String pin) async {
     for (final digit in pin.split('')) {
@@ -223,6 +218,8 @@ void main() {
     await tester.tap(find.text(t.previous_wallet_use));
     await app.settle(tester);
     expect(find.byType(VerifyPinScreen), findsOneWidget);
+    // The PIN of that wallet alone, never the device passcode.
+    expect(devicePasscode(), findsNothing);
 
     await enterPin(tester, _wrong);
     await app.settle(tester);
@@ -340,6 +337,7 @@ void main() {
     await confirmRemoval(tester, app);
     // The word alone deletes nothing: the PIN of that wallet comes first.
     expect(find.byType(VerifyPinScreen), findsOneWidget);
+    expect(devicePasscode(), findsNothing);
     expect(find.byType(WalletDeletingScreen), findsNothing);
     expect(app.read(deleteAuthorizationProvider), isNull);
     expect(lifecycle.deletes, isEmpty);

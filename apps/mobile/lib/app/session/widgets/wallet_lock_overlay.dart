@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/recover_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_seal.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/routes.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_error_text.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
+import 'package:mooze_mobile/shared/security/secure_screen.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_haptics.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -129,6 +135,9 @@ class _WalletLockOverlayState extends State<WalletLockOverlay> {
 /// Once the user is in, it calls [onAuthenticated] at once, then fades away
 /// over the wallet, and calls [onGone]. While the privacy shield is up, the
 /// cover stays opaque, so a fade never shows in the app switcher.
+///
+/// Under a hard lock of the PIN, the recovery with the phrase opens on the
+/// cover too: the router is below it, where a pushed page would not show.
 class _LockedView extends ConsumerStatefulWidget {
   final VoidCallback onAuthenticated;
   final VoidCallback onGone;
@@ -175,6 +184,9 @@ class _LockedViewState extends ConsumerState<_LockedView>
   /// Whether the user is in: the cover is on its way out.
   bool _unlocking = false;
 
+  /// Whether the recovery with the phrase is up, over the PIN keypad.
+  bool _recovering = false;
+
   @override
   Animation<double> get stageAnimation => _seal.success;
 
@@ -208,6 +220,8 @@ class _LockedViewState extends ConsumerState<_LockedView>
     final capabilities = await biometricService.capabilities().run();
     if (!mounted) return;
 
+    // Under a hard lock of the PIN too: it blocks guessing the PIN, and the
+    // biometric is the owner. The PIN screen of a cold start does the same.
     final available = isEnabled && capabilities.hasBiometrics;
     setState(() {
       _initialized = true;
@@ -283,6 +297,18 @@ class _LockedViewState extends ConsumerState<_LockedView>
     if (mounted) widget.onGone();
   }
 
+  /// The phrase lifted the hard lock and authenticated the process. The new
+  /// PIN opens on the router, under the cover, and the session unlocks: the
+  /// cover fades away over it. Leaving the new PIN keeps the PIN of before,
+  /// as after a recovery on a cold start.
+  void _recovered(PinChangeAuthorization authorization) {
+    rootNavigatorKey.currentContext?.push(
+      '/setup/pin/new',
+      extra: authorization,
+    );
+    _unlock();
+  }
+
   @override
   Widget build(BuildContext context) {
     final shielded =
@@ -315,17 +341,46 @@ class _LockedViewState extends ConsumerState<_LockedView>
           // Wrapped in its own [Overlay]: this layer lives above the
           // Navigator, so there is no ambient Overlay, and the PIN screen
           // needs an Overlay ancestor for tooltips and text selection.
+          // Under the recovery it stays as it was, for the way back.
+          IgnorePointer(
+            ignoring: _recovering,
+            child: ExcludeSemantics(
+              excluding: _recovering,
+              child: _FadeIn(
+                child: Overlay(
+                  initialEntries: [
+                    OverlayEntry(
+                      maintainState: true,
+                      builder: (context) => VerifyPinScreen(
+                        forceAuth: true,
+                        canGoBack: false,
+                        isAppResuming: true,
+                        startInPinMode: true,
+                        purpose: PinCheckPurpose.unlockApp,
+                        onRecoverWithPhrase: () =>
+                            setState(() => _recovering = true),
+                        onPinConfirmed: _unlock,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (_recovering)
+          // The same protection as the route of the recovery: the user
+          // types the phrase here.
           _FadeIn(
             child: Overlay(
               initialEntries: [
                 OverlayEntry(
                   maintainState: true,
-                  builder: (context) => VerifyPinScreen(
-                    forceAuth: true,
-                    canGoBack: false,
-                    isAppResuming: true,
-                    startInPinMode: true,
-                    onPinConfirmed: _unlock,
+                  builder: (context) => SecureScreen(
+                    mode: ProtectionMode.warnOnFailure,
+                    child: RecoverPinScreen(
+                      onRecovered: _recovered,
+                      onBack: () => setState(() => _recovering = false),
+                    ),
                   ),
                 ),
               ],

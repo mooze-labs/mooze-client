@@ -245,6 +245,33 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('after the phrase the new PIN takes the time it needs: ten '
+      'minutes later its token still writes the PIN, once', (tester) async {
+    await givenPin();
+    final app = await open(tester);
+    await lockHard(tester, app);
+
+    await tester.tap(find.text(t.pin_recover_action));
+    await app.settle(tester);
+    await tester.enterText(find.byType(TextField), _phrase);
+    await tester.tap(find.text(t.pin_recover_confirm));
+    await app.settle(tester);
+    final token = app.stubs.extras.single as PinChangeAuthorization;
+
+    app.clock.advance(const Duration(minutes: 10));
+    final gate = app.read(pinChangeAuthorizationProvider.notifier);
+    expect(gate.accepts(token), isTrue);
+    final pins = app.read(pinServiceProvider);
+    final changed = await pins.create('333333', authorization: token).run();
+    expect(changed.isRight(), isTrue);
+
+    expect(gate.accepts(token), isFalse);
+    final again = await pins.create('444444', authorization: token).run();
+    expect(again.getLeft().toNullable(), PinService.unauthorized);
+    expect(await pins.verify('333333'), isA<PinAccepted>());
+    await app.close(tester);
+  });
+
   testWidgets('the PIN the onboarding creates is the one the PIN screen '
       'checks, through one service and as a v2 hash', (tester) async {
     await givenPin();

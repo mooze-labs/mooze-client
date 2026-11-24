@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/settings/presentation/providers/security_s
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/security_settings_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/settings_switch_row.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,6 +75,8 @@ void main() {
 
     expect(pinChecks, hasLength(1));
     expect(pinChecks.single.forceAuth, isTrue);
+    // The app PIN alone: never the device passcode.
+    expect(pinChecks.single.purpose, PinCheckPurpose.sensitiveAction);
     expect(find.text('pin check'), findsOneWidget);
     expect(applied(), isFalse);
 
@@ -121,8 +124,10 @@ void main() {
       );
     });
 
-    testWidgets('letting the device passcode open the app', (tester) async {
-      await open(tester, {});
+    testWidgets('letting the device passcode open the app again', (
+      tester,
+    ) async {
+      await open(tester, {DevicePasscodeUnlockNotifier.prefsKey: false});
 
       await expectPinFirst(
         tester,
@@ -169,6 +174,20 @@ void main() {
       expect(container.read(privacyShieldEnabledProvider), isTrue);
       expect(container.read(devicePasscodeUnlockProvider), isFalse);
       expect(container.read(sessionLockEnabledProvider), isTrue);
+    });
+
+    testWidgets('the device passcode off, from the default on', (tester) async {
+      await open(tester, {});
+      final row = switchOf(t.security_device_passcode_title);
+      expect(tester.widget<SwitchListTile>(row).value, isTrue);
+
+      await tester.tap(row);
+      await settle(tester);
+
+      expect(pinChecks, isEmpty);
+      expect(container.read(devicePasscodeUnlockProvider), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(DevicePasscodeUnlockNotifier.prefsKey), isFalse);
     });
 
     testWidgets('a shorter time before the lock', (tester) async {

@@ -16,6 +16,7 @@ import '../../../shared/key_management/providers/has_pin_provider.dart';
 import '../../../shared/key_management/providers/key_store_provider.dart';
 import '../../../shared/storage/mnemonic_prefetch.dart';
 import '../../settings/presentation/actions/navigation_action.dart';
+import '../../setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import '../../setup/presentation/providers/onboarding_provider.dart';
 import '../../../routes.dart';
 import 'widgets/splash_background.dart';
@@ -293,6 +294,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       },
       forceAuth: true,
       canGoBack: false,
+      // Opening the app: the device passcode may stand in for the PIN.
+      purpose: PinCheckPurpose.unlockApp,
     );
 
     context.go('/setup/pin/verify', extra: verifyPinArgs);

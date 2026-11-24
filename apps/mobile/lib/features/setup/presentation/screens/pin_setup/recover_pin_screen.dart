@@ -16,14 +16,24 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// Lifts the PIN hard lock with the recovery phrase of the wallet.
 ///
 /// The phrase proves more than the PIN does, so a match authenticates the
-/// process and opens the new-PIN screen with a one-time change token. The
-/// user then unlocks with the new PIN. A wrong phrase changes nothing, and
-/// nothing is ever wiped.
+/// process and opens the new-PIN screen with a one-time change token that
+/// does not expire. The user then unlocks with the new PIN. A wrong phrase
+/// changes nothing, and nothing is ever wiped.
 ///
 /// A storage failure is not a wrong phrase: the screen says the phrase
 /// could not be checked, keeps the words, and offers a retry.
+///
+/// The lock of the session shows it above the router, so it takes the
+/// next step and the way back from [onRecovered] and [onBack] there.
 class RecoverPinScreen extends ConsumerStatefulWidget {
-  const RecoverPinScreen({super.key});
+  const RecoverPinScreen({super.key, this.onRecovered, this.onBack});
+
+  /// Takes the change token once the phrase matched. Without it, the
+  /// new-PIN screen takes the place of this one on the router.
+  final ValueChanged<PinChangeAuthorization>? onRecovered;
+
+  /// Leaves the screen. Without it, the router pops it.
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<RecoverPinScreen> createState() => _RecoverPinScreenState();
@@ -79,8 +89,13 @@ class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
     ref.read(appAuthStateProvider).authenticate();
     final authorization = ref
         .read(pinChangeAuthorizationProvider.notifier)
-        .issue();
-    context.pushReplacement('/setup/pin/new', extra: authorization);
+        .issueAfterRecovery();
+    final onRecovered = widget.onRecovered;
+    if (onRecovered != null) {
+      onRecovered(authorization);
+    } else {
+      context.pushReplacement('/setup/pin/new', extra: authorization);
+    }
   }
 
   @override
@@ -88,7 +103,7 @@ class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
     final t = AppLocalizations.of(context);
     return PinScreenScaffold(
       appBarTitle: t.pin_recover_title,
-      onBack: () => context.pop(),
+      onBack: widget.onBack ?? () => context.pop(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

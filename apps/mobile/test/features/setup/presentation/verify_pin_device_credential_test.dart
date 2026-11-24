@@ -1,25 +1,41 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
+import 'package:mooze_mobile/features/setup/di/providers/pin_setup_repository_provider.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_lockout.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
+import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
+import 'package:mooze_mobile/shared/key_management/providers/key_store_provider.dart';
+import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/authentication/fake_biometrics.dart';
+import '../../../support/fake_pin_kdf.dart';
+import '../../../support/memory_key_store.dart';
 import 'setup_test_app.dart';
 
-/// Biometrics turned off, and a device credential that records each use.
-class _Biometrics extends FakeBiometrics {
-  _Biometrics() : super(fingerprintDevice);
+const _pin = '111111';
 
-  int deviceCredentialCalls = 0;
+/// Biometrics whose device-credential prompts the test settles too.
+class _Biometrics extends FakeBiometrics {
+  _Biometrics({required bool enabled})
+    : super(fingerprintDevice, enabled: enabled);
+
+  final passcodePrompts = <Completer<Either<AuthError, bool>>>[];
 
   @override
   TaskEither<AuthError, bool> unlockWithDeviceCredential({
@@ -27,37 +43,73 @@ class _Biometrics extends FakeBiometrics {
     String? title,
     String? subtitle,
   }) {
-    deviceCredentialCalls++;
-    return TaskEither.right(true);
+    final prompt = Completer<Either<AuthError, bool>>();
+    passcodePrompts.add(prompt);
+    return TaskEither(() => prompt.future);
   }
 }
 
 GoRoute _route(String path) =>
     setupRoutes.whereType<GoRoute>().singleWhere((route) => route.path == path);
 
+/// The PIN check of the app's own route, for each purpose, with the device
+/// passcode setting on, off or never chosen, with or without biometrics,
+/// and under the hard lock.
 void main() {
+  final t = lookupAppLocalizations(const Locale('pt'));
+  late MemoryKeyStore storage;
+  late FakePinKdf kdf;
   late _Biometrics biometrics;
+  late AppAuthState auth;
+  late ProviderContainer container;
   late bool confirmed;
 
   setUp(() {
-    biometrics = _Biometrics();
+    storage = MemoryKeyStore();
+    kdf = FakePinKdf();
     confirmed = false;
+    // A wallet exists and its PIN is needed.
+    auth = AppAuthState()..lock();
   });
 
-  /// The PIN check over another screen, with biometrics off.
+  Future<void> givenPin({bool hardLocked = false}) async {
+    final setup = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(storage),
+        pinKdfProvider.overrideWithValue(kdf),
+      ],
+    );
+    addTearDown(setup.dispose);
+    final created = await setup
+        .read(pinSetupRepositoryProvider)
+        .createPin(_pin, authorization: const InitialPinSetup())
+        .run();
+    expect(created.isRight(), isTrue);
+    if (hardLocked) {
+      storage.keys[PinService.lockoutKey] = const PinLockout(
+        failures: pinHardLockFailures,
+        hardLocked: true,
+      ).encode();
+    }
+  }
+
+  /// Opens the PIN check for [purpose], as its callers push it. [allowed]
+  /// null leaves the setting unchosen. With biometrics on, the prompt the
+  /// screen opens is dismissed and the user goes to the PIN. A sensitive
+  /// action under the hard lock opens no prompt.
   Future<void> open(
     WidgetTester tester, {
-    required bool forceAuth,
-    required bool devicePasscodeAllowed,
+    required PinCheckPurpose purpose,
+    required bool? allowed,
+    bool biometricsOn = false,
+    bool hardLocked = false,
   }) async {
+    await givenPin(hardLocked: hardLocked);
+    biometrics = _Biometrics(enabled: biometricsOn);
     SharedPreferences.setMockInitialValues({
-      DevicePasscodeUnlockNotifier.prefsKey: devicePasscodeAllowed,
+      if (allowed != null) DevicePasscodeUnlockNotifier.prefsKey: allowed,
     });
     final prefs = await SharedPreferences.getInstance();
-    FlutterSecureStorage.setMockInitialValues({
-      'hashedPin': 'hash',
-      'pinSalt': 'salt',
-    });
     usePhoneSize(tester);
     final router = GoRouter(
       initialLocation: '/before',
@@ -66,12 +118,16 @@ void main() {
         _route('/setup/pin/verify'),
       ],
     );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       setupTestApp(
         router: router,
         overrides: [
           biometricServiceProvider.overrideWithValue(biometrics),
           sharedPreferencesProvider.overrideWithValue(prefs),
+          keyStoreProvider.overrideWithValue(storage),
+          pinKdfProvider.overrideWithValue(kdf),
+          appAuthStateProvider.overrideWithValue(auth),
         ],
       ),
     );
@@ -79,60 +135,234 @@ void main() {
       '/setup/pin/verify',
       extra: VerifyPinArgs(
         onPinConfirmed: () => confirmed = true,
-        forceAuth: forceAuth,
+        forceAuth: true,
+        canGoBack: purpose == PinCheckPurpose.sensitiveAction,
+        purpose: purpose,
       ),
     );
     await settle(tester);
+    container = ProviderScope.containerOf(
+      tester.element(find.byType(VerifyPinScreen)),
+    );
+    if (biometricsOn && (!hardLocked || purpose == PinCheckPurpose.unlockApp)) {
+      biometrics.prompts.single.complete(const Right(false));
+      await settle(tester);
+      await tester.tap(find.text(t.pin_use_pin));
+      await settle(tester);
+    }
   }
 
-  Finder fallbackButton() =>
-      find.textContaining('Use a senha do dispositivo', findRichText: true);
+  Finder devicePasscode() =>
+      find.textContaining(t.pin_use_device_password, findRichText: true);
+
+  Finder biometricKey() => find.byIcon(Icons.fingerprint_rounded);
 
   VerifyPinScreenState screen(WidgetTester tester) =>
       tester.state<VerifyPinScreenState>(find.byType(VerifyPinScreen));
 
-  group('a forced PIN check (seed, deletion, PIN change)', () {
-    testWidgets('offers no device passcode, even with the setting on', (
+  Future<bool> stillHardLocked() async =>
+      (await container.read(pinServiceProvider).status()).hardLocked;
+
+  group('opening the app, with the setting on', () {
+    testWidgets('offers the device passcode with biometrics off', (
       tester,
     ) async {
-      await open(tester, forceAuth: true, devicePasscodeAllowed: true);
-      expect(find.byType(VerifyPinScreen), findsOneWidget);
-      expect(fallbackButton(), findsNothing);
+      await open(tester, purpose: PinCheckPurpose.unlockApp, allowed: true);
+
+      expect(devicePasscode(), findsOneWidget);
+      expect(
+        find.text('${t.pin_forgot} ${t.pin_use_device_password}'),
+        findsOneWidget,
+      );
+      expect(biometricKey(), findsNothing);
     });
 
-    testWidgets('never takes the device passcode for the PIN', (tester) async {
-      await open(tester, forceAuth: true, devicePasscodeAllowed: true);
+    testWidgets('offers it with biometrics on, next to the biometric key', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        purpose: PinCheckPurpose.unlockApp,
+        allowed: true,
+        biometricsOn: true,
+      );
 
-      await screen(tester).debugAuthWithDeviceCredential();
+      expect(biometricKey(), findsOneWidget);
+      expect(devicePasscode(), findsOneWidget);
+    });
+
+    testWidgets('offers it when the user never chose: the default is on', (
+      tester,
+    ) async {
+      await open(tester, purpose: PinCheckPurpose.unlockApp, allowed: null);
+
+      expect(devicePasscode(), findsOneWidget);
+    });
+
+    testWidgets('a confirmed device passcode opens the app', (tester) async {
+      await open(
+        tester,
+        purpose: PinCheckPurpose.unlockApp,
+        allowed: true,
+        biometricsOn: true,
+      );
+
+      await tester.tap(devicePasscode());
+      await tester.pump();
+      expect(biometrics.passcodePrompts, hasLength(1));
+      expect(confirmed, isFalse);
+
+      biometrics.passcodePrompts.single.complete(const Right(true));
       await settle(tester);
 
-      expect(biometrics.deviceCredentialCalls, 0);
+      expect(confirmed, isTrue);
+      expect(auth.status, AuthStatus.authenticated);
+    });
+
+    testWidgets('a cancelled prompt stays on the PIN, still locked', (
+      tester,
+    ) async {
+      await open(tester, purpose: PinCheckPurpose.unlockApp, allowed: true);
+
+      await tester.tap(devicePasscode());
+      await tester.pump();
+      biometrics.passcodePrompts.single.complete(const Right(false));
+      await settle(tester);
+
+      expect(confirmed, isFalse);
+      expect(auth.status, AuthStatus.locked);
+      expect(find.byType(VerifyPinScreen), findsOneWidget);
+      expect(devicePasscode(), findsOneWidget);
+    });
+
+    testWidgets('under the hard lock it offers the phrase and the device '
+        'passcode; the passcode opens the app and the PIN stays locked', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        purpose: PinCheckPurpose.unlockApp,
+        allowed: true,
+        biometricsOn: true,
+        hardLocked: true,
+      );
+
+      expect(find.text(t.pin_hard_locked), findsOneWidget);
+      expect(find.text(t.pin_recover_action), findsOneWidget);
+      expect(devicePasscode(), findsOneWidget);
+      // The hard lock blocks guessing the PIN; the biometric is the owner.
+      expect(biometricKey(), findsOneWidget);
+
+      await tester.tap(devicePasscode());
+      await tester.pump();
+      biometrics.passcodePrompts.single.complete(const Right(true));
+      await settle(tester);
+
+      expect(confirmed, isTrue);
+      expect(auth.status, AuthStatus.authenticated);
+      // The hard lock blocks the PIN alone; only the phrase lifts it.
+      expect(await stillHardLocked(), isTrue);
+    });
+
+    testWidgets('both ways out of the hard lock fit a small phone', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        purpose: PinCheckPurpose.unlockApp,
+        allowed: true,
+        hardLocked: true,
+      );
+      tester.view.physicalSize = const Size(320, 568) * 3;
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(devicePasscode());
+      await tester.tap(devicePasscode());
+      await tester.pump();
+      expect(biometrics.passcodePrompts, hasLength(1));
+    });
+  });
+
+  group('opening the app, with the setting off', () {
+    for (final biometricsOn in [false, true]) {
+      testWidgets('offers no device passcode, biometrics '
+          '${biometricsOn ? 'on' : 'off'}', (tester) async {
+        await open(
+          tester,
+          purpose: PinCheckPurpose.unlockApp,
+          allowed: false,
+          biometricsOn: biometricsOn,
+        );
+
+        expect(devicePasscode(), findsNothing);
+        await screen(tester).debugAuthWithDeviceCredential();
+        await settle(tester);
+        expect(biometrics.passcodePrompts, isEmpty);
+        expect(confirmed, isFalse);
+      });
+    }
+
+    testWidgets('under the hard lock only the phrase is offered', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        purpose: PinCheckPurpose.unlockApp,
+        allowed: false,
+        hardLocked: true,
+      );
+
+      expect(find.text(t.pin_recover_action), findsOneWidget);
+      expect(devicePasscode(), findsNothing);
+      await screen(tester).debugAuthWithDeviceCredential();
+      await settle(tester);
+      expect(biometrics.passcodePrompts, isEmpty);
       expect(confirmed, isFalse);
     });
   });
 
-  group('unlocking the app', () {
-    testWidgets('offers no device passcode while the setting is off', (
-      tester,
-    ) async {
-      await open(tester, forceAuth: false, devicePasscodeAllowed: false);
-      expect(fallbackButton(), findsNothing);
+  // Seed reveal, deletion, PIN change, security settings, merchant mode
+  // exit, the wallet of an earlier installation: the app PIN alone.
+  group('a sensitive action, with the setting on', () {
+    for (final (biometricsOn, hardLocked) in [
+      (false, false),
+      (true, false),
+      (false, true),
+      (true, true),
+    ]) {
+      testWidgets('offers no device passcode, biometrics '
+          '${biometricsOn ? 'on' : 'off'}'
+          '${hardLocked ? ', under the hard lock' : ''}', (tester) async {
+        await open(
+          tester,
+          purpose: PinCheckPurpose.sensitiveAction,
+          allowed: true,
+          biometricsOn: biometricsOn,
+          hardLocked: hardLocked,
+        );
 
-      await screen(tester).debugAuthWithDeviceCredential();
-      await settle(tester);
-      expect(biometrics.deviceCredentialCalls, 0);
-      expect(confirmed, isFalse);
-    });
+        expect(find.byType(VerifyPinScreen), findsOneWidget);
+        expect(devicePasscode(), findsNothing);
+        if (hardLocked) {
+          // Under the hard lock, the recovery phrase alone, as before.
+          expect(find.text(t.pin_recover_action), findsOneWidget);
+          expect(biometrics.prompts, isEmpty);
+          expect(biometricKey(), findsNothing);
+        }
+        await screen(tester).debugAuthWithDeviceCredential();
+        await settle(tester);
+        expect(biometrics.passcodePrompts, isEmpty);
+        expect(confirmed, isFalse);
+      });
+    }
 
-    testWidgets('offers the device passcode once the user turned it on', (
-      tester,
-    ) async {
-      await open(tester, forceAuth: false, devicePasscodeAllowed: true);
-      expect(fallbackButton(), findsOneWidget);
-
-      await tester.tap(fallbackButton());
-      await settle(tester);
-      expect(biometrics.deviceCredentialCalls, 1);
+    test('a caller that names no purpose gets the app PIN alone', () {
+      expect(VerifyPinArgs().purpose, PinCheckPurpose.sensitiveAction);
+      expect(
+        VerifyPinScreen(onPinConfirmed: () {}).purpose,
+        PinCheckPurpose.sensitiveAction,
+      );
     });
   });
 }

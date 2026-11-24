@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/action.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 
 class Navigation extends SettingsActions {
   final String rota;
@@ -27,5 +28,15 @@ class VerifyPinArgs {
   final bool? isAppResuming;
   final bool? canGoBack;
 
-  VerifyPinArgs({this.onPinConfirmed, this.forceAuth, this.isAppResuming, this.canGoBack});
+  /// See `VerifyPinScreen.purpose`: a sensitive action unless the caller
+  /// says the check opens the app.
+  final PinCheckPurpose purpose;
+
+  VerifyPinArgs({
+    this.onPinConfirmed,
+    this.forceAuth,
+    this.isAppResuming,
+    this.canGoBack,
+    this.purpose = PinCheckPurpose.sensitiveAction,
+  });
 }

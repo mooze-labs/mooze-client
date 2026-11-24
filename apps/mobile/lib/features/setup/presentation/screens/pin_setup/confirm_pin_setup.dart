@@ -150,23 +150,33 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    return PinScreenScaffold(
-      appBarTitle: t.pin_confirm_title,
-      onBack: () => context.pop(),
-      child: PinEntryView(
-        controller: _pinController,
-        errorCount: _errorCount,
-        header: PinHeader(
-          title: t.pin_confirm_yours,
-          highlight: t.pin_word,
-          subtitle:
-              '${t.pin_confirm_instruction_1}${t.pin_confirm_instruction_2}'
-              '${t.pin_confirm_instruction_3}',
-        ),
-        action: PrimaryButton(
-          text: t.common_confirm,
-          onPressed: _onConfirmPressed,
-          isEnabled: isPinValid,
+    return PopScope(
+      // Leaving a change withdraws its token, so the new PIN does not open
+      // again with it. A saved PIN spent it already.
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        ref
+            .read(pinChangeAuthorizationProvider.notifier)
+            .revoke(widget.changeAuthorization);
+      },
+      child: PinScreenScaffold(
+        appBarTitle: t.pin_confirm_title,
+        onBack: () => context.pop(),
+        child: PinEntryView(
+          controller: _pinController,
+          errorCount: _errorCount,
+          header: PinHeader(
+            title: t.pin_confirm_yours,
+            highlight: t.pin_word,
+            subtitle:
+                '${t.pin_confirm_instruction_1}${t.pin_confirm_instruction_2}'
+                '${t.pin_confirm_instruction_3}',
+          ),
+          action: PrimaryButton(
+            text: t.common_confirm,
+            onPressed: _onConfirmPressed,
+            isEnabled: isPinValid,
+          ),
         ),
       ),
     );

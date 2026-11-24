@@ -209,7 +209,9 @@ void main() {
     });
 
     test('allowing the device passcode needs a token', () async {
-      final container = await _container({});
+      final container = await _container({
+        DevicePasscodeUnlockNotifier.prefsKey: false,
+      });
       final passcode = container.read(devicePasscodeUnlockProvider.notifier);
 
       expect(await passcode.setAllowed(true), isFalse);
