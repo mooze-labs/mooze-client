@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
@@ -188,6 +189,46 @@ void main() {
     expect(spends(), hasLength(6));
   });
 
+  // A send that builds and signs in one call would sign outside the lock.
+  // These read the sources: a Flutter test has no reflection.
+  group('no Liquid send outside the list', () {
+    test('the Liquid service sends only a reviewed draft, which the lwk and '
+        'pix paths sign', () {
+      expect(_broadcastMethods('LiquidWalletService'), {'sendDraft'});
+    });
+
+    test('the Liquid service signs only through the confirm of a draft', () {
+      final calls = _calls(File(_liquidService).readAsStringSync());
+
+      expect(calls.intersection(_bridgeBroadcasts()), {'liquidConfirmSend'});
+    });
+
+    test('nothing else in the app calls a Liquid broadcast of the bridge', () {
+      final liquid = {
+        for (final member in _bridgeBroadcasts())
+          if (member.startsWith('liquid')) member,
+      };
+      final callers = {
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              file.path != _liquidService)
+            if (_calls(file.readAsStringSync()).intersection(liquid)
+                case final found when found.isNotEmpty)
+              file.path: found,
+      };
+
+      expect(callers, isEmpty);
+    });
+
+    test('the bridge has no Liquid send but the confirm of a draft', () {
+      expect(
+        _bridgeBroadcasts().where((member) => member.startsWith('liquid')),
+        ['liquidConfirmSend'],
+      );
+    });
+  });
+
   for (final (first, second) in [
     ('lwk:sendL2Bitcoin', 'pix:withdrawalFunding'),
     ('pix:withdrawalFunding', 'lwk:sendL2Bitcoin'),
@@ -233,4 +274,48 @@ void main() {
     expect(holders.toSet(), paths.keys.toSet());
     expect(holders, hasLength(paths.length));
   });
+}
+
+/// The Dart API of the bridge, at the path dependency of pubspec.yaml.
+const _bridgeApi =
+    '../../packages/mooze_core_bridge/lib/src/rust/api/core.dart';
+
+const _liquidService = 'lib/infra/core/core_liquid_wallet_service.dart';
+
+/// The members of `MoozeCore` that sign and broadcast: those that answer a
+/// [BroadcastResultDto].
+Set<String> _bridgeBroadcasts() => {
+  for (final m in RegExp(
+    r'Future<BroadcastResultDto>\s+(\w+)\s*\(',
+  ).allMatches(File(_bridgeApi).readAsStringSync()))
+    m[1]!,
+};
+
+/// The names of the members [source] calls.
+Set<String> _calls(String source) => {
+  for (final m in RegExp(r'\.(\w+)\s*\(').allMatches(source)) m[1]!,
+};
+
+/// The methods of the interface [name], and of every interface it
+/// implements, that answer a `BroadcastResult`.
+Set<String> _broadcastMethods(String name) {
+  final declaration = RegExp(
+    '^(?:abstract )?(?:interface )?class $name\\b([^{]*)\\{',
+    multiLine: true,
+  );
+  final source = [
+    for (final file in Directory('lib/domain').listSync(recursive: true))
+      if (file is File && file.path.endsWith('.dart')) file.readAsStringSync(),
+  ].singleWhere(declaration.hasMatch);
+  final header = declaration.firstMatch(source)![1]!;
+  final parents = header.contains('implements')
+      ? header.split('implements').last.split(',').map((p) => p.trim())
+      : const <String>[];
+  return {
+    for (final m in RegExp(
+      r'BroadcastResult>+\s+(\w+)\s*\(',
+    ).allMatches(source))
+      m[1]!,
+    for (final parent in parents) ..._broadcastMethods(parent),
+  };
 }

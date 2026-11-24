@@ -159,31 +159,6 @@ void main() {
               )
               .run(),
         ),
-        'Liquid bounded send': (
-          #liquidSendBounded,
-          () => sent(ChainDto.liquid),
-          () => wallet.liquid.sendOnchainBounded(
-            const SendRequest(
-              chain: ChainId.liquid,
-              destination: _lq,
-              amountSat: 1000,
-            ),
-            maxFeeSat: 26,
-          ),
-        ),
-        'Liquid exact send': (
-          #liquidSendExact,
-          () => sent(ChainDto.liquid),
-          () => wallet.liquid.sendOnchainExact(
-            const SendRequest(
-              chain: ChainId.liquid,
-              destination: _lq,
-              amountSat: 1000,
-            ),
-            maxFeeSat: 26,
-            expectedAmountSat: 1000,
-          ),
-        ),
         'Pix withdrawal funding': (
           #liquidConfirmSend,
           () => sent(ChainDto.liquid),
@@ -299,6 +274,6 @@ void main() {
   });
 
   test('every path is listed', () {
-    expect(paths, hasLength(11));
+    expect(paths, hasLength(9));
   });
 }
