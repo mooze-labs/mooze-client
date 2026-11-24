@@ -53,6 +53,16 @@ jobs:
       - name: Test
         run: flutter test
 
+      # Line coverage of the money paths, in the job summary. A signal, not
+      # a gate: under the 80% target it warns and lists the files.
+      - name: Money-path coverage
+        working-directory: .
+        env:
+          FLUTTER: flutter
+        run: |
+          bash tools/money_coverage.sh --self-test
+          bash tools/money_coverage.sh -- --no-pub
+
       - name: Build APK
         run: flutter build apk --dart-define-from-file=config/posthog.production.json
 
