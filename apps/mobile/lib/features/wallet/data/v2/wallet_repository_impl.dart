@@ -17,7 +17,9 @@ import '../../../../domain/repositories/wallet_repository.dart';
 import '../../../../domain/services/bitcoin_wallet_service.dart';
 import '../../../../domain/services/liquid_wallet_service.dart';
 import '../../../../domain/services/wallet_service.dart';
+import '../../../../services/app_logger_service.dart';
 import '../../../../shared/clock/clock.dart';
+import '../../../../shared/logging/caught_error_log.dart';
 
 class WalletRepositoryImpl implements WalletRepository {
   WalletRepositoryImpl({
@@ -107,6 +109,8 @@ class WalletRepositoryImpl implements WalletRepository {
     return Right(out);
   }
 
+  /// A balance that cannot be read is an error event on the stream, never a
+  /// zero: a read failure must not show an empty wallet.
   @override
   Stream<BigInt> watchBalanceFor(Asset asset) {
     final controller = StreamController<BigInt>();
@@ -118,7 +122,7 @@ class WalletRepositoryImpl implements WalletRepository {
       if (disposed) return;
       final r = await balanceFor(asset);
       if (disposed || controller.isClosed) return;
-      r.match((_) => controller.add(BigInt.zero), (v) => controller.add(v));
+      r.match(controller.addError, controller.add);
     }
 
     void scheduleEmit() {
@@ -133,8 +137,12 @@ class WalletRepositoryImpl implements WalletRepository {
       if (trigger != null) {
         sub = trigger.listen(
           (_) => scheduleEmit(),
-          onError: (_) {
-            /* upstream errors don't kill the balance stream */
+          onError: (Object e, StackTrace st) {
+            // Upstream errors don't kill the balance stream: the next event
+            // re-reads the balance.
+            AppLoggerService().caught('WalletRepository',
+                'balance trigger error', e,
+                stackTrace: st, level: LogLevel.debug);
           },
         );
       }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/themes/pin_theme.dart';
@@ -56,7 +58,13 @@ class _HumanVerificationCodeScreenState
         AppSnackBar.error(context, t.human_verif_code_invalid);
         _codeController.clear();
       }
-    } catch (e) {
+    } catch (e, st) {
+      AppLoggerService().caught(
+        'HumanVerificationCode',
+        'code check failed',
+        e,
+        stackTrace: st,
+      );
       if (mounted) {
         AppSnackBar.error(context, t.error_something_went_wrong);
         _codeController.clear();

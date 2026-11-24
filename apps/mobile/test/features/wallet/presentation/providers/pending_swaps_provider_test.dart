@@ -8,8 +8,11 @@ import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
+
+import '../../../../support/log_capture.dart';
 
 Transaction _tx({
   required String id,
@@ -750,6 +753,18 @@ void main() {
       // doesn't have to fight with it.
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('pending_swaps_v1'), isNull);
+      container.dispose();
+    });
+
+    test('a corrupt blob that is dropped is logged as an error', () async {
+      final logs = LogCapture();
+      final container = await _containerWithSeededPrefs({
+        'pending_swaps_v1': 'not-valid-json',
+      });
+
+      expect(container.read(pendingSwapsProvider), isEmpty);
+      final [entry] = await logs.of('PendingSwaps', level: LogLevel.error);
+      expect(entry.message, 'stored rows unreadable, dropped');
       container.dispose();
     });
 

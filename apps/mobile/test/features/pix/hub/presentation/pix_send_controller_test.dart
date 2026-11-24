@@ -12,11 +12,13 @@ import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal_rec
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_wallet.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_br_code.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/controllers/pix_send_controller.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../shared/fake_core_sync_helpers.dart';
 import '../check_digit_core_sync_helpers.dart';
+import '../../../../support/log_capture.dart';
 import '../../../../support/pix_send_fakes.dart';
 
 /// Lets the queued futures and microtasks finish.
@@ -476,6 +478,67 @@ void main() {
       expect(store.pending(), isEmpty);
     });
 
+    group('a record that cannot be written', () {
+      /// Rebuilds the controller over a store that fails the saves of the
+      /// funding states in [failing].
+      Future<void> failSaves(Set<PixFundingStatus> failing) async {
+        controller.dispose();
+        store = _FlakyStore(await SharedPreferences.getInstance(), failing);
+        controller = build();
+      }
+
+      test('before the broadcast, sends nothing, and is logged as an '
+          'error', () async {
+        await failSaves({PixFundingStatus.attempting});
+        await quoted();
+        final logs = LogCapture();
+
+        expect(await controller.confirmAndFund(), isFalse);
+
+        expect(wallet.sends, isEmpty);
+        expect(controller.state.failure?.code, PixHubErrorCode.fundingFailed);
+        final [entry] = await logs.of('PixSend', level: LogLevel.error);
+        expect(entry.message, 'withdrawal record not saved (attempting)');
+      });
+
+      test('after the broadcast, never fails the payment, and is logged as '
+          'an error', () async {
+        await failSaves({PixFundingStatus.sent});
+        await quoted();
+        final logs = LogCapture();
+
+        expect(await controller.confirmAndFund(), isTrue);
+        await _settle();
+
+        expect(wallet.sends, hasLength(1));
+        expect(controller.state.phase, PixSendPhase.awaitingSettlement);
+        // The stored record keeps its last state: a broadcast in doubt.
+        expect(store.load().single.fundingStatus, PixFundingStatus.attempting);
+        final [entry] = await logs.of('PixSend', level: LogLevel.error);
+        expect(entry.message, 'withdrawal record not saved (sent)');
+      });
+    });
+
+    test('a wallet sync that fails after the funding is logged', () async {
+      controller.dispose();
+      controller = PixSendController(
+        repository: repository,
+        wallet: wallet,
+        records: store,
+        now: () => now,
+        schedule: (delay, callback) => FakeTimer(),
+        onFunded: () async => throw StateError('sync busy'),
+      );
+      await quoted();
+      final logs = LogCapture();
+
+      expect(await controller.confirmAndFund(), isTrue);
+
+      final [entry] = await logs.of('PixSend', level: LogLevel.warning);
+      expect(entry.message, 'wallet sync after funding failed');
+      expect(entry.error, contains('sync busy'));
+    });
+
     test('a reset during the broadcast still records its outcome', () async {
       await quoted();
       wallet.sendGate = Completer();
@@ -706,4 +769,19 @@ void main() {
       expect(timers.single.cancelled, isTrue);
     });
   });
+}
+
+/// A store whose saves of the funding states in [failing] throw.
+class _FlakyStore extends PixWithdrawalRecordStore {
+  _FlakyStore(super.prefs, this.failing);
+
+  final Set<PixFundingStatus> failing;
+
+  @override
+  Future<void> save(PixWithdrawalRecord record) async {
+    if (failing.contains(record.fundingStatus)) {
+      throw StateError('disk full');
+    }
+    await super.save(record);
+  }
 }

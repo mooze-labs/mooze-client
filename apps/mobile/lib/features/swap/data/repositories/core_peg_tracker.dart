@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import '../../domain/entities/peg.dart';
 import '../../domain/usecases/peg_tracker.dart';
@@ -79,7 +80,11 @@ class CorePegTracker implements PegTracker {
     unawaited(
       _session.core
           .then((core) => core.pegUntrack(orderId: orderId))
-          .catchError((Object _) {}),
+          .catchError((Object e, StackTrace st) {
+            // The row is gone from the screen; the core may poll the order
+            // a while longer and drops it when it ends.
+            _log.caught(_tag, 'peg not untracked', e, stackTrace: st);
+          }),
     );
   }
 
@@ -107,8 +112,9 @@ class CorePegTracker implements PegTracker {
         final delayMs = next.toInt() - _now().millisecondsSinceEpoch;
         _schedule(Duration(milliseconds: delayMs < 0 ? 0 : delayMs));
       }
-    } catch (e) {
-      if (kDebugMode) debugPrint('[CorePegTracker] refresh failed: $e');
+    } catch (e, st) {
+      // The pegs keep their last phase; an open one is polled again.
+      _log.caught(_tag, 'peg refresh failed', e, stackTrace: st);
       if (!_disposed && _current.any((p) => !p.isTerminal)) {
         _schedule(retryDelay);
       }

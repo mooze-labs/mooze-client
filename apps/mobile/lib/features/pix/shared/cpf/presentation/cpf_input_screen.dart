@@ -12,6 +12,8 @@ import 'package:mooze_mobile/features/pix/shared/cpf/domain/cpf_validator.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_cnpj_input_formatter.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
@@ -121,8 +123,14 @@ class _CpfInputScreenState extends ConsumerState<CpfInputScreen> {
         await ref
             .read(favoritePayersControllerProvider.notifier)
             .save(label: _labelController.text, cpf: _digits);
-      } catch (_) {
-        // Ignore: the CPF is valid; the favorite just won't be persisted.
+      } catch (e, st) {
+        // The CPF is valid and goes back; only the favorite is not kept.
+        AppLoggerService().caught(
+          'CpfInput',
+          'favorite payer not saved',
+          e,
+          stackTrace: st,
+        );
       }
     }
     if (!mounted) return;

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import '../models/price_service_config.dart';
 import '../providers/currency_controller_provider.dart';
@@ -207,7 +209,12 @@ class PriceQuotesNotifier extends StateNotifier<PriceQuotes> {
             ),
           ),
         );
-      } catch (_) {
+      } catch (e, st) {
+        // No fresh quote for this asset: it keeps its last one, which
+        // ages out as stale instead of converting money.
+        AppLoggerService().caught(
+            'PriceQuotes', 'quote of ${asset.ticker} failed', e,
+            stackTrace: st);
         return null;
       }
     }));

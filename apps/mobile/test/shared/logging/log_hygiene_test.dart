@@ -2,14 +2,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// A call that writes a log line: the app logger, the structured logger
-/// (also read from its provider, or through `?.`), the log sinks of the Pix
-/// calls, `debugPrint` and the boot tracer. The structured records reach
-/// the app logger's file and database too.
+/// A call that writes a log line: the app logger (also through its
+/// `caught` extension), the structured logger (also read from its provider,
+/// or through `?.`), the log sinks of the Pix calls, `debugPrint` and the
+/// boot tracer. The structured records reach the app logger's file and
+/// database too.
 final _logCall = RegExp(
   r'(?<![\w.$])(?:(?:_?log|_?logger|AppLoggerService\(\)|'
   r'ref\s*\.\s*read\(\s*(?:appLoggerProvider|loggerProvider)\s*\))\s*\??\.\s*'
-  r'(?:debug|info|warning|warn|error|critical)|_?log|debugPrint|'
+  r'(?:debug|info|warning|warn|error|critical|caught)|_?log|debugPrint|'
   r'BootTracer\.mark)\s*\(',
 );
 
@@ -219,6 +220,19 @@ void main() {
         isNotEmpty,
       );
       expect(leaks("_logger.debug('drop', {'id': tx.id});"), isNotEmpty);
+    });
+
+    test('reads an error logged through the caught extension', () {
+      expect(
+        leaks(r"_log.caught(_tag, 'send to $destination failed', e);"),
+        isNotEmpty,
+      );
+      expect(
+        leaks(
+          "AppLoggerService().caught(_tag, 'not saved', e, stackTrace: st);",
+        ),
+        isEmpty,
+      );
     });
 
     test('reads a logger called through ?. or read from its provider', () {

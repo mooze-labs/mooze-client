@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,7 +8,9 @@ import 'package:mooze_mobile/features/swap/domain/usecases/peg_orchestrator.dart
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 
 /// Phases an optimistic peg swap moves through between "user confirmed
@@ -268,8 +269,12 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
       ];
     } catch (e, st) {
       // Schema change, partial write, or someone tampered with the
-      // value — log + drop, never crash on a cold start.
-      debugPrint('[PendingSwapsNotifier] load failed, dropping blob: $e\n$st');
+      // value — log + drop, never crash on a cold start. The core's
+      // journal still holds every operation, and keeps its wallet blocked
+      // while the outcome is unknown.
+      AppLoggerService().caught(
+          'PendingSwaps', 'stored rows unreadable, dropped', e,
+          stackTrace: st, level: LogLevel.error);
       _prefs.remove(_storageKey);
       return const [];
     }

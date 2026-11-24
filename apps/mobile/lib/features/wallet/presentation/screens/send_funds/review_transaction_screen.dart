@@ -21,6 +21,7 @@ import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
@@ -369,8 +370,9 @@ class _ReviewTransactionScreenState
             try {
               final useCase = await ref.read(refreshWalletProvider.future);
               await useCase(strategy: SyncStrategy.light);
-            } catch (_) {
-              // Swallowed by design.
+            } catch (e, st) {
+              // The broadcast succeeded: see above.
+              _log.caught(_tag, 'refresh after send failed', e, stackTrace: st);
             }
           });
           _showSuccessScreen(context, psbt, transaction.id);

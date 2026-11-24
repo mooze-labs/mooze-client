@@ -10,6 +10,8 @@ import 'package:mooze_mobile/features/swap/domain/entities/peg.dart';
 import 'package:mooze_mobile/features/swap/domain/usecases/peg_tracker.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 
+import '../../../support/log_capture.dart';
+
 class _MockCore extends Mock implements MoozeCore {}
 
 final _now = DateTime.fromMillisecondsSinceEpoch(1700000000000);
@@ -142,6 +144,41 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 60));
 
     expect(calls, 2);
+  });
+
+  test('a failed refresh is logged', () async {
+    when(() => core.pegRestore(walletId: 'wallet-1'))
+        .thenAnswer((_) async => [_peg('a')]);
+    var calls = 0;
+    when(() => core.pegRefreshDue(walletId: 'wallet-1')).thenAnswer((_) async {
+      if (++calls == 1) throw StateError('socket down');
+      return _refresh([_peg('a')]);
+    });
+    final logs = LogCapture();
+
+    await tracker.restore();
+
+    final [entry] = await logs.of('PegTracker', level: LogLevel.warning);
+    expect(entry.message, 'peg refresh failed');
+    expect(entry.error, contains('socket down'));
+  });
+
+  test('an untrack the core refuses is logged; the row still goes',
+      () async {
+    when(() => core.pegRestore(walletId: 'wallet-1'))
+        .thenAnswer((_) async => [_peg('a')]);
+    when(() => core.pegRefreshDue(walletId: 'wallet-1'))
+        .thenAnswer((_) async => _refresh([_peg('a')]));
+    when(() => core.pegUntrack(orderId: 'a'))
+        .thenAnswer((_) async => throw StateError('store locked'));
+    await tracker.restore();
+    final logs = LogCapture();
+
+    tracker.untrack('a');
+
+    expect(tracker.current, isEmpty);
+    final [entry] = await logs.of('PegTracker', level: LogLevel.warning);
+    expect(entry.message, 'peg not untracked');
   });
 
   test('untrack removes the peg and stops the core tracking', () async {

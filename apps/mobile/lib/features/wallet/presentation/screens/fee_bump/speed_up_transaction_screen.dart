@@ -23,6 +23,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 
 /// Speeds up an unconfirmed Bitcoin send: the same payment again, at a
@@ -199,8 +200,9 @@ class _SpeedUpTransactionScreenState
   Future<void> _reloadOperations() async {
     try {
       await ref.read(outgoingOperationsProvider.notifier).reload();
-    } catch (_) {
+    } catch (e, st) {
       // The next poll reads the journal again.
+      _log.caught(_tag, 'journal not reloaded', e, stackTrace: st);
     }
   }
 
@@ -208,8 +210,9 @@ class _SpeedUpTransactionScreenState
     try {
       final refresh = await ref.read(refreshWalletProvider.future);
       await refresh(strategy: SyncStrategy.light);
-    } catch (_) {
+    } catch (e, st) {
       // The periodic sync runs anyway.
+      _log.caught(_tag, 'wallet refresh failed', e, stackTrace: st);
     }
   }
 

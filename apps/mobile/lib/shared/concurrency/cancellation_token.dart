@@ -1,3 +1,6 @@
+import '../../services/app_logger_service.dart';
+import '../logging/caught_error_log.dart';
+
 class CancellationException implements Exception {
   const CancellationException([this.reason]);
   final String? reason;
@@ -19,7 +22,16 @@ class CancellationToken {
     for (final l in listeners) {
       try {
         l();
-      } catch (_) {}
+      } catch (e, st) {
+        // One listener that throws must not keep the others from hearing
+        // of the cancellation.
+        AppLoggerService().caught(
+          'CancellationToken',
+          'cancel listener threw',
+          e,
+          stackTrace: st,
+        );
+      }
     }
   }
 

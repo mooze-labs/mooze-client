@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_copy_field.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_palette.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -176,8 +178,14 @@ class _TransactionSentScreenState extends ConsumerState<TransactionSentScreen>
       try {
         final useCase = await ref.read(refreshWalletProvider.future);
         await useCase(strategy: SyncStrategy.light);
-      } catch (_) {
-        // Swallowed by design.
+      } catch (e, st) {
+        // The send went out: see above.
+        AppLoggerService().caught(
+          'TransactionSent',
+          'refresh after send failed',
+          e,
+          stackTrace: st,
+        );
       }
     });
   }

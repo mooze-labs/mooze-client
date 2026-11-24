@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final allAssetsProvider = Provider<List<Asset>>((ref) {
@@ -24,6 +26,7 @@ final isFavoriteAssetProvider = Provider.family<bool, Asset>((ref, asset) {
 /// them: at least one, at most two.
 class FavoriteAssetsNotifier extends StateNotifier<List<Asset>> {
   static const String _favoritesKey = 'favorite_assets';
+  static const _tag = 'FavoriteAssets';
 
   /// Pinned assets of a new install, and of an install that saved none.
   static const List<Asset> _defaults = [Asset.btc, Asset.usdt];
@@ -49,7 +52,14 @@ class FavoriteAssetsNotifier extends StateNotifier<List<Asset>> {
         state = _defaults;
         await _saveFavorites();
       }
-    } catch (e) {
+    } catch (e, st) {
+      // Only which assets the home screen pins: the defaults are safe.
+      AppLoggerService().caught(
+        _tag,
+        'favorites unreadable, defaults shown',
+        e,
+        stackTrace: st,
+      );
       state = _defaults;
     }
   }
@@ -59,8 +69,9 @@ class FavoriteAssetsNotifier extends StateNotifier<List<Asset>> {
       final prefs = await SharedPreferences.getInstance();
       final favoriteStrings = state.map((asset) => asset.name).toList();
       await prefs.setStringList(_favoritesKey, favoriteStrings);
-    } catch (e) {
-      // In case of an error, it continues running only in memory.
+    } catch (e, st) {
+      // The choice holds in memory for this session.
+      AppLoggerService().caught(_tag, 'favorites not saved', e, stackTrace: st);
     }
   }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/app/network/app_network.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/security/device_integrity.dart';
 
 /// The results of the device check that close Pix on this device.
@@ -52,7 +54,14 @@ final pixAccessProvider = FutureProvider<PixAccess>((ref) async {
   if (ref.watch(appNetworkProvider).isTest) return PixAccess.onTestNetwork;
   try {
     return PixAccess.of(await ref.watch(deviceIntegrityProvider.future));
-  } catch (_) {
+  } catch (e, st) {
+    // A check that cannot run flags nothing (see above).
+    AppLoggerService().caught(
+      'PixAccess',
+      'device check failed, Pix stays open',
+      e,
+      stackTrace: st,
+    );
     return PixAccess.open;
   }
 });

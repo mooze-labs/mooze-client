@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/clipboard/clipboard_reader.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 
 import '../auth_prompt_controller.dart';
@@ -219,8 +221,14 @@ class _NativePrivacyCoverBridgeState
         media.size,
         media.devicePixelRatio,
       );
-    } catch (_) {
-      // The cover keeps its color.
+    } catch (e, st) {
+      // The cover keeps its color: it still hides the wallet.
+      AppLoggerService().caught(
+        'NativePrivacyCover',
+        'cover snapshot not painted',
+        e,
+        stackTrace: st,
+      );
       return;
     }
     if (!mounted || png == null) return;
@@ -245,10 +253,21 @@ class _NativePrivacyCoverBridgeState
         method,
         arguments,
       );
-    } on MissingPluginException {
+    } on MissingPluginException catch (e) {
       // An engine without the cover, as in a test or an extension.
-    } on PlatformException {
+      AppLoggerService().caught(
+        'NativePrivacyCover',
+        'no native cover: $method',
+        e,
+        level: LogLevel.debug,
+      );
+    } on PlatformException catch (e) {
       // The cover is a safety net: the shield of Flutter stays.
+      AppLoggerService().caught(
+        'NativePrivacyCover',
+        'native cover refused $method',
+        e,
+      );
     }
   }
 

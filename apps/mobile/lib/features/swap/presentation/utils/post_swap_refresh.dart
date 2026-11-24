@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/refresh_wallet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 /// Stagger times for the post-swap refresh sequence. The first tick
 /// catches the swap row the chain backends have *already* observed
@@ -88,13 +89,14 @@ class PostSwapEffects {
         // balance widget; invalidating it re-runs the fan-out and
         // surfaces our optimistic numbers in the same frame.
         _ref.invalidate(allBalancesProvider);
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-            '[post-swap-balance] optimistic update failed: $e — falling back '
-            'to next sync',
-          );
-        }
+      } catch (e, st) {
+        // The next sync shows the real balances.
+        AppLoggerService().caught(
+          'PostSwapRefresh',
+          'optimistic balance update failed',
+          e,
+          stackTrace: st,
+        );
       }
     });
   }
@@ -110,10 +112,14 @@ class PostSwapEffects {
       final RefreshWalletUseCase useCase;
       try {
         useCase = await _ref.read(refreshWalletProvider.future);
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('[post-swap-refresh] could not resolve use case: $e');
-        }
+      } catch (e, st) {
+        // The periodic sync runs anyway.
+        AppLoggerService().caught(
+          'PostSwapRefresh',
+          'refresh use case unavailable',
+          e,
+          stackTrace: st,
+        );
         return;
       }
 
@@ -121,14 +127,15 @@ class PostSwapEffects {
         if (delay > Duration.zero) await Future.delayed(delay);
         try {
           await useCase(strategy: SyncStrategy.light);
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint(
-              '[post-swap-refresh] tick +${delay.inSeconds}s failed: $e',
-            );
-          }
+        } catch (e, st) {
           // Continue to the next tick anyway — a transient failure on
           // one refresh shouldn't cancel the whole sequence.
+          AppLoggerService().caught(
+            'PostSwapRefresh',
+            'refresh tick +${delay.inSeconds}s failed',
+            e,
+            stackTrace: st,
+          );
         }
       }
     });

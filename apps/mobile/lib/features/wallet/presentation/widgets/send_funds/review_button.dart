@@ -7,6 +7,7 @@ import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -230,8 +231,15 @@ class ReviewButton extends ConsumerWidget {
           }
           return true;
         }
-      } catch (_) {
-        // If balance check fails, fall through to generic error
+      } catch (e, st) {
+        // Only which copy to show: without the L-BTC balance the form shows
+        // the generic insufficient funds error. Nothing was built.
+        _log.caught(
+          _tag,
+          'L-BTC balance unreadable for the insufficient funds dialog',
+          e,
+          stackTrace: st,
+        );
       }
     }
 
@@ -274,7 +282,15 @@ class ReviewButton extends ConsumerWidget {
           if (!hasLbtcBalance) {
             return t.wallet_send_review_lbtc_insufficient_error(assetName);
           }
-        } catch (_) {}
+        } catch (e, st) {
+          // As above: the generic insufficient funds copy follows.
+          _log.caught(
+            _tag,
+            'L-BTC balance unreadable for the insufficient funds copy',
+            e,
+            stackTrace: st,
+          );
+        }
       }
 
       return t.wallet_send_review_insufficient_error;

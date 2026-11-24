@@ -2,12 +2,13 @@ import 'dart:async';
 import 'package:mooze_mobile/shared/analytics/events.dart';
 import 'package:mooze_mobile/shared/analytics/product_flows.dart';
 
-import 'package:flutter/foundation.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 import '../../domain/entities/swap_failure.dart';
@@ -31,6 +32,8 @@ class CoreSwapRepository implements SwapRepository {
   })  : _session = session,
         _track = track ?? ((_) {}),
         _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance;
+
+  static const _tag = 'CoreSwapRepository';
 
   final void Function(AnalyticsEvent) _track;
 
@@ -116,7 +119,11 @@ class CoreSwapRepository implements SwapRepository {
     unawaited(
       _session.core
           .then((core) => core.sideswapStopQuote())
-          .catchError((Object _) {}),
+          .catchError((Object e, StackTrace st) {
+            // The quote is no longer shown: a late one is dropped.
+            AppLoggerService().caught(_tag, 'quote not stopped', e,
+                stackTrace: st, level: LogLevel.debug);
+          }),
     );
   }
 
@@ -186,7 +193,11 @@ class CoreSwapRepository implements SwapRepository {
       _session.core.then((core) async {
         await core.sideswapStopQuote();
         await core.sideswapCloseEvents();
-      }).catchError((Object _) {}),
+      }).catchError((Object e, StackTrace st) {
+        // Disposed: nothing reads the stream any more.
+        AppLoggerService().caught(_tag, 'quote stream not closed', e,
+            stackTrace: st, level: LogLevel.debug);
+      }),
     );
     _quotes.close();
   }
@@ -204,8 +215,9 @@ class CoreSwapRepository implements SwapRepository {
     if (_disposed || _events != null) return;
     _events = core.sideswapEvents().listen(
       _onEvent,
-      onError: (Object e) {
-        if (kDebugMode) debugPrint('[CoreSwapRepository] event error: $e');
+      onError: (Object e, StackTrace st) {
+        // The stream stays open; the quote timers show a stall.
+        AppLoggerService().caught(_tag, 'swap event error', e, stackTrace: st);
       },
       onDone: () => _events = null,
     );
@@ -244,11 +256,9 @@ class CoreSwapRepository implements SwapRepository {
     unawaited(
       _start(active).run().then((result) {
         result.match(
-          (err) {
-            if (kDebugMode) {
-              debugPrint('[CoreSwapRepository] quote restart failed: $err');
-            }
-          },
+          // The screen's quote timers offer a manual retry.
+          (err) => AppLoggerService().caught(
+              _tag, 'quote not restarted after a drop', err),
           (_) {},
         );
       }),

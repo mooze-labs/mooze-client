@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import '../../../services/app_logger_service.dart';
+import '../../logging/caught_error_log.dart';
+
 /// How long the PIN screen waits after [failures] wrong PINs in a row.
 ///
 /// | Failures | Wait       |
@@ -106,7 +109,13 @@ class PinLockout {
         lastSeenWallClockMs: map['lastSeenWallClockMs'] as int,
         hardLocked: map['hardLocked'] as bool,
       );
-    } catch (_) {
+    } catch (e, st) {
+      AppLoggerService().caught(
+        'PinLockout',
+        'lockout record unreadable: hard lock',
+        e,
+        stackTrace: st,
+      );
       return const PinLockout(failures: pinHardLockFailures, hardLocked: true);
     }
   }

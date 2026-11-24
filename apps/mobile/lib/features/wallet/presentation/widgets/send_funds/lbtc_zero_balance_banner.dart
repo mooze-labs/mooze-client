@@ -39,12 +39,10 @@ class LbtcZeroBalanceBanner extends ConsumerWidget {
         if (balance > BigInt.zero) {
           return const SizedBox.shrink();
         }
-        try {
-          AppLoggerService().info(
-            'LbtcZeroBalanceBanner',
-            'rendering banner asset=${selectedAsset.ticker}',
-          );
-        } catch (_) {}
+        AppLoggerService().info(
+          'LbtcZeroBalanceBanner',
+          'rendering banner asset=${selectedAsset.ticker}',
+        );
         return _LbtcZeroBalanceBannerContent();
       },
     );

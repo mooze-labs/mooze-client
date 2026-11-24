@@ -13,6 +13,8 @@ import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_wallet.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_br_code.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_key_validator.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 /// Steps of the send flow.
@@ -200,6 +202,8 @@ class PixSendController extends StateNotifier<PixSendState> {
   /// Automatic status polls. The value follows `WITHDRAW_POLL_MAX_ATTEMPTS` of
   /// mooze-core.
   static const int defaultMaxPolls = 60;
+
+  static const _tag = 'PixSend';
 
   final Duration pollInterval;
   final int maxPolls;
@@ -712,11 +716,22 @@ class PixSendController extends StateNotifier<PixSendState> {
     return false;
   }
 
+  /// Stores [record]; false when it could not. Before the broadcast the
+  /// caller stops on false. After it, the flow goes on: the deposit may be
+  /// out, so it is never reported as failed, and the record keeps its last
+  /// stored state.
   Future<bool> _saveRecord(PixWithdrawalRecord record) async {
     try {
       await _records.save(record);
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      AppLoggerService().caught(
+        _tag,
+        'withdrawal record not saved (${record.fundingStatus.name})',
+        e,
+        stackTrace: st,
+        level: LogLevel.error,
+      );
       return false;
     }
   }
@@ -725,6 +740,16 @@ class PixSendController extends StateNotifier<PixSendState> {
   void _notifyFunded() {
     final onFunded = _onFunded;
     if (onFunded == null) return;
-    unawaited(onFunded().catchError((Object _) {}));
+    unawaited(
+      onFunded().catchError((Object e, StackTrace st) {
+        // The periodic sync shows the deposit anyway.
+        AppLoggerService().caught(
+          _tag,
+          'wallet sync after funding failed',
+          e,
+          stackTrace: st,
+        );
+      }),
+    );
   }
 }

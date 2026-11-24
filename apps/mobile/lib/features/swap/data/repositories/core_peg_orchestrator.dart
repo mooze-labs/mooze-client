@@ -4,7 +4,9 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import 'package:mooze_mobile/features/wallet/domain/repositories/swap_audit_repository.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 import '../../domain/entities/peg.dart';
@@ -137,8 +139,11 @@ class CorePegOrchestrator implements PegOrchestrator {
           'payoutAddress': order.payoutAddress,
         },
       );
-    } catch (_) {
-      // History annotation is never worth failing a peg over.
+    } catch (e, st) {
+      // History annotation is never worth failing a peg over: the peg is
+      // executed, and the core keeps the order.
+      AppLoggerService().caught('PegOrchestrator', 'peg audit not recorded', e,
+          stackTrace: st);
     }
   }
 

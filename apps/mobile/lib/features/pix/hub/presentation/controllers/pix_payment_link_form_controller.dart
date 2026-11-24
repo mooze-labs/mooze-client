@@ -4,7 +4,9 @@ import 'package:mooze_mobile/features/pix/hub/data/datasources/pix_payment_link_
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_hub_failure.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_payment_link.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_payment_link_repository.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:uuid/uuid.dart';
 
 /// State of the payment-link form.
@@ -103,7 +105,16 @@ class PixPaymentLinkFormController
     if (reference.isNotEmpty) {
       try {
         await _references.save(link.id, reference);
-      } catch (_) {}
+      } catch (e, st) {
+        // Only the user's own label of the link: the link and its payments
+        // are the server's, and the list shows it without the label.
+        AppLoggerService().caught(
+          'PixPaymentLinkForm',
+          'link reference not saved',
+          e,
+          stackTrace: st,
+        );
+      }
     }
     final named = link.withReference(reference);
     if (mounted) state = PixPaymentLinkFormState(created: named);

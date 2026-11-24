@@ -4,7 +4,9 @@ import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import 'fiat_price_provider.dart';
 import 'transaction_provider.dart';
@@ -243,7 +245,14 @@ class AssetPriceHistoryNotifier extends StateNotifier<AssetPriceHistoryState> {
         isLoading: false,
         lastUpdated: DateTime.now(),
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The charts keep the histories they had.
+      AppLoggerService().caught(
+        'CachedData',
+        'price histories not refreshed',
+        e,
+        stackTrace: st,
+      );
       if (!mounted) return;
       state = state.copyWith(isLoading: false);
     }
@@ -587,7 +596,14 @@ class BalanceNotifier extends StateNotifier<BalanceState> {
         isLoading: false,
         lastUpdated: DateTime.now(),
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The balances shown stay the last ones read, never zero.
+      AppLoggerService().caught(
+        'CachedData',
+        'balances not refreshed',
+        e,
+        stackTrace: st,
+      );
       if (!mounted) return;
       state = state.copyWith(isLoading: false);
     }

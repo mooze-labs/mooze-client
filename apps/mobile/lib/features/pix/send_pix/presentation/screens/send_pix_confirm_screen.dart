@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/loading_overlay_widget.dart';
 import 'package:mooze_mobile/features/pix/send_pix/presentation/providers/providers.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
@@ -127,7 +129,15 @@ class _SendPixConfirmScreenState extends ConsumerState<SendPixConfirmScreen>
           });
         },
       );
-    } catch (e) {
+    } catch (e, st) {
+      // The user sees a generic error; the detail stays in the log.
+      AppLoggerService().caught(
+        'SendPixConfirm',
+        'payment confirmation threw',
+        e,
+        stackTrace: st,
+        level: LogLevel.error,
+      );
       await minAnimationTime;
       if (mounted) {
         setState(() => _isLoading = false);

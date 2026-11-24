@@ -7,8 +7,11 @@ import 'package:mooze_mobile/features/merchant/presentation/providers/usecase_pr
 import 'package:mooze_mobile/features/wallet/data/models/transaction_status_event.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/transaction_confirmed_screen.dart';
 import 'package:mooze_mobile/routes.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
+import 'package:mooze_mobile/shared/utils/result.dart';
 
 /// V2 tree-wide listener. Subscribes to [transactionNotifierProvider]
 /// once the app reaches `AppPhase.ready`, then shows the
@@ -68,8 +71,15 @@ class _TransactionStatusListenerState
         return;
       }
       _subscription = notifier.notifications.listen(_onEvent);
-    } catch (e) {
-      debugPrint('[TransactionStatusListener] notifier wire failed: $e');
+    } catch (e, st) {
+      // No confirmation modal shows this session; the wallet history still
+      // lists the transactions.
+      AppLoggerService().caught(
+        'TransactionStatusListener',
+        'transaction notifier not wired',
+        e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -109,31 +119,20 @@ class _TransactionStatusListenerState
           amount: event.amount,
           transactionId: event.transactionId,
         );
-      } catch (e) {
-        debugPrint('Error showing confirmation screen: $e');
+      } catch (e, st) {
+        // Only the celebration: the history lists the transaction.
+        AppLoggerService().caught(
+          'TransactionStatusListener',
+          'confirmation screen not shown',
+          e,
+          stackTrace: st,
+        );
       }
     });
   }
 
-  Future<bool> _isMerchantModeActive() async {
-    try {
-      final usecase = ref.read(checkMerchantModeUseCaseProvider);
-      final result = await usecase();
-      // The `Result` wrapper used here is Success<bool>/Failure<bool>.
-      // Defensive: if the call throws or returns failure, treat as
-      // "not merchant" and let the modal show — matches prior
-      // behaviour where merchant gating did not exist at all.
-      try {
-        // ignore: avoid_dynamic_calls
-        final dynamic dyn = result;
-        if (dyn is bool) return dyn;
-        if (dyn.data is bool) return dyn.data as bool;
-      } catch (_) {}
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> _isMerchantModeActive() =>
+      isMerchantModeActive(() => ref.read(checkMerchantModeUseCaseProvider)());
 
   @override
   void dispose() {
@@ -161,3 +160,25 @@ class _TransactionStatusListenerState
 /// does not know it: no popup then.
 Asset? confirmedAssetOf(TransactionStatusEvent event) =>
     Asset.tryFromId(event.assetId);
+
+/// Whether merchant mode is on, from [check]. A check that fails reads as
+/// off, as before merchant mode existed: the confirmation shows. Only that
+/// modal depends on it, and the failure is logged.
+@visibleForTesting
+Future<bool> isMerchantModeActive(Future<Result<bool>> Function() check) async {
+  const tag = 'TransactionStatusListener';
+  try {
+    final result = await check();
+    if (result is Success<bool>) return result.data;
+    final reason = result is Failure<bool> ? result.message : '$result';
+    AppLoggerService().caught(tag, 'merchant mode unreadable', reason);
+  } catch (e, st) {
+    AppLoggerService().caught(
+      tag,
+      'merchant mode check threw',
+      e,
+      stackTrace: st,
+    );
+  }
+  return false;
+}

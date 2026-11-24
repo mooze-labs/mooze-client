@@ -1,5 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../services/app_logger_service.dart';
+import '../../logging/caught_error_log.dart';
 import '../models/cached_price_history.dart';
 
 /// Keeps price histories in shared preferences, so they survive an app
@@ -45,7 +48,15 @@ class PriceHistoryCacheService {
             continue;
           }
           histories[storageKey.substring(_keyPrefix.length)] = history;
-        } catch (_) {
+        } catch (e, st) {
+          // A chart history that cannot be read is dropped and loads again.
+          AppLoggerService().caught(
+            'PriceHistoryCache',
+            'unreadable history dropped',
+            e,
+            stackTrace: st,
+            level: LogLevel.debug,
+          );
           await sharedPreferences.remove(storageKey);
         }
       }

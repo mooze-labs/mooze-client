@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+
+import '../../support/log_capture.dart';
 
 void main() {
   group('LiquidSpendCoordinator', () {
@@ -70,6 +73,23 @@ void main() {
       );
 
       expect(result, 'txid-abc');
+    });
+
+    test('a resync failure is logged', () async {
+      final logs = LogCapture();
+
+      await LiquidSpendCoordinator().protect(
+        'peg-out',
+        () async => 'txid-abc',
+        afterSpend: () async => throw StateError('electrum down'),
+      );
+
+      final [entry] = await logs.of(
+        'LiquidSpendCoordinator',
+        level: LogLevel.warning,
+      );
+      expect(entry.message, 'after-spend step of peg-out failed');
+      expect(entry.error, contains('electrum down'));
     });
 
     test('releases the lock after a failing section', () async {
