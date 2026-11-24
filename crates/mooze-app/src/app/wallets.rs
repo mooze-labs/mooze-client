@@ -5,6 +5,10 @@
 //! first, so a missing wallet reports `InvalidState` before any credential
 //! error.
 
+use std::future::Future;
+
+use futures::future::{select, Either};
+use futures::pin_mut;
 use mooze_core::domain::{ChainId, WalletCredentials};
 use mooze_core::store::CredentialStore;
 use mooze_core::wallet::{BitcoinWallet, LiquidWallet};
@@ -13,6 +17,25 @@ use super::{not_connected, App, Inner};
 use crate::convert::send_request;
 use crate::dto::*;
 use crate::{AppError, ErrorCode, Platform, Result};
+
+/// Longest a sync waits, for the wallet and for its server together, when
+/// the host gives no limit. Dart allows a sync as long
+/// (`defaultSyncTimeout`). It also bounds the syncs the Liquid wallet runs
+/// itself, before a build and after a broadcast.
+pub const DEFAULT_SYNC_TIMEOUT_MS: u64 = 60_000;
+
+/// Runs `work` unless `stop` resolves first, then returns `None`.
+async fn unless_stopped<T>(work: impl Future<Output = T>, stop: impl Future<Output = ()>) -> Option<T> {
+    pin_mut!(work, stop);
+    match select(work, stop).await {
+        Either::Left((value, _)) => Some(value),
+        Either::Right(((), _)) => None,
+    }
+}
+
+fn sync_timeout(chain: ChainId, ms: u64) -> AppError {
+    AppError::new(ErrorCode::Timeout, format!("{} sync exceeded {ms} ms waiting for the wallet", chain.as_str()))
+}
 
 /// Mnemonic from the secure store (`mnemonic_mainWallet`).
 pub(crate) async fn load_mnemonic<P: Platform>(inner: &Inner<P>) -> Result<String> {
@@ -103,11 +126,18 @@ impl<P: Platform> App<P> {
         Ok(())
     }
 
-    /// Syncs the Bitcoin wallet.
-    pub async fn bitcoin_sync(&self) -> Result<SyncOutcomeDto> {
-        let mut guard = self.inner.bitcoin.lock().await;
+    /// Syncs the Bitcoin wallet within `timeout_ms` (default
+    /// [`DEFAULT_SYNC_TIMEOUT_MS`]), the wait for a busy wallet included.
+    /// A sync out of time fails with `Timeout`, leaves the wallet as it was
+    /// and frees it, so a send waiting for it goes on.
+    pub async fn bitcoin_sync(&self, timeout_ms: Option<u64>) -> Result<SyncOutcomeDto> {
+        let ms = timeout_ms.unwrap_or(DEFAULT_SYNC_TIMEOUT_MS);
+        let mut stop = self.inner.platform.timer().sleep(ms);
+        let Some(mut guard) = unless_stopped(self.inner.bitcoin.lock(), &mut stop).await else {
+            return Err(sync_timeout(ChainId::Bitcoin, ms));
+        };
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
-        Ok((&w.sync().await?).into())
+        Ok((&w.sync_until(stop).await?).into())
     }
 
     /// Bitcoin balance from local state.
@@ -327,6 +357,9 @@ impl<P: Platform> App<P> {
         if inner.backend.is_electrum() {
             wallet.set_backend(inner.backend.clone(), inner.endpoints.clone())?;
         }
+        // The wallet syncs by itself before a build and after a broadcast,
+        // while a send holds it: a hung server must not hold the send.
+        wallet.set_sync_limit(inner.platform.timer(), DEFAULT_SYNC_TIMEOUT_MS);
         *inner.liquid.lock().await = Some(wallet);
         Ok(())
     }
@@ -337,11 +370,16 @@ impl<P: Platform> App<P> {
         Ok(())
     }
 
-    /// Syncs the Liquid wallet.
-    pub async fn liquid_sync(&self) -> Result<SyncOutcomeDto> {
-        let mut guard = self.inner.liquid.lock().await;
+    /// Syncs the Liquid wallet within `timeout_ms`, as
+    /// [`Self::bitcoin_sync`] does.
+    pub async fn liquid_sync(&self, timeout_ms: Option<u64>) -> Result<SyncOutcomeDto> {
+        let ms = timeout_ms.unwrap_or(DEFAULT_SYNC_TIMEOUT_MS);
+        let mut stop = self.inner.platform.timer().sleep(ms);
+        let Some(mut guard) = unless_stopped(self.inner.liquid.lock(), &mut stop).await else {
+            return Err(sync_timeout(ChainId::Liquid, ms));
+        };
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        Ok((&w.sync().await?).into())
+        Ok((&w.sync_until(stop).await?).into())
     }
 
     /// Liquid balance from local state.
@@ -499,6 +537,41 @@ mod tests {
         let lq = block_on(app.liquid_derived_addresses(KeychainDto::External, 0, 1)).unwrap();
         assert!(lq[0].address.starts_with("lq1"), "{}", lq[0].address);
         assert!(block_on(app.liquid_transactions()).unwrap().is_empty());
+    }
+
+    // A wallet held by a call that does not end, as a hung sync held it
+    // before syncs could stop: a sync gives up within its time, waiting
+    // included, and leaves no place in the queue before a later send.
+    #[test]
+    fn a_sync_stops_waiting_for_a_held_wallet_within_its_time() {
+        use std::future::Future;
+        use std::task::Context;
+
+        let (app, plat) = open_test_app();
+        block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+        for chain in [ChainId::Bitcoin, ChainId::Liquid] {
+            let held = match chain {
+                ChainId::Bitcoin => (Some(block_on(app.inner.bitcoin.lock())), None),
+                _ => (None, Some(block_on(app.inner.liquid.lock()))),
+            };
+            let mut sync: std::pin::Pin<Box<dyn Future<Output = Result<SyncOutcomeDto>>>> = match chain {
+                ChainId::Bitcoin => Box::pin(app.bitcoin_sync(None)),
+                _ => Box::pin(app.liquid_sync(None)),
+            };
+            assert!(sync.as_mut().poll(&mut cx).is_pending());
+            plat.timer.advance(DEFAULT_SYNC_TIMEOUT_MS - 1);
+            assert!(sync.as_mut().poll(&mut cx).is_pending(), "{chain:?} gave up early");
+            plat.timer.advance(1);
+            let err = block_on(sync).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Timeout, "{chain:?}: {err:?}");
+
+            drop(held);
+            // The next caller takes the wallet at once.
+            let mut next = Box::pin(app.wallet_activity());
+            assert!(next.as_mut().poll(&mut cx).is_ready(), "{chain:?}");
+        }
     }
 
     #[test]

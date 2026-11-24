@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/pix/hub/data/datasources/pix_withdrawal_record_store.dart';
@@ -11,6 +12,7 @@ import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal_rec
 import 'package:mooze_mobile/features/pix/hub/domain/repositories/pix_withdrawal_wallet.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/validation/pix_br_code.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/controllers/pix_send_controller.dart';
+import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../shared/fake_core_sync_helpers.dart';
@@ -60,7 +62,10 @@ void main() {
   late int fundedCalls;
   late PixSendController controller;
 
-  PixSendController build({int maxPolls = 60}) {
+  PixSendController build({
+    int maxPolls = 60,
+    BroadcastBackgroundTask? backgroundTask,
+  }) {
     return PixSendController(
       repository: repository,
       wallet: wallet,
@@ -74,6 +79,7 @@ void main() {
         return timer;
       },
       onFunded: () async => fundedCalls++,
+      backgroundTask: backgroundTask,
     );
   }
 
@@ -347,6 +353,51 @@ void main() {
       expect(fundedCalls, 1);
       expect(repository.statusReads.single, ['w-1']);
     });
+
+    for (final (outcome, stored) in [
+      (const PixFundingSent(txid: 'txid-1'), PixFundingStatus.sent),
+      (
+        const PixFundingUncertain(rawMessage: 'timeout'),
+        PixFundingStatus.uncertain,
+      ),
+    ]) {
+      test('on iOS, a background task holds from the broadcast to its '
+          '${stored.name} record', () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const channel = MethodChannel('test/pix_background_task');
+        final events = <String>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'begin') {
+            events.add('begin ${call.arguments}');
+            return 1;
+          }
+          // What the record says when the task ends.
+          events.add('end, ${store.load().single.fundingStatus.name}');
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        controller.dispose();
+        controller = build(
+          backgroundTask: BroadcastBackgroundTask(
+            channel: channel,
+            platform: TargetPlatform.iOS,
+          ),
+        );
+        await quoted();
+        wallet.sendResult = outcome;
+        wallet.onSend = () => events.add('send');
+
+        expect(await controller.confirmAndFund(), isTrue);
+
+        expect(events, [
+          'begin pix:withdrawalFunding',
+          'send',
+          'end, ${stored.name}',
+        ]);
+      });
+    }
 
     test('two taps send one transfer', () async {
       await quoted();
