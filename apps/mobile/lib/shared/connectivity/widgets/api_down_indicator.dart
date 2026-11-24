@@ -14,8 +14,8 @@ final apiDownProvider = StateProvider<bool>((ref) => false);
 
 final apiStatusCodeProvider = StateProvider<int?>((ref) => null);
 
-/// Opens the [ApiDownSheet], which explains that the Mooze API is down and
-/// offers [onRetry].
+/// Opens the [ApiDownSheet], which tells that the Mooze services are down
+/// and offers [onRetry].
 Future<void> showApiDownSheet(BuildContext context, {VoidCallback? onRetry}) {
   return showFloatingGlassSheet<void>(
     context,
@@ -23,8 +23,11 @@ Future<void> showApiDownSheet(BuildContext context, {VoidCallback? onRetry}) {
   );
 }
 
-/// Floating glass sheet that explains that the Mooze API is down: what
-/// stops working while it is down, and when to try again.
+/// Floating glass sheet that tells that the Mooze services are down: what
+/// stops working while they are down, and when to try again.
+///
+/// Its texts are generic: the user is never told that the API or the
+/// server failed.
 ///
 /// The retry button closes the sheet first and then runs [onRetry]. The
 /// close button only closes the sheet.

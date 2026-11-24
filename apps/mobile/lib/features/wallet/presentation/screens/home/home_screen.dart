@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/portfolio_history_sheet.dart';
-import 'package:mooze_mobile/features/wallet_level/presentation/providers/wallet_levels_provider.dart';
-import 'package:mooze_mobile/shared/user/providers/user_data_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/all_assets/all_assets_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/asset_section.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
@@ -17,6 +15,7 @@ import 'package:mooze_mobile/shared/providers/update_provider.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart' hide balanceProvider;
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
 import 'package:mooze_mobile/shared/authentication/widgets/auth_initializer_widget.dart';
 import 'package:mooze_mobile/shared/widgets/background_sync_indicator.dart';
@@ -26,7 +25,6 @@ import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider
 import 'package:mooze_mobile/shared/connectivity/widgets/offline_price_info_overlay.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/status_indicators.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/sync_error_indicator.dart';
-import 'package:mooze_mobile/shared/authentication/providers/ensure_auth_session_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -136,12 +134,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     // Stale-while-revalidate: split the boot loader from the data loader.
-    // Show the 3px top bar only during a true cold boot (`readyAt == null`)
+    // The sync pill of the status island shows only while the wallet opens
+    // (`readyAt == null`), the first time or in a retry of a failed boot,
     // OR while a background sync is actively running. After first ready,
     // re-entering the screen renders cached holdings/transactions
     // immediately because the underlying providers are no longer
     // `.autoDispose` and consumers use `skipLoadingOnRefresh: true`.
-    // A failed boot ends the bar: the balance shows the error instead.
+    // A failed boot ends the pill: the balance shows the error instead.
     final isLoadingData = ref.watch(walletLoadingProvider);
 
     // Payment links opened from outside open the send flow from here.
@@ -257,9 +256,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// Checks the session again and reloads the data, after a failed sync.
   void _retrySync() {
-    ref.invalidate(ensureAuthSessionProvider);
-    ref.invalidate(walletLevelsProvider);
-    ref.invalidate(userDataProvider);
+    recheckSession(ref);
     _refreshData();
   }
 

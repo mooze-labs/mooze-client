@@ -8053,7 +8053,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_levels_api_down_title.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get wallet_levels_api_down_title;
 
   /// No description provided for @wallet_levels_api_down_body.
@@ -8245,19 +8245,19 @@ abstract class AppLocalizations {
   /// No description provided for @api_down_dialog_title.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get api_down_dialog_title;
 
   /// No description provided for @api_down_dialog_body.
   ///
   /// In pt, this message translates to:
-  /// **'A API da Mooze está temporariamente indisponível.'**
+  /// **'Algumas funcionalidades estão temporariamente indisponíveis.'**
   String get api_down_dialog_body;
 
   /// No description provided for @api_down_maintenance_title.
   ///
   /// In pt, this message translates to:
-  /// **'O servidor pode estar em manutenção'**
+  /// **'Enquanto isso'**
   String get api_down_maintenance_title;
 
   /// No description provided for @api_down_warning_list.
@@ -8275,7 +8275,7 @@ abstract class AppLocalizations {
   /// No description provided for @api_down_indicator.
   ///
   /// In pt, this message translates to:
-  /// **'API Indisponível'**
+  /// **'Não foi possível atualizar'**
   String get api_down_indicator;
 
   /// No description provided for @sync_error_indicator.
@@ -8293,13 +8293,13 @@ abstract class AppLocalizations {
   /// No description provided for @sync_error_dialog_body.
   ///
   /// In pt, this message translates to:
-  /// **'Não foi possível sincronizar os serviços Mooze.'**
+  /// **'Não foi possível atualizar. Tente de novo.'**
   String get sync_error_dialog_body;
 
   /// No description provided for @sync_error_warning.
   ///
   /// In pt, this message translates to:
-  /// **'Operação não autorizada'**
+  /// **'Algumas funcionalidades estão temporariamente indisponíveis.'**
   String get sync_error_warning;
 
   /// No description provided for @status_banner_hint.
@@ -8515,7 +8515,7 @@ abstract class AppLocalizations {
   /// No description provided for @referral_api_down_warning.
   ///
   /// In pt, this message translates to:
-  /// **'A API está indisponível. Não é possível aplicar códigos de indicação no momento.'**
+  /// **'Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.'**
   String get referral_api_down_warning;
 
   /// No description provided for @referral_input_unavailable.
@@ -9280,7 +9280,7 @@ abstract class AppLocalizations {
   /// **'Sem {assets}: preço indisponível'**
   String wallet_balance_partial(String assets);
 
-  /// Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.
+  /// Under the wallet total when its data is more than 3 minutes old, also when the balance is hidden. minutes is the whole minutes since the wallet last synced.
   ///
   /// In pt, this message translates to:
   /// **'Atualizado há {minutes} min'**

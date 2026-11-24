@@ -61,8 +61,9 @@ void showSyncErrorSheet(
   );
 }
 
-/// Floating glass sheet that explains a failed sync of the Mooze services
-/// and offers to retry it.
+/// Floating glass sheet that tells that a sync of the Mooze services
+/// failed and offers to retry it. Its texts are generic: the user is never
+/// told that the API or the server failed.
 class SyncErrorSheet extends StatelessWidget {
   const SyncErrorSheet({super.key, this.onRetry, this.debugDetails});
 

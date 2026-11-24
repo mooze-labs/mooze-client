@@ -51,7 +51,7 @@ impl StateKey {
         let secp = Secp256k1::new();
         let mut engine = sha256::Hash::engine();
         engine.input(KEY_TAG);
-        for descriptor in [desc.external.as_str(), desc.internal.as_str()] {
+        for descriptor in [&*desc.external, &*desc.internal] {
             let (public, _) = descriptor
                 .into_wallet_descriptor(&secp, bitcoin_network_kind(network))
                 .map_err(|e| Error::service(crate::domain::ChainId::Bitcoin, e))?;

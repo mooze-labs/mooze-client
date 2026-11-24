@@ -10,6 +10,7 @@ use std::future::Future;
 use futures::future::{select, Either};
 use futures::pin_mut;
 use mooze_core::domain::{ChainId, WalletCredentials};
+use mooze_core::secret::SecretString;
 use mooze_core::store::CredentialStore;
 use mooze_core::wallet::{BitcoinWallet, LiquidWallet};
 
@@ -37,8 +38,8 @@ fn sync_timeout(chain: ChainId, ms: u64) -> AppError {
     AppError::new(ErrorCode::Timeout, format!("{} sync exceeded {ms} ms waiting for the wallet", chain.as_str()))
 }
 
-/// Mnemonic from the secure store (`mnemonic_mainWallet`).
-pub(crate) async fn load_mnemonic<P: Platform>(inner: &Inner<P>) -> Result<String> {
+/// Mnemonic from the secure store (`mnemonic_mainWallet`), zeroed on drop.
+pub(crate) async fn load_mnemonic<P: Platform>(inner: &Inner<P>) -> Result<SecretString> {
     let credentials = CredentialStore::new(inner.platform.secure(), inner.network).load().await?;
     if credentials.is_absent() {
         return Err(AppError::new(ErrorCode::Credential, "no mnemonic in the secure store"));
@@ -106,10 +107,11 @@ impl<P: Platform> App<P> {
 
     // ───────────────────────────── bitcoin
 
-    /// Loads or creates the Bitcoin wallet for `mnemonic`.
+    /// Loads or creates the Bitcoin wallet for `mnemonic`. The string
+    /// becomes the zeroed-on-drop secret as is, without a copy.
     pub async fn bitcoin_connect(&self, mnemonic: String) -> Result<()> {
         let inner = &self.inner;
-        let creds = WalletCredentials { mnemonic, network: inner.network };
+        let creds = WalletCredentials { mnemonic: mnemonic.into(), network: inner.network };
         let mut wallet =
             BitcoinWallet::connect(&creds, inner.platform.kv(), inner.platform.clock(), inner.endpoints.clone())
                 .await?;
@@ -348,10 +350,11 @@ impl<P: Platform> App<P> {
 
     // ───────────────────────────── liquid
 
-    /// Loads or creates the Liquid wallet for `mnemonic`.
+    /// Loads or creates the Liquid wallet for `mnemonic`. The string
+    /// becomes the zeroed-on-drop secret as is, without a copy.
     pub async fn liquid_connect(&self, mnemonic: String) -> Result<()> {
         let inner = &self.inner;
-        let creds = WalletCredentials { mnemonic, network: inner.network };
+        let creds = WalletCredentials { mnemonic: mnemonic.into(), network: inner.network };
         let mut wallet =
             LiquidWallet::connect(&creds, inner.platform.kv(), inner.platform.clock(), inner.endpoints.clone()).await?;
         if inner.backend.is_electrum() {

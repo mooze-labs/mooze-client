@@ -18,7 +18,7 @@ async fn disposable_profile_acceptance() {
     if session.status().await.unwrap().status == "empty" {
         session
             .import_wallet(
-                mooze_core::wallet::mnemonic::generate(false),
+                mooze_core::wallet::mnemonic::generate(false).to_string(),
                 "123456".into(),
             )
             .await

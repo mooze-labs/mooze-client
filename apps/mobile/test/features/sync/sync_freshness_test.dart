@@ -25,19 +25,24 @@ const _m = Duration(minutes: 1);
 const _s = Duration(seconds: 1);
 
 void main() {
-  test('data synced in the last 2 min is fresh', () {
-    final f = _of(_state({ChainId.liquid: _m * 2, ChainId.bitcoin: _s}));
-    expect(f.level, SyncFreshnessLevel.fresh);
-    expect(f.age, _m * 2);
-    expect(f.isBehind, isFalse);
+  test('data synced in the last 3 min is fresh', () {
+    for (final ago in [_m * 2 + _s * 30, _m * 3]) {
+      final f = _of(_state({ChainId.liquid: ago, ChainId.bitcoin: _s}));
+      expect(f.level, SyncFreshnessLevel.fresh, reason: '$ago');
+      expect(f.isBehind, isFalse, reason: '$ago');
+    }
+    expect(
+      _of(_state({ChainId.liquid: _m * 3, ChainId.bitcoin: _s})).age,
+      _m * 3,
+    );
   });
 
-  test('past 2 min it is stale, and tells its age in whole minutes', () {
+  test('past 3 min it is stale, and tells its age in whole minutes', () {
     final f = _of(
-      _state({ChainId.liquid: _m * 2 + _s, ChainId.bitcoin: _s * 10}),
+      _state({ChainId.liquid: _m * 3 + _s, ChainId.bitcoin: _s * 10}),
     );
     expect(f.level, SyncFreshnessLevel.stale);
-    expect(f.age, _m * 2);
+    expect(f.age, _m * 3);
     expect(f.isBehind, isTrue);
   });
 
