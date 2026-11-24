@@ -230,6 +230,23 @@ To reuse built dependencies, give an existing target directory with `--target-di
 Before each cargo run the scripts date every Rust source of their worktree a year ahead: cargo then never takes a build that another worktree made in the same directory, even while the run waited for the build lock, for the code under test.
 `FLUTTER` overrides the Flutter command (default `fvm flutter`).
 
+### Missing-test ledger and money-path coverage
+
+An audit listed 22 tests the app lacked. `tools/test_ledger.json` names, for each one, the test files and test names that now cover it, or marks the entry `"missing"` with the reason.
+
+- `tools/check_test_ledger.sh` fails when a listed file is gone, a listed test is renamed or turned off (`skip:`, `@Skip`, `#[ignore]`), or an entry is still missing.
+  A Dart test is matched by the exact description of its `test(`, `testWidgets(` or `group(` call, and a Rust test by its `#[test] fn` name.
+  When you move or rename a ledger test on purpose, update the ledger in the same change.
+  `--allow-missing` lists the missing entries without failing, for local runs; CI does not pass it.
+  `--self-test` checks the gate on planted cases, then renames each ledger test in a copy and checks that the gate catches it.
+- `tools/money_coverage.sh` runs the `apps/mobile` suite with `flutter test --coverage` and prints the line coverage of `lib/features/wallet`, `lib/features/swap`, `lib/features/pix`, `lib/shared/concurrency`, `lib/shared/formatters` and `lib/shared/prices`, with the total.
+  Under the 80% target it lists the files with the most uncovered lines.
+  The run also loads every library of those directories, so a file that no test imports counts as uncovered instead of dropping out.
+  Coverage is a signal, never a substitute for a counter-proof: the script exits 0 unless you pass `--fail-under`.
+  `--lcov <file>` reads an existing `lcov.info` instead of running the tests. Options after `--` go to `flutter test`, for example `-- --no-pub`.
+
+Both run in the Flutter workflow (`dart.yml`), and the ledger check also in `mooze-core.yml`. In CI, the coverage table goes to the job summary.
+
 ## Security notes
 
 - Never share your mnemonic phrase or PIN with anyone.
