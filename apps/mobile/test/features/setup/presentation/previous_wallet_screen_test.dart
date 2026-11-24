@@ -24,9 +24,12 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_lockout.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/providers/key_store_provider.dart';
 import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
+import 'package:mooze_mobile/shared/key_management/store/key_store.dart';
 import 'package:mooze_mobile/shared/key_management/store/mnemonic_store_impl.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 
@@ -70,6 +73,15 @@ class _FakeLifecycle implements AppLifecycleController {
 
 class _MockSession extends Mock implements SessionManagerService {}
 
+/// A secure storage whose PIN cannot be read.
+class _UnreadablePin extends MemoryKeyStore {
+  _UnreadablePin(super.initial);
+
+  @override
+  TaskEither<String, Option<String>> getKey(String key) =>
+      key == PinService.hashKey ? TaskEither.left('locked') : super.getKey(key);
+}
+
 /// The removal route of the app: the wallet deletion.
 GoRoute get _removingRoute => setupRoutes.whereType<GoRoute>().singleWhere(
   (route) => route.path == '/setup/previous-wallet/removing',
@@ -111,7 +123,11 @@ void main() {
     expect(r.isRight(), isTrue);
   }
 
-  Future<TestApp> open(WidgetTester tester, {bool pending = true}) async {
+  Future<TestApp> open(
+    WidgetTester tester, {
+    bool pending = true,
+    KeyStore? keys,
+  }) async {
     final app = await pumpApp(
       tester,
       home: const PreviousWalletScreen(),
@@ -134,7 +150,7 @@ void main() {
         if (pending) PreviousInstall.walletPendingKey: true,
       },
       overrides: [
-        keyStoreProvider.overrideWithValue(storage),
+        keyStoreProvider.overrideWithValue(keys ?? storage),
         pinKdfProvider.overrideWithValue(kdf),
         biometricServiceProvider.overrideWithValue(
           FakeBiometrics(passcodeDevice),
@@ -164,6 +180,19 @@ void main() {
         find.widgetWithText(PrimaryButton, t.previous_wallet_remove_confirm),
       )
       .isEnabled;
+
+  /// Asks to remove the wallet, types the word and confirms it.
+  Future<void> confirmRemoval(WidgetTester tester, TestApp app) async {
+    await tester.tap(find.text(t.previous_wallet_remove));
+    await app.settle(tester);
+    await tester.enterText(
+      find.byType(TextField),
+      t.previous_wallet_remove_word,
+    );
+    await tester.pump();
+    await tester.tap(find.text(t.previous_wallet_remove_confirm));
+    await app.settle(tester);
+  }
 
   testWidgets('it asks, and opens nothing by itself', (tester) async {
     await givenPin();
@@ -274,23 +303,26 @@ void main() {
     await app.close(tester);
   });
 
-  testWidgets('the typed word hands the wallet deletion its token, and the '
-      'deletion ends at the onboarding', (tester) async {
+  testWidgets('the typed word and the PIN of the wallet hand the deletion '
+      'its token, and the deletion ends at the onboarding', (tester) async {
     await givenPin();
     final app = await open(tester);
 
-    await tester.tap(find.text(t.previous_wallet_remove));
-    await app.settle(tester);
-    await tester.enterText(
-      find.byType(TextField),
-      t.previous_wallet_remove_word,
-    );
-    await tester.pump();
-    await tester.tap(find.text(t.previous_wallet_remove_confirm));
-    await app.settle(tester);
+    await confirmRemoval(tester, app);
+    // The word alone deletes nothing: the PIN of that wallet comes first.
+    expect(find.byType(VerifyPinScreen), findsOneWidget);
+    expect(find.byType(WalletDeletingScreen), findsNothing);
+    expect(app.read(deleteAuthorizationProvider), isNull);
+    expect(lifecycle.deletes, isEmpty);
+
+    await enterPin(tester, _pin);
+    await app.settle(tester, frames: 30);
 
     expect(find.byType(WalletDeletingScreen), findsOneWidget);
+    expect(find.byType(VerifyPinScreen), findsNothing);
     expect(lifecycle.deletes, hasLength(1));
+    // The PIN proved the removal: it opened nothing.
+    expect(auth.status, AuthStatus.locked);
     lifecycle.deletes.single.complete(
       const Right(DeleteWalletResult.complete()),
     );
@@ -304,19 +336,109 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('a wrong PIN removes nothing and counts in the lockout; the '
+      'warning and the typed word stay', (tester) async {
+    await givenPin();
+    final app = await open(tester);
+
+    await confirmRemoval(tester, app);
+    await enterPin(tester, _wrong);
+    await app.settle(tester);
+
+    expect(find.byType(WalletDeletingScreen), findsNothing);
+    expect(lifecycle.deletes, isEmpty);
+    expect(app.read(deleteAuthorizationProvider), isNull);
+    expect(auth.isAuthenticated, isFalse);
+    expect(pending(app), isTrue);
+    expect((await app.read(pinServiceProvider).status()).failures, 1);
+
+    app.router.pop();
+    await app.settle(tester);
+    expect(find.text(t.previous_wallet_remove_warning), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      t.previous_wallet_remove_word,
+    );
+    expect(confirmEnabled(tester), isTrue);
+    await app.close(tester);
+  });
+
+  testWidgets('under the lockout no PIN is checked and nothing is removed; '
+      'the recovery phrase is the way back', (tester) async {
+    await givenPin();
+    storage.keys[PinService.lockoutKey] = const PinLockout(
+      failures: pinHardLockFailures,
+      hardLocked: true,
+    ).encode();
+    final app = await open(tester);
+
+    await confirmRemoval(tester, app);
+    expect(find.text(t.pin_hard_locked), findsOneWidget);
+    expect(find.text(t.pin_recover_action), findsOneWidget);
+    final verifies = kdf.verifies;
+    await enterPin(tester, _pin);
+    await app.settle(tester);
+
+    expect(kdf.verifies, verifies);
+    expect(find.byType(WalletDeletingScreen), findsNothing);
+    expect(lifecycle.deletes, isEmpty);
+    expect(app.read(deleteAuthorizationProvider), isNull);
+    expect(auth.isAuthenticated, isFalse);
+    await app.close(tester);
+  });
+
+  testWidgets('a wallet whose setup never set a PIN is removed on the typed '
+      'word alone', (tester) async {
+    final app = await open(tester);
+
+    await confirmRemoval(tester, app);
+
+    expect(find.byType(VerifyPinScreen), findsNothing);
+    expect(find.byType(WalletDeletingScreen), findsOneWidget);
+    expect(lifecycle.deletes, hasLength(1));
+    await app.close(tester);
+  });
+
+  testWidgets('a PIN the storage cannot read removes nothing', (tester) async {
+    await givenPin();
+    final app = await open(tester, keys: _UnreadablePin(storage.keys));
+
+    await confirmRemoval(tester, app);
+
+    expect(find.text(t.error_authentication_failed), findsOneWidget);
+    expect(find.byType(VerifyPinScreen), findsNothing);
+    expect(find.byType(WalletDeletingScreen), findsNothing);
+    expect(app.read(deleteAuthorizationProvider), isNull);
+    expect(lifecycle.deletes, isEmpty);
+    await app.close(tester);
+  });
+
+  testWidgets('a removal confirmed without the PIN removes nothing', (
+    tester,
+  ) async {
+    await givenPin();
+    final app = await open(tester);
+
+    await confirmRemoval(tester, app);
+    // As the PIN screen would without a stored PIN, which proves nothing.
+    tester
+        .widget<VerifyPinScreen>(find.byType(VerifyPinScreen))
+        .onPinConfirmed();
+    await app.settle(tester);
+
+    expect(find.byType(WalletDeletingScreen), findsNothing);
+    expect(app.read(deleteAuthorizationProvider), isNull);
+    expect(lifecycle.deletes, isEmpty);
+    await app.close(tester);
+  });
+
   testWidgets('a failed deletion goes back to the question', (tester) async {
     await givenPin();
     final app = await open(tester);
 
-    await tester.tap(find.text(t.previous_wallet_remove));
-    await app.settle(tester);
-    await tester.enterText(
-      find.byType(TextField),
-      t.previous_wallet_remove_word,
-    );
-    await tester.pump();
-    await tester.tap(find.text(t.previous_wallet_remove_confirm));
-    await app.settle(tester);
+    await confirmRemoval(tester, app);
+    await enterPin(tester, _pin);
+    await app.settle(tester, frames: 30);
     lifecycle.deletes.single.complete(
       const Left(CredentialFailure('delete failed')),
     );
@@ -325,26 +447,20 @@ void main() {
     await tester.tap(find.text(t.common_back));
     await app.settle(tester);
     expect(find.byType(PreviousWalletScreen), findsOneWidget);
+    expect(find.byType(VerifyPinScreen), findsNothing);
     expect(pending(app), isTrue);
+    expect(auth.status, AuthStatus.locked);
     await app.close(tester);
   });
 
-  testWidgets('without a pending question, the word issues no token', (
-    tester,
-  ) async {
+  testWidgets('without a pending question, the word asks no PIN and issues '
+      'no token', (tester) async {
     await givenPin();
     final app = await open(tester, pending: false);
 
-    await tester.tap(find.text(t.previous_wallet_remove));
-    await app.settle(tester);
-    await tester.enterText(
-      find.byType(TextField),
-      t.previous_wallet_remove_word,
-    );
-    await tester.pump();
-    await tester.tap(find.text(t.previous_wallet_remove_confirm));
-    await app.settle(tester);
+    await confirmRemoval(tester, app);
 
+    expect(find.byType(VerifyPinScreen), findsNothing);
     expect(find.byType(WalletDeletingScreen), findsNothing);
     expect(app.read(deleteAuthorizationProvider), isNull);
     expect(lifecycle.deletes, isEmpty);

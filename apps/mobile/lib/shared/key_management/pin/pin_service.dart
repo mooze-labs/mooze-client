@@ -87,6 +87,10 @@ class PinService {
     return stored.getOrElse((_) => false);
   }
 
+  /// Whether a PIN is stored, or why the storage could not tell. For a
+  /// check that must not be skipped: [hasPin] counts a read error as none.
+  TaskEither<String, bool> pinStored() => _pinExists();
+
   TaskEither<String, bool> _pinExists() => _keys
       .getKey(hashKey)
       .flatMap(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart' show Left, Right;
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
@@ -17,7 +18,11 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// user chooses:
 /// - use it: the PIN of that wallet, through `PinService` and its lockout;
 /// - remove it: a warning that funds without a backup are lost, a typed
-///   confirmation word, then the full wallet deletion.
+///   confirmation word, the PIN of that wallet in the same way when it has
+///   one, then the full wallet deletion.
+///
+/// A forgotten PIN is lifted with the recovery phrase, from the PIN
+/// screen's hard lock; there is no other way around it.
 class PreviousWalletScreen extends ConsumerStatefulWidget {
   const PreviousWalletScreen({super.key});
 
@@ -34,6 +39,9 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
 
   /// The PIN check is being prepared.
   bool _opening = false;
+
+  /// The removal looks for the PIN of the wallet.
+  bool _confirming = false;
 
   @override
   void dispose() {
@@ -87,15 +95,58 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
     setState(() => _removing = false);
   }
 
-  /// Hands the deletion its token. It is issued only while the choice is
-  /// pending: it deletes the wallet without its PIN.
-  void _remove() {
-    if (!_wordTyped(AppLocalizations.of(context))) return;
+  /// The typed word, then the PIN of the wallet when it has one. A wallet
+  /// whose setup never set a PIN is removed on the word alone.
+  Future<void> _remove() async {
+    final t = AppLocalizations.of(context);
+    if (_confirming || !_wordTyped(t)) return;
+    if (!ref.read(previousInstallProvider).walletPending) return;
+    setState(() => _confirming = true);
+    final pin = await ref.read(pinServiceProvider).pinStored().run();
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    switch (pin) {
+      case Left():
+        // Not knowing is not "no PIN": nothing is removed without it.
+        AppSnackBar.error(context, t.error_authentication_failed);
+      case Right(value: false):
+        _handOverRemoval(replacingPinScreen: false);
+      case Right(value: true):
+        final auth = ref.read(appAuthStateProvider);
+        context.push(
+          '/setup/pin/verify',
+          extra: VerifyPinArgs(
+            forceAuth: true,
+            onPinConfirmed: () => _removalConfirmed(auth),
+          ),
+        );
+    }
+  }
+
+  /// The PIN screen is done. Only a confirmed PIN authenticated the
+  /// process. That PIN proved the removal and opens nothing: the process
+  /// is locked again, as the route of the deletion requires.
+  void _removalConfirmed(AppAuthState auth) {
+    if (!auth.isAuthenticated) return;
+    auth.lock();
+    if (!mounted) return;
+    _handOverRemoval(replacingPinScreen: true);
+  }
+
+  /// Hands the deletion its token, issued only while the choice is
+  /// pending. The deletion takes the place of the PIN screen, if any, so
+  /// a failed one comes back here.
+  void _handOverRemoval({required bool replacingPinScreen}) {
     if (!ref.read(previousInstallProvider).walletPending) return;
     final authorization = ref
         .read(deleteAuthorizationProvider.notifier)
         .issue();
-    context.push('/setup/previous-wallet/removing', extra: authorization);
+    const removing = '/setup/previous-wallet/removing';
+    if (replacingPinScreen) {
+      context.pushReplacement(removing, extra: authorization);
+    } else {
+      context.push(removing, extra: authorization);
+    }
   }
 
   @override
@@ -213,7 +264,8 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
         PrimaryButton(
           text: t.previous_wallet_remove_confirm,
           onPressed: _remove,
-          isEnabled: _wordTyped(t),
+          isEnabled: _wordTyped(t) && !_confirming,
+          isLoading: _confirming,
           color: context.colors.errorColor,
         ),
         const SizedBox(height: 4),
