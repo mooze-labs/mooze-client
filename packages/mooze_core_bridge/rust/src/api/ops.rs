@@ -11,10 +11,21 @@ impl MoozeCore {
         delegate!(self.ops_list())
     }
 
-    /// The oldest operation that blocks new spends from `wallet`. While one
-    /// exists, the host must not start another send, swap or peg from it.
-    pub async fn ops_blocking(&self, wallet: ChainDto) -> Result<Option<OutgoingOperationDto>, CoreError> {
-        delegate!(self.ops_blocking(wallet))
+    /// The oldest operation that blocks a new `kind` spend from `wallet`.
+    /// While one exists, the host must not start another spend of that
+    /// kind from it. Other kinds go on: they never spend its coins.
+    pub async fn ops_blocking(
+        &self,
+        wallet: ChainDto,
+        kind: SpendKindDto,
+    ) -> Result<Option<OutgoingOperationDto>, CoreError> {
+        delegate!(self.ops_blocking(wallet, kind))
+    }
+
+    /// How many journal records do not decode. They stop no spend: the
+    /// host tells the user and leads to support.
+    pub async fn ops_unreadable_count(&self) -> Result<u32, CoreError> {
+        delegate!(self.ops_unreadable_count())
     }
 
     /// Call after each successful sync of `wallet`.

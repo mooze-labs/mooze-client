@@ -220,6 +220,12 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required bool drain,
   });
 
+  /// [`Self::liquid_confirm_send`] for the DePix deposit of a Pix
+  /// withdrawal: the journal records it as one, apart from a payment.
+  Future<BroadcastResultDto> liquidConfirmPixWithdrawal({
+    required String draftId,
+  });
+
   /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
   /// built, with the stored mnemonic. Fails as
   /// [`Self::bitcoin_confirm_send`] does.
@@ -287,9 +293,13 @@ abstract class MoozeCore implements RustOpaqueInterface {
   static Future<MoozeCore> open({required CoreConfig config}) =>
       MoozeCoreLib.instance.api.crateApiCoreMoozeCoreOpen(config: config);
 
-  /// The oldest operation that blocks new spends from `wallet`. While one
-  /// exists, the host must not start another send, swap or peg from it.
-  Future<OutgoingOperationDto?> opsBlocking({required ChainDto wallet});
+  /// The oldest operation that blocks a new `kind` spend from `wallet`.
+  /// While one exists, the host must not start another spend of that
+  /// kind from it. Other kinds go on: they never spend its coins.
+  Future<OutgoingOperationDto?> opsBlocking({
+    required ChainDto wallet,
+    required SpendKindDto kind,
+  });
 
   /// Settles the open operations of `wallet` that the evidence proves:
   /// the txid in the wallet or a backend, an input spent elsewhere, or
@@ -306,6 +316,10 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Call after each successful sync of `wallet`.
   Future<void> opsRecordSync({required ChainDto wallet});
+
+  /// How many journal records do not decode. They stop no spend: the
+  /// host tells the user and leads to support.
+  Future<int> opsUnreadableCount();
 
   /// Creates a peg order, stores it under `wallet_id`, funds it from the
   /// wallet and starts tracking it. `external_payout_address` is allowed

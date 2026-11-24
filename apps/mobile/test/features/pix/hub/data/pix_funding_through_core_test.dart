@@ -31,7 +31,7 @@ void main() {
 
   /// The drafts the core signed, by id.
   List<String> confirmed() => [
-    for (final c in wallet.core.callsTo(#liquidConfirmSend))
+    for (final c in wallet.core.callsTo(#liquidConfirmPixWithdrawal))
       c.arg<String>('draftId'),
   ];
 
@@ -73,7 +73,7 @@ void main() {
       );
     });
     core.returns(
-      #liquidConfirmSend,
+      #liquidConfirmPixWithdrawal,
       broadcastDto(
         txid: 'pix-tx',
         destination: 'lq1qqdepositw-1',
@@ -122,7 +122,11 @@ void main() {
 
   test('a draft the core no longer signs as reviewed sends nothing, and the '
       'review shows a new draft and its fee', () async {
-    wallet.core.fails(#liquidConfirmSend, CoreErrorKind.draftStale, once: true);
+    wallet.core.fails(
+      #liquidConfirmPixWithdrawal,
+      CoreErrorKind.draftStale,
+      once: true,
+    );
     expect(await controller.requestQuote(), isTrue);
 
     expect(await controller.confirmAndFund(), isFalse);
@@ -140,7 +144,7 @@ void main() {
 
   test('an unknown broadcast is never confirmed again', () async {
     wallet.core.fails(
-      #liquidConfirmSend,
+      #liquidConfirmPixWithdrawal,
       CoreErrorKind.submissionUnknown,
       once: true,
     );

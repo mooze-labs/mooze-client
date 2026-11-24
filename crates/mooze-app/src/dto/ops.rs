@@ -31,6 +31,44 @@ impl From<o::OperationKind> for OperationKindDto {
     }
 }
 
+/// A kind of new spend. While the outcome of an operation is unknown, the
+/// host must not start another one of the same kind from the same wallet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub enum SpendKindDto {
+    /// A send of any asset, and a fee bump, which replaces a send.
+    Send,
+    /// The DePix deposit of a Pix withdrawal.
+    PixWithdrawal,
+    Swap,
+    PegIn,
+    PegOut,
+}
+
+impl From<o::SpendKind> for SpendKindDto {
+    fn from(k: o::SpendKind) -> Self {
+        match k {
+            o::SpendKind::Send => Self::Send,
+            o::SpendKind::PixWithdrawal => Self::PixWithdrawal,
+            o::SpendKind::Swap => Self::Swap,
+            o::SpendKind::PegIn => Self::PegIn,
+            o::SpendKind::PegOut => Self::PegOut,
+        }
+    }
+}
+
+impl From<SpendKindDto> for o::SpendKind {
+    fn from(k: SpendKindDto) -> Self {
+        match k {
+            SpendKindDto::Send => Self::Send,
+            SpendKindDto::PixWithdrawal => Self::PixWithdrawal,
+            SpendKindDto::Swap => Self::Swap,
+            SpendKindDto::PegIn => Self::PegIn,
+            SpendKindDto::PegOut => Self::PegOut,
+        }
+    }
+}
+
 /// Where an operation stands. See `mooze_core::store::operations`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
@@ -74,8 +112,9 @@ pub struct OutgoingOperationDto {
     /// The wallet whose coins it spends.
     pub wallet: ChainDto,
     pub state: OperationStateDto,
-    /// While true, no new operation may spend from [`Self::wallet`].
-    pub blocks_wallet: bool,
+    /// The kinds of new spend from [`Self::wallet`] it blocks while its
+    /// outcome is unknown. Empty once the outcome is known.
+    pub blocks: Vec<SpendKindDto>,
     pub created_at_ms: u64,
     pub destination: String,
     pub asset_id: Option<String>,
@@ -95,7 +134,7 @@ impl From<&o::OutgoingOperation> for OutgoingOperationDto {
             kind: op.kind.into(),
             wallet: op.kind.wallet().into(),
             state: op.state.into(),
-            blocks_wallet: op.state.blocks_wallet(),
+            blocks: op.blocks().iter().copied().map(Into::into).collect(),
             created_at_ms: op.created_at_ms,
             destination: op.summary.destination.clone(),
             asset_id: op.summary.asset_id.clone(),

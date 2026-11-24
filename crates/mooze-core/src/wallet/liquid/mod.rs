@@ -36,7 +36,7 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore, Timer};
-use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary};
+use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary, SendPurpose};
 use crate::wallet::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use crate::wallet::backend::{ElectrumConfig, LiquidElectrum};
@@ -537,11 +537,14 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         Ok(r)
     }
 
-    /// Unblinded UTXOs.
-    pub fn utxos(&self) -> Result<Vec<LiquidUtxo>> {
+    /// Unblinded UTXOs a new operation of any kind may spend: none of a
+    /// send, swap or peg-out that may be on the network.
+    pub async fn utxos(&self) -> Result<Vec<LiquidUtxo>> {
+        let reserved = self.reserved_outpoints().await?;
         let utxos = self.wollet.utxos().map_err(|e| svc(format!("lwk getUtxos failed: {e}")))?;
         Ok(utxos
             .into_iter()
+            .filter(|u| !reserved.contains(&u.outpoint))
             .map(|u| LiquidUtxo {
                 txid: u.outpoint.txid.to_string(),
                 vout: u.outpoint.vout,
@@ -829,9 +832,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         Ok(PartiallySignedTransaction::from_tx(tx).to_string())
     }
 
-    /// Signs `pset` and writes it to the operation journal as a `kind`
-    /// operation in the `signed` state, before anything goes out. A
-    /// `peg_order_id` ties the record to its peg order.
+    /// Signs `pset` and writes it to the operation journal as `spend`, in
+    /// the `signed` state, before anything goes out.
     ///
     /// The coins it spends stay reserved from here on: hand the result to
     /// [`Self::submit_journaled`], or to [`Self::abandon_journaled`] if it
@@ -841,19 +843,21 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         &mut self,
         pset: &str,
         mnemonic: &str,
-        kind: OperationKind,
+        spend: LiquidSpend<'_>,
         summary: OperationSummary,
-        peg_order_id: Option<&str>,
     ) -> Result<SignedLiquidSend> {
         if mnemonic.is_empty() {
             return Err(svc("mnemonic not available"));
         }
         let amount_sat = summary.amount_sat;
         let fee_sat = summary.fee_sat;
-        let op = self.ops().begin(kind, summary).await?;
-        if let Some(order_id) = peg_order_id {
-            self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
-        }
+        let op = match spend {
+            LiquidSpend::Send(purpose) => self.ops().begin_liquid_send(purpose, summary).await?,
+            LiquidSpend::PegOut { order_id } => {
+                let op = self.ops().begin(OperationKind::PegOut, summary).await?;
+                self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?
+            }
+        };
         let signed = self.sign_pset(pset, mnemonic).and_then(|signed| {
             PartiallySignedTransaction::from_str(signed.trim())
                 .map_err(|e| e.to_string())
@@ -878,19 +882,45 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
 
     /// Signs and journals the peg-out funding of order `order_id`: the
     /// quoted transaction itself, never built again.
+    ///
+    /// Refused with [`Error::DraftStale`], before anything is signed or
+    /// journaled, when it spends a coin the wallet can no longer spend: a
+    /// send, swap or Pix withdrawal may have taken it since the quote.
     pub async fn sign_peg_funding(
         &mut self,
         draft: &LiquidSendDraft,
         mnemonic: &str,
         order_id: &str,
     ) -> Result<SignedLiquidSend> {
+        let pset = PartiallySignedTransaction::from_str(&draft.pset).map_err(svc)?;
+        self.check_coins_available(&pset).await?;
         let summary = OperationSummary {
             destination: draft.destination.clone(),
             asset_id: Some(self.policy_asset().to_owned()),
             amount_sat: draft.amount_sat,
             fee_sat: draft.fee_sat,
         };
-        self.sign_journaled(&draft.pset, mnemonic, OperationKind::PegOut, summary, Some(order_id)).await
+        self.sign_journaled(&draft.pset, mnemonic, LiquidSpend::PegOut { order_id }, summary).await
+    }
+
+    /// Refuses with [`Error::DraftStale`] a transaction that spends a coin
+    /// the wallet can no longer spend: spent by another transaction, or
+    /// reserved by an operation that may be on the network.
+    async fn check_coins_available(&self, pset: &PartiallySignedTransaction) -> Result<()> {
+        let reserved = self.reserved_outpoints().await?;
+        let unspent: HashSet<OutPoint> = self
+            .wollet
+            .utxos()
+            .map_err(|e| svc(format!("lwk utxos failed: {}", describe(&e))))?
+            .into_iter()
+            .map(|u| u.outpoint)
+            .collect();
+        for coin in pset_inputs(pset) {
+            if reserved.contains(&coin) || !unspent.contains(&coin) {
+                return Err(stale(format!("coin {} is no longer available", outpoint_text(&coin))));
+            }
+        }
+        Ok(())
     }
 
     /// Broadcasts a send signed by [`Self::sign_journaled`]:
@@ -1000,7 +1030,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             amount_sat: send.amount_sat,
             fee_sat: send.fee_sat,
         };
-        let signed = self.sign_journaled(&send.pset, mnemonic, OperationKind::LiquidSend, summary, None).await?;
+        let signed =
+            self.sign_journaled(&send.pset, mnemonic, LiquidSpend::Send(SendPurpose::Payment), summary).await?;
         let txid = self.submit_journaled(signed).await?;
         Ok(self.record_outgoing(txid, request, &send.asset_id, send.amount_sat, send.fee_sat))
     }
@@ -1040,7 +1071,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     }
 
     /// Signs, journals and broadcasts the draft `draft_id` as it was
-    /// reviewed. The caller passes the mnemonic per call.
+    /// reviewed, as a send that pays for `purpose`. The caller passes the
+    /// mnemonic per call.
     ///
     /// Refused with [`Error::DraftStale`], before anything is signed or
     /// journaled, when the draft is unknown (another wallet, an earlier
@@ -1048,22 +1080,15 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// spent by another transaction, or reserved by a send, swap or peg-out
     /// that may be on the network. A draft is taken once, whatever the
     /// outcome. The broadcast answers as [`Self::submit_journaled`] says.
-    pub async fn send_draft(&mut self, draft_id: &str, mnemonic: &str) -> Result<BroadcastResult> {
+    pub async fn send_draft(
+        &mut self,
+        draft_id: &str,
+        mnemonic: &str,
+        purpose: SendPurpose,
+    ) -> Result<BroadcastResult> {
         let draft = self.drafts.take(draft_id, self.clock.now_ms())?;
         let pset = PartiallySignedTransaction::from_str(&draft.pset).map_err(svc)?;
-        let reserved = self.reserved_outpoints().await?;
-        let unspent: HashSet<OutPoint> = self
-            .wollet
-            .utxos()
-            .map_err(|e| svc(format!("lwk utxos failed: {}", describe(&e))))?
-            .into_iter()
-            .map(|u| u.outpoint)
-            .collect();
-        for coin in pset_inputs(&pset) {
-            if reserved.contains(&coin) || !unspent.contains(&coin) {
-                return Err(stale(format!("coin {} is no longer available", outpoint_text(&coin))));
-            }
-        }
+        self.check_coins_available(&pset).await?;
         // The PSET signed below is the reviewed one; nothing rebuilds it.
         let fee = self.pset_fee(&pset).map_err(|e| svc(describe(&e)))?;
         if fee > draft.fee_sat {
@@ -1079,7 +1104,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             amount_sat: draft.amount_sat,
             fee_sat: draft.fee_sat,
         };
-        let signed = self.sign_journaled(&draft.pset, mnemonic, OperationKind::LiquidSend, summary, None).await?;
+        let signed = self.sign_journaled(&draft.pset, mnemonic, LiquidSpend::Send(purpose), summary).await?;
         let txid = self.submit_journaled(signed).await?;
         Ok(self.record_outgoing(txid, &draft.request, &draft.asset_id, draft.amount_sat, draft.fee_sat))
     }
@@ -1122,6 +1147,15 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     pub fn has_transaction(&self, txid: &str) -> bool {
         Txid::from_str(txid).ok().and_then(|t| self.wollet.transaction(&t).ok().flatten()).is_some()
     }
+}
+
+/// What [`LiquidWallet::sign_journaled`] journals a transaction as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiquidSpend<'a> {
+    /// A send, and what it pays for.
+    Send(SendPurpose),
+    /// The deposit of peg-out order `order_id`.
+    PegOut { order_id: &'a str },
 }
 
 /// A transaction signed and journaled by [`LiquidWallet::sign_journaled`],
@@ -1317,7 +1351,7 @@ mod tests {
         use futures::FutureExt;
 
         use super::*;
-        use crate::store::operations::{At, OperationJournal, OperationState};
+        use crate::store::operations::{At, OperationJournal, OperationState, SpendKind};
         use crate::testing::net::{Broadcast, FakeElectrum, HeldCall};
         use crate::testing::{ManualTimer, ThreadSpawner};
 
@@ -1423,7 +1457,7 @@ mod tests {
             assert_eq!(op.state, OperationState::Unknown);
             assert!(s.electrum.knows(op.txid.as_deref().unwrap()), "it did reach the network");
             assert!(op.raw_signed_tx.is_some());
-            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_some());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid, SpendKind::Send)).unwrap().is_some());
 
             // The only coin is reserved: nothing can be built from it.
             assert!(block_on(s.w.build_send(&req)).is_err());
@@ -1541,7 +1575,7 @@ mod tests {
 
             assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
             assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::Rejected);
-            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid, SpendKind::Send)).unwrap().is_none());
         }
 
         // The funding of a peg-out is the quoted transaction, journaled as a
@@ -1562,7 +1596,7 @@ mod tests {
             assert_eq!((op.kind, op.state), (OperationKind::PegOut, OperationState::Signed));
             assert_eq!(op.peg_order_id.as_deref(), Some("order-7"));
             assert_eq!(op.txid.as_deref(), Some(signed.txid.as_str()));
-            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_some());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid, SpendKind::PegOut)).unwrap().is_some());
 
             let txid = signed.txid.clone();
             let err = block_on(s.w.submit_journaled(signed)).unwrap_err();
@@ -1585,9 +1619,118 @@ mod tests {
             block_on(s.w.abandon_journaled(signed, "store down")).unwrap();
 
             assert_eq!(block_on(journal(&s.kv).list()).unwrap()[0].state, OperationState::FailedBeforeSubmit);
-            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid)).unwrap().is_none());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Liquid, SpendKind::PegOut)).unwrap().is_none());
             assert!(block_on(s.w.build_send(&request(&s.w))).is_ok());
             assert!(s.electrum.broadcasts().is_empty());
+        }
+
+        fn outpoints(utxos: &[LiquidUtxo]) -> Vec<String> {
+            utxos.iter().map(|u| format!("{}:{}", u.txid, u.vout)).collect()
+        }
+
+        // A send with an unknown outcome blocks new sends only. A swap and
+        // a peg-out go on, and neither touches its coin: a swap is offered
+        // only the coin that arrived since, and the peg-out spends that one.
+        #[test]
+        fn an_unknown_send_blocks_sends_only_and_its_coin_stays_out_of_a_swap_and_a_peg_out() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap_err();
+            let sent = sent_inputs(&s.electrum, 0);
+            let fresh = outpoint_text(&deposit(&mut s.w, 1)[0]);
+
+            let gate = |kind| block_on(journal(&s.kv).blocking(ChainId::Liquid, kind)).unwrap();
+            assert!(gate(SpendKind::Send).is_some());
+            for kind in [SpendKind::Swap, SpendKind::PegOut, SpendKind::PixWithdrawal] {
+                assert!(gate(kind).is_none(), "{kind:?}");
+            }
+            assert_eq!(outpoints(&block_on(s.w.utxos()).unwrap()), std::slice::from_ref(&fresh), "the swap offer");
+
+            s.electrum.set_broadcast(Broadcast::Accept);
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let draft = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&draft, ABANDON, "order-7")).unwrap();
+            block_on(s.w.submit_journaled(signed)).unwrap();
+
+            let peg_out = sent_inputs(&s.electrum, s.electrum.broadcasts().len() - 1);
+            assert_eq!(peg_out, [fresh]);
+            assert!(peg_out.iter().all(|i| !sent.contains(i)), "{sent:?} spent twice");
+            assert!(gate(SpendKind::Send).is_some(), "the send is still unknown");
+        }
+
+        // With every coin held by the unknown send, a swap finds nothing to
+        // offer and a peg-out cannot be built: the usual short balance.
+        #[test]
+        fn with_every_coin_reserved_a_swap_and_a_peg_out_meet_a_short_balance() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap_err();
+
+            assert!(block_on(s.w.utxos()).unwrap().is_empty());
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let err = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap_err();
+            assert!(err.to_string().contains("Insufficient funds"), "{err}");
+        }
+
+        // A peg-out quoted before a send took its coin signs nothing: its
+        // funding is the quoted transaction, never built again.
+        #[test]
+        fn a_peg_out_whose_coin_a_send_took_since_the_quote_signs_nothing() {
+            let mut s = setup();
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let draft = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap_err();
+            let broadcasts = s.electrum.broadcasts().len();
+
+            let err = block_on(s.w.sign_peg_funding(&draft, ABANDON, "order-7")).unwrap_err();
+
+            assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
+            let ops = block_on(journal(&s.kv).list()).unwrap();
+            assert_eq!(ops.iter().map(|o| o.kind).collect::<Vec<_>>(), [OperationKind::LiquidSend]);
+            assert_eq!(s.electrum.broadcasts().len(), broadcasts);
+        }
+
+        // The deposit of a Pix withdrawal is journaled apart from a payment:
+        // an unknown outcome of it blocks Pix withdrawals, not sends.
+        #[test]
+        fn a_pix_withdrawal_is_journaled_apart_and_blocks_only_pix_withdrawals() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let draft = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
+
+            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON, SendPurpose::PixWithdrawal)).unwrap_err();
+
+            assert!(matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
+            let op = &block_on(journal(&s.kv).list()).unwrap()[0];
+            assert_eq!((op.kind, op.purpose), (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal)));
+            let gate = |kind| block_on(journal(&s.kv).blocking(ChainId::Liquid, kind)).unwrap();
+            assert_eq!(gate(SpendKind::PixWithdrawal).map(|o| o.local_id), Some(op.local_id.clone()));
+            assert!(gate(SpendKind::Send).is_none());
+        }
+
+        // A peg-out with an unknown outcome blocks peg-outs only: a send
+        // goes on, and never spends the coin of the peg-out.
+        #[test]
+        fn an_unknown_peg_out_blocks_peg_outs_only_and_a_send_never_spends_its_coin() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let destination = s.w.wollet.address(Some(1)).unwrap().address().to_string();
+            let draft = block_on(s.w.build_lbtc_send(&destination, 30_000, Some(0.1), false)).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&draft, ABANDON, "order-7")).unwrap();
+            block_on(s.w.submit_journaled(signed)).unwrap_err();
+            let fresh = outpoint_text(&deposit(&mut s.w, 1)[0]);
+
+            let gate = |kind| block_on(journal(&s.kv).blocking(ChainId::Liquid, kind)).unwrap();
+            assert!(gate(SpendKind::PegOut).is_some());
+            for kind in [SpendKind::Send, SpendKind::Swap, SpendKind::PixWithdrawal] {
+                assert!(gate(kind).is_none(), "{kind:?}");
+            }
+
+            s.electrum.set_broadcast(Broadcast::Accept);
+            block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap();
+
+            assert_eq!(sent_inputs(&s.electrum, s.electrum.broadcasts().len() - 1), [fresh]);
         }
 
         fn drain(w: &LiquidWallet<MemoryKv, FixedClock>) -> SendRequest {
@@ -1610,7 +1753,7 @@ mod tests {
             assert_eq!(draft.asset_id.as_deref(), Some(s.w.policy_asset()));
             let later = deposit(&mut s.w, 1);
 
-            let result = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap();
+            let result = block_on(s.w.send_draft(&draft.draft_id, ABANDON, SendPurpose::Payment)).unwrap();
 
             assert_eq!(sent_inputs(&s.electrum, 0), draft.inputs);
             assert!(!draft.inputs.contains(&outpoint_text(&later[0])), "the deposit was swept");
@@ -1633,7 +1776,7 @@ mod tests {
             block_on(journal(&s.kv).record_outcome(&id, OperationState::Succeeded)).unwrap();
             assert!(block_on(s.w.reserved_outpoints()).unwrap().is_empty());
 
-            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap_err();
+            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON, SendPurpose::Payment)).unwrap_err();
 
             assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
             assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1);
@@ -1653,7 +1796,7 @@ mod tests {
             assert!(held.contains(&draft.inputs[0]), "the wallet still holds the coin");
             let relayed = s.electrum.broadcasts().len();
 
-            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON)).unwrap_err();
+            let err = block_on(s.w.send_draft(&draft.draft_id, ABANDON, SendPurpose::Payment)).unwrap_err();
 
             assert!(matches!(err, Error::DraftStale { .. }), "{err:?}");
             assert_eq!(block_on(journal(&s.kv).list()).unwrap().len(), 1, "only the unknown send");
@@ -1665,14 +1808,14 @@ mod tests {
         fn a_draft_is_signed_once_and_not_after_it_expires() {
             let mut s = setup();
             let first = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
-            block_on(s.w.send_draft(&first.draft_id, ABANDON)).unwrap();
-            let again = block_on(s.w.send_draft(&first.draft_id, ABANDON)).unwrap_err();
+            block_on(s.w.send_draft(&first.draft_id, ABANDON, SendPurpose::Payment)).unwrap();
+            let again = block_on(s.w.send_draft(&first.draft_id, ABANDON, SendPurpose::Payment)).unwrap_err();
             assert!(matches!(again, Error::DraftStale { .. }), "{again:?}");
 
             deposit(&mut s.w, 1);
             let late = block_on(s.w.prepare_draft(&request(&s.w))).unwrap();
             s.w.clock.advance(crate::wallet::drafts::DRAFT_TTL_MS);
-            let expired = block_on(s.w.send_draft(&late.draft_id, ABANDON)).unwrap_err();
+            let expired = block_on(s.w.send_draft(&late.draft_id, ABANDON, SendPurpose::Payment)).unwrap_err();
 
             assert!(matches!(expired, Error::DraftStale { .. }), "{expired:?}");
             assert_eq!(s.electrum.broadcasts().len(), 1);
@@ -1698,7 +1841,7 @@ mod tests {
                     fee_sat,
                 };
                 let (id, _) = s.w.drafts.insert(1_000, draft);
-                block_on(s.w.send_draft(&id, ABANDON)).unwrap_err()
+                block_on(s.w.send_draft(&id, ABANDON, SendPurpose::Payment)).unwrap_err()
             };
 
             let cheaper = tampered(reviewed.amount_sat, reviewed.fee_sat - 1);
@@ -1849,7 +1992,7 @@ mod tests {
         assert_eq!(r.address, Some(format!("liquidnetwork:{a}?assetid={}", crate::domain::USDT_ASSET_ID)));
         let r = block_on(w.next_receive_address(Some(LBTC_ASSET_ID), None)).unwrap();
         assert_eq!(r.address.as_deref(), Some(a.as_str()));
-        assert!(w.utxos().unwrap().is_empty());
+        assert!(block_on(w.utxos()).unwrap().is_empty());
         assert!(w.refresh_balance().unwrap().assets.iter().all(|b| b.amount_sat == 0));
         drop(w);
         let w2 = connect(kv);

@@ -17,6 +17,11 @@
 //! (`sync::reconcile`) moves an unknown operation on, and only `not_sent`
 //! frees its inputs for a new send.
 //!
+//! While the outcome of an operation is unknown, the user must not start
+//! another one of the same kind from the same wallet ([`SpendKind`]): it
+//! could pay the same thing twice. Other kinds go on, and never spend its
+//! coins: they stay reserved ([`OperationState::reserves_inputs`]).
+//!
 //! `succeeded` means the transaction reached the network, not that it
 //! confirmed: a fee bump, or another spend of its coins, can still replace
 //! it. The Bitcoin wallet records `replaced` once the transaction that
@@ -29,7 +34,6 @@ use crate::ports::{Clock, KvStore};
 use crate::{Error, Result};
 
 use super::json::{get_json, list_json, put_json, scan_json};
-use super::quarantine::quarantine_key;
 
 /// Key prefix of the journal records.
 pub const OPERATIONS_PREFIX: &str = "ops/";
@@ -56,6 +60,32 @@ impl OperationKind {
             Self::LiquidSend | Self::AssetSwap | Self::PegOut => ChainId::Liquid,
         }
     }
+}
+
+/// What a Liquid send pays for. A Pix withdrawal is a send of DePix to the
+/// deposit address of the withdrawal: only its caller knows it is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SendPurpose {
+    /// A payment the user sends.
+    Payment,
+    /// The DePix deposit that funds a Pix withdrawal.
+    PixWithdrawal,
+}
+
+/// A kind of new spend, as an operation with an unknown outcome blocks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SpendKind {
+    /// A send of any asset, and a fee bump, which replaces a send.
+    Send,
+    /// The deposit of a Pix withdrawal.
+    PixWithdrawal,
+    /// A SideSwap asset swap.
+    Swap,
+    /// The Bitcoin deposit of a peg-in.
+    PegIn,
+    /// The Liquid deposit of a peg-out.
+    PegOut,
 }
 
 /// Where an operation stands.
@@ -100,9 +130,10 @@ impl OperationState {
         matches!(self, Self::Signed | Self::Submitting | Self::Submitted | Self::Unknown | Self::Rejected)
     }
 
-    /// While it lasts, no new operation may spend from the same wallet: it
-    /// could spend the same coins a second time.
-    pub fn blocks_wallet(self) -> bool {
+    /// The operation may or may not be on the network. While it lasts, it
+    /// blocks new spends of its kind from its wallet
+    /// ([`OutgoingOperation::blocks`]).
+    pub fn outcome_unknown(self) -> bool {
         matches!(self, Self::Signed | Self::Submitting | Self::Unknown)
     }
 
@@ -148,6 +179,10 @@ pub struct OperationSummary {
 pub struct OutgoingOperation {
     pub local_id: String,
     pub kind: OperationKind,
+    /// What a Liquid send pays for. `None` for the other kinds, and for a
+    /// Liquid send journaled before the journal told the two apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<SendPurpose>,
     pub created_at_ms: u64,
     pub summary: OperationSummary,
     pub state: OperationState,
@@ -171,6 +206,27 @@ pub struct OutgoingOperation {
     /// The last error, for support.
     pub detail: Option<String>,
     pub updated_at_ms: u64,
+}
+
+impl OutgoingOperation {
+    /// The kinds of new spend from its wallet that the operation blocks
+    /// while its outcome is unknown: those that could pay the same thing
+    /// twice. None once the outcome is known.
+    pub fn blocks(&self) -> &'static [SpendKind] {
+        if !self.state.outcome_unknown() {
+            return &[];
+        }
+        match (self.kind, self.purpose) {
+            (OperationKind::BtcSend | OperationKind::BtcFeeBump, _) => &[SpendKind::Send],
+            (OperationKind::LiquidSend, Some(SendPurpose::Payment)) => &[SpendKind::Send],
+            (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal)) => &[SpendKind::PixWithdrawal],
+            // Journaled before the journal told them apart: it is either.
+            (OperationKind::LiquidSend, None) => &[SpendKind::Send, SpendKind::PixWithdrawal],
+            (OperationKind::AssetSwap, _) => &[SpendKind::Swap],
+            (OperationKind::PegIn, _) => &[SpendKind::PegIn],
+            (OperationKind::PegOut, _) => &[SpendKind::PegOut],
+        }
+    }
 }
 
 /// A [`Clock`] frozen at one instant: a wallet journals one step with the
@@ -209,13 +265,35 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     }
 
     /// Records a new operation, before anything is signed. Its id sorts by
-    /// creation time.
+    /// creation time. A Liquid send is a payment: see
+    /// [`Self::begin_liquid_send`].
     pub async fn begin(&self, kind: OperationKind, summary: OperationSummary) -> Result<OutgoingOperation> {
+        let purpose = (kind == OperationKind::LiquidSend).then_some(SendPurpose::Payment);
+        self.start(kind, purpose, summary).await
+    }
+
+    /// Records a new Liquid send that pays for `purpose`, before anything
+    /// is signed.
+    pub async fn begin_liquid_send(
+        &self,
+        purpose: SendPurpose,
+        summary: OperationSummary,
+    ) -> Result<OutgoingOperation> {
+        self.start(OperationKind::LiquidSend, Some(purpose), summary).await
+    }
+
+    async fn start(
+        &self,
+        kind: OperationKind,
+        purpose: Option<SendPurpose>,
+        summary: OperationSummary,
+    ) -> Result<OutgoingOperation> {
         let now = self.clock.now_ms();
         let salt: u64 = bdk_wallet::bitcoin::secp256k1::rand::random();
         let op = OutgoingOperation {
             local_id: format!("{now:013}-{salt:016x}"),
             kind,
+            purpose,
             created_at_ms: now,
             summary,
             state: OperationState::Preparing,
@@ -241,47 +319,34 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
         get_json(&self.kv, &key(local_id)).await
     }
 
-    /// Every record, oldest first.
+    /// Every record that decodes, oldest first.
     ///
-    /// Fails with [`Error::Storage`] while the journal holds a record that
-    /// does not decode. Nobody can tell which wallet that operation spent
-    /// from, which coins, or whether it reached the network, so the gates
-    /// that read this list stay shut for both wallets: [`Self::blocking`]
-    /// and the coin reservations of every send. The record stays in place
-    /// (a newer app version may read it) and a copy is set aside under
-    /// `quarantine/ops/` (see `store::quarantine`). The gates open again
-    /// once support removes it, or a wallet wipe does.
+    /// A record that does not decode is skipped, and a copy is set aside
+    /// under `quarantine/ops/` for support (see `store::quarantine`); the
+    /// record stays in place, as a newer app version may read it.
+    /// [`Self::unreadable`] names it. Nobody can tell which coins it spent
+    /// or whether it reached the network, but it stops no spend: holding
+    /// every spend of both wallets for good, with no way out in the app,
+    /// would leave the user's funds stuck. The host tells the user instead.
     pub async fn list(&self) -> Result<Vec<OutgoingOperation>> {
-        let scan = scan_json(&self.kv, OPERATIONS_PREFIX).await?;
-        if let Some(key) = scan.unreadable.first() {
-            return Err(Error::Storage(format!(
-                "unreadable journal record at {key}, copied to {}: a payment of either wallet may be in \
-                 flight, so new spends stay blocked",
-                quarantine_key(key)
-            )));
-        }
-        Ok(scan.readable.into_iter().map(|(_, op)| op).collect())
+        Ok(list_json(&self.kv, OPERATIONS_PREFIX).await?.into_iter().map(|(_, op)| op).collect())
     }
 
-    /// Every record that decodes, oldest first. A record that does not is
-    /// set aside and skipped (see [`Self::list`]).
-    ///
-    /// For the paths that act on each record by itself: the reconciler,
-    /// the recovery at start, the sync count and the list on screen. None
-    /// of them may free a coin of a record it cannot read.
-    pub async fn readable(&self) -> Result<Vec<OutgoingOperation>> {
-        Ok(list_json(&self.kv, OPERATIONS_PREFIX).await?.into_iter().map(|(_, op)| op).collect())
+    /// The keys of the records that do not decode, in key order. See
+    /// [`Self::list`].
+    pub async fn unreadable(&self) -> Result<Vec<String>> {
+        Ok(scan_json::<_, OutgoingOperation>(&self.kv, OPERATIONS_PREFIX).await?.unreadable)
     }
 
     /// The records the reconciler still has to settle, oldest first.
     pub async fn open(&self) -> Result<Vec<OutgoingOperation>> {
-        Ok(self.readable().await?.into_iter().filter(|op| op.state.needs_reconcile()).collect())
+        Ok(self.list().await?.into_iter().filter(|op| op.state.needs_reconcile()).collect())
     }
 
-    /// The oldest operation that blocks new spends from `wallet`, if any.
-    /// Fails while a record does not decode: see [`Self::list`].
-    pub async fn blocking(&self, wallet: ChainId) -> Result<Option<OutgoingOperation>> {
-        Ok(self.list().await?.into_iter().find(|op| op.kind.wallet() == wallet && op.state.blocks_wallet()))
+    /// The oldest operation that blocks a new `kind` spend from `wallet`,
+    /// if any (see [`OutgoingOperation::blocks`]).
+    pub async fn blocking(&self, wallet: ChainId, kind: SpendKind) -> Result<Option<OutgoingOperation>> {
+        Ok(self.list().await?.into_iter().find(|op| op.kind.wallet() == wallet && op.blocks().contains(&kind)))
     }
 
     /// Signed: written before any network call.
@@ -409,7 +474,7 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     /// have been broadcast. It becomes `unknown`, never `failed`.
     pub async fn recover_interrupted(&self) -> Result<Vec<OutgoingOperation>> {
         let mut moved = Vec::new();
-        for op in self.readable().await? {
+        for op in self.list().await? {
             if matches!(op.state, OperationState::Signed | OperationState::Submitting) {
                 moved.push(self.record_unknown(&op.local_id, "interrupted before the outcome was known").await?);
             }
@@ -493,14 +558,126 @@ mod tests {
     fn final_states_never_move() {
         for from in ALL.into_iter().filter(|s| s.is_final()) {
             assert!(ALL.iter().all(|to| !from.can_move_to(*to)), "{from:?}");
-            assert!(!from.needs_reconcile() && !from.blocks_wallet());
+            assert!(!from.needs_reconcile() && !from.outcome_unknown());
         }
     }
 
     #[test]
-    fn only_a_possible_double_spend_blocks_the_wallet() {
-        let blocking: Vec<_> = ALL.into_iter().filter(|s| s.blocks_wallet()).collect();
-        assert_eq!(blocking, vec![Signed, Submitting, Unknown]);
+    fn only_a_possible_double_spend_has_an_unknown_outcome() {
+        let unknown: Vec<_> = ALL.into_iter().filter(|s| s.outcome_unknown()).collect();
+        assert_eq!(unknown, vec![Signed, Submitting, Unknown]);
+    }
+
+    /// An operation of `kind` (a Liquid send for `purpose`) whose broadcast
+    /// timed out.
+    async fn unknown(
+        j: &OperationJournal<MemoryKv, Arc<FixedClock>>,
+        kind: OperationKind,
+        purpose: Option<SendPurpose>,
+    ) -> OutgoingOperation {
+        let op = match purpose {
+            Some(purpose) => j.begin_liquid_send(purpose, summary()).await.unwrap(),
+            None => j.begin(kind, summary()).await.unwrap(),
+        };
+        j.record_signed(&op.local_id, "t", vec!["p:0".into()], "00".into()).await.unwrap();
+        j.record_submitting(&op.local_id).await.unwrap();
+        j.record_unknown(&op.local_id, "timeout").await.unwrap()
+    }
+
+    // An unknown outcome blocks a new operation of its own kind, never of
+    // another: the user can still move the rest of the funds.
+    #[test]
+    fn an_unknown_outcome_blocks_only_its_own_kind() {
+        use SpendKind as K;
+        let cases = [
+            (OperationKind::BtcSend, None, K::Send),
+            (OperationKind::BtcFeeBump, None, K::Send),
+            (OperationKind::PegIn, None, K::PegIn),
+            (OperationKind::LiquidSend, Some(SendPurpose::Payment), K::Send),
+            (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal), K::PixWithdrawal),
+            (OperationKind::AssetSwap, None, K::Swap),
+            (OperationKind::PegOut, None, K::PegOut),
+        ];
+        for (kind, purpose, blocked) in cases {
+            let (j, _, _) = journal();
+            block_on(async {
+                let op = unknown(&j, kind, purpose).await;
+                assert_eq!(op.blocks(), [blocked], "{kind:?} {purpose:?}");
+                for wallet in [ChainId::Bitcoin, ChainId::Liquid] {
+                    for spend in [K::Send, K::PixWithdrawal, K::Swap, K::PegIn, K::PegOut] {
+                        let found = j.blocking(wallet, spend).await.unwrap().map(|o| o.local_id);
+                        let expected = (wallet == kind.wallet() && spend == blocked).then(|| op.local_id.clone());
+                        assert_eq!(found, expected, "{kind:?} {purpose:?} -> {wallet:?} {spend:?}");
+                    }
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn an_operation_with_a_known_outcome_blocks_nothing() {
+        let (j, _, _) = journal();
+        block_on(async {
+            let op = j.begin(OperationKind::LiquidSend, summary()).await.unwrap();
+            assert_eq!((op.purpose, op.blocks()), (Some(SendPurpose::Payment), &[][..]));
+            j.record_signed(&op.local_id, "t", vec!["p:0".into()], "00".into()).await.unwrap();
+            let signed = j.blocking(ChainId::Liquid, SpendKind::Send).await.unwrap();
+            assert_eq!(signed.map(|o| o.local_id), Some(op.local_id.clone()));
+            j.record_submitting(&op.local_id).await.unwrap();
+            let submitted = j.record_submitted(&op.local_id).await.unwrap();
+            for state in ALL.into_iter().filter(|s| !s.outcome_unknown()) {
+                let known = OutgoingOperation { state, ..submitted.clone() };
+                assert!(known.blocks().is_empty(), "{state:?}");
+            }
+        });
+    }
+
+    // Only a Liquid send carries a purpose, so a record of another kind
+    // writes the same JSON as before, and an older app reads a Pix
+    // withdrawal as a Liquid send: serde skips a field it does not know.
+    #[test]
+    fn only_a_liquid_send_writes_its_purpose() {
+        let (j, _, _) = journal();
+        block_on(async {
+            let json = |op: &OutgoingOperation| serde_json::to_value(op).unwrap();
+            let btc = j.begin(OperationKind::BtcSend, summary()).await.unwrap();
+            assert!(json(&btc).get("purpose").is_none());
+            let swap = j.begin(OperationKind::AssetSwap, summary()).await.unwrap();
+            assert!(json(&swap).get("purpose").is_none());
+            let send = j.begin(OperationKind::LiquidSend, summary()).await.unwrap();
+            assert_eq!(json(&send)["purpose"], "payment");
+            let pix = j.begin_liquid_send(SendPurpose::PixWithdrawal, summary()).await.unwrap();
+            assert_eq!((pix.kind, json(&pix)["purpose"].as_str()), (OperationKind::LiquidSend, Some("pix_withdrawal")));
+            assert_eq!(j.get(&pix.local_id).await.unwrap().unwrap().purpose, Some(SendPurpose::PixWithdrawal));
+        });
+    }
+
+    // Records written before the gate went by kind still read. A Liquid
+    // send of then may have been a Pix withdrawal: it blocks both.
+    #[test]
+    fn a_record_written_before_the_kinds_still_reads_and_blocks_its_kind() {
+        use SpendKind as K;
+        let (j, kv, _) = journal();
+        block_on(async {
+            let cases = [
+                (OperationKind::LiquidSend, &[K::Send, K::PixWithdrawal][..]),
+                (OperationKind::BtcSend, &[K::Send][..]),
+                (OperationKind::AssetSwap, &[K::Swap][..]),
+                (OperationKind::PegOut, &[K::PegOut][..]),
+            ];
+            for (kind, blocks) in cases {
+                let op = unknown(&j, kind, None).await;
+                let mut json = serde_json::to_value(&op).unwrap();
+                json.as_object_mut().unwrap().remove("purpose");
+                let key = format!("{OPERATIONS_PREFIX}{}", op.local_id);
+                kv.put(&key, serde_json::to_vec(&json).unwrap()).await.unwrap();
+
+                let old = j.get(&op.local_id).await.unwrap().unwrap();
+                assert_eq!((old.purpose, old.blocks()), (None, blocks), "{kind:?}");
+                j.record_outcome(&op.local_id, NotSent).await.unwrap();
+            }
+            assert!(j.unreadable().await.unwrap().is_empty());
+        });
     }
 
     #[test]
@@ -563,20 +740,20 @@ mod tests {
     }
 
     #[test]
-    fn the_wallet_gate_follows_the_funding_wallet() {
+    fn the_gate_follows_the_funding_wallet_and_opens_on_the_outcome() {
         let (j, _, _) = journal();
         block_on(async {
-            assert!(j.blocking(ChainId::Liquid).await.unwrap().is_none());
+            assert!(j.blocking(ChainId::Liquid, SpendKind::Swap).await.unwrap().is_none());
             let swap = j.begin(OperationKind::AssetSwap, summary()).await.unwrap();
             j.record_signed(&swap.local_id, "t", vec![], "00".into()).await.unwrap();
             j.record_submitting(&swap.local_id).await.unwrap();
             j.record_unknown(&swap.local_id, "timeout").await.unwrap();
 
-            assert_eq!(j.blocking(ChainId::Liquid).await.unwrap().unwrap().local_id, swap.local_id);
-            assert!(j.blocking(ChainId::Bitcoin).await.unwrap().is_none());
+            assert_eq!(j.blocking(ChainId::Liquid, SpendKind::Swap).await.unwrap().unwrap().local_id, swap.local_id);
+            assert!(j.blocking(ChainId::Bitcoin, SpendKind::Swap).await.unwrap().is_none());
 
             j.record_outcome(&swap.local_id, NotSent).await.unwrap();
-            assert!(j.blocking(ChainId::Liquid).await.unwrap().is_none());
+            assert!(j.blocking(ChainId::Liquid, SpendKind::Swap).await.unwrap().is_none());
         });
     }
 
@@ -615,7 +792,7 @@ mod tests {
 
             assert_eq!(replaced.state, Replaced);
             assert!(!Succeeded.is_final() && Replaced.is_final());
-            assert!(!Succeeded.needs_reconcile() && !Succeeded.blocks_wallet() && !Succeeded.reserves_inputs());
+            assert!(!Succeeded.needs_reconcile() && !Succeeded.outcome_unknown() && !Succeeded.reserves_inputs());
         });
     }
 
@@ -659,8 +836,11 @@ mod tests {
         });
     }
 
+    // An unreadable record stops no spend: holding every spend of both
+    // wallets for good would leave the funds stuck with no way out. It is
+    // named for the host, and copied aside for support.
     #[test]
-    fn an_unreadable_record_keeps_both_wallets_blocked_and_hides_no_other_record() {
+    fn an_unreadable_record_blocks_nothing_and_is_named() {
         const BROKEN: &str = "ops/0000000000001-broken";
         let (j, kv, clock) = journal();
         block_on(async {
@@ -673,33 +853,30 @@ mod tests {
             j.record_failed_before_submit(&settled.local_id, "fee bound").await.unwrap();
             kv.put(BROKEN, br#"{"kind":"btc_send","state":"#.to_vec()).await.unwrap();
 
-            // The paths that act on each record go on with the others.
+            // Every path goes on with the readable records.
             let ids = |ops: Vec<OutgoingOperation>| ops.into_iter().map(|o| o.local_id).collect::<Vec<_>>();
-            assert_eq!(ids(j.readable().await.unwrap()), [open.local_id.clone(), settled.local_id.clone()]);
+            assert_eq!(ids(j.list().await.unwrap()), [open.local_id.clone(), settled.local_id.clone()]);
             assert_eq!(ids(j.open().await.unwrap()), std::slice::from_ref(&open.local_id));
             j.record_sync(ChainId::Liquid).await.unwrap();
             assert_eq!(j.get(&open.local_id).await.unwrap().unwrap().syncs_since_attempt, 1);
             assert!(j.recover_interrupted().await.unwrap().is_empty());
 
-            // Nobody can tell what it spent: neither wallet looks free.
-            for wallet in [ChainId::Bitcoin, ChainId::Liquid] {
-                let err = j.blocking(wallet).await.unwrap_err();
-                assert!(
-                    matches!(&err, Error::Storage(m) if m.contains(&format!("quarantine/{BROKEN}"))),
-                    "{wallet:?}: {err:?}"
-                );
+            // Only the readable unknown send blocks, and only sends.
+            let sends = j.blocking(ChainId::Liquid, SpendKind::Send).await.unwrap();
+            assert_eq!(sends.map(|o| o.local_id), Some(open.local_id));
+            for kind in [SpendKind::Send, SpendKind::PegIn] {
+                assert!(j.blocking(ChainId::Bitcoin, kind).await.unwrap().is_none(), "{kind:?}");
             }
-            assert!(matches!(j.list().await, Err(Error::Storage(_))));
+            assert!(j.blocking(ChainId::Liquid, SpendKind::Swap).await.unwrap().is_none());
+            assert_eq!(j.unreadable().await.unwrap(), [BROKEN]);
 
             // Kept in place, and copied aside.
             assert_eq!(kv.get(BROKEN).await.unwrap().unwrap(), br#"{"kind":"btc_send","state":"#);
             let copies = crate::store::quarantine::quarantined(&kv).await.unwrap();
             assert_eq!(copies.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), [BROKEN]);
 
-            // Once support removes it, the gate reads the records again.
             kv.delete(BROKEN).await.unwrap();
-            assert_eq!(j.blocking(ChainId::Liquid).await.unwrap().map(|o| o.local_id), Some(open.local_id));
-            assert!(j.blocking(ChainId::Bitcoin).await.unwrap().is_none());
+            assert!(j.unreadable().await.unwrap().is_empty());
         });
     }
 }

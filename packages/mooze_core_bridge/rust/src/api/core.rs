@@ -464,6 +464,12 @@ impl MoozeCore {
     pub async fn liquid_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
         delegate!(self.liquid_confirm_send(draft_id))
     }
+
+    /// [`Self::liquid_confirm_send`] for the DePix deposit of a Pix
+    /// withdrawal: the journal records it as one, apart from a payment.
+    pub async fn liquid_confirm_pix_withdrawal(&self, draft_id: String) -> Result<BroadcastResultDto, CoreError> {
+        delegate!(self.liquid_confirm_pix_withdrawal(draft_id))
+    }
 }
 
 #[cfg(test)]

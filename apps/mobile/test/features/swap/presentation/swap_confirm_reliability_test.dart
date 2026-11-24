@@ -7,6 +7,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/swap/di/providers/swap_repository_provider.dart';
 import 'package:mooze_mobile/features/swap/domain/entities/swap_failure.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/swap_controller.dart';
@@ -79,7 +80,7 @@ OutgoingOperationDto _swapOp(OperationStateDto state) => OutgoingOperationDto(
   kind: OperationKindDto.assetSwap,
   wallet: ChainDto.liquid,
   state: state,
-  blocksWallet: state == OperationStateDto.unknown,
+  blocks: [if (state == OperationStateDto.unknown) SpendKindDto.swap],
   createdAtMs: BigInt.from(1700000000000),
   destination: 'SideSwap',
   assetId: _depix,
@@ -472,13 +473,27 @@ void main() {
       await s.app.close(tester);
     });
 
-    testWidgets('blocks a new spend from the Liquid wallet', (tester) async {
+    testWidgets('blocks a new swap from the Liquid wallet, and no other '
+        'kind', (tester) async {
       final s = await unknown(tester);
 
       expect(
-        s.app.read(blockingOperationProvider(ChainId.liquid))?.localId,
+        s.app
+            .read(blockingOperationProvider((ChainId.liquid, SpendKind.swap)))
+            ?.localId,
         'swap-1',
       );
+      for (final kind in [
+        SpendKind.send,
+        SpendKind.pegOut,
+        SpendKind.pixWithdrawal,
+      ]) {
+        expect(
+          s.app.read(blockingOperationProvider((ChainId.liquid, kind))),
+          isNull,
+          reason: '$kind',
+        );
+      }
       await s.app.close(tester);
     });
 
@@ -577,7 +592,12 @@ void main() {
       );
       addTearDown(container.dispose);
       await container.read(outgoingOperationsProvider.future);
-      expect(container.read(blockingOperationProvider(ChainId.liquid)), isNull);
+      expect(
+        container.read(
+          blockingOperationProvider((ChainId.liquid, SpendKind.swap)),
+        ),
+        isNull,
+      );
       wallet.core.returns(#opsList, [_swapOp(OperationStateDto.unknown)]);
       final repository = FakeSwapRepository(const [])
         ..onExecute = (_) async =>
@@ -589,7 +609,9 @@ void main() {
       await pumpEventQueue();
 
       expect(
-        container.read(blockingOperationProvider(ChainId.liquid))?.localId,
+        container
+            .read(blockingOperationProvider((ChainId.liquid, SpendKind.swap)))
+            ?.localId,
         'swap-1',
       );
     });

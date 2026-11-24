@@ -10,6 +10,7 @@ import '../../providers/send_funds/selected_asset_balance_provider.dart';
 import '../../providers/send_funds/send_funds_onboarding_service_provider.dart';
 import '../../widgets/send_funds/widgets.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/send_form_session.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 
 /// The send form: asset, destination, amount, and fee speed.
@@ -89,7 +90,7 @@ class _NewTransactionScreenState extends ConsumerState<NewTransactionScreen> {
           ],
           bottomAction: const ReviewButton(),
           children: const [
-            PendingOperationBanner(),
+            PendingOperationBanner(kind: SpendKind.send),
             LbtcZeroBalanceBanner(),
             AssetSelectorWidget(),
             SizedBox(height: 28),

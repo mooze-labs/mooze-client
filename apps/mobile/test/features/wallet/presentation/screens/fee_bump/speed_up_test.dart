@@ -74,12 +74,26 @@ OutgoingOperationDto _unknownPayment() => OutgoingOperationDto(
   kind: OperationKindDto.btcSend,
   wallet: ChainDto.bitcoin,
   state: OperationStateDto.unknown,
-  blocksWallet: true,
+  blocks: const [SpendKindDto.send],
   createdAtMs: BigInt.from(1700000000000),
   destination: _payee,
   amountSat: BigInt.from(1000),
   feeSat: BigInt.from(150),
   txid: 'other',
+);
+
+/// A peg-in deposit whose broadcast has no answer: it blocks peg-ins.
+OutgoingOperationDto _unknownPegIn() => OutgoingOperationDto(
+  localId: 'op-2',
+  kind: OperationKindDto.pegIn,
+  wallet: ChainDto.bitcoin,
+  state: OperationStateDto.unknown,
+  blocks: const [SpendKindDto.pegIn],
+  createdAtMs: BigInt.from(1700000000000),
+  destination: _payee,
+  amountSat: BigInt.from(50000),
+  feeSat: BigInt.from(150),
+  txid: 'peg',
 );
 
 Transaction _tx({
@@ -198,6 +212,23 @@ void main() {
       await tester.tap(speedUp);
       await app.settle(tester);
       expect(find.byType(SpeedUpTransactionScreen), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('stays on while only a peg-in has an unknown outcome: a '
+        'bump is a send', (tester) async {
+      final wallet = await FakeWallet.connect();
+      wallet.core.returns(#bitcoinFeeBumpQuote, _quoteDto());
+      wallet.core.returns(#opsList, [_unknownPegIn()]);
+
+      final app = await openDetails(tester, wallet, _tx());
+
+      expect(find.text(t.tx_speed_up_blocked), findsNothing);
+      await tester.ensureVisible(speedUp);
+      await tester.tap(speedUp);
+      await app.settle(tester);
+      expect(find.byType(SpeedUpTransactionScreen), findsOneWidget);
+      expect(find.text(t.speed_up_pending_operation), findsNothing);
       await app.close(tester);
     });
 

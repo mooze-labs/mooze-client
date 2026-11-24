@@ -69,10 +69,18 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// and the wallet coins it spends, which no other transaction may spend
     /// until the swap settles. It keeps no transaction: SideSwap completes
     /// and broadcasts it.
+    ///
+    /// Refused with [`SwapRejectReason::InputReserved`], before anything is
+    /// journaled, when a coin it spends went to another operation since the
+    /// quote, one that may be on the network: the PSET never goes out.
     pub async fn journal_swap(&self, quote: &AcceptedQuote, signed_pset: &str) -> Result<String> {
         let p = PartiallySignedTransaction::from_str(signed_pset.trim())
             .map_err(|_| reject(SwapRejectReason::Unreadable))?;
         let tx = p.extract_tx().map_err(|_| reject(SwapRejectReason::Unreadable))?;
+        let reserved = self.reserved_outpoints().await?;
+        if tx.input.iter().any(|i| reserved.contains(&i.previous_output)) {
+            return Err(reject(SwapRejectReason::InputReserved));
+        }
         let inputs = tx
             .input
             .iter()
@@ -465,9 +473,9 @@ pub(crate) mod tests {
         use futures::lock::Mutex;
 
         use super::*;
-        use crate::domain::{ChainId, LiquidUtxo};
+        use crate::domain::{ChainId, LiquidUtxo, SendRequest};
         use crate::sideswap::{SwapService, SwapSigner};
-        use crate::store::operations::{OperationState, OutgoingOperation};
+        use crate::store::operations::{OperationState, OutgoingOperation, SpendKind};
         use crate::testing::sideswap::{FakeSideSwap, QuoteTerms, TakerSign, FAKE_SWAP_TXID};
 
         /// The wallet of [`sale`], signing and journaling for real.
@@ -475,7 +483,7 @@ pub(crate) mod tests {
 
         impl SwapSigner for WalletSigner {
             async fn liquid_utxos(&self) -> Result<Vec<LiquidUtxo>> {
-                self.0.lock().await.utxos()
+                self.0.lock().await.utxos().await
             }
 
             async fn swap_address(&self) -> Result<String> {
@@ -514,7 +522,9 @@ pub(crate) mod tests {
             }
 
             fn blocking(&self) -> Option<OutgoingOperation> {
-                block_on(async { self.wallet.lock().await.ops().blocking(ChainId::Liquid).await.unwrap() })
+                block_on(async {
+                    self.wallet.lock().await.ops().blocking(ChainId::Liquid, SpendKind::Swap).await.unwrap()
+                })
             }
         }
 
@@ -601,6 +611,82 @@ pub(crate) mod tests {
                 assert_eq!(run.blocking().map(|o| o.local_id), Some(op.local_id), "{mode:?}");
                 assert_eq!(run.reserved(), [mine], "{mode:?}: its coin stays reserved");
             }
+        }
+
+        /// Journals a Liquid send of `coin` whose broadcast timed out, as
+        /// `LiquidWallet::submit_journaled` leaves it.
+        async fn unknown_send(w: &Wallet, coin: OutPoint) {
+            let ops = w.ops();
+            let summary =
+                OperationSummary { destination: "lq1".into(), asset_id: None, amount_sat: 1_000, fee_sat: 30 };
+            let op = ops.begin(OperationKind::LiquidSend, summary).await.unwrap();
+            ops.record_signed(&op.local_id, "t", vec![outpoint_text(&coin)], "00".into()).await.unwrap();
+            ops.record_submitting(&op.local_id).await.unwrap();
+            ops.record_unknown(&op.local_id, "timeout").await.unwrap();
+        }
+
+        // A send with an unknown outcome does not block a swap, and the
+        // swap never offers, nor spends, the coin of that send.
+        #[test]
+        fn a_swap_after_an_unknown_send_offers_and_spends_only_the_other_coins() {
+            let mut s = sale();
+            // Smaller than the coin of the sale: smallest first, it would go
+            // first.
+            let held = fund(&mut s.w, 3, s.lbtc, 30_000);
+            block_on(unknown_send(&s.w, held.outpoint));
+            let mine = s.mine.outpoint;
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+
+            let offered = &run.svc.accepted_quote(run.quote_id).unwrap().offered_inputs;
+            assert_eq!(offered, &BTreeSet::from([(mine.txid.to_string(), mine.vout)]));
+            assert!(run.blocking().is_none(), "an unknown send blocks no swap");
+            block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap();
+
+            let swap = run.journal().into_iter().find(|o| o.kind == OperationKind::AssetSwap).unwrap();
+            assert_eq!(swap.inputs, [outpoint_text(&mine)]);
+        }
+
+        // A coin the quote offered went to a send since: the signed swap
+        // never goes out, and nothing is journaled for it.
+        #[test]
+        fn a_swap_whose_coin_a_send_took_since_the_quote_is_never_sent() {
+            let s = sale();
+            let mine = s.mine.outpoint;
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+            block_on(async { unknown_send(&*run.wallet.lock().await, mine).await });
+
+            let err = block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+
+            assert_eq!(err, Error::SwapPsetRejected { reason: SwapRejectReason::InputReserved });
+            assert!(run.fake.taker_sign_psets().is_empty());
+            assert_eq!(run.journal().iter().map(|o| o.kind).collect::<Vec<_>>(), [OperationKind::LiquidSend]);
+        }
+
+        // A swap with an unknown outcome blocks swaps only: a send and a
+        // peg-out go on, and a send is never built from the coin of the swap.
+        #[test]
+        fn an_unknown_swap_blocks_swaps_only_and_a_send_never_spends_its_coin() {
+            let s = sale();
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+            run.fake.set_taker_sign(TakerSign::Timeout);
+            block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+            let mut w = block_on(run.wallet.lock());
+            let lbtc = lbtc(&w);
+            let other = fund(&mut w, 3, lbtc, 30_000);
+
+            let gate = |kind| block_on(w.ops().blocking(ChainId::Liquid, kind)).unwrap();
+            assert!(gate(SpendKind::Swap).is_some());
+            for kind in [SpendKind::Send, SpendKind::PegOut, SpendKind::PixWithdrawal] {
+                assert!(gate(kind).is_none(), "{kind:?}");
+            }
+            let mut request = SendRequest::new(ChainId::Liquid, wallet_address(&w, 4).to_string(), 10_000);
+            request.fee_rate_override_sat_per_vbyte = Some(0.1);
+            let built = block_on(w.build_send(&request)).unwrap();
+            let spent = PartiallySignedTransaction::from_str(&built.pset).unwrap();
+            assert_eq!(crate::wallet::liquid::pset_inputs(&spent), [other.outpoint]);
         }
 
         #[test]

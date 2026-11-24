@@ -239,7 +239,7 @@ impl<K: KvStore + Clone, T: Clock, A: SwapAudit> KvPegStore<K, T, A> {
     pub async fn settle_unsent_fundings(&self) -> Result<Vec<TrackedPeg>> {
         let journal = OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()));
         // Only a readable record can prove a funding unsent.
-        let operations = journal.readable().await?;
+        let operations = journal.list().await?;
         let mut settled = Vec::new();
         for record in self.list().await? {
             let Some(txid) = record.funding_tx_id.as_deref() else { continue };

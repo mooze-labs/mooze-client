@@ -33,7 +33,7 @@ OutgoingOperationDto _op(
       : OperationKindDto.liquidSend,
   wallet: wallet,
   state: state,
-  blocksWallet: state == OperationStateDto.unknown,
+  blocks: [if (state == OperationStateDto.unknown) SpendKindDto.send],
   createdAtMs: BigInt.from(1700000000000),
   destination: wallet == ChainDto.bitcoin ? _btc : _lq,
   amountSat: BigInt.from(100000),

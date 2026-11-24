@@ -4,6 +4,23 @@ import 'chain.dart';
 /// with one that pays a higher fee from the same coins.
 enum OperationKind { btcSend, liquidSend, assetSwap, pegIn, pegOut, btcFeeBump }
 
+/// A kind of new spend from a wallet.
+///
+/// While the outcome of an operation is unknown, the user must not start
+/// another one of the same kind from the same wallet: it could pay the same
+/// thing twice. Other kinds go on, and the core never spends the coins of
+/// that operation for them.
+enum SpendKind {
+  /// A send of any asset, and "Speed up", which replaces a send.
+  send,
+
+  /// The DePix deposit of a Pix withdrawal.
+  pixWithdrawal,
+  swap,
+  pegIn,
+  pegOut,
+}
+
 /// Where an outgoing operation stands, as the core's journal records it.
 enum OperationState {
   preparing,
@@ -29,7 +46,7 @@ class OutgoingOperation {
     required this.kind,
     required this.wallet,
     required this.state,
-    required this.blocksWallet,
+    required this.blocks,
     required this.createdAt,
     required this.destination,
     required this.amountSat,
@@ -48,9 +65,9 @@ class OutgoingOperation {
   final ChainId wallet;
   final OperationState state;
 
-  /// While true, no new send, swap or peg may spend from [wallet]: it
-  /// could spend the same coins twice.
-  final bool blocksWallet;
+  /// The kinds of new spend from [wallet] it blocks while its outcome is
+  /// unknown. Empty once the outcome is known.
+  final Set<SpendKind> blocks;
   final DateTime createdAt;
   final String destination;
   final String? assetId;

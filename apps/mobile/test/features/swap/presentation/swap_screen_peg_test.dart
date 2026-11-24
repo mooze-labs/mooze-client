@@ -276,29 +276,74 @@ void main() {
           kind: kind,
           wallet: wallet,
           state: OperationState.unknown,
-          blocksWallet: true,
+          // As the core reads it: an unknown outcome blocks its own kind.
+          blocks: {
+            switch (kind) {
+              OperationKind.assetSwap => SpendKind.swap,
+              OperationKind.pegIn => SpendKind.pegIn,
+              OperationKind.pegOut => SpendKind.pegOut,
+              OperationKind.btcSend ||
+              OperationKind.liquidSend ||
+              OperationKind.btcFeeBump => SpendKind.send,
+            },
+          },
           createdAt: DateTime(2026),
           destination: 'SideSwap',
           amountSat: 1000,
           feeSat: 10,
         );
 
-    testWidgets('a swap whose outcome is unknown keeps Swap off from the '
-        'Liquid wallet, and says why', (tester) async {
+    testWidgets('a peg-out whose deposit is unknown keeps a new peg-out off, '
+        'and says why', (tester) async {
       peg = FakePegOrchestrator(liquidBalanceSat: 50000);
       await open(
         tester,
         widthPt: 600,
-        journal: [unknown(OperationKind.assetSwap, ChainId.liquid)],
+        journal: [unknown(OperationKind.pegOut, ChainId.liquid)],
       );
       await pegOut(tester);
       await type(tester, '30000');
 
       expect(swapEnabled(tester), isFalse);
-      expect(find.text(t.swap_unknown_body), findsOneWidget);
+      expect(find.text(t.peg_unknown_body), findsOneWidget);
       await tester.tap(swapButton, warnIfMissed: false);
       await settle(tester);
       expect(peg.executions, 0);
+    });
+
+    // Another kind of the same wallet stops nothing here, and says nothing:
+    // the core never spends its coins for the peg-out.
+    for (final kind in [OperationKind.assetSwap, OperationKind.liquidSend]) {
+      testWidgets('a ${kind.name} whose outcome is unknown leaves a peg-out '
+          'free, with no warning', (tester) async {
+        peg = FakePegOrchestrator(liquidBalanceSat: 50000);
+        await open(
+          tester,
+          widthPt: 600,
+          journal: [unknown(kind, ChainId.liquid)],
+        );
+        await pegOut(tester);
+        await type(tester, '30000');
+
+        expect(swapEnabled(tester), isTrue);
+        expect(find.text(t.swap_unknown_body), findsNothing);
+        expect(find.text(t.ops_unknown_body), findsNothing);
+        expect(find.text(t.peg_unknown_body), findsNothing);
+      });
+    }
+
+    testWidgets('a Bitcoin send whose outcome is unknown leaves a peg-in '
+        'free', (tester) async {
+      await open(
+        tester,
+        widthPt: 600,
+        journal: [unknown(OperationKind.btcSend, ChainId.bitcoin)],
+      );
+      await pegIn(tester);
+      await type(tester, '30000');
+
+      expect(swapEnabled(tester), isTrue);
+      expect(find.text(t.ops_unknown_body), findsNothing);
     });
 
     testWidgets('a peg whose deposit is unknown keeps a new peg from the '
@@ -677,4 +722,7 @@ class _Journal implements OperationsRepository {
   @override
   Future<OutgoingOperation> rebroadcast(String localId) =>
       throw UnimplementedError();
+
+  @override
+  Future<int> unreadableCount() async => 0;
 }

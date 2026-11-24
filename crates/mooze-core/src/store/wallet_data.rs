@@ -116,7 +116,7 @@ mod tests {
     use crate::migration::{import_flutter_data, parse_snapshot, MIGRATION_DONE_KEY};
     use crate::ports::MaybeSend;
     use crate::prices::PriceSettingsRepository;
-    use crate::store::operations::{OperationJournal, OperationKind, OperationSummary};
+    use crate::store::operations::{OperationJournal, OperationKind, OperationSummary, SpendKind};
     use crate::store::records::AppLogRecord;
     use crate::store::{AppLogStore, NodeSettings};
     use crate::testing::{block_on, FixedClock, MemoryKv};
@@ -203,7 +203,7 @@ mod tests {
             journal.record_sync(ChainId::Liquid).await.unwrap();
             kv.put("ops/unreadable", b"not json".to_vec()).await.unwrap();
             // Reading the journal sets the unreadable record aside.
-            journal.readable().await.unwrap();
+            journal.list().await.unwrap();
             let log = AppLogRecord {
                 id: 0,
                 timestamp_ms: NOW,
@@ -266,7 +266,7 @@ mod tests {
 
         assert!(block_on(kv.list_keys(OPERATIONS_PREFIX)).unwrap().is_empty());
         assert!(block_on(journal.open()).unwrap().is_empty());
-        assert!(block_on(journal.blocking(ChainId::Liquid)).unwrap().is_none());
+        assert!(block_on(journal.blocking(ChainId::Liquid, SpendKind::Send)).unwrap().is_none());
     }
 
     const ABANDON: &str =
@@ -291,7 +291,7 @@ mod tests {
             journal.record_unknown(&send.local_id, "timeout").await.unwrap();
         });
         let before = bitcoin_wallet(kv.clone());
-        assert!(block_on(journal.blocking(ChainId::Bitcoin)).unwrap().is_some());
+        assert!(block_on(journal.blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().is_some());
         assert_eq!(block_on(before.reserved_outpoints()).unwrap().len(), 1);
         drop(before);
 
@@ -299,7 +299,7 @@ mod tests {
 
         // The same mnemonic, imported again.
         let again = bitcoin_wallet(kv.clone());
-        assert!(block_on(journal.blocking(ChainId::Bitcoin)).unwrap().is_none());
+        assert!(block_on(journal.blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().is_none());
         assert!(block_on(again.reserved_outpoints()).unwrap().is_empty());
     }
 

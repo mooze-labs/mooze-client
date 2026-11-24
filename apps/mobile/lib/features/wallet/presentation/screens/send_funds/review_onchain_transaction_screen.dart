@@ -12,6 +12,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/n
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/prepared_psbt_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/transaction_loading_provider.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_execution_provider.dart';
@@ -169,7 +170,11 @@ class _ReviewOnchainTransactionScreenState
         isConfirming: _isConfirming,
         // A send of this wallet with an unknown outcome could be spent a
         // second time: the slide stays off until the core settles it.
-        blocked: ref.watch(blockingOperationProvider(ChainId.bitcoin)) != null,
+        blocked:
+            ref.watch(
+              blockingOperationProvider((ChainId.bitcoin, SpendKind.send)),
+            ) !=
+            null,
         onConfirm: _handleConfirm,
       ),
     );

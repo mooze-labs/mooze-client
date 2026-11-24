@@ -11,6 +11,7 @@ use futures::future::{select, Either};
 use futures::pin_mut;
 use mooze_core::domain::{ChainId, WalletCredentials};
 use mooze_core::secret::SecretString;
+use mooze_core::store::operations::SendPurpose;
 use mooze_core::store::CredentialStore;
 use mooze_core::wallet::{BitcoinWallet, LiquidWallet};
 
@@ -462,11 +463,12 @@ impl<P: Platform> App<P> {
         Ok((&w.next_unused_address().await?).into())
     }
 
-    /// Unblinded UTXOs, for SideSwap.
+    /// Unblinded UTXOs a swap may spend: none of an operation that may be
+    /// on the network.
     pub async fn liquid_utxos(&self) -> Result<Vec<LiquidUtxoDto>> {
         let guard = self.inner.liquid.lock().await;
         let w = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        Ok(w.utxos()?.iter().map(Into::into).collect())
+        Ok(w.utxos().await?.iter().map(Into::into).collect())
     }
 
     /// Fee estimate for a send.
@@ -501,10 +503,21 @@ impl<P: Platform> App<P> {
     /// Signs with the stored mnemonic. A draft that can no longer be signed
     /// as reviewed fails with `draft_stale` before anything is signed.
     pub async fn liquid_confirm_send(&self, draft_id: String) -> Result<BroadcastResultDto> {
+        self.liquid_confirm_draft(draft_id, SendPurpose::Payment).await
+    }
+
+    /// [`Self::liquid_confirm_send`] for the DePix deposit of a Pix
+    /// withdrawal. The journal records it as one: an unknown outcome of it
+    /// blocks other Pix withdrawals, not sends.
+    pub async fn liquid_confirm_pix_withdrawal(&self, draft_id: String) -> Result<BroadcastResultDto> {
+        self.liquid_confirm_draft(draft_id, SendPurpose::PixWithdrawal).await
+    }
+
+    async fn liquid_confirm_draft(&self, draft_id: String, purpose: SendPurpose) -> Result<BroadcastResultDto> {
         let mut guard = self.inner.liquid.lock().await;
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
         let mnemonic = load_mnemonic(&self.inner).await?;
-        Ok((&w.send_draft(&draft_id, &mnemonic).await?).into())
+        Ok((&w.send_draft(&draft_id, &mnemonic, purpose).await?).into())
     }
 }
 
@@ -693,6 +706,7 @@ mod tests {
         for err in [
             block_on(app.bitcoin_confirm_send("not-a-draft".into())).unwrap_err(),
             block_on(app.liquid_confirm_send("not-a-draft".into())).unwrap_err(),
+            block_on(app.liquid_confirm_pix_withdrawal("not-a-draft".into())).unwrap_err(),
         ] {
             assert_eq!((err.code, err.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")), "{err}");
         }

@@ -14,6 +14,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.
 import 'package:mooze_mobile/features/sync/domain/sync_strategy.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -187,11 +188,12 @@ class _ReviewTransactionScreenState
 
     final blocked =
         ref.watch(
-          blockingOperationProvider(
+          blockingOperationProvider((
             psbt.blockchain == Blockchain.bitcoin
                 ? ChainId.bitcoin
                 : ChainId.liquid,
-          ),
+            SpendKind.send,
+          )),
         ) !=
         null;
 

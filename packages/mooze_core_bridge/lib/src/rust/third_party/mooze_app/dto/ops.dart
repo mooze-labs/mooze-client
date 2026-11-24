@@ -7,7 +7,7 @@ import '../../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'wallet.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 /// What an operation does.
 enum OperationKindDto {
@@ -44,8 +44,9 @@ class OutgoingOperationDto {
   final ChainDto wallet;
   final OperationStateDto state;
 
-  /// While true, no new operation may spend from [`Self::wallet`].
-  final bool blocksWallet;
+  /// The kinds of new spend from [`Self::wallet`] it blocks while its
+  /// outcome is unknown. Empty once the outcome is known.
+  final List<SpendKindDto> blocks;
   final BigInt createdAtMs;
   final String destination;
   final String? assetId;
@@ -63,7 +64,7 @@ class OutgoingOperationDto {
     required this.kind,
     required this.wallet,
     required this.state,
-    required this.blocksWallet,
+    required this.blocks,
     required this.createdAtMs,
     required this.destination,
     this.assetId,
@@ -81,7 +82,7 @@ class OutgoingOperationDto {
       kind.hashCode ^
       wallet.hashCode ^
       state.hashCode ^
-      blocksWallet.hashCode ^
+      blocks.hashCode ^
       createdAtMs.hashCode ^
       destination.hashCode ^
       assetId.hashCode ^
@@ -101,7 +102,7 @@ class OutgoingOperationDto {
           kind == other.kind &&
           wallet == other.wallet &&
           state == other.state &&
-          blocksWallet == other.blocksWallet &&
+          blocks == other.blocks &&
           createdAtMs == other.createdAtMs &&
           destination == other.destination &&
           assetId == other.assetId &&
@@ -111,4 +112,17 @@ class OutgoingOperationDto {
           replacesTxid == other.replacesTxid &&
           lastCheckedMs == other.lastCheckedMs &&
           detail == other.detail;
+}
+
+/// A kind of new spend. While the outcome of an operation is unknown, the
+/// host must not start another one of the same kind from the same wallet.
+enum SpendKindDto {
+  /// A send of any asset, and a fee bump, which replaces a send.
+  send,
+
+  /// The DePix deposit of a Pix withdrawal.
+  pixWithdrawal,
+  swap,
+  pegIn,
+  pegOut,
 }

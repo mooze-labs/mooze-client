@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_key.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_send_draft.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/controllers/pix_send_controller.dart';
@@ -16,6 +18,8 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_send_key_
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_summary_card.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_warning_banner.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -102,6 +106,14 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
     final isQuoting = state.phase == PixSendPhase.quoting;
     final withdrawal = quote.withdrawal;
     final networkFee = quote.networkFeeSats;
+    // A Pix withdrawal of unknown outcome could be paid a second time: the
+    // slide stays off until the core settles it. A send, swap or peg of
+    // unknown outcome leaves it on.
+    final blocked =
+        ref.watch(
+          blockingOperationProvider((ChainId.liquid, SpendKind.pixWithdrawal)),
+        ) !=
+        null;
 
     return PopScope(
       // Leaving during the broadcast would hide its outcome.
@@ -130,7 +142,7 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
               // tap.
               SlideToConfirmButton(
                 text: t.pix_hub_review_confirm,
-                isEnabled: quote.canFund,
+                isEnabled: quote.canFund && !blocked,
                 isLoading: isFunding,
                 onSlideComplete: _confirm,
               ),
@@ -151,6 +163,10 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
           ],
         ),
         children: [
+          const PendingOperationBanner(
+            wallet: ChainId.liquid,
+            kind: SpendKind.pixWithdrawal,
+          ),
           // The blocker explains the disabled confirm slide, so it leads.
           if (quote.fundingBlocker != null) ...[
             PixWarningBanner(

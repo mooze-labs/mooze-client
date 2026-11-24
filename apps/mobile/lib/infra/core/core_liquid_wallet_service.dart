@@ -361,6 +361,17 @@ class CoreLiquidWalletService implements LiquidWalletService {
   }
 
   @override
+  Future<Either<ServiceFailure, domain.BroadcastResult>> sendPixWithdrawalDraft(
+    String draftId,
+  ) async {
+    if (!currentState.isOperational) {
+      return Left(ServiceFailure('not connected', chain: chain));
+    }
+    return _broadcast('lwk confirmSend',
+        (core) => core.liquidConfirmPixWithdrawal(draftId: draftId));
+  }
+
+  @override
   Future<Either<ServiceFailure, domain.Balance>> refreshBalance() async {
     if (!currentState.isOperational) {
       return Left(ServiceFailure('not connected', chain: chain));

@@ -223,7 +223,10 @@ where
     LiquidWallet<K, C>: MaybeSend,
 {
     fn liquid_utxos(&self) -> impl Future<Output = Result<Vec<LiquidUtxo>>> + MaybeSend {
-        async move { self.with_wallet(|w| w.utxos()).await? }
+        async move {
+            let guard = self.slot.guard().await;
+            guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?.utxos().await
+        }
     }
 
     fn swap_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {

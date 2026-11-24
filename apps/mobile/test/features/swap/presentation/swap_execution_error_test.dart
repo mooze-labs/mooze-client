@@ -20,6 +20,17 @@ void main() {
     }
   });
 
+  // The core offers a quote only the coins the wallet may spend: not those
+  // of an operation whose outcome is unknown. Short of them, the quote
+  // fails as a short balance, not as an error of the swap.
+  test('a quote the free coins cannot fund is a short balance', () {
+    final error = swapStartError(
+      'invalid input: Insufficient funds: missing 100 sats for lbtc',
+    );
+    expect(error.code, SwapErrorCode.insufficientBalance);
+    expect(swapStartError('network: closed').code, SwapErrorCode.upstream);
+  });
+
   testWidgets('the refusal reads as nothing signed, in every language', (
     tester,
   ) async {

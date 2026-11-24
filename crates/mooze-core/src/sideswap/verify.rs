@@ -68,6 +68,10 @@ pub enum SwapRejectReason {
     /// The PSET cannot be read or its effect on the wallet cannot be
     /// computed.
     Unreadable,
+    /// A wallet input is reserved by another operation that may be on the
+    /// network: a send, swap or peg-out since the quote. The signed PSET
+    /// never leaves the wallet.
+    InputReserved,
 }
 
 impl SwapRejectReason {
@@ -84,6 +88,7 @@ impl SwapRejectReason {
             Self::AssetLost => "asset_lost",
             Self::SignatureCount => "signature_count",
             Self::Unreadable => "unreadable",
+            Self::InputReserved => "input_reserved",
         }
     }
 }

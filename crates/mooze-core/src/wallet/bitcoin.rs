@@ -42,7 +42,7 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore};
-use crate::store::operations::{At, OperationJournal, OperationKind, OperationState, OperationSummary};
+use crate::store::operations::{At, OperationJournal, OperationKind, OperationState, OperationSummary, SpendKind};
 use crate::{Error, Result};
 
 mod state;
@@ -1570,15 +1570,15 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// - with [`Error::InvalidFeeRate`] for a rate outside the bounds of
     ///   every Bitcoin send;
     /// - with [`Error::FeeBumpRefused`] as [`Self::fee_bump_quote`] is, and
-    ///   also while a payment of this wallet has an unknown outcome (a bump
-    ///   is a new spend), without change, at a rate that does not beat the
-    ///   transaction's own by the incremental relay fee, or at a rate the
-    ///   change cannot pay.
+    ///   also while a send or a bump of this wallet has an unknown outcome
+    ///   (a bump is a send again), without change, at a rate that does not
+    ///   beat the transaction's own by the incremental relay fee, or at a
+    ///   rate the change cannot pay.
     pub async fn prepare_fee_bump(&mut self, txid: &str, fee_rate_sat_per_vb: f64) -> Result<FeeBumpDraft> {
         let rate_kwu = bitcoin_fee_rate::to_sat_per_kwu(fee_rate_sat_per_vb)?;
         let target = bump_target(&self.wallet, txid)?;
         self.refuse_peg_funding(&target.txid).await?;
-        if self.ops().blocking(CHAIN).await?.is_some() {
+        if self.ops().blocking(CHAIN, SpendKind::Send).await?.is_some() {
             return Err(refused(FeeBumpRefusal::OperationPending));
         }
         if target.change_sat.is_none() {
@@ -1624,8 +1624,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// Refused before anything is signed or journaled: with
     /// [`Error::DraftStale`] when the draft is unknown or expired, or the
     /// transaction it replaces confirmed or was replaced meanwhile; with
-    /// [`Error::FeeBumpRefused`] while a payment of this wallet has an
-    /// unknown outcome; and when the transaction differs from its review.
+    /// [`Error::FeeBumpRefused`] while a send or a bump of this wallet has
+    /// an unknown outcome; and when the transaction differs from its review.
     /// A draft is taken once, whatever the outcome.
     pub async fn sign_fee_bump(&mut self, draft_id: &str) -> Result<SignedBitcoinSend> {
         let draft = self.bump_drafts.take(draft_id, self.clock.now_ms())?;
@@ -1636,7 +1636,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             }
             Err(e) => return Err(e),
         };
-        if self.ops().blocking(CHAIN).await?.is_some() {
+        if self.ops().blocking(CHAIN, SpendKind::Send).await?.is_some() {
             return Err(refused(FeeBumpRefusal::OperationPending));
         }
         let fee_sat = draft.psbt.fee().map_err(svc)?.to_sat();
@@ -2380,7 +2380,7 @@ mod tests {
 
         use super::*;
         use crate::ports::Timer;
-        use crate::store::operations::{At, OperationJournal, OperationState};
+        use crate::store::operations::{At, OperationJournal, OperationState, SpendKind};
         use crate::testing::net::{Broadcast, FakeElectrum};
         use crate::testing::{ManualTimer, ThreadSpawner};
 
@@ -2498,7 +2498,7 @@ mod tests {
             assert_eq!(op.raw_signed_tx.as_deref(), Some(raw.as_str()), "the journal holds what went out");
             assert!(s.electrum.knows(op.txid.as_deref().unwrap()), "it did reach the network");
             assert_eq!(
-                block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().map(|o| o.local_id),
+                block_on(journal(&s.kv).blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().map(|o| o.local_id),
                 Some(op.local_id.clone())
             );
         }
@@ -2541,7 +2541,7 @@ mod tests {
             assert!(!matches!(err, Error::SubmissionUnknown { .. }), "{err:?}");
             let op = &block_on(journal(&s.kv).list()).unwrap()[0];
             assert_eq!(op.state, OperationState::Rejected);
-            assert!(block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().is_none());
+            assert!(block_on(journal(&s.kv).blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().is_none());
             // Its inputs stay reserved until the reconciler settles it.
             assert!(block_on(s.w.build_signed(&request(30_000))).is_err());
         }
@@ -2901,6 +2901,77 @@ mod tests {
             sent.tx_id
         }
 
+        // A send with an unknown outcome blocks sends only: a peg-in goes
+        // on, and never spends the coin of that send.
+        #[test]
+        fn an_unknown_send_blocks_sends_only_and_a_peg_in_never_spends_its_coin() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            block_on(s.w.send_onchain(&request(30_000))).unwrap_err();
+            let held = inputs(&sent(&s.electrum, 0));
+            let fresh = fund_from(&mut s.w, 60_000, 1).to_string();
+
+            let gate = |kind| block_on(journal(&s.kv).blocking(ChainId::Bitcoin, kind)).unwrap();
+            assert!(gate(SpendKind::Send).is_some());
+            assert!(gate(SpendKind::PegIn).is_none());
+
+            // The peg-in drains what the wallet may spend: the fresh coin.
+            s.electrum.set_broadcast(Broadcast::Accept);
+            let prepared = block_on(s.w.prepare_send(DEST, 0, true, Some(2))).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&prepared, "order-1")).unwrap();
+            block_on(s.w.submit_journaled(signed)).unwrap();
+
+            assert_eq!(inputs(&sent(&s.electrum, 1)), [fresh]);
+            assert!(!held.iter().any(|i| inputs(&sent(&s.electrum, 1)).contains(i)), "{held:?} spent twice");
+        }
+
+        // A peg-in with an unknown outcome blocks peg-ins only: a send goes
+        // on without its coin.
+        #[test]
+        fn an_unknown_peg_in_blocks_peg_ins_only_and_a_send_never_spends_its_coin() {
+            let mut s = setup();
+            s.electrum.set_broadcast(Broadcast::AcceptThenDrop);
+            let prepared = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+            let signed = block_on(s.w.sign_peg_funding(&prepared, "order-1")).unwrap();
+            block_on(s.w.submit_journaled(signed)).unwrap_err();
+            let fresh = fund_from(&mut s.w, 60_000, 1).to_string();
+
+            let gate = |kind| block_on(journal(&s.kv).blocking(ChainId::Bitcoin, kind)).unwrap();
+            assert!(gate(SpendKind::PegIn).is_some());
+            assert!(gate(SpendKind::Send).is_none());
+
+            s.electrum.set_broadcast(Broadcast::Accept);
+            block_on(s.w.send_onchain(&drain())).unwrap();
+
+            assert_eq!(inputs(&sent(&s.electrum, 1)), [fresh]);
+        }
+
+        // A fee bump is a send: a peg-in with an unknown outcome leaves it
+        // free, a send with one does not.
+        #[test]
+        fn only_an_unknown_send_or_bump_stops_a_fee_bump() {
+            for (kind, refused) in [(OperationKind::PegIn, false), (OperationKind::BtcSend, true)] {
+                let mut s = setup();
+                let txid = sent_at_two_sat_per_vbyte(&mut s);
+                block_on(async {
+                    let j = journal(&s.kv);
+                    let summary =
+                        OperationSummary { destination: DEST.into(), asset_id: None, amount_sat: 1_000, fee_sat: 200 };
+                    let op = j.begin(kind, summary).await.unwrap();
+                    j.record_signed(&op.local_id, "t", vec![], "00".into()).await.unwrap();
+                    j.record_submitting(&op.local_id).await.unwrap();
+                    j.record_unknown(&op.local_id, "timeout").await.unwrap();
+                });
+
+                let bump = block_on(s.w.prepare_fee_bump(&txid, 5.0));
+
+                match refused {
+                    true => assert_eq!(refusal(&bump.unwrap_err()), Some(FeeBumpRefusal::OperationPending)),
+                    false => assert!(bump.is_ok(), "{kind:?}: {:?}", bump.err()),
+                }
+            }
+        }
+
         // The quote tells what a bump starts from: the fee and rate paid,
         // the lowest rate a bump may pay, and the change that pays more.
         #[test]
@@ -3054,7 +3125,7 @@ mod tests {
             assert_eq!((op.kind, op.state), (OperationKind::BtcFeeBump, OperationState::Unknown));
             assert_eq!(op.replaces_txid.as_deref(), Some(txid.as_str()));
             assert_eq!(
-                block_on(journal(&s.kv).blocking(ChainId::Bitcoin)).unwrap().map(|o| o.local_id),
+                block_on(journal(&s.kv).blocking(ChainId::Bitcoin, SpendKind::Send)).unwrap().map(|o| o.local_id),
                 Some(op.local_id)
             );
             // The wallet does not know which one the network took.
@@ -3231,8 +3302,8 @@ mod tests {
             assert!(block_on(journal(&s.kv).list()).unwrap().len() == 1, "nothing journaled by a review");
         }
 
-        // A payment with an unknown outcome blocks every new spend of the
-        // wallet, a bump included, at review and at confirm.
+        // A send with an unknown outcome blocks a bump of the wallet (a bump
+        // is a send again), at review and at confirm.
         #[test]
         fn no_bump_while_a_payment_has_an_unknown_outcome() {
             let mut s = setup();

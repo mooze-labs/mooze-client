@@ -15,6 +15,10 @@ abstract interface class OperationsRepository {
 
   /// Sends the identical signed transaction of an unknown operation again.
   Future<OutgoingOperation> rebroadcast(String localId);
+
+  /// How many records of the journal cannot be read. They block nothing,
+  /// so the user is told, and led to support.
+  Future<int> unreadableCount();
 }
 
 /// [OperationsRepository] over the opened core.
@@ -49,6 +53,9 @@ class CoreOperationsRepository implements OperationsRepository {
       ),
     );
   }
+
+  @override
+  Future<int> unreadableCount() async => (await _core()).opsUnreadableCount();
 }
 
 OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
@@ -74,7 +81,16 @@ OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
     OperationStateDto.failedBeforeSubmit => OperationState.failedBeforeSubmit,
     OperationStateDto.rejected => OperationState.rejected,
   },
-  blocksWallet: d.blocksWallet,
+  blocks: {
+    for (final k in d.blocks)
+      switch (k) {
+        SpendKindDto.send => SpendKind.send,
+        SpendKindDto.pixWithdrawal => SpendKind.pixWithdrawal,
+        SpendKindDto.swap => SpendKind.swap,
+        SpendKindDto.pegIn => SpendKind.pegIn,
+        SpendKindDto.pegOut => SpendKind.pegOut,
+      },
+  },
   createdAt: DateTime.fromMillisecondsSinceEpoch(d.createdAtMs.toInt()),
   destination: d.destination,
   assetId: d.assetId,

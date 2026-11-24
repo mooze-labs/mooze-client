@@ -116,6 +116,9 @@ class _Journal implements OperationsRepository {
   @override
   Future<OutgoingOperation> rebroadcast(String localId) =>
       throw UnimplementedError();
+
+  @override
+  Future<int> unreadableCount() async => 0;
 }
 
 /// The swap screen, as far as a peg needs it: a button that opens the

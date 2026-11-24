@@ -11,6 +11,7 @@ import 'package:mooze_mobile/shared/prices/models.dart' show Currency;
 import '../providers/swap_controller.dart';
 import '../providers/swap_execution_provider.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
 import '../widgets/confirm_swap_bottom_sheet.dart';
@@ -240,13 +241,21 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     final isLoading = swapState.loading;
     final error = swapState.error;
-    // A swap or a send whose outcome is unknown may still spend these
-    // coins, and a swap still running may still complete: no new swap
-    // from this wallet until they settle.
+    // A swap (or a peg) of this wallet whose outcome is unknown could be
+    // done a second time, and a swap still running may still complete: no
+    // new one of the same kind until they settle. A send of unknown outcome
+    // leaves it on: the core never spends that send's coins here.
     final spendWallet =
         _fromAsset == core.Asset.btc ? ChainId.bitcoin : ChainId.liquid;
+    final spendKind =
+        !_isBtcLbtcSwap
+            ? SpendKind.swap
+            : spendWallet == ChainId.bitcoin
+            ? SpendKind.pegIn
+            : SpendKind.pegOut;
     final blocked =
-        ref.watch(blockingOperationProvider(spendWallet)) != null ||
+        ref.watch(blockingOperationProvider((spendWallet, spendKind))) !=
+            null ||
         (ref.watch(swapExecutionProvider)?.running ?? false);
 
     if (error != null &&
@@ -474,7 +483,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
                     return Column(
                       children: [
-                        PendingOperationBanner(wallet: spendWallet),
+                        PendingOperationBanner(
+                          wallet: spendWallet,
+                          kind: spendKind,
+                        ),
                         if (pegIssue != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),

@@ -1792,6 +1792,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ops_check_status => 'Check status';
 
   @override
+  String get ops_pix_unknown_title => 'Pix not confirmed yet';
+
+  @override
+  String get ops_pix_unknown_body =>
+      'We couldn\'t confirm whether the DePix of a Pix payment left the wallet. Don\'t pay again: we\'re checking the network.';
+
+  @override
+  String get ops_unreadable_title => 'We couldn\'t read an operation';
+
+  @override
+  String get ops_unreadable_body =>
+      'We found the record of an operation that we couldn\'t read. If a payment seems to be missing, contact support.';
+
+  @override
   String get send_unknown_rebroadcast => 'Rebroadcast the same transaction';
 
   @override
