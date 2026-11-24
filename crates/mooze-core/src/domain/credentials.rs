@@ -1,20 +1,24 @@
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-
 use super::AppNetwork;
+use crate::secret::{implements, SecretString};
 
-/// Mnemonic plus network. `Debug` never prints the mnemonic.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Mnemonic plus network. The mnemonic is zeroed on drop, `Debug` never
+/// prints it, and the credentials do not serialize, so they cannot reach a
+/// store, a log or a host by accident.
+#[derive(Clone, PartialEq, Eq)]
 pub struct WalletCredentials {
-    pub mnemonic: String,
+    pub mnemonic: SecretString,
     pub network: AppNetwork,
 }
+
+// Build-time check that the credentials never serialize.
+const _: () = assert!(!implements!(WalletCredentials: serde::Serialize));
 
 impl WalletCredentials {
     /// Credentials with an empty mnemonic.
     pub fn absent(network: AppNetwork) -> Self {
-        Self { mnemonic: String::new(), network }
+        Self { mnemonic: SecretString::default(), network }
     }
 
     /// True if no mnemonic is set.
@@ -37,5 +41,13 @@ mod tests {
     fn debug_redacts() {
         let c = WalletCredentials { mnemonic: "secret words".into(), network: AppNetwork::Mainnet };
         assert!(!format!("{c:?}").contains("secret"));
+    }
+
+    #[test]
+    fn credentials_do_not_serialize() {
+        assert!(!implements!(WalletCredentials: serde::Serialize));
+        assert!(!implements!(WalletCredentials: serde::de::DeserializeOwned));
+        // The probe sees a type that does.
+        assert!(implements!(AppNetwork: serde::Serialize));
     }
 }

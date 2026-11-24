@@ -24,6 +24,7 @@ use mooze_core::domain::{ChainId, LiquidUtxo};
 use mooze_core::peg::{PegError, PegFundingQuote, PegTracker, PegWallet, SignedPegFunding};
 use mooze_core::pix::AddressProvider;
 use mooze_core::ports::{Clock, MaybeSend, Spawner, Timer};
+use mooze_core::secret::SecretString;
 use mooze_core::sideswap::{Notification, ReconnectPolicy, SwapService, SwapSigner};
 use mooze_core::{Error, Result};
 use tokio::sync::{Mutex, MutexGuard, Notify};
@@ -46,7 +47,7 @@ fn not_connected(chain: ChainId) -> Error {
 }
 
 /// Reads the mnemonic, mapping the facade error back to the core error.
-async fn mnemonic<P: Platform>(inner: &Inner<P>) -> Result<String> {
+async fn mnemonic<P: Platform>(inner: &Inner<P>) -> Result<SecretString> {
     load_mnemonic(inner).await.map_err(|e| Error::Credential(e.message))
 }
 

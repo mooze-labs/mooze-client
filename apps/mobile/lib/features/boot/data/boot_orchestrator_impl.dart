@@ -30,6 +30,7 @@ class BootOrchestratorImpl implements BootOrchestrator {
     required this.clock,
     this.connectTimeout = const Duration(seconds: 45),
     this.authTimeout = const Duration(seconds: 10),
+    this.releaseCredentials = _keep,
   });
 
   final PlatformInitializer platformInitializer;
@@ -42,6 +43,14 @@ class BootOrchestratorImpl implements BootOrchestrator {
   final Clock clock;
   final Duration connectTimeout;
   final Duration authTimeout;
+
+  /// Runs when a boot ends, whatever its outcome: it no longer needs the
+  /// credentials, so whatever kept the phrase for it lets it go. The app
+  /// passes `MnemonicPrefetch.release`. A boot that runs again reads the
+  /// phrase anew.
+  final void Function() releaseCredentials;
+
+  static void _keep() {}
 
   final ReplayValueStream<BootState> _state =
       ReplayValueStream<BootState>.seeded(BootState.idle);
@@ -57,7 +66,13 @@ class BootOrchestratorImpl implements BootOrchestrator {
   @override
   Future<Either<BootFailure, BootState>> start() async {
     logger.info('boot.start.enter', {});
-    final r = await _flight.run('boot.start', _runStart);
+    final Either<BootFailure, BootState> r;
+    try {
+      r = await _flight.run('boot.start', _runStart);
+    } finally {
+      // After the connect and the session phases, which read the phrase.
+      releaseCredentials();
+    }
     logger.info('boot.start.exit', {'either': r.isLeft() ? 'left' : 'right'});
     return r;
   }
