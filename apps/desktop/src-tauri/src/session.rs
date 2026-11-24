@@ -24,6 +24,7 @@ use mooze_core::{
     auth::PinService,
     domain::WalletCredentials,
     ports::{Clock, KvStore},
+    secret::SecretString,
     store::CredentialStore,
     wallet::mnemonic,
 };
@@ -280,13 +281,13 @@ impl<P: Platform + Clone> WalletSession<P> {
         }
         self.check_expiry();
     }
-    async fn connect(&self, phrase: String) -> Result<App<P>> {
+    async fn connect(&self, phrase: SecretString) -> Result<App<P>> {
         let settings = self.load_settings().await?;
         self.connect_with_settings(phrase, &settings).await
     }
     async fn connect_with_settings(
         &self,
-        phrase: String,
+        phrase: SecretString,
         settings: &DesktopSettingsDto,
     ) -> Result<App<P>> {
         let app = App::open_with_public_fallback(
@@ -301,8 +302,9 @@ impl<P: Platform + Clone> WalletSession<P> {
             settings.public_fallback,
         )
         .await?;
-        app.bitcoin_connect(phrase.clone()).await?;
-        app.liquid_connect(phrase).await?;
+        // Each copy becomes the core's zeroed-on-drop secret as is.
+        app.bitcoin_connect(phrase.to_string()).await?;
+        app.liquid_connect(phrase.to_string()).await?;
         Ok(app)
     }
     pub(super) fn subscribe_app(&self, app: &App<P>) {
@@ -348,8 +350,8 @@ impl<P: Platform + Clone> WalletSession<P> {
             ));
         }
         let phrase = mnemonic::parse(&phrase)
-            .map_err(|_| DesktopError::new("invalid_input", "Frase de recuperação inválida."))?
-            .to_string();
+            .map_err(|_| DesktopError::new("invalid_input", "Frase de recuperação inválida."))?;
+        let phrase = SecretString::from_fmt(format_args!("{phrase}"));
         // A pending marker proves this namespace belongs to an interrupted MVP import.
         if self.platform.kv().get(IMPORT).await? == Some(b"pending".to_vec()) {
             self.clear_incomplete().await?;

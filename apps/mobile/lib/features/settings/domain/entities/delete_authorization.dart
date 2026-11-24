@@ -9,8 +9,9 @@ import 'package:mooze_mobile/shared/authorization/one_time_authorization.dart';
 /// deletes nothing.
 ///
 /// The one other issuer is the question about a wallet left by an earlier
-/// installation (`PreviousWalletScreen`): while it is pending, a typed
-/// confirmation word stands for the PIN, which the user may no longer know.
+/// installation (`PreviousWalletScreen`): while it is pending, it issues one
+/// after a typed confirmation word and the PIN of that wallet, or the word
+/// alone for a wallet whose setup never set a PIN.
 final class DeleteAuthorization extends OneTimeAuthorization {
   const DeleteAuthorization({required super.nonce, required super.issuedAt});
 }

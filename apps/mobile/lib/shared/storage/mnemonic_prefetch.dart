@@ -27,10 +27,12 @@ import 'secure_storage.dart';
 ///     consumers can `await` safely whether the read is in flight or
 ///     done.
 ///
-/// The cache is intentionally **process-wide**. It is invalidated by
-/// `clear()` from the import-wallet flow and `DeleteWalletUseCase`,
-/// the only call sites that can replace the underlying Keychain entry
-/// at runtime.
+/// The cache serves the first boot only. It is invalidated by `clear()`
+/// from the import-wallet flow and `DeleteWalletUseCase`, the only call
+/// sites that can replace the underlying Keychain entry at runtime. Once
+/// the boot is done with the phrase, [release] drops it for good: from
+/// then on every reader reads the Keychain, and nothing in Dart keeps the
+/// phrase for the life of the process.
 class MnemonicPrefetch {
   MnemonicPrefetch._();
 
@@ -39,6 +41,7 @@ class MnemonicPrefetch {
   static Future<String?>? _future;
   static int? _startedAtMs;
   static int? _completedAtMs;
+  static bool _released = false;
 
   /// Kick off the Keychain read if it hasn't already started. Safe to
   /// call multiple times — only the first call hits the platform
@@ -83,9 +86,29 @@ class MnemonicPrefetch {
   }
 
   /// Read the cached value. Triggers [start] lazily if no one has
-  /// kicked off the prefetch yet.
+  /// kicked off the prefetch yet. After [release], reads the Keychain
+  /// each time and keeps nothing.
   static Future<String?> get() {
-    return _future ?? start();
+    final cached = _future;
+    if (cached != null) return cached;
+    // The storage still waits for this launch's Keychain move.
+    if (_released) return SecureStorageProvider.instance.read(key: key);
+    return start();
+  }
+
+  /// The boot is done with the phrase: drops the cached read, and no later
+  /// read is kept. A read in flight still completes for its readers. A
+  /// boot that runs again (a retry, another wallet) reads the Keychain.
+  static void release() {
+    _released = true;
+    clear();
+  }
+
+  /// Back to the state of a fresh launch.
+  @visibleForTesting
+  static void reset() {
+    _released = false;
+    clear();
   }
 
   /// Wall-clock duration from prefetch start to completion, in

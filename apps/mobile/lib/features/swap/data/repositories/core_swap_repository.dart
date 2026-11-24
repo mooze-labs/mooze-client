@@ -8,6 +8,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+import 'package:mooze_mobile/shared/platform/broadcast_background_task.dart';
 
 import '../../domain/entities/swap_failure.dart';
 import '../../domain/repositories/swap_repository.dart';
@@ -23,10 +24,18 @@ import '../services/core_sideswap_session.dart';
 /// `SideswapService` did. [dispose] stops the quote and the event stream,
 /// but keeps the connection open, because the peg tracker shares it.
 class CoreSwapRepository implements SwapRepository {
-  CoreSwapRepository({required CoreSideswapSession session, void Function(AnalyticsEvent)? track})
-      : _session = session, _track = track ?? ((_) {});
+  CoreSwapRepository({
+    required CoreSideswapSession session,
+    void Function(AnalyticsEvent)? track,
+    BroadcastBackgroundTask? backgroundTask,
+  })  : _session = session,
+        _track = track ?? ((_) {}),
+        _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance;
 
   final void Function(AnalyticsEvent) _track;
+
+  /// Keeps iOS from suspending the app while a swap is signed and sent.
+  final BroadcastBackgroundTask _backgroundTask;
 
   final CoreSideswapSession _session;
   final _quotes = StreamController<QuoteResponse>.broadcast();
@@ -143,7 +152,11 @@ class CoreSwapRepository implements SwapRepository {
       return right(
         await LiquidSpendCoordinator.instance.protect(
           'sideswap:assetSwap',
-          () => core.sideswapExecuteSwap(quoteId: BigInt.from(quoteId)),
+          // From the lock on: the core signs, journals and sends.
+          () => _backgroundTask.run(
+            'sideswap:assetSwap',
+            () => core.sideswapExecuteSwap(quoteId: BigInt.from(quoteId)),
+          ),
         ),
       );
     } on LiquidSpendLockTimeout catch (e) {
@@ -157,7 +170,8 @@ class CoreSwapRepository implements SwapRepository {
         ),
       );
     } catch (e) {
-      // Thrown once the core call started: the swap may have gone out.
+      // Thrown once the core call started, a Dart timeout among them: the
+      // swap may have gone out.
       return left(SwapFailure(coreErrorMessage(e), outcomeUnknown: true));
     }
   }

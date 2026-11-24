@@ -67,7 +67,7 @@ void main() {
 
         expect(
           find.text(
-            'A API está indisponível. Não é possível aplicar códigos de indicação no momento.',
+            'Não é possível aplicar códigos de indicação no momento. Tente de novo mais tarde.',
           ),
           findsOneWidget,
         );

@@ -139,7 +139,8 @@ void main() {
       for (final r in results) {
         expect(r.getLeft().toNullable()?.message, 'not connected');
       }
-      verifyNever(() => core.bitcoinSync());
+      verifyNever(
+          () => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')));
       verifyNever(() => core.bitcoinFeeRates());
       verifyNever(
           () => core.bitcoinPrepareSend(request: any(named: 'request')));
@@ -154,8 +155,9 @@ void main() {
     });
 
     test('emits TransactionEvents from take_events', () async {
-      when(() => core.bitcoinSync()).thenAnswer(
-          (_) async => syncDto(ChainDto.bitcoin, fetched: 2, changed: 1));
+      when(() => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenAnswer(
+              (_) async => syncDto(ChainDto.bitcoin, fetched: 2, changed: 1));
       when(() => core.bitcoinTakeEvents()).thenAnswer((_) async => [
             createdEvent(txDto(id: 'a')),
             TransactionEventDto(
@@ -187,7 +189,8 @@ void main() {
 
     test('a CoreError maps to a ServiceFailure without changing state',
         () async {
-      when(() => core.bitcoinSync()).thenThrow(const CoreError(
+      when(() => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenThrow(const CoreError(
         kind: CoreErrorKind.service,
         message: 'wallet service failed on Bitcoin: bdk sync failed: eof',
       ));
@@ -199,19 +202,40 @@ void main() {
     });
 
     test('a network CoreError gets the operation prefix', () async {
-      when(() => core.bitcoinSync()).thenThrow(
-          const CoreError(kind: CoreErrorKind.network, message: 'network: x'));
+      when(() => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenThrow(const CoreError(
+              kind: CoreErrorKind.network, message: 'network: x'));
       final r = await service.sync();
       expect(r.getLeft().toNullable()!.message, 'bdk sync failed: network: x');
     });
 
-    test('times out on the Dart side', () async {
-      final never = Completer<SyncOutcomeDto>();
-      when(() => core.bitcoinSync()).thenAnswer((_) => never.future);
+    test('the core gets the budget, and its timeout maps like the old one',
+        () async {
+      when(() => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenThrow(const CoreError(
+        kind: CoreErrorKind.timeout,
+        message: 'bitcoin sync exceeded 10 ms waiting for the wallet',
+      ));
 
       final r = await service.sync(timeout: const Duration(milliseconds: 10));
 
       expect(r.getLeft().toNullable()!.message, 'bdk sync timeout');
+      verify(() => core.bitcoinSync(timeoutMs: 10)).called(1);
+      verifyNever(() => core.bitcoinTakeEvents());
+    });
+
+    test('stops waiting for a core that never answers, after a grace',
+        () async {
+      when(() => core.bitcoinSync(timeoutMs: any(named: 'timeoutMs')))
+          .thenAnswer((_) => Completer<SyncOutcomeDto>().future);
+      final started = DateTime.now();
+
+      final r = await service.sync(timeout: const Duration(milliseconds: 10));
+
+      expect(r.getLeft().toNullable()!.message, 'bdk sync timeout');
+      expect(DateTime.now().difference(started),
+          greaterThanOrEqualTo(CoreBitcoinWalletService.syncAnswerGrace),
+          reason: 'the core keeps to the budget itself');
       verifyNever(() => core.bitcoinTakeEvents());
     });
   });

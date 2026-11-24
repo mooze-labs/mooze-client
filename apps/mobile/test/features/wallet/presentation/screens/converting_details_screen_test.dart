@@ -292,14 +292,14 @@ void main() {
   });
 
   // SideSwap ended the peg without paying it out. The screen says what
-  // becomes of the deposit, gives the order id and leads to support, and
-  // never tells the funds are not lost.
+  // becomes of the deposit, gives the order id and leads to support. The
+  // chain-swap footer, which says the funds wait in a contract, stays out.
   group('a peg that needs attention', () {
     String? statusTitle(WidgetTester tester) =>
         tester.widget<TxStatusPanel>(find.byType(TxStatusPanel)).title;
 
-    testWidgets('below the minimum, a peg-in says SideSwap does not return '
-        'the BTC', (tester) async {
+    testWidgets('below the minimum, a peg-in says the BTC is not lost and '
+        'leads to support', (tester) async {
       await pump(tester, [
         _swap(
           PendingSwapPhase.needsAttention,
@@ -324,8 +324,55 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(t.converting_details_order_id), findsOneWidget);
+      expect(find.text(t.support_contact_button), findsOneWidget);
       expect(find.text(t.converting_details_help_footer), findsNothing);
     });
+
+    // The support team recovers the BTC of a peg-in below the minimum:
+    // the text never tells the user that SideSwap keeps it.
+    for (final (locale, notLost, support, keeps) in const [
+      (
+        Locale('pt'),
+        'seus fundos não estão perdidos',
+        'a equipe de suporte pode ajudar a recuperá-los',
+        'não devolve',
+      ),
+      (
+        Locale('en'),
+        'your funds are not lost',
+        'the support team can help you recover them',
+        'does not return',
+      ),
+      (
+        Locale('es'),
+        'tus fondos no están perdidos',
+        'el equipo de soporte puede ayudarte a recuperarlos',
+        'no devuelve',
+      ),
+    ]) {
+      testWidgets('in ${locale.languageCode}, below the minimum, a peg-in '
+          'says the funds are not lost and support recovers them', (
+        tester,
+      ) async {
+        final l = lookupAppLocalizations(locale);
+        await pump(tester, [
+          _swap(
+            PendingSwapPhase.needsAttention,
+            txId: 'tx-1',
+            pegOrderId: 'order-1',
+          ),
+        ], locale: locale);
+
+        final text = l.converting_details_attention_below_minimum_peg_in;
+        expect(find.text(text), findsOneWidget);
+        expect(text.toLowerCase(), contains(notLost));
+        expect(text.toLowerCase(), contains(support));
+        expect(text.toLowerCase(), isNot(contains(keeps)));
+        expect(find.text(l.converting_details_order_id), findsOneWidget);
+        expect(find.text('order-1'), findsOneWidget);
+        expect(find.text(l.support_contact_button), findsOneWidget);
+      });
+    }
 
     testWidgets('below the minimum, a peg-out says the L-BTC comes back', (
       tester,
