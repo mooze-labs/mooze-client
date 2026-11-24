@@ -9244,6 +9244,30 @@ abstract class AppLocalizations {
   /// **'Sem {assets}: preço indisponível'**
   String wallet_balance_partial(String assets);
 
+  /// Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualizado há {minutes} min'**
+  String wallet_balance_updated_minutes(int minutes);
+
+  /// As wallet_balance_updated_minutes, from one hour on. hours is the whole hours since the wallet last synced.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualizado há {hours} h'**
+  String wallet_balance_updated_hours(int hours);
+
+  /// Under the wallet total when the wallet could not open or sync, or last synced more than 10 minutes ago. The total shown is the last one known.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível atualizar o saldo'**
+  String get wallet_balance_sync_failed;
+
+  /// Button next to wallet_balance_sync_failed. It reconnects the wallet and syncs it again.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get wallet_balance_sync_retry;
+
   /// No description provided for @wallet_amount_hidden.
   ///
   /// In pt, this message translates to:

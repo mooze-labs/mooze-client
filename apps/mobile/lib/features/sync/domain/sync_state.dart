@@ -12,6 +12,8 @@ class SyncState {
     this.lastSuccessAt,
     this.lastDuration,
     this.firstSyncedChains = const <ChainId>{},
+    this.lastSuccessAtByChain = const <ChainId, DateTime>{},
+    this.failedChains = const <ChainId>{},
   });
 
   final SyncPhase phase;
@@ -29,6 +31,14 @@ class SyncState {
   /// gate that waits for specific chains' first sync.
   final Set<ChainId> firstSyncedChains;
 
+  /// When each chain last synced, this session. [lastSuccessAt] moves when
+  /// any chain syncs, so it cannot tell that one chain stopped answering.
+  final Map<ChainId, DateTime> lastSuccessAtByChain;
+
+  /// Chains whose last sync failed, or that were not connected at the last
+  /// refresh. A later success of the chain takes it out.
+  final Set<ChainId> failedChains;
+
   SyncState copyWith({
     SyncPhase? phase,
     Map<ChainId, ServiceLifecycle>? perChain,
@@ -36,6 +46,8 @@ class SyncState {
     DateTime? lastSuccessAt,
     Duration? lastDuration,
     Set<ChainId>? firstSyncedChains,
+    Map<ChainId, DateTime>? lastSuccessAtByChain,
+    Set<ChainId>? failedChains,
     bool clearError = false,
   }) {
     return SyncState(
@@ -45,6 +57,8 @@ class SyncState {
       lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
       lastDuration: lastDuration ?? this.lastDuration,
       firstSyncedChains: firstSyncedChains ?? this.firstSyncedChains,
+      lastSuccessAtByChain: lastSuccessAtByChain ?? this.lastSuccessAtByChain,
+      failedChains: failedChains ?? this.failedChains,
     );
   }
 

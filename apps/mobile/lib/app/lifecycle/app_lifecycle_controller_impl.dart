@@ -80,6 +80,8 @@ class AppLifecycleControllerImpl implements AppLifecycleController {
             (_) => const BootFailure('unknown', phase: 'unknown'),
           );
       logger.error('app.start.boot_failed', {'reason': f.message});
+      // Not terminal: the sync supervisor calls `start()` again, which
+      // boots from the first phase.
       _emit(currentState.copyWith(phase: AppPhase.error, failure: f));
       return Left(f);
     }

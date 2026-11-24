@@ -19,12 +19,18 @@ class SyncConfig {
     this.tick = const Duration(minutes: 1),
     this.liquidTimeout = const Duration(seconds: 60),
     this.bitcoinTimeout = const Duration(seconds: 60),
+    this.connectTimeout = const Duration(seconds: 45),
     this.startupSyncOnBoot = true,
   });
 
   final Duration tick;
   final Duration liquidTimeout;
   final Duration bitcoinTimeout;
+
+  /// Longest wait for one chain in a reconnect, as the boot waits for its
+  /// connect. A connect that does not answer must not hold the sync.
+  final Duration connectTimeout;
+
   final bool startupSyncOnBoot;
 
   Duration timeoutFor(ChainId chain) {

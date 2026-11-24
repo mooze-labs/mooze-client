@@ -2398,6 +2398,32 @@
       }
     }
   },
+  "wallet_balance_updated_minutes": "Atualizado há {minutes} min",
+  "@wallet_balance_updated_minutes": {
+    "description": "Under the wallet total when its data is more than 2 minutes old. minutes is the whole minutes since the wallet last synced.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wallet_balance_updated_hours": "Atualizado há {hours} h",
+  "@wallet_balance_updated_hours": {
+    "description": "As wallet_balance_updated_minutes, from one hour on. hours is the whole hours since the wallet last synced.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "wallet_balance_sync_failed": "Não foi possível atualizar o saldo",
+  "@wallet_balance_sync_failed": {
+    "description": "Under the wallet total when the wallet could not open or sync, or last synced more than 10 minutes ago. The total shown is the last one known."
+  },
+  "wallet_balance_sync_retry": "Tentar de novo",
+  "@wallet_balance_sync_retry": {
+    "description": "Button next to wallet_balance_sync_failed. It reconnects the wallet and syncs it again."
+  },
   "wallet_amount_hidden": "Valor oculto",
   "wallet_tx_sent": "Enviou {ticker}",
   "@wallet_tx_sent": {

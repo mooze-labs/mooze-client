@@ -5211,6 +5211,22 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String wallet_balance_updated_minutes(int minutes) {
+    return 'Atualizado há $minutes min';
+  }
+
+  @override
+  String wallet_balance_updated_hours(int hours) {
+    return 'Atualizado há $hours h';
+  }
+
+  @override
+  String get wallet_balance_sync_failed => 'Não foi possível atualizar o saldo';
+
+  @override
+  String get wallet_balance_sync_retry => 'Tentar de novo';
+
+  @override
   String get wallet_amount_hidden => 'Valor oculto';
 
   @override
