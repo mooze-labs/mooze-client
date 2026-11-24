@@ -3001,9 +3001,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo guardar la frase de recuperación en este dispositivo.';
 
   @override
-  String get setup_phrase_save_retry => 'Intentar de nuevo';
-
-  @override
   String setup_seed_word_label(int position) {
     return 'Palabra #$position: ';
   }

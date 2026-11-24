@@ -1025,7 +1025,6 @@
   "setup_confirm_seed_subtitle": "Select the words in the correct order to confirm your recovery phrase.",
   "setup_confirm_seed_error": "One or more words are incorrect. Try again.",
   "setup_phrase_save_error": "The recovery phrase could not be saved on this device.",
-  "setup_phrase_save_retry": "Try again",
   "setup_seed_word_label": "Word #{position}: ",
   "@setup_seed_word_label": {
     "placeholders": {
