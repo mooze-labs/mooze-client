@@ -16,8 +16,42 @@ void main() {
     return c;
   }
 
-  test('the device passcode does not unlock Mooze unless turned on', () async {
+  test('with no stored choice, the device passcode opens Mooze', () async {
     final c = await container({});
+    expect(c.read(devicePasscodeUnlockProvider), isTrue);
+  });
+
+  test('an update from a version without the setting turns it on', () async {
+    // What an older version left: other settings, none for the passcode.
+    final c = await container({
+      'sessionLockEnabled': true,
+      'privacyShieldEnabled': true,
+    });
+    expect(c.read(devicePasscodeUnlockProvider), isTrue);
+  });
+
+  test('a user who turns it off keeps it off, at once and after a '
+      'restart', () async {
+    final c = await container({});
+    final passcode = c.read(devicePasscodeUnlockProvider.notifier);
+
+    expect(await passcode.setAllowed(false), isTrue);
+    expect(c.read(devicePasscodeUnlockProvider), isFalse);
+
+    final prefs = c.read(sharedPreferencesProvider);
+    expect(prefs.getBool(DevicePasscodeUnlockNotifier.prefsKey), isFalse);
+    final next = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(next.dispose);
+    expect(next.read(devicePasscodeUnlockProvider), isFalse);
+  });
+
+  test('turning it on again takes the PIN', () async {
+    final c = await container({DevicePasscodeUnlockNotifier.prefsKey: false});
+    final passcode = c.read(devicePasscodeUnlockProvider.notifier);
+
+    expect(await passcode.setAllowed(true), isFalse);
     expect(c.read(devicePasscodeUnlockProvider), isFalse);
   });
 

@@ -121,8 +121,10 @@ void main() {
       );
     });
 
-    testWidgets('letting the device passcode open the app', (tester) async {
-      await open(tester, {});
+    testWidgets('letting the device passcode open the app again', (
+      tester,
+    ) async {
+      await open(tester, {DevicePasscodeUnlockNotifier.prefsKey: false});
 
       await expectPinFirst(
         tester,
@@ -169,6 +171,20 @@ void main() {
       expect(container.read(privacyShieldEnabledProvider), isTrue);
       expect(container.read(devicePasscodeUnlockProvider), isFalse);
       expect(container.read(sessionLockEnabledProvider), isTrue);
+    });
+
+    testWidgets('the device passcode off, from the default on', (tester) async {
+      await open(tester, {});
+      final row = switchOf(t.security_device_passcode_title);
+      expect(tester.widget<SwitchListTile>(row).value, isTrue);
+
+      await tester.tap(row);
+      await settle(tester);
+
+      expect(pinChecks, isEmpty);
+      expect(container.read(devicePasscodeUnlockProvider), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(DevicePasscodeUnlockNotifier.prefsKey), isFalse);
     });
 
     testWidgets('a shorter time before the lock', (tester) async {
