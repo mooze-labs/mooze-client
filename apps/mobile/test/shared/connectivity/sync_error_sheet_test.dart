@@ -61,10 +61,17 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(inSheet(find.text('Erro de Sincronização')), findsOneWidget);
     expect(
-      inSheet(find.text('Não foi possível sincronizar os serviços Mooze.')),
+      inSheet(find.text('Não foi possível atualizar. Tente de novo.')),
       findsOneWidget,
     );
-    expect(inSheet(find.text('Operação não autorizada')), findsOneWidget);
+    expect(
+      inSheet(
+        find.text(
+          'Algumas funcionalidades estão temporariamente indisponíveis.',
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.descendant(
         of: find.byType(GlassSheet),
