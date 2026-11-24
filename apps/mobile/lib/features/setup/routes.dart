@@ -4,6 +4,7 @@ import 'package:mooze_mobile/features/settings/presentation/actions/navigation_a
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/wallet_deleting_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/biometric_setup_screen.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/recover_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/previous_wallet_screen.dart';
@@ -116,6 +117,7 @@ final setupRoutes = [
         forceAuth: args?.forceAuth ?? false,
         isAppResuming: args?.isAppResuming ?? false,
         canGoBack: canGoBack,
+        purpose: args?.purpose ?? PinCheckPurpose.sensitiveAction,
       );
       // A PIN screen without a way back replaces the whole stack, as on
       // launch from the splash. It fades in over the splash instead of

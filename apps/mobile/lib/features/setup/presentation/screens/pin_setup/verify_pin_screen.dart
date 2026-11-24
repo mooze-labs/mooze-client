@@ -7,6 +7,7 @@ import 'package:mooze_mobile/features/settings/presentation/providers/security_s
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/app_resumed.dart';
 import 'package:mooze_mobile/app/session/auth_prompt_controller.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_seal.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_entry_view.dart';
@@ -47,9 +48,17 @@ enum _AuthMode {
 
 class VerifyPinScreen extends ConsumerStatefulWidget {
   final Function() onPinConfirmed;
+
+  /// Asks even when a valid session or the store mode would let the check
+  /// through. It says nothing about the device passcode: see [purpose].
   final bool forceAuth;
   final bool isAppResuming;
   final bool canGoBack;
+
+  /// Why the PIN is asked. Only [PinCheckPurpose.unlockApp] may offer the
+  /// device passcode, so a caller that names no purpose gets the app PIN
+  /// alone.
+  final PinCheckPurpose purpose;
 
   /// Start directly on the PIN keypad and do not auto-trigger biometrics. Used
   /// when the user chose "Use PIN" from the lock overlay's biometric step;
@@ -63,6 +72,7 @@ class VerifyPinScreen extends ConsumerStatefulWidget {
     this.forceAuth = false,
     this.isAppResuming = false,
     this.canGoBack = true,
+    this.purpose = PinCheckPurpose.sensitiveAction,
     this.startInPinMode = false,
   });
 
@@ -349,21 +359,21 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   /// Whether this check may take the device passcode instead of the PIN.
   ///
-  /// Never for a forced check: seed reveal, deletion and PIN change must
+  /// Only to open the app, and only while the user allows it; then also
+  /// under a hard lock, which blocks the PIN alone. A sensitive action must
   /// prove the user knows the app PIN, and the device passcode is often
-  /// known to others. For a plain unlock, only when the user turned it on.
+  /// known to others.
   bool get _deviceCredentialAllowed =>
-      !widget.forceAuth &&
-      !_lockout.hardLocked &&
+      widget.purpose == PinCheckPurpose.unlockApp &&
       ref.read(devicePasscodeUnlockProvider);
 
   /// Test hook: runs the device-passcode fallback as its button would.
   @visibleForTesting
   Future<void> debugAuthWithDeviceCredential() => _authWithDeviceCredential();
 
-  /// Emergency fallback: lets users who forgot their PIN unlock using only
-  /// device credentials. Only shown when biometric auth is not enabled, and
-  /// only where [_deviceCredentialAllowed].
+  /// Lets a user who forgot the PIN open the app with the device
+  /// credential, where [_deviceCredentialAllowed]. It sits next to the
+  /// biometric, which may be off or fail.
   Future<void> _authWithDeviceCredential() async {
     if (!_deviceCredentialAllowed) return;
     final t = AppLocalizations.of(context);
@@ -520,51 +530,63 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         isEnabled: _isPinValid && !_isVerifying && !_lockout.blocked,
         isLoading: _isVerifying,
       ),
-      // Under a hard lock, the recovery phrase is the way back. Otherwise
-      // the emergency device-credential fallback for users who forgot their
-      // PIN, where allowed.
-      footer: _lockout.hardLocked
-          ? TextButton(
-              onPressed: _recoverWithPhrase,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-              ),
-              child: Text(
-                t.pin_recover_action,
-                textAlign: TextAlign.center,
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: context.colors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          : canUseBiometric || !_deviceCredentialAllowed
-          ? null
-          : TextButton(
-              onPressed: _authWithDeviceCredential,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-              ),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${t.pin_forgot} ',
-                      style: TextStyle(color: context.colors.textSecondary),
-                    ),
-                    TextSpan(
-                      text: t.pin_use_device_password,
-                      style: TextStyle(
-                        color: context.colors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                textAlign: TextAlign.center,
-                style: context.textTheme.bodyMedium,
+      footer: _buildFooter(context, t),
+    );
+  }
+
+  /// Under a hard lock, the recovery phrase, the way back to the PIN. Where
+  /// allowed, the device passcode for a user who forgot the PIN, with or
+  /// without the biometric key, and under a hard lock too.
+  Widget? _buildFooter(BuildContext context, AppLocalizations t) {
+    final recover = _lockout.hardLocked
+        ? TextButton(
+            onPressed: _recoverWithPhrase,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            child: Text(
+              t.pin_recover_action,
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: context.colors.textPrimary,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          )
+        : null;
+    final devicePasscode = _deviceCredentialAllowed
+        ? TextButton(
+            onPressed: _authWithDeviceCredential,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${t.pin_forgot} ',
+                    style: TextStyle(color: context.colors.textSecondary),
+                  ),
+                  TextSpan(
+                    text: t.pin_use_device_password,
+                    style: TextStyle(
+                      color: context.colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium,
+            ),
+          )
+        : null;
+    if (recover == null) return devicePasscode;
+    if (devicePasscode == null) return recover;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [recover, devicePasscode],
     );
   }
 }

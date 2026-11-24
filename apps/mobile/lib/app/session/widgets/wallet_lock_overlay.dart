@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_seal.dart';
@@ -325,6 +326,7 @@ class _LockedViewState extends ConsumerState<_LockedView>
                     canGoBack: false,
                     isAppResuming: true,
                     startInPinMode: true,
+                    purpose: PinCheckPurpose.unlockApp,
                     onPinConfirmed: _unlock,
                   ),
                 ),

@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/features/setup/di/providers/pin_setup_repository_provider.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
@@ -56,15 +57,16 @@ void main() {
       WidgetTester tester, {
       required _FailingStore storage,
       required BiometricService biometrics,
-      bool forceAuth = true,
+      PinCheckPurpose purpose = PinCheckPurpose.sensitiveAction,
     }) async {
       final app = await pumpApp(
         tester,
         locale: locale,
         home: VerifyPinScreen(
           onPinConfirmed: () {},
-          forceAuth: forceAuth,
+          forceAuth: true,
           canGoBack: false,
+          purpose: purpose,
         ),
         preferences: {DevicePasscodeUnlockNotifier.prefsKey: true},
         overrides: [
@@ -124,7 +126,7 @@ void main() {
         tester,
         storage: storage,
         biometrics: _FailingCredential('NO_DEVICE_CREDENTIAL'),
-        forceAuth: false,
+        purpose: PinCheckPurpose.unlockApp,
       );
 
       await tester
