@@ -29,6 +29,22 @@ const int _homePreviewLimit = 5;
 /// Mask that replaces a hidden transaction amount.
 const String _amountMask = '•••••••';
 
+/// The persisted rows of the home preview: the newest ones, without the
+/// legs of the swaps in flight.
+///
+/// It runs once per transaction list and pending swap change, not on every
+/// build of the home list, such as a toggle of the balance eye.
+final _homePreviewProvider = Provider.autoDispose<List<Transaction>>((ref) {
+  final transactions = ref.watch(
+    v2LegacyTransactionsProvider.select((state) => state.valueOrNull),
+  );
+  final pendingSwaps = ref.watch(pendingSwapsProvider);
+  return _hideInFlightLegs(
+    transactions ?? const [],
+    pendingSwaps,
+  ).take(_homePreviewLimit).toList(growable: false);
+});
+
 class TransactionList extends ConsumerStatefulWidget {
   const TransactionList({super.key});
 
@@ -136,7 +152,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         }
         _onPaint(pendingSwaps.length, source: 'loading+pending');
         return _TransactionListBody(
-          transactions: const [],
+          preview: const [],
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -148,7 +164,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         }
         _onPaint(pendingSwaps.length, source: 'error+pending');
         return _TransactionListBody(
-          transactions: const [],
+          preview: const [],
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -156,14 +172,10 @@ class _TransactionListState extends ConsumerState<TransactionList> {
       },
       data: (transactions) {
         _onPaint(transactions.length + pendingSwaps.length, source: 'data');
-        _trackInserts(
-          _hideInFlightLegs(
-            transactions,
-            pendingSwaps,
-          ).take(_homePreviewLimit).toList(),
-        );
+        final preview = ref.watch(_homePreviewProvider);
+        _trackInserts(preview);
         return _TransactionListBody(
-          transactions: transactions,
+          preview: preview,
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
@@ -174,13 +186,14 @@ class _TransactionListState extends ConsumerState<TransactionList> {
 }
 
 class _TransactionListBody extends StatelessWidget {
-  final List<Transaction> transactions;
+  /// The persisted rows of the preview, see [_homePreviewProvider].
+  final List<Transaction> preview;
   final List<PendingSwap> pendingSwaps;
   final bool isVisible;
   final Set<String> insertedIds;
 
   const _TransactionListBody({
-    required this.transactions,
+    required this.preview,
     required this.pendingSwaps,
     required this.isVisible,
     required this.insertedIds,
@@ -188,20 +201,12 @@ class _TransactionListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // While an optimistic peg-in/out row is alive, hide the raw send
-    // leg that belongs to it from the persisted list — otherwise the
-    // user briefly sees two rows for the same operation (the
-    // animated optimistic card + a plain "BTC sent" / "LBTC sent"
-    // entry) for the ~minutes-to-hours gap between the lockup tx
-    // appearing and the unifier pairing both legs.
-    final filtered = _hideInFlightLegs(transactions, pendingSwaps);
-
-    if (pendingSwaps.isEmpty && filtered.isEmpty) {
+    if (pendingSwaps.isEmpty && preview.isEmpty) {
       return const EmptyTransactionList(glass: true);
     }
 
     return SuccessfulTransactionList(
-      transactions: filtered,
+      transactions: preview,
       isVisible: isVisible,
       glass: true,
       // Home preview: cap at 5 most-recent rows. The full list
@@ -236,6 +241,12 @@ bool _isRefundedBtcPeg(Transaction tx) {
   return true;
 }
 
+// While an optimistic peg-in/out row is alive, hide the raw send
+// leg that belongs to it from the persisted list — otherwise the
+// user briefly sees two rows for the same operation (the
+// animated optimistic card + a plain "BTC sent" / "LBTC sent"
+// entry) for the ~minutes-to-hours gap between the lockup tx
+// appearing and the unifier pairing both legs.
 List<Transaction> _hideInFlightLegs(
   List<Transaction> persisted,
   List<PendingSwap> pendingSwaps,
