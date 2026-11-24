@@ -24,6 +24,7 @@ import '../../shared/clock/clock.dart';
 import '../../shared/concurrency/mutex.dart';
 import '../../shared/diagnostics/boot_tracer.dart';
 import '../../shared/logging/structured_logger.dart';
+import '../../shared/platform/broadcast_background_task.dart';
 import '../../shared/streams/replay_value_stream.dart';
 import 'core_dto_mapper.dart';
 
@@ -47,10 +48,12 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required MoozeCore core,
     required StructuredLogger logger,
     required Clock clock,
+    BroadcastBackgroundTask? backgroundTask,
   }) : this.deferred(
           core: Future.value(core),
           logger: logger,
           clock: clock,
+          backgroundTask: backgroundTask,
         );
 
   /// Creates the service before the core is open. Every call awaits [core].
@@ -59,7 +62,9 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required Future<MoozeCore> core,
     required this.logger,
     required this.clock,
-  }) : _core = core {
+    BroadcastBackgroundTask? backgroundTask,
+  })  : _core = core,
+        _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance {
     // Stops an unhandled-error report when the core fails before the
     // first call. Each call still sees the error when it awaits.
     _core.ignore();
@@ -68,6 +73,9 @@ class CoreLiquidWalletService implements LiquidWalletService {
   final Future<MoozeCore> _core;
   final StructuredLogger logger;
   final Clock clock;
+
+  /// Keeps iOS from suspending the app in the middle of a broadcast.
+  final BroadcastBackgroundTask _backgroundTask;
 
   /// Default sync budget, as in the old service. The core keeps to it, the
   /// wait for a busy wallet included, and then frees the wallet.
@@ -378,13 +386,8 @@ class CoreLiquidWalletService implements LiquidWalletService {
     if (!currentState.isOperational) {
       return Left(ServiceFailure('not connected', chain: chain));
     }
-    return _guard('lwk confirmSend', (core) async {
-      final dto = await core.liquidConfirmSend(draftId: draftId);
-      // The created event of the new transaction, plus any change the
-      // post-sync found.
-      await _drainEvents(core);
-      return broadcastResultFromDto(dto);
-    });
+    return _broadcast('lwk confirmSend',
+        (core) => core.liquidConfirmSend(draftId: draftId));
   }
 
   /// A send whose mnemonic the core reads from the secure store itself.
@@ -395,11 +398,7 @@ class CoreLiquidWalletService implements LiquidWalletService {
   ) async {
     final invalid = _validateSend(request);
     if (invalid != null) return Left(invalid);
-    return _guard(operation, (core) async {
-      final dto = await broadcast(core);
-      await _drainEvents(core);
-      return broadcastResultFromDto(dto);
-    });
+    return _broadcast(operation, broadcast);
   }
 
   @override
@@ -490,6 +489,41 @@ class CoreLiquidWalletService implements LiquidWalletService {
   ) async {
     try {
       return Right(await body(await _core));
+    } catch (e, st) {
+      return Left(
+          serviceFailureFrom(e, chain, operation: operation, stackTrace: st));
+    }
+  }
+
+  /// Runs a [call] that signs and broadcasts, as [_guard] does, inside a
+  /// background task: iOS must not suspend the app before the core has
+  /// answered and updated its journal. A Dart timeout says nothing of the
+  /// broadcast, so it is an unknown outcome, never a failure; the core call
+  /// goes on, and its journal settles it.
+  Future<Either<ServiceFailure, domain.BroadcastResult>> _broadcast(
+    String operation,
+    Future<BroadcastResultDto> Function(MoozeCore core) call,
+  ) async {
+    try {
+      final core = await _core;
+      return Right(await _backgroundTask.run(operation, () async {
+        final dto = await call(core);
+        // The created event of the new transaction, plus any change the
+        // post-sync found. Best effort: the money left, and the next sync
+        // emits what stays queued.
+        try {
+          await _drainEvents(core);
+        } catch (e) {
+          logger.warn('liquid.broadcast.drain_failed', {'error': '$e'});
+        }
+        return broadcastResultFromDto(dto);
+      }));
+    } on TimeoutException catch (e, st) {
+      return Left(ServiceFailure('$operation timeout',
+          chain: chain,
+          kind: ServiceFailureKind.submissionUnknown,
+          cause: e,
+          stackTrace: st));
     } catch (e, st) {
       return Left(
           serviceFailureFrom(e, chain, operation: operation, stackTrace: st));
