@@ -226,6 +226,7 @@
   "screenshot_blocked_acknowledge": "Entendi",
   "screen_protection_failed_title": "Não foi possível proteger a tela",
   "screen_protection_failed_message": "O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.",
+  "screen_protection_warning": "O aparelho não confirmou o bloqueio de capturas e gravações de tela. O que você digitar ou mostrar aqui pode ser capturado.",
   "seed_reveal": "Toque para revelar",
   "seed_hide": "Ocultar frase",
   "seed_view_words": "Palavras",
@@ -288,6 +289,7 @@
   "pin_recover_hint": "palavra1 palavra2 palavra3 …",
   "pin_recover_confirm": "Confirmar frase",
   "pin_recover_mismatch": "Essa não é a frase de recuperação desta carteira.",
+  "pin_recover_storage_error": "Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.",
   "previous_wallet_title": "Uma carteira de uma instalação anterior foi encontrada",
   "previous_wallet_body": "Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.",
   "previous_wallet_use": "Usar",
@@ -1316,7 +1318,6 @@
   "setup_confirm_seed_subtitle": "Selecione as palavras na ordem correta para confirmar sua frase de recuperação.",
   "setup_confirm_seed_error": "Uma ou mais palavras estão incorretas. Tente novamente.",
   "setup_phrase_save_error": "Não foi possível salvar a frase de recuperação neste aparelho.",
-  "setup_phrase_save_retry": "Tentar de novo",
   "setup_seed_word_label": "Palavra #{position}: ",
   "@setup_seed_word_label": {
     "placeholders": {

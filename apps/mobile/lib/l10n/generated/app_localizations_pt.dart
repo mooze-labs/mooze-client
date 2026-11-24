@@ -551,6 +551,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'O aparelho não confirmou o bloqueio de capturas e gravações de tela. Como esta tela mostra sua frase de recuperação, ela só abre com essa proteção ativa.';
 
   @override
+  String get screen_protection_warning =>
+      'O aparelho não confirmou o bloqueio de capturas e gravações de tela. O que você digitar ou mostrar aqui pode ser capturado.';
+
+  @override
   String get seed_reveal => 'Toque para revelar';
 
   @override
@@ -688,6 +692,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'Essa não é a frase de recuperação desta carteira.';
+
+  @override
+  String get pin_recover_storage_error =>
+      'Não foi possível conferir a frase agora: o armazenamento do aparelho falhou. Nada foi alterado.';
 
   @override
   String get previous_wallet_title =>
@@ -2991,9 +2999,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get setup_phrase_save_error =>
       'Não foi possível salvar a frase de recuperação neste aparelho.';
-
-  @override
-  String get setup_phrase_save_retry => 'Tentar de novo';
 
   @override
   String setup_seed_word_label(int position) {

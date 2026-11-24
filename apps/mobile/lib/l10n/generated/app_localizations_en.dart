@@ -546,6 +546,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your device didn\'t confirm that screenshots and screen recordings are blocked. This screen shows your recovery phrase, so it only opens with that protection on.';
 
   @override
+  String get screen_protection_warning =>
+      'Your device didn\'t confirm that screenshots and screen recordings are blocked. What you type or show here may be captured.';
+
+  @override
   String get seed_reveal => 'Tap to reveal';
 
   @override
@@ -682,6 +686,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pin_recover_mismatch =>
       'This is not the recovery phrase of this wallet.';
+
+  @override
+  String get pin_recover_storage_error =>
+      'The phrase could not be checked right now: the device storage failed. Nothing was changed.';
 
   @override
   String get previous_wallet_title =>
@@ -2975,9 +2983,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setup_phrase_save_error =>
       'The recovery phrase could not be saved on this device.';
-
-  @override
-  String get setup_phrase_save_retry => 'Try again';
 
   @override
   String setup_seed_word_label(int position) {

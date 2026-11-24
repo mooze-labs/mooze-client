@@ -163,6 +163,7 @@
   "screenshot_blocked_acknowledge": "I understand",
   "screen_protection_failed_title": "Couldn't protect the screen",
   "screen_protection_failed_message": "Your device didn't confirm that screenshots and screen recordings are blocked. This screen shows your recovery phrase, so it only opens with that protection on.",
+  "screen_protection_warning": "Your device didn't confirm that screenshots and screen recordings are blocked. What you type or show here may be captured.",
   "seed_reveal": "Tap to reveal",
   "seed_hide": "Hide phrase",
   "seed_view_words": "Words",
@@ -204,6 +205,7 @@
   "pin_recover_hint": "word1 word2 word3 …",
   "pin_recover_confirm": "Confirm phrase",
   "pin_recover_mismatch": "This is not the recovery phrase of this wallet.",
+  "pin_recover_storage_error": "The phrase could not be checked right now: the device storage failed. Nothing was changed.",
   "previous_wallet_title": "A wallet from a previous installation was found",
   "previous_wallet_body": "This device still holds a wallet from a previous installation of Mooze. To use it, confirm its PIN. If it is not yours, or you no longer want it, remove it.",
   "previous_wallet_use": "Use",
@@ -1025,7 +1027,6 @@
   "setup_confirm_seed_subtitle": "Select the words in the correct order to confirm your recovery phrase.",
   "setup_confirm_seed_error": "One or more words are incorrect. Try again.",
   "setup_phrase_save_error": "The recovery phrase could not be saved on this device.",
-  "setup_phrase_save_retry": "Try again",
   "setup_seed_word_label": "Word #{position}: ",
   "@setup_seed_word_label": {
     "placeholders": {
