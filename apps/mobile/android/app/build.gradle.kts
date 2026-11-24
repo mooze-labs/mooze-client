@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -13,6 +14,22 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+
+// The test-network app. A build whose MOOZE_NETWORK define names testnet or
+// regtest (config/env/testnet.json, config/env/regtest.json) installs as its
+// own app, "Mooze Dev" with the ".dev" id, beside the production one: it
+// shares no data, no Keystore and no preferences with it. Flutter hands the
+// defines of --dart-define and --dart-define-from-file to Gradle in the
+// "dart-defines" property, each one base64-encoded. The app checks the id
+// at start (TestNetworkGuard).
+val dartDefines: Map<String, String> =
+    (project.findProperty("dart-defines") as String?)
+        ?.split(",")
+        ?.filter { it.isNotEmpty() }
+        ?.map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+        ?.associate { it.substringBefore("=") to it.substringAfter("=", "") }
+        ?: emptyMap()
+val testNetworkApp = dartDefines["MOOZE_NETWORK"] in setOf("testnet", "regtest")
 
 android {
     namespace = "com.mooze.mooze"
@@ -39,6 +56,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        if (testNetworkApp) {
+            applicationIdSuffix = ".dev"
+        }
+        manifestPlaceholders["appLabel"] = if (testNetworkApp) "Mooze Dev" else "Mooze"
     }
     
     /*

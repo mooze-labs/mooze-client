@@ -11,6 +11,8 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/app/env_guard.dart';
 import 'package:mooze_mobile/app/lifecycle/app_foreground_observer.dart';
+import 'package:mooze_mobile/app/network/test_network_banner.dart';
+import 'package:mooze_mobile/app/network/test_network_guard.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
@@ -56,6 +58,16 @@ void main() async {
   BootTracer.start();
   WidgetsFlutterBinding.ensureInitialized();
   BootTracer.mark('main.bindings_ready');
+  // A test network runs only in the test app, before it reads a secure
+  // item: never on the Keychain and data of the production app. A mainnet
+  // build asks nothing here.
+  if (TestNetworkGuard(Env.current).check() case final networkCheck?) {
+    if (await networkCheck case final problem?) {
+      debugPrint('Env: $problem');
+      runApp(TestNetworkRefusedApp(problem: problem));
+      return;
+    }
+  }
 
   // Before runApp, so links opened from outside are captured as data and
   // never treated as router locations. The channel is how payment links
@@ -225,11 +237,15 @@ class _MyAppState extends ConsumerState<MyApp> {
                     // Shows the outcome of a swap whose confirm sheet went
                     // away first.
                     child: SwapOutcomeListener(
-                      child: Stack(
-                        children: [
-                          navigator ?? const SizedBox.shrink(),
-                          const SessionLockGate(),
-                        ],
+                      // Over the lock screen too: a test-network build
+                      // always says so.
+                      child: TestNetworkBanner(
+                        child: Stack(
+                          children: [
+                            navigator ?? const SizedBox.shrink(),
+                            const SessionLockGate(),
+                          ],
+                        ),
                       ),
                     ),
                   );
