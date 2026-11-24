@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/screens/transaction_detail_screen.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
@@ -32,6 +37,8 @@ Transaction _tx({
   String? receiveTxId,
   Blockchain? sendBlockchain,
   Blockchain? receiveBlockchain,
+  String? destination,
+  String? preimage,
 }) => Transaction(
   id: _sendId,
   amount: BigInt.from(amount),
@@ -49,8 +56,50 @@ Transaction _tx({
   receiveTxId: receiveTxId,
   sendBlockchain: sendBlockchain,
   receiveBlockchain: receiveBlockchain,
+  destination: destination,
+  preimage: preimage,
   feesSat: BigInt.from(282),
 );
+
+/// A browser that cannot open links, seen through the platform channels.
+///
+/// Opening a link fails once [launch] completes; copying it to the
+/// clipboard is recorded in [copies] at once and finishes when [copy]
+/// completes. Both complete at once unless the test holds them.
+class _BrokenBrowser {
+  _BrokenBrowser({bool holdLaunch = false, bool holdCopy = false}) {
+    if (!holdLaunch) launch.complete();
+    if (!holdCopy) copy.complete();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const urlLauncher = MethodChannel('plugins.flutter.io/url_launcher');
+    messenger.setMockMethodCallHandler(urlLauncher, (call) async {
+      launches.add((call.arguments as Map)['url'] as String);
+      await launch.future;
+      throw PlatformException(code: 'ACTIVITY_NOT_FOUND');
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copies.add((call.arguments as Map)['text'] as String);
+        await copy.future;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(urlLauncher, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+  }
+
+  final launch = Completer<void>();
+  final copy = Completer<void>();
+  final List<String> launches = [];
+  final List<String> copies = [];
+}
+
+const _linkCopied =
+    'Não foi possível abrir o navegador. Link copiado para área de '
+    'transferência.';
 
 /// The text of the hero amount: sign, digits and unit.
 String _heroText(WidgetTester tester) {
@@ -305,5 +354,104 @@ void main() {
         null,
       );
     });
+  });
+
+  group('a link the browser cannot open', () {
+    final lightning = _tx(
+      blockchain: Blockchain.lightning,
+      destination: 'lnbc1invoice',
+      preimage: 'ab' * 32,
+    );
+    final links = {
+      'Ver no Explorer': (_tx(), Blockchain.bitcoin.explorerUrl(_sendId)),
+      'Validar Pagamento': (
+        lightning,
+        'https://validate-payment.com/?invoice=lnbc1invoice'
+            '&preimage=${'ab' * 32}',
+      ),
+    };
+
+    /// Opens the details of [tx] over a home screen, so a test can leave
+    /// them, and taps the link [label].
+    Future<TestApp> openAndTap(
+      WidgetTester tester,
+      Transaction tx,
+      String label,
+    ) async {
+      final app = await pumpApp(
+        tester,
+        home: const Scaffold(body: Text('home')),
+        routes: [
+          GoRoute(
+            path: '/tx',
+            builder: (_, _) => TransactionDetailScreen(transaction: tx),
+          ),
+        ],
+        overrides: [
+          seededPrices({Asset.btc: 500000}),
+        ],
+      );
+      unawaited(app.router.push('/tx'));
+      await app.settle(tester);
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+      await tester.tap(find.text(label));
+      await tester.pump();
+      return app;
+    }
+
+    /// Leaves the details for the home screen.
+    Future<void> leave(WidgetTester tester, TestApp app) async {
+      app.router.pop();
+      await app.settle(tester);
+      expect(find.byType(TransactionDetailScreen), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+    }
+
+    for (final MapEntry(key: label, value: (tx, url)) in links.entries) {
+      testWidgets('"$label" copies the link and says so', (tester) async {
+        final browser = _BrokenBrowser();
+        final app = await openAndTap(tester, tx, label);
+        await tester.pump();
+
+        expect(browser.launches, [url]);
+        expect(browser.copies, [url]);
+        expect(find.text(_linkCopied), findsOneWidget);
+        await app.close(tester);
+      });
+
+      testWidgets('"$label" stays quiet when the screen closes while the '
+          'link is copied', (tester) async {
+        final browser = _BrokenBrowser(holdCopy: true);
+        final app = await openAndTap(tester, tx, label);
+        expect(browser.copies, [url]);
+
+        await leave(tester, app);
+        browser.copy.complete();
+        await tester.pump();
+
+        // The details are gone: no lookup on their context, no message.
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.text(_linkCopied), findsNothing);
+        await app.close(tester);
+      });
+
+      testWidgets('"$label" copies nothing when the screen closes while the '
+          'browser opens', (tester) async {
+        final browser = _BrokenBrowser(holdLaunch: true);
+        final app = await openAndTap(tester, tx, label);
+        expect(browser.launches, [url]);
+
+        await leave(tester, app);
+        browser.launch.complete();
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(browser.copies, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+        await app.close(tester);
+      });
+    }
   });
 }
