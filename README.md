@@ -221,12 +221,14 @@ The scripts below run in a temporary git worktree, never in your working tree, a
 - `tools/mutate.py --report mutations.md plan.json` breaks each guard of the plan on purpose and runs the tests that must catch it.
   A plan entry is `{name, file, old, new}` plus the Dart `tests` or a cargo `filter`. It mutates a commit (`--commit`, default `HEAD`): commit first.
   Exit 0: every mutant was killed. Exit 1: one survived, so a test is missing, or the mutant changes nothing (say why in its `note`).
-  The report is a table for the pull request.
+  Exit 5: a run executed 0 tests, so no result can be trusted. The report is a table for the pull request.
 - Pull requests follow `.github/pull_request_template.md`. Its "Counter-proof" and "Mutations" sections take that output, or "Not applicable: <reason>".
   `tools/check_pr_body.py` refuses a body without them. Its `--help` shows a GitHub Actions job to run it; making that job a required check blocks the merge.
 - `tools/selftest.sh` checks the three scripts on a known-red case in a throwaway repository. `--no-dart` skips the Flutter half, which takes a few minutes.
 
-Set `CARGO_TARGET_DIR` to an existing target directory to reuse built dependencies. The scripts touch the crate's sources before each cargo run, so cargo never reuses a test binary built from another worktree. `FLUTTER` overrides the Flutter command (default `fvm flutter`).
+To reuse built dependencies, give an existing target directory with `--target-dir` or `CARGO_TARGET_DIR`.
+Before each cargo run the scripts date every Rust source of their worktree a year ahead: cargo then never takes a build that another worktree made in the same directory, even while the run waited for the build lock, for the code under test.
+`FLUTTER` overrides the Flutter command (default `fvm flutter`).
 
 ## Security notes
 

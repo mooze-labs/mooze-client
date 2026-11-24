@@ -45,12 +45,19 @@ Options:
   --timeout SECONDS      a run that takes longer is stopped and counts as
                          killed (default: 1800)
   --cargo-features FLAGS cargo feature flags (default: --all-features)
+  --target-dir DIR       cargo's target directory for this run (default:
+                         $CARGO_TARGET_DIR, else one inside the temporary
+                         worktree, built from scratch)
   --online               let cargo use the network (default: --offline)
 
 Environment: FLUTTER (default "fvm flutter" when fvm is installed, else
-"flutter"); CARGO_TARGET_DIR to reuse built dependencies. The crate's
-sources are touched before every cargo run, so a test binary built from
-another worktree is never reused.
+"flutter"); CARGO_TARGET_DIR to reuse built dependencies. Before every
+cargo run the worktree's Rust sources are dated a year ahead, so a test
+binary built from another worktree into the same directory is never
+reused.
+
+A run that executes 0 tests proves nothing: it is reported as NO TESTS,
+never as killed or survived.
 
 Exit codes:
   0  every mutant was killed
@@ -59,8 +66,10 @@ Exit codes:
      ambiguous, unknown commit)
   3  setup failed: worktree, dependencies, or the tests fail or run nothing
      before any mutation
-  4  no mutant survived, but one did not compile or ran no test: it proves
-     nothing, rewrite it
+  4  no mutant survived, but one did not compile: it proves nothing,
+     rewrite it
+  5  a mutant's run executed 0 tests (a filter that matches nothing, or a
+     stale test binary): no result of this run can be trusted
 """
 
 import argparse
@@ -74,7 +83,7 @@ import sys
 import tempfile
 import time
 
-EXIT_KILLED, EXIT_SURVIVED, EXIT_USAGE, EXIT_SETUP, EXIT_INVALID_MUTANT = 0, 1, 2, 3, 4
+EXIT_KILLED, EXIT_SURVIVED, EXIT_USAGE, EXIT_SETUP, EXIT_INVALID_MUTANT, EXIT_NO_TESTS = 0, 1, 2, 3, 4, 5
 
 
 class Usage(Exception):
@@ -230,6 +239,8 @@ class Runner:
         self.log = log
         self.flutter = flutter_cmd()
         self.env = dict(os.environ, CARGO_INCREMENTAL="0")
+        if args.target_dir:
+            self.env["CARGO_TARGET_DIR"] = args.target_dir
         # cargo runs from inside the worktree: a relative target directory
         # would land there and be rebuilt from scratch.
         if self.env.get("CARGO_TARGET_DIR"):
@@ -272,7 +283,7 @@ class Runner:
 
     def cargo(self, crate, cargo_args, filters, label):
         crate_dir = os.path.join(self.wt, crate)
-        touch_sources(crate_dir)
+        touch_sources(self.wt)
         cmd = ["cargo", "test", *(["--offline"] if not self.args.online else []),
                *shlex.split(self.args.cargo_features), *cargo_args, "--", *filters]
         rc, out = run(cmd, crate_dir, env=self.env, timeout=self.args.timeout)
@@ -308,14 +319,21 @@ def merge(results):
     return "passed"
 
 
-def touch_sources(crate_dir):
-    now = time.time()
-    for root, dirs, files in os.walk(crate_dir):
-        if os.path.abspath(root) == os.path.abspath(crate_dir) and "target" in dirs:
-            dirs.remove("target")
+def touch_sources(wt):
+    """Dates every Rust source of the worktree a year ahead.
+
+    In a target directory that other worktrees share, cargo takes a test
+    binary as up to date when it is newer than the sources, also one built
+    from another worktree while this run waited for the build lock.
+    Sources from the future are newer than any such binary. Path
+    dependencies count too: a mutant can sit in one.
+    """
+    future = time.time() + 365 * 86400
+    for root, dirs, files in os.walk(wt):
+        dirs[:] = [d for d in dirs if d not in ("target", ".git")]
         for f in files:
             if f.endswith(".rs"):
-                os.utime(os.path.join(root, f), (now, now))
+                os.utime(os.path.join(root, f), (future, future))
 
 
 def copy_generated(gen_from, wt, pkg):
@@ -368,6 +386,7 @@ def main(argv):
     p.add_argument("--report")
     p.add_argument("--timeout", type=int, default=1800)
     p.add_argument("--cargo-features", default="--all-features")
+    p.add_argument("--target-dir")
     p.add_argument("--online", action="store_true")
     args = p.parse_args(argv)
     if args.help:
@@ -460,6 +479,11 @@ def main(argv):
             for m, r, _ in rows:
                 if r == "passed":
                     print(f"survivor: {m['name']} ({m['file']}){': ' + m['note'] if m.get('note') else ''}")
+            for m, r, _ in rows:
+                if r == "empty":
+                    print(f"no tests ran: {m['name']}; no result of this run can be trusted")
+            if any(r == "empty" for _, r, _ in rows):
+                return EXIT_NO_TESTS
             if any(r == "passed" for _, r, _ in rows):
                 return EXIT_SURVIVED
             if killed < len(rows):

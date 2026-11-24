@@ -41,6 +41,9 @@
 #   --generated-from <dir>    the working tree that holds the generated Dart
 #                             files (default: the repository).
 #   --cargo-features <flags>  cargo feature flags (default: --all-features).
+#   --target-dir <dir>        cargo's target directory for this run (default:
+#                             $CARGO_TARGET_DIR, else one inside the temporary
+#                             worktree, built from scratch).
 #   --online                  let cargo use the network (default: --offline).
 #   --workdir <dir>           where the temporary worktree goes (default:
 #                             $TMPDIR, else /tmp).
@@ -56,9 +59,10 @@
 #   FLUTTER           the Flutter command (default: "fvm flutter" when fvm is
 #                     installed, else "flutter").
 #   CARGO_TARGET_DIR  reuse a target directory so dependencies are not
-#                     rebuilt. The crate's sources are touched before every
-#                     cargo run, so a test binary built from another worktree
-#                     is never reused.
+#                     rebuilt. Before every cargo run the worktree's Rust
+#                     sources are dated a year ahead, so a test binary built
+#                     from another worktree into the same directory is never
+#                     reused.
 #
 # Exit codes:
 #   0  the counter-proof holds: every baseline passed on <base>, and every
@@ -116,10 +120,11 @@ while [ $# -gt 0 ]; do
       usage
       exit 0
       ;;
-    -C | --baseline | --copy | --variant | --rust-unit | --name | --generated-from | --cargo-features | --workdir | --log)
+    -C | --baseline | --copy | --variant | --rust-unit | --name | --generated-from | --cargo-features | --target-dir | --workdir | --log)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         -C) REPO=$2 ;;
+        --target-dir) CARGO_TARGET_DIR=$2 ;;
         --baseline) BASELINES+=("$2") ;;
         --copy) COPIES+=("$2") ;;
         --variant) VARIANTS+=("$2") ;;
@@ -395,17 +400,22 @@ run_dart() {
   fi
 }
 
-# Touches the crate's sources: with a shared CARGO_TARGET_DIR, cargo would
-# otherwise take a test binary built from another worktree as up to date.
-touch_crate() {
-  find "$WT/$1" -path "$WT/$1/target" -prune -o -name '*.rs' -type f -exec touch {} +
+# Dates every Rust source of the worktree a year ahead (31 December of
+# next year), other workspace members included. In a target directory that other
+# worktrees share, cargo takes a test binary as up to date when it is newer
+# than the sources, also one built from another worktree while this run
+# waited for the build lock. Sources from the future are newer than any
+# such binary, so cargo always rebuilds them.
+touch_sources() {
+  find "$WT" -name target -prune -o -name '*.rs' -type f \
+    -exec touch -t "$(($(date +%Y) + 1))12312359.59" {} +
 }
 
 # Runs `cargo test` in the crate $1 with the arguments after $2 (a label).
 run_cargo() {
   local crate=$1 label=$2 out rc line p=0 f=0 a b seen=
   shift 2
-  touch_crate "$crate"
+  touch_sources
   # $OFFLINE and $FEATURES are word lists on purpose.
   # shellcheck disable=SC2086
   out=$(cd "$WT/$crate" && CARGO_INCREMENTAL=0 cargo test $OFFLINE $FEATURES "$@" 2>&1)
@@ -442,7 +452,7 @@ run_cargo() {
 # Baseline of a crate: its lib tests compile on <base> and list at least one.
 crate_baseline() {
   local out rc n
-  touch_crate "$1"
+  touch_sources
   # shellcheck disable=SC2086
   out=$(cd "$WT/$1" && CARGO_INCREMENTAL=0 cargo test $OFFLINE $FEATURES --lib -- --list 2>&1)
   rc=$?
@@ -528,7 +538,7 @@ report_target() { # $1 label
       passed_any=1
       ;;
     empty)
-      say "target    $1: ran no test"
+      say "target    $1: ran 0 tests, so it proves nothing"
       load_any=1
       ;;
     load)

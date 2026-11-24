@@ -13,6 +13,10 @@
 #   - tools/mutate.py kills the mutant that undoes the fix (exit 0), reports
 #     an equivalent mutant as a survivor (1), refuses a plan that does not
 #     match the code (2), and flags a mutant that does not compile (4);
+#   - both report a run of 0 tests as an error (exit 5), never as a result,
+#     and neither reuses a newer build that another checkout left in the
+#     shared target directory, of the crate under test or of a path
+#     dependency;
 #   - tools/check_pr_body.py refuses the unfilled pull request template and
 #     accepts a filled body.
 # The Rust half needs cargo, the Dart half Flutter (FLUTTER, or fvm). The
@@ -137,6 +141,50 @@ mod tests {
     }
 }
 EOF
+# A workspace whose crate under test depends on a sibling member: cargo
+# shares the build of a member between checkouts of the workspace (a path
+# dependency outside the workspace is hashed by its absolute path, so it
+# never is).
+write crates/shop/Cargo.toml <<'EOF'
+[workspace]
+members = ["checkout", "rounding"]
+resolver = "2"
+EOF
+write crates/shop/rounding/Cargo.toml <<'EOF'
+[package]
+name = "rounding"
+version = "0.1.0"
+edition = "2021"
+EOF
+write crates/shop/rounding/src/lib.rs <<'EOF'
+/// Cents of an amount in reais.
+pub fn to_cents(reais: f64) -> u64 {
+    (reais * 100.0) as u64
+}
+EOF
+write crates/shop/checkout/Cargo.toml <<'EOF'
+[package]
+name = "checkout"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rounding = { path = "../rounding" }
+EOF
+write crates/shop/checkout/src/lib.rs <<'EOF'
+/// Cents of a cart of amounts in reais.
+pub fn total_cents(amounts: &[f64]) -> u64 {
+    amounts.iter().map(|a| rounding::to_cents(*a)).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn empty_cart() {
+        assert_eq!(super::total_cents(&[]), 0);
+    }
+}
+EOF
 write apps/mobile/pubspec.yaml <<'EOF'
 name: fixture_app
 publish_to: none
@@ -187,6 +235,18 @@ write crates/cents/tests/cents.rs <<'EOF'
 #[test]
 fn rounds_to_the_nearest_cent() {
     assert_eq!(cents::amount_in_cents(0.29), 29);
+}
+EOF
+write crates/shop/rounding/src/lib.rs <<'EOF'
+/// Cents of an amount in reais.
+pub fn to_cents(reais: f64) -> u64 {
+    (reais * 100.0).round() as u64
+}
+EOF
+write crates/shop/checkout/tests/total.rs <<'EOF'
+#[test]
+fn totals_exact_cents() {
+    assert_eq!(checkout::total_cents(&[0.29, 10.0]), 1029);
 }
 EOF
 write crates/cents/tests/rounding.rs <<'EOF'
@@ -253,6 +313,14 @@ if [ -n "$RUST" ]; then
   expect 0 "counterproof: a Rust unit-test variant fails on base" \
     "${CP[@]}" "$BASE" --rust-unit "$TMP/cents_cp.rs=crates/cents/src/lib.rs"
   expect_output "counterproof: runs the variant as a child module" "counterproof_cents_cp"
+  expect 5 "counterproof: a run of 0 tests is an error, not a failure" \
+    "${CP[@]}" "$BASE" --name no_such_test --target-dir "$TMP/own-target" crates/cents/tests/cents.rs
+  expect_output "counterproof: says that 0 tests ran" "ran 0 tests"
+  if [ -d "$TMP/own-target/debug" ]; then
+    pass "counterproof: builds in the --target-dir it is given"
+  else
+    fail "counterproof: nothing was built in --target-dir"
+  fi
 fi
 
 if [ -n "$DART" ]; then
@@ -291,6 +359,58 @@ if [ -n "$RUST" ]; then
   expect_output "mutate: names the survivor" "survivor: factors swapped"
   expect 4 "mutate: a mutant that does not compile proves nothing" \
     "${MUT[@]}" --commit "$FIX" "$(plan compile <<<"[$(rust_entry 'no such method' '.round()' '.round_to_cent()')]")"
+  expect 5 "mutate: a run of 0 tests is an error" "${MUT[@]}" --commit "$FIX" "$(plan no-tests <<'EOF'
+[{"name": "the test is no longer a test", "file": "crates/cents/tests/cents.rs", "old": "#[test]",
+  "new": "#[allow(dead_code)]", "filter": "rounds", "cargo_args": ["--test", "cents"]}]
+EOF
+)"
+  expect_output "mutate: reports the 0-test run as NO TESTS" "NO TESTS"
+  case "$OUT" in
+    *KILLED* | *SURVIVED*) fail "mutate: a run of 0 tests was counted as killed or survived" ;;
+    *) pass "mutate: a run of 0 tests is neither killed nor survived" ;;
+  esac
+fi
+
+# --- A shared target directory -----------------------------------------------
+
+# Another checkout of the fix builds its test binaries into the same target
+# directory, dated a day ahead: what a build of another worktree leaves
+# there while a run waits for cargo's lock. Cargo must not take them for
+# the code under test.
+OTHER=$TMP/other
+stale_binaries() {
+  [ -d "$OTHER" ] || git clone -q "$REPO" "$OTHER"
+  find "$OTHER/crates" -name '*.rs' -exec touch {} +
+  for crate in cents shop; do
+    (cd "$OTHER/crates/$crate" && CARGO_INCREMENTAL=0 cargo test --offline --all-features --no-run) >/dev/null 2>&1
+  done
+  python3 - "$CARGO_TARGET_DIR" <<'PY'
+import os, sys, time
+ahead = time.time() + 86400
+for d, _, files in os.walk(sys.argv[1]):
+    for f in files:
+        os.utime(os.path.join(d, f), (ahead, ahead))
+PY
+}
+
+if [ -n "$RUST" ]; then
+  stale_binaries
+  expect 0 "counterproof: a newer test binary of the fix in the shared target is not reused" \
+    "${CP[@]}" "$BASE" crates/cents/tests/cents.rs
+  stale_binaries
+  expect 0 "mutate: a newer unmutated test binary in the shared target is not reused" \
+    "${MUT[@]}" --commit "$FIX" "$(plan stale <<<"[$(rust_entry 'no rounding' '.round()' '')]")"
+  # The code under test sits in a sibling member of the crate whose tests run.
+  stale_binaries
+  expect 0 "counterproof: a newer build of a path dependency is not reused" \
+    "${CP[@]}" "$BASE" crates/shop/checkout/tests/total.rs
+  stale_binaries
+  expect 0 "mutate: a mutant in a path dependency is built, not taken from the shared target" \
+    "${MUT[@]}" --commit "$FIX" "$(plan stale-dependency <<'EOF'
+[{"name": "no rounding", "file": "crates/shop/rounding/src/lib.rs", "old": ".round()", "new": "",
+  "crate": "crates/shop/checkout", "filter": "totals", "cargo_args": ["--test", "total"]}]
+EOF
+)"
 fi
 
 if [ -n "$DART" ]; then
