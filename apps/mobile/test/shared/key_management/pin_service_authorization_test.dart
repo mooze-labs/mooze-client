@@ -176,4 +176,73 @@ void main() {
 
     expect(r.getLeft().toNullable(), PinService.unauthorized);
   });
+
+  group('after a recovery by the phrase', () {
+    test('the change token does not expire: a day later it still writes '
+        'the PIN, once', () async {
+      await givenPin('111111');
+      final token = gate().issueAfterRecovery();
+      clock.current = clock.current.add(const Duration(days: 1));
+
+      final r = await store.create('222222', authorization: token).run();
+
+      expect(r.isRight(), isTrue);
+      expect(await validates('222222'), isTrue);
+      final again = await store.create('333333', authorization: token).run();
+      expect(again.getLeft().toNullable(), PinService.unauthorized);
+      expect(await validates('222222'), isTrue);
+    });
+
+    test('a clock set back does not spoil it', () async {
+      await givenPin('111111');
+      final token = gate().issueAfterRecovery();
+      clock.current = clock.current.subtract(const Duration(hours: 1));
+
+      expect(gate().accepts(token), isTrue);
+    });
+
+    test('leaving the new PIN withdraws it', () async {
+      await givenPin('111111');
+      final token = gate().issueAfterRecovery();
+
+      gate().revoke(token);
+
+      final r = await store.create('222222', authorization: token).run();
+      expect(r.getLeft().toNullable(), PinService.unauthorized);
+      expect(await validates('111111'), isTrue);
+    });
+
+    test('a forged token that claims a recovery is refused', () async {
+      await givenPin('111111');
+      gate().issueAfterRecovery();
+      final forged = PinChangeAuthorization(
+        nonce: 'a' * 32,
+        issuedAt: clock.now(),
+        afterRecovery: true,
+      );
+
+      final r = await store.create('222222', authorization: forged).run();
+
+      expect(r.getLeft().toNullable(), PinService.unauthorized);
+    });
+
+    test('a later PIN change from the settings replaces it', () async {
+      await givenPin('111111');
+      final recovered = gate().issueAfterRecovery();
+      final changed = gate().issue();
+
+      expect(gate().accepts(recovered), isFalse);
+      expect(gate().accepts(changed), isTrue);
+    });
+  });
+
+  test('withdrawing another token leaves the outstanding one', () async {
+    await givenPin('111111');
+    final stale = gate().issue();
+    final outstanding = gate().issue();
+
+    gate().revoke(stale);
+
+    expect(gate().accepts(outstanding), isTrue);
+  });
 }

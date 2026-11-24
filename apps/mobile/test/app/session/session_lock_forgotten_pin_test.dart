@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/app/di/v2_providers.dart' show clockProvider;
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/session_lock_controller.dart';
 import 'package:mooze_mobile/app/session/session_lock_state.dart';
@@ -32,6 +33,7 @@ import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/authentication/fake_biometrics.dart';
+import '../../support/fake_clock.dart';
 import '../../support/fake_pin_kdf.dart';
 import '../../support/memory_key_store.dart';
 
@@ -78,8 +80,10 @@ void main() {
   late _Biometrics biometrics;
   late AppAuthState auth;
   late ProviderContainer container;
+  late FakeClock clock;
 
   setUp(() {
+    clock = FakeClock();
     storage = MemoryKeyStore({mnemonicKey: _phrase});
     kdf = FakePinKdf();
     auth = AppAuthState();
@@ -157,6 +161,7 @@ void main() {
         keyStoreProvider.overrideWithValue(storage),
         pinKdfProvider.overrideWithValue(kdf),
         appAuthStateProvider.overrideWithValue(auth),
+        clockProvider.overrideWithValue(clock),
       ],
     );
     addTearDown(container.dispose);
@@ -222,6 +227,17 @@ void main() {
 
   Finder devicePasscode() =>
       find.textContaining(t.pin_use_device_password, findRichText: true);
+
+  /// Opens the recovery on the lock and gives it the wallet phrase: the new
+  /// PIN opens on the router.
+  Future<void> recover(WidgetTester tester) async {
+    await tester.tap(find.text(t.pin_recover_action));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), _phrase);
+    await tester.tap(find.text(t.pin_recover_confirm));
+    await settle(tester, frames: 20);
+    expect(find.byType(NewPinSetupScreen).hitTestable(), findsOneWidget);
+  }
 
   /// Types [pin] on the keypad and taps [action].
   Future<void> enterPin(
@@ -451,13 +467,70 @@ void main() {
       final pins = container.read(pinServiceProvider);
       expect((await pins.status()).blocked, isFalse);
 
+      // No minute to beat: the user takes the time they need.
+      clock.advance(const Duration(minutes: 10));
       await enterPin(tester, _newPin, action: t.common_continue);
+      clock.advance(const Duration(minutes: 10));
       await enterPin(tester, _newPin, action: t.common_confirm);
 
       // Back where the user was, with the new PIN.
+      expect(find.text(t.pin_change_unauthorized), findsNothing);
       expect(find.text('wallet').hitTestable(), findsOneWidget);
       expect(router.state.matchedLocation, '/home');
       expect(await pins.verify(_newPin), isA<PinAccepted>());
+      await close(tester);
+    });
+
+    testWidgets('leaving the new PIN withdraws its token: the PIN of before '
+        'opens again, and the new PIN does not open with it', (tester) async {
+      final router = await resumeLocked(
+        tester,
+        allowed: false,
+        hardLocked: true,
+      );
+      await recover(tester);
+      final token = container.read(pinChangeAuthorizationProvider)!;
+
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+
+      expect(router.state.matchedLocation, '/home');
+      final gate = container.read(pinChangeAuthorizationProvider.notifier);
+      expect(gate.accepts(token), isFalse);
+      final pins = container.read(pinServiceProvider);
+      expect(await pins.verify(_pin), isA<PinAccepted>());
+
+      router.push('/setup/pin/new', extra: token);
+      await settle(tester);
+      expect(find.byType(NewPinSetupScreen), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('leaving at the confirmation withdraws it too', (tester) async {
+      final router = await resumeLocked(
+        tester,
+        allowed: false,
+        hardLocked: true,
+      );
+      await recover(tester);
+      final token = container.read(pinChangeAuthorizationProvider)!;
+      await enterPin(tester, _newPin, action: t.common_continue);
+      expect(router.state.matchedLocation, '/setup/pin/confirm');
+      expect(
+        container.read(pinChangeAuthorizationProvider.notifier).accepts(token),
+        isTrue,
+      );
+
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+
+      expect(router.state.matchedLocation, '/home');
+      expect(
+        container.read(pinChangeAuthorizationProvider.notifier).accepts(token),
+        isFalse,
+      );
+      final pins = container.read(pinServiceProvider);
+      expect(await pins.verify(_pin), isA<PinAccepted>());
       await close(tester);
     });
   });

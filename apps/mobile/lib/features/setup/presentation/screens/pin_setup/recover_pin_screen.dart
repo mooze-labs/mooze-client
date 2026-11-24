@@ -16,9 +16,9 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// Lifts the PIN hard lock with the recovery phrase of the wallet.
 ///
 /// The phrase proves more than the PIN does, so a match authenticates the
-/// process and opens the new-PIN screen with a one-time change token. The
-/// user then unlocks with the new PIN. A wrong phrase changes nothing, and
-/// nothing is ever wiped.
+/// process and opens the new-PIN screen with a one-time change token that
+/// does not expire. The user then unlocks with the new PIN. A wrong phrase
+/// changes nothing, and nothing is ever wiped.
 ///
 /// A storage failure is not a wrong phrase: the screen says the phrase
 /// could not be checked, keeps the words, and offers a retry.
@@ -89,7 +89,7 @@ class _RecoverPinScreenState extends ConsumerState<RecoverPinScreen> {
     ref.read(appAuthStateProvider).authenticate();
     final authorization = ref
         .read(pinChangeAuthorizationProvider.notifier)
-        .issue();
+        .issueAfterRecovery();
     final onRecovered = widget.onRecovered;
     if (onRecovered != null) {
       onRecovered(authorization);

@@ -81,20 +81,31 @@ class _NewPinSetupScreenState extends ConsumerState<NewPinSetupScreen> {
         ? t.pin_change_intro_suffix
         : t.pin_create_intro_suffix;
 
-    return PinScreenScaffold(
-      appBarTitle: titleText,
-      onBack: () => context.pop(),
-      child: PinEntryView(
-        controller: _pinController,
-        header: PinHeader(
-          title: yoursText,
-          highlight: t.pin_word,
-          subtitle: '$introPrefix${t.pin_word} $introSuffix',
-        ),
-        action: PrimaryButton(
-          text: t.common_continue,
-          onPressed: _onContinuePressed,
-          isEnabled: isPinValid,
+    return PopScope(
+      // Leaving the change withdraws its token, so the new PIN does not open
+      // again with it. Going on to the confirm screen replaces this one and
+      // keeps it.
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        ref
+            .read(pinChangeAuthorizationProvider.notifier)
+            .revoke(widget.changeAuthorization);
+      },
+      child: PinScreenScaffold(
+        appBarTitle: titleText,
+        onBack: () => context.pop(),
+        child: PinEntryView(
+          controller: _pinController,
+          header: PinHeader(
+            title: yoursText,
+            highlight: t.pin_word,
+            subtitle: '$introPrefix${t.pin_word} $introSuffix',
+          ),
+          action: PrimaryButton(
+            text: t.common_continue,
+            onPressed: _onContinuePressed,
+            isEnabled: isPinValid,
+          ),
         ),
       ),
     );
