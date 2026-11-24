@@ -7,13 +7,20 @@ import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 ///
 /// A paste is a whole amount ([PastedAmount]): `950` pasted is 950,00, and
 /// `1.000,50` is a thousand and fifty cents. It is read the way the app
-/// [language] writes amounts, then the way the field shows them. A paste
-/// that is not an amount keeps the field as it was.
+/// [language] writes amounts, then the way the field shows them, without
+/// its spaces and the [marks] of the currency (`R$ 1.234,56`). A paste that
+/// is not an amount keeps the field as it was.
 class FiatInputFormatter extends TextInputFormatter {
-  FiatInputFormatter({this.language = MoneyLocale.ptBr});
+  FiatInputFormatter({
+    this.language = MoneyLocale.ptBr,
+    this.marks = AmountMarks.brl,
+  });
 
   /// How the app language writes amounts, to read a paste.
   final MoneyLocale language;
+
+  /// The symbols and codes of the currency a paste may carry.
+  final Set<String> marks;
 
   static const int _decimalPlaces = 2;
 
@@ -32,6 +39,7 @@ class FiatInputFormatter extends TextInputFormatter {
         decimals: _decimalPlaces,
         language: language,
         shown: MoneyLocale.ptBr,
+        marks: marks,
       );
       if (cents == null || cents.toString().length > _maxDigits) {
         return oldValue;

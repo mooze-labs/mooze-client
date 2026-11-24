@@ -145,6 +145,70 @@ void main() {
     }
   });
 
+  group('the currency or ticker of the field and the spaces of a copied '
+      'amount go', () {
+    const cases = [
+      // asset, network, mode, pasted, field, base units
+      (
+        Asset.depix,
+        NetworkType.liquid,
+        ReceiveConversionType.asset,
+        'R\$\u00A01.234,56',
+        '1.234,56',
+        123456000000,
+      ),
+      (
+        Asset.depix,
+        NetworkType.liquid,
+        ReceiveConversionType.fiat,
+        'R\$ 1.234,56',
+        '1.234,56',
+        123456000000,
+      ),
+      (
+        Asset.lbtc,
+        NetworkType.liquid,
+        ReceiveConversionType.asset,
+        '0,5 L-BTC',
+        '0.50000000',
+        50000000,
+      ),
+      (
+        Asset.btc,
+        NetworkType.bitcoin,
+        ReceiveConversionType.sats,
+        '1.000 sats',
+        '1.000',
+        1000,
+      ),
+    ];
+    for (final (asset, network, mode, pasted, shown, units) in cases) {
+      testWidgets('$pasted in ${asset.ticker}, ${mode.name}', (tester) async {
+        final app = await open(
+          tester,
+          asset: asset,
+          network: network,
+          mode: mode,
+        );
+        await pasteInto(tester, field, pasted);
+
+        expect(fieldText(tester), shown);
+        expect(await requested(tester, app), BigInt.from(units));
+        await app.close(tester);
+      });
+    }
+
+    testWidgets('reais are not dollars: R\$ 10,00 in USDT is refused', (
+      tester,
+    ) async {
+      final app = await open(tester, asset: Asset.usdt);
+      await pasteInto(tester, field, 'R\$ 10,00');
+
+      expect(fieldText(tester), '');
+      await app.close(tester);
+    });
+  });
+
   testWidgets('digits typed one by one still fill the field from the right', (
     tester,
   ) async {

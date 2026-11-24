@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
 void main() {
   TextEditingValue value(String text) => TextEditingValue(
@@ -50,8 +51,6 @@ void main() {
         '+1',
         '1e5',
         '1a',
-        ' 1',
-        '1 0',
         '١',
       ]) {
         expect(edit(formatter, '7,5', text), '7,5', reason: text);
@@ -188,9 +187,7 @@ void main() {
           '1.000,123456789', // a ninth decimal
           '10.000.000.000', // 11 whole digits
           '1.000,5,0',
-          ' 1.000,50',
-          '1.000,50 ',
-          r'R$ 1.000,50',
+          r'R$ 1.000,50', // no mark for this field
           '-1.000,50',
         ],
         MoneyLocale.en: [
@@ -211,6 +208,22 @@ void main() {
           expect(edit(formatter, '7', text), '7', reason: text);
         }
       }
+    });
+
+    test('spaces, and the marks of the asset, go', () {
+      final depix = DecimalAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        decimals: 8,
+        marks: AmountMarks.depix,
+      );
+      expect(edit(depix, '7', 'R\$\u00A01.234,56'), '1234,56');
+      expect(edit(depix, '7', ' 1.000 DEPIX'), '1000');
+      expect(edit(depix, '7', 'US\$ 10'), '7');
+      final plain = DecimalAmountInputFormatter(
+        locale: MoneyLocale.ptBr,
+        decimals: 8,
+      );
+      expect(edit(plain, '7', ' 1.000,50 '), '1000,50');
     });
 
     test('the caret stays after the pasted text, the groups taken out', () {

@@ -74,6 +74,23 @@ void main() {
       });
     }
 
+    testWidgets('R\$ and the spaces of a copied amount go', (tester) async {
+      int? reported;
+      await tester.pumpWidget(
+        host(
+          PixAmountField(
+            autofocus: false,
+            onChanged: (cents) => reported = cents,
+          ),
+        ),
+      );
+
+      await pasteInto(tester, field, 'R\$\u00A01.234,56');
+
+      expect(fieldText(tester), '1.234,56');
+      expect(reported, 123456);
+    });
+
     testWidgets('in English, 1,000 pasted is a thousand reais', (tester) async {
       int? reported;
       await tester.pumpWidget(
@@ -113,6 +130,15 @@ void main() {
         expect(container.read(depositAmountProvider), 95000);
       });
     }
+
+    testWidgets('R\$ and the spaces of a copied amount go', (tester) async {
+      final container = await open(tester);
+
+      await pasteInto(tester, field, 'R\$ 1.234,56');
+
+      expect(fieldText(tester), '1.234,56');
+      expect(container.read(depositAmountProvider), 123456);
+    });
 
     testWidgets('a paste past R\$ 9.999,99 is refused, though its text has '
         'fewer digits', (tester) async {

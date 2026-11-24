@@ -74,6 +74,39 @@ void main() {
     }
   });
 
+  testWidgets('R\$ and the spaces of a copied amount go in reais', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      asset: Asset.depix,
+      mode: SendConversionType.fiat,
+    );
+    await pasteInto(tester, field, 'R\$\u00A01.234,56');
+
+    expect(fieldText(tester), '1.234,56');
+    expect(app.read(amountStateProvider), 123456000000);
+    await app.close(tester);
+  });
+
+  testWidgets('a mark of another unit is refused: R\$ 10 is not 10 BTC', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      asset: Asset.btc,
+      mode: SendConversionType.asset,
+    );
+    await pasteInto(tester, field, 'R\$ 10', selectAll: false);
+
+    expect(fieldText(tester), '0.00000000');
+    expect(app.read(amountStateProvider), 0);
+
+    await pasteInto(tester, field, '0.5 BTC');
+    expect(app.read(amountStateProvider), 50000000);
+    await app.close(tester);
+  });
+
   testWidgets('digits typed one by one still fill the field from the right', (
     tester,
   ) async {

@@ -14,6 +14,7 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
 import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/conversion_quote_provider.dart';
@@ -159,18 +160,30 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
   }
 
   /// The formatter of [type]. A paste is read the way [language] writes
-  /// amounts first.
+  /// amounts first, and may carry the marks of [asset] or [currency].
   List<TextInputFormatter> _inputFormattersFor(
     SendConversionType type,
     MoneyLocale language,
+    Asset asset,
+    Currency currency,
   ) {
     switch (type) {
       case SendConversionType.asset:
-        return [BtcInputFormatter(language: language)];
+        return [
+          BtcInputFormatter(
+            language: language,
+            marks: AmountMarks.ofAsset(asset),
+          ),
+        ];
       case SendConversionType.sats:
         return [SatsInputFormatter(language: language)];
       case SendConversionType.fiat:
-        return [FiatInputFormatter(language: language)];
+        return [
+          FiatInputFormatter(
+            language: language,
+            marks: AmountMarks.ofCurrency(currency),
+          ),
+        ];
     }
   }
 
@@ -362,6 +375,8 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
           inputFormatters: _inputFormattersFor(
             conversionType,
             MoneyLocale.of(t.localeName),
+            selectedAsset,
+            ref.watch(currencyControllerProvider),
           ),
           onChanged: _onUserInput,
         ),

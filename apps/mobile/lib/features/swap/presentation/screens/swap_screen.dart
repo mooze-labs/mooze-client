@@ -752,6 +752,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                       decimals: MoneyParser.decimalsOf(
                                         _fromAsset,
                                       ),
+                                      marks: AmountMarks.ofAsset(_fromAsset),
                                     ),
                                   ],
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -1645,8 +1646,8 @@ double _parseFiatToDouble(String text) {
 /// remains predictable.
 ///
 /// A paste is a whole number of sats, read the way [language] writes
-/// amounts ([PastedAmount]); one with decimals, or that is not an amount,
-/// keeps the field as it was.
+/// amounts ([PastedAmount]), without its spaces and a `sats` mark; one with
+/// decimals, or that is not an amount, keeps the field as it was.
 class _IntegerThousandsFormatter extends TextInputFormatter {
   final String locale;
   final MoneyLocale language;
@@ -1659,7 +1660,12 @@ class _IntegerThousandsFormatter extends TextInputFormatter {
   ) {
     final pasted = PastedAmount.textOf(oldValue, newValue);
     if (pasted != null) {
-      final sats = PastedAmount.parse(pasted, decimals: 0, language: language);
+      final sats = PastedAmount.parse(
+        pasted,
+        decimals: 0,
+        language: language,
+        marks: AmountMarks.sats,
+      );
       if (sats == null) return oldValue;
       return _written(sats.toInt());
     }
@@ -1682,8 +1688,9 @@ class _IntegerThousandsFormatter extends TextInputFormatter {
 ///
 /// A paste is a whole amount ([PastedAmount]): `950` is R$950,00. It is
 /// read the way [language] writes amounts, then the way the field shows
-/// them in [currency]. A paste that is not an amount keeps the field as it
-/// was.
+/// them in [currency], without its spaces and the marks of [currency] (so
+/// the field's own `R$1.234,56` pastes back). A paste that is not an amount
+/// keeps the field as it was.
 class _FiatCentInputFormatter extends TextInputFormatter {
   final Currency currency;
   final MoneyLocale language;
@@ -1703,6 +1710,7 @@ class _FiatCentInputFormatter extends TextInputFormatter {
         decimals: MoneyParser.centsDecimals,
         language: language,
         shown: _moneyLocaleForCurrency(currency),
+        marks: AmountMarks.ofCurrency(currency),
       );
       if (read == null) return oldValue;
       cents = read;

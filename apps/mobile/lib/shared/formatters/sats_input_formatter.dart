@@ -6,9 +6,9 @@ import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 /// the language.
 ///
 /// A paste is a whole amount ([PastedAmount]), read the way the app
-/// [language] writes amounts, then the way the field shows them. A sat has
-/// no decimals: a paste with any, or that is not an amount, keeps the field
-/// as it was.
+/// [language] writes amounts, then the way the field shows them, without
+/// its spaces and a `sats` mark. A sat has no decimals: a paste with any,
+/// or that is not an amount, keeps the field as it was.
 class SatsInputFormatter extends TextInputFormatter {
   SatsInputFormatter({this.language = MoneyLocale.ptBr});
 
@@ -29,6 +29,7 @@ class SatsInputFormatter extends TextInputFormatter {
         decimals: 0,
         language: language,
         shown: MoneyLocale.ptBr,
+        marks: AmountMarks.sats,
       );
       if (sats == null || sats.toString().length > _maxDigits) {
         return oldValue;

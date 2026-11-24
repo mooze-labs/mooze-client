@@ -364,6 +364,31 @@ void main() {
       expect(saved?.price, 950);
     });
 
+    testWidgets('a price pasted with R\$ and spaces is the amount', (
+      tester,
+    ) async {
+      _phone(tester);
+      ProductEntity? saved;
+      await tester.pumpWidget(
+        _launcher(
+          (context) => AddEditItemModal.mostrarBottomSheetAdicionar(
+            context,
+            (product) => saved = product,
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Café');
+      await pasteInto(tester, find.byType(TextField).last, 'R\$\u00A012,50');
+      expect(find.text('12,50'), findsOneWidget);
+
+      await tester.tap(find.text('Adicionar'));
+      await tester.pumpAndSettle();
+      expect(saved?.price, 12.5);
+    });
+
     testWidgets('edits a product and keeps its id and date', (tester) async {
       _phone(tester);
       ProductEntity? edited;

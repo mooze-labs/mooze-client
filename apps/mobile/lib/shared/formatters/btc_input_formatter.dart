@@ -8,13 +8,20 @@ import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 ///
 /// A paste is a whole amount ([PastedAmount]): `0.5` pasted is half a
 /// bitcoin, and `950` is 950. It is read the way the app [language] writes
-/// amounts, then the way the field shows them. A paste that is not an
-/// amount keeps the field as it was.
+/// amounts, then the way the field shows them, without its spaces and the
+/// [marks] of the asset (`0.5 BTC`). A paste that is not an amount keeps
+/// the field as it was.
 class BtcInputFormatter extends TextInputFormatter {
-  BtcInputFormatter({this.language = MoneyLocale.plain});
+  BtcInputFormatter({
+    this.language = MoneyLocale.plain,
+    this.marks = AmountMarks.btc,
+  });
 
   /// How the app language writes amounts, to read a paste.
   final MoneyLocale language;
+
+  /// The ticker and symbols of the asset a paste may carry.
+  final Set<String> marks;
 
   static const int _decimalPlaces = 8;
 
@@ -32,6 +39,7 @@ class BtcInputFormatter extends TextInputFormatter {
         decimals: _decimalPlaces,
         language: language,
         shown: MoneyLocale.plain,
+        marks: marks,
       );
       if (units == null || units.toString().length > _maxDigits) {
         return oldValue;

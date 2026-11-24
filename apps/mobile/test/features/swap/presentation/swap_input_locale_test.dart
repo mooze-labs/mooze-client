@@ -347,6 +347,47 @@ void main() {
     });
   });
 
+  group('the currency or ticker of the field and the spaces of a copied '
+      'amount go', () {
+    testWidgets('R\$ 1.234,56 in Depix', (tester) async {
+      await open(tester);
+      await pasteInto(tester, amountField, 'R\$\u00A01.234,56');
+      await settle(tester);
+
+      expect(fieldText(tester), '1234,56');
+      expect(swaps.asked.last, BigInt.from(123456000000));
+    });
+
+    testWidgets('R\$ 1.234,56 in reais', (tester) async {
+      await open(tester);
+      await type(tester, '5');
+      await tester.tap(find.byType(Switch));
+      await settle(tester);
+
+      await pasteInto(tester, amountField, 'R\$ 1.234,56');
+      await settle(tester);
+
+      expect(fieldText(tester), 'R\$1.234,56');
+      expect(swaps.asked.last, BigInt.from(123456000000));
+    });
+
+    testWidgets('1.000 sats in L-BTC', (tester) async {
+      await open(tester);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_SwapDirectionChip',
+        ),
+      );
+      await settle(tester);
+
+      await pasteInto(tester, amountField, '1.000 sats');
+      await settle(tester);
+
+      expect(fieldText(tester), '1.000');
+      expect(swaps.asked.last, BigInt.from(1000));
+    });
+  });
+
   group('a paste grouped the language way', () {
     const cases = [
       // locale, pasted, field, base units

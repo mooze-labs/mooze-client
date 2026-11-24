@@ -376,7 +376,7 @@ void main() {
         'the field keeps what it had', (tester) async {
       const refused = [
         (Locale('pt'), '0,07', ['1.00,5', '1,000.50', '10.50', r'R$ 1,00']),
-        (Locale('en'), '0.07', ['1,0000.5', '1.000,50', '10,50', r'$1.00']),
+        (Locale('en'), '0.07', ['1,0000.5', '1.000,50', '10,50', r'R$1.00']),
       ];
       for (final (locale, kept, texts) in refused) {
         final app = await open(tester, asset: Asset.usdt, locale: locale);
