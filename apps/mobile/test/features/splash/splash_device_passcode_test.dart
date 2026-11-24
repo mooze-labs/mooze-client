@@ -16,6 +16,8 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/routes.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_lockout.dart';
+import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/key_management/pin_write_authorization.dart';
 import 'package:mooze_mobile/shared/key_management/providers/has_pin_provider.dart';
 import 'package:mooze_mobile/shared/key_management/providers/key_store_provider.dart';
@@ -68,7 +70,7 @@ void main() {
     auth = AppAuthState();
   });
 
-  Future<void> givenPin() async {
+  Future<void> givenPin({required bool hardLocked}) async {
     final setup = ProviderContainer(
       overrides: [
         keyStoreProvider.overrideWithValue(storage),
@@ -81,17 +83,26 @@ void main() {
         .createPin(_pin, authorization: const InitialPinSetup())
         .run();
     expect(created.isRight(), isTrue);
+    if (hardLocked) {
+      storage.keys[PinService.lockoutKey] = const PinLockout(
+        failures: pinHardLockFailures,
+        hardLocked: true,
+      ).encode();
+    }
   }
 
   /// Launches the app on a wallet of this installation. [allowed] null
   /// leaves the device passcode setting unchosen. With biometrics on, the
-  /// prompt the PIN screen opens is dismissed and the user goes to the PIN.
+  /// prompt the PIN screen opens is dismissed and the user goes to the PIN,
+  /// unless [choosePin] is false.
   Future<TestApp> launch(
     WidgetTester tester, {
     required bool? allowed,
     bool biometricsOn = false,
+    bool hardLocked = false,
+    bool choosePin = true,
   }) async {
-    await givenPin();
+    await givenPin(hardLocked: hardLocked);
     biometrics = _Biometrics(enabled: biometricsOn);
     final app = await pumpApp(
       tester,
@@ -120,7 +131,7 @@ void main() {
     );
     await app.settle(tester, frames: 30);
     expect(find.byType(VerifyPinScreen), findsOneWidget);
-    if (biometricsOn) {
+    if (biometricsOn && choosePin) {
       biometrics.prompts.single.complete(const Right(false));
       await app.settle(tester);
       await tester.tap(find.text(t.pin_use_pin));
@@ -191,5 +202,53 @@ void main() {
     expect(auth.status, AuthStatus.locked);
     expect(find.byType(VerifyPinScreen), findsOneWidget);
     await app.close(tester);
+  });
+
+  group('under the hard lock of the PIN', () {
+    testWidgets('Face ID is asked at once and opens the wallet; the PIN '
+        'stays locked', (tester) async {
+      final app = await launch(
+        tester,
+        allowed: false,
+        biometricsOn: true,
+        hardLocked: true,
+        choosePin: false,
+      );
+
+      expect(biometrics.prompts, hasLength(1));
+      biometrics.prompts.single.complete(const Right(true));
+      await app.settle(tester, frames: 30);
+
+      expect(app.stubs.locations, ['/home']);
+      expect(auth.status, AuthStatus.authenticated);
+      final status = await app.read(pinServiceProvider).status();
+      expect(status.hardLocked, isTrue);
+      await app.close(tester);
+    });
+
+    testWidgets('the PIN keypad keeps the biometric key, the phrase and the '
+        'device passcode', (tester) async {
+      final app = await launch(
+        tester,
+        allowed: true,
+        biometricsOn: true,
+        hardLocked: true,
+      );
+
+      expect(find.text(t.pin_hard_locked), findsOneWidget);
+      expect(find.text(t.pin_recover_action).hitTestable(), findsOneWidget);
+      expect(devicePasscode().hitTestable(), findsOneWidget);
+      final key = find.byIcon(Icons.fingerprint_rounded);
+      expect(key.hitTestable(), findsOneWidget);
+
+      await tester.tap(key);
+      await tester.pump();
+      expect(biometrics.prompts, hasLength(2));
+      biometrics.prompts.last.complete(const Right(true));
+      await app.settle(tester, frames: 30);
+
+      expect(app.stubs.locations, ['/home']);
+      await app.close(tester);
+    });
   });
 }

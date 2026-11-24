@@ -100,7 +100,8 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   bool _isPinValid = false;
 
   /// The PIN lockout as of the last check. While it blocks, the keypad is
-  /// off; under a hard lock only the recovery phrase opens.
+  /// off; under a hard lock only the recovery phrase lifts it (see
+  /// [_biometricAllowedUnder] for the biometric).
   PinLockoutStatus _lockout = PinLockoutStatus.open;
 
   /// Counts the wait down while a delay holds.
@@ -185,7 +186,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         isEnabled &&
         capabilities.hasBiometrics &&
         !widget.startInPinMode &&
-        !lockout.hardLocked;
+        _biometricAllowedUnder(lockout);
 
     _showLockout(lockout);
     setState(() {
@@ -304,7 +305,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   /// biometric view — its inline PIN input lets the user finish without a mode
   /// switch.
   Future<void> _authWithBiometrics() async {
-    if (_isBiometricLoading || _lockout.hardLocked) return;
+    if (_isBiometricLoading || !_biometricAllowedUnder(_lockout)) return;
 
     setState(() => _isBiometricLoading = true);
     _seal.scan();
@@ -369,6 +370,14 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     ref.read(appAuthStateProvider).authenticate();
     widget.onPinConfirmed();
   }
+
+  /// Whether the biometric may stand in for the PIN under [lockout].
+  ///
+  /// The hard lock blocks guessing the PIN. To open the app the biometric
+  /// is the owner, so it stays, as on the lock of the session. A sensitive
+  /// action under the hard lock takes the recovery phrase alone.
+  bool _biometricAllowedUnder(PinLockoutStatus lockout) =>
+      !lockout.hardLocked || widget.purpose == PinCheckPurpose.unlockApp;
 
   /// Whether this check may take the device passcode instead of the PIN.
   ///
@@ -511,7 +520,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     final canUseBiometric =
         _biometricEnabled &&
         _capabilities.hasBiometrics &&
-        !_lockout.hardLocked;
+        _biometricAllowedUnder(_lockout);
 
     return PinEntryView(
       controller: _pinController,

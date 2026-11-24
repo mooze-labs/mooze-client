@@ -135,12 +135,13 @@ void main() {
   /// The user unlocked the app and opened the wallet; the app comes back
   /// after the timeout, locked. [allowed] null leaves the device passcode
   /// setting unchosen. With biometrics on, the prompt the lock opens is
-  /// dismissed and the user chooses the PIN.
+  /// dismissed and the user chooses the PIN, unless [choosePin] is false.
   Future<GoRouter> resumeLocked(
     WidgetTester tester, {
     required bool? allowed,
     bool biometricsOn = false,
     bool hardLocked = false,
+    bool choosePin = true,
   }) async {
     ScreenSecurityController.instance.reset();
     await givenPin(hardLocked: hardLocked);
@@ -205,7 +206,7 @@ void main() {
       ..onResumed();
     await settle(tester);
     expect(locked(), isTrue);
-    if (biometricsOn) {
+    if (biometricsOn && choosePin) {
       biometrics.prompts.single.complete(const Right(false));
       await settle(tester);
       await tester.tap(find.text(t.pin_use_pin));
@@ -338,6 +339,55 @@ void main() {
 
       expect(find.text(t.pin_recover_action).hitTestable(), findsOneWidget);
       expect(devicePasscode(), findsNothing);
+      await close(tester);
+    });
+  });
+
+  group('the biometric under the hard lock of the PIN', () {
+    testWidgets('the lock asks it at once, and it opens the session; the PIN '
+        'stays locked', (tester) async {
+      await resumeLocked(
+        tester,
+        allowed: false,
+        biometricsOn: true,
+        hardLocked: true,
+        choosePin: false,
+      );
+
+      expect(biometrics.prompts, hasLength(1));
+      biometrics.prompts.single.complete(const Right(true));
+      await settle(tester, frames: 20);
+
+      expect(locked(), isFalse);
+      expect(coverGone(tester), isTrue);
+      final status = await container.read(pinServiceProvider).status();
+      expect(status.hardLocked, isTrue);
+      await close(tester);
+    });
+
+    testWidgets('the PIN keypad keeps its key, next to the phrase', (
+      tester,
+    ) async {
+      await resumeLocked(
+        tester,
+        allowed: false,
+        biometricsOn: true,
+        hardLocked: true,
+      );
+
+      expect(find.text(t.pin_hard_locked), findsOneWidget);
+      expect(find.text(t.pin_recover_action).hitTestable(), findsOneWidget);
+      final key = find.byIcon(Icons.fingerprint_rounded);
+      expect(key.hitTestable(), findsOneWidget);
+
+      await tester.tap(key);
+      await tester.pump();
+      expect(biometrics.prompts, hasLength(2));
+      biometrics.prompts.last.complete(const Right(true));
+      await settle(tester, frames: 20);
+
+      expect(locked(), isFalse);
+      expect(coverGone(tester), isTrue);
       await close(tester);
     });
   });

@@ -220,6 +220,8 @@ class _LockedViewState extends ConsumerState<_LockedView>
     final capabilities = await biometricService.capabilities().run();
     if (!mounted) return;
 
+    // Under a hard lock of the PIN too: it blocks guessing the PIN, and the
+    // biometric is the owner. The PIN screen of a cold start does the same.
     final available = isEnabled && capabilities.hasBiometrics;
     setState(() {
       _initialized = true;

@@ -95,7 +95,8 @@ void main() {
 
   /// Opens the PIN check for [purpose], as its callers push it. [allowed]
   /// null leaves the setting unchosen. With biometrics on, the prompt the
-  /// screen opens is dismissed and the user goes to the PIN.
+  /// screen opens is dismissed and the user goes to the PIN. A sensitive
+  /// action under the hard lock opens no prompt.
   Future<void> open(
     WidgetTester tester, {
     required PinCheckPurpose purpose,
@@ -143,7 +144,7 @@ void main() {
     container = ProviderScope.containerOf(
       tester.element(find.byType(VerifyPinScreen)),
     );
-    if (biometricsOn && !hardLocked) {
+    if (biometricsOn && (!hardLocked || purpose == PinCheckPurpose.unlockApp)) {
       biometrics.prompts.single.complete(const Right(false));
       await settle(tester);
       await tester.tap(find.text(t.pin_use_pin));
@@ -249,7 +250,8 @@ void main() {
       expect(find.text(t.pin_hard_locked), findsOneWidget);
       expect(find.text(t.pin_recover_action), findsOneWidget);
       expect(devicePasscode(), findsOneWidget);
-      expect(biometricKey(), findsNothing);
+      // The hard lock blocks guessing the PIN; the biometric is the owner.
+      expect(biometricKey(), findsOneWidget);
 
       await tester.tap(devicePasscode());
       await tester.pump();
@@ -327,6 +329,7 @@ void main() {
       (false, false),
       (true, false),
       (false, true),
+      (true, true),
     ]) {
       testWidgets('offers no device passcode, biometrics '
           '${biometricsOn ? 'on' : 'off'}'
@@ -341,6 +344,12 @@ void main() {
 
         expect(find.byType(VerifyPinScreen), findsOneWidget);
         expect(devicePasscode(), findsNothing);
+        if (hardLocked) {
+          // Under the hard lock, the recovery phrase alone, as before.
+          expect(find.text(t.pin_recover_action), findsOneWidget);
+          expect(biometrics.prompts, isEmpty);
+          expect(biometricKey(), findsNothing);
+        }
         await screen(tester).debugAuthWithDeviceCredential();
         await settle(tester);
         expect(biometrics.passcodePrompts, isEmpty);
