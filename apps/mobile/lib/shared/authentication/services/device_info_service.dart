@@ -33,7 +33,7 @@ class DeviceInfoService {
   /// Gets screen brightness (0.0-1.0)
   Future<double?> _getScreenBrightness() async {
     try {
-      return await _screenBrightness.current;
+      return await _screenBrightness.application;
     } catch (e) {
       return null;
     }
