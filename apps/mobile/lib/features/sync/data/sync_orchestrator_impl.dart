@@ -54,6 +54,10 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
   Timer? _ticker;
   bool _started = false;
 
+  /// Moves on at each stop. A refresh keeps the value it started with, so
+  /// one that outlives the stop knows its results are stale.
+  int _generation = 0;
+
   // Event coalescer. A single sync cycle on a busy wallet emits dozens of
   // TransactionEvents over a short window (LWK fires one per tx changed,
   // Breez fires one per payment touched). Persisting them one-by-one means
@@ -250,12 +254,20 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
 
   Future<Either<SyncFailure, SyncOutcome>> _runRefresh(
       SyncStrategy strategy) async {
+    // A refresh still running after `stop()` gave up on it (5 s) syncs the
+    // stopped wallet: its results must not reach the state the stop
+    // cleared, which the next wallet starts from.
+    final generation = _generation;
+    void emit(SyncState s) {
+      if (generation == _generation) _emit(s);
+    }
+
     final t0 = clock.now();
     final perChain = <ChainId, ServiceLifecycle>{};
     for (final s in _services) {
       perChain[s.chain] = s.currentState.lifecycle;
     }
-    _emit(currentState.copyWith(
+    emit(currentState.copyWith(
       phase: SyncPhase.running,
       perChain: perChain,
       clearError: true,
@@ -381,7 +393,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
             entry.key: ServiceLifecycle.connected,
           };
           final now = clock.now();
-          _emit(currentState.copyWith(
+          emit(currentState.copyWith(
             perChain: updatedPerChain,
             lastSuccessAt: now,
             firstSyncedChains: firstSynced,
@@ -434,7 +446,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
         chain: failure.chain,
         cause: failure,
       );
-      _emit(currentState.copyWith(
+      emit(currentState.copyWith(
         phase: SyncPhase.cooling,
         perChain: newPerChain,
         lastError: sf,
@@ -444,7 +456,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
       return Left(sf);
     }
 
-    _emit(currentState.copyWith(
+    emit(currentState.copyWith(
       phase: SyncPhase.cooling,
       perChain: newPerChain,
       lastSuccessAt: clock.now(),
@@ -514,6 +526,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
   Future<void> stop() async {
     if (!_started) return;
     _started = false;
+    _generation++;
     _ticker?.cancel();
     _ticker = null;
     for (final s in _subs) {

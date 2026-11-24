@@ -580,7 +580,7 @@ void main() {
       expect(err.type, WalletErrorType.invalidAddress);
     });
 
-    test('build maps other failures to transactionFailed', () async {
+    test('build types a short balance, for the form to read', () async {
       when(() => bitcoin.prepareSendDraft(any()))
           .thenAnswer((_) async => Left(_fail('InsufficientFunds')));
       final err = (await repo
@@ -588,8 +588,20 @@ void main() {
               .run())
           .getLeft()
           .toNullable()!;
-      expect(err.type, WalletErrorType.transactionFailed);
+      expect(err.type, WalletErrorType.insufficientFunds);
       expect(err.customDescription, 'InsufficientFunds');
+    });
+
+    test('build maps other failures to transactionFailed', () async {
+      when(() => bitcoin.prepareSendDraft(any()))
+          .thenAnswer((_) async => Left(_fail('psbt sign failed')));
+      final err = (await repo
+              .buildOnchainBitcoinPaymentTransaction(_btcAddr, BigInt.one)
+              .run())
+          .getLeft()
+          .toNullable()!;
+      expect(err.type, WalletErrorType.transactionFailed);
+      expect(err.customDescription, 'psbt sign failed');
     });
 
     test('send signs the reviewed draft and writes the legacy row', () async {

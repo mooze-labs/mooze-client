@@ -18,7 +18,9 @@ import 'package:mooze_mobile/shared/formatters/btc_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/cents_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 import 'package:mooze_mobile/shared/formatters/sats_input_formatter.dart';
+import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -87,22 +89,40 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
     Asset? selectedAsset,
     ReceiveConversionType conversionType,
     MoneyLocale moneyLocale,
+    Currency currency,
   ) {
+    // A paste is read the way the app language writes amounts first, and
+    // may carry the marks of the asset or the currency.
     if (conversionType == ReceiveConversionType.asset &&
         (selectedAsset == Asset.btc || selectedAsset == Asset.lbtc)) {
-      return [BtcInputFormatter()];
+      return [
+        BtcInputFormatter(
+          language: moneyLocale,
+          marks: AmountMarks.ofAsset(selectedAsset!),
+        ),
+      ];
     }
     if (conversionType == ReceiveConversionType.sats) {
-      return [SatsInputFormatter()];
+      return [SatsInputFormatter(language: moneyLocale)];
     }
     if (conversionType == ReceiveConversionType.fiat) {
-      return [FiatInputFormatter()];
+      return [
+        FiatInputFormatter(
+          language: moneyLocale,
+          marks: AmountMarks.ofCurrency(currency),
+        ),
+      ];
     }
     // The field is disabled without an asset.
     if (selectedAsset == null) return const [];
     // A stablecoin amount fills its cents from the right, as the locale
     // writes it: `950` typed is `9,50` in pt-BR.
-    return [CentsAmountInputFormatter(locale: moneyLocale)];
+    return [
+      CentsAmountInputFormatter(
+        locale: moneyLocale,
+        marks: AmountMarks.ofAsset(selectedAsset),
+      ),
+    ];
   }
 
   /// Whether the field takes a stablecoin amount in cents.
@@ -215,6 +235,7 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
             selectedAsset,
             conversionType,
             moneyLocale,
+            ref.watch(currencyControllerProvider),
           ),
           onChanged: (value) {
             if (selectedAsset == null) return;
@@ -251,7 +272,7 @@ class _AmountFieldReceiveState extends ConsumerState<AmountFieldReceive> {
         ),
         const SizedBox(height: 8),
         _FocusLine(focused: _isFocused, isError: hasAmountError),
-        _InlineError(message: validationState.amountError),
+        _InlineError(message: validationState.amountError?.localize(t)),
         const SizedBox(height: 10),
         SizeFadeSwitcher(
           alignment: AlignmentDirectional.topStart,

@@ -38,7 +38,7 @@ class _RecordingController extends WalletController {
   final rates = <double?>[];
 
   @override
-  TaskEither<String, PartiallySignedTransaction> beginNewTransaction({
+  TaskEither<WalletError, PartiallySignedTransaction> beginNewTransaction({
     required String destination,
     required Asset asset,
     required PaymentNetwork blockchain,
@@ -47,11 +47,13 @@ class _RecordingController extends WalletController {
     bool drain = false,
   }) {
     rates.add(feeRateSatPerVByte);
-    return TaskEither.left('recorded');
+    return TaskEither.left(
+      const WalletError(WalletErrorType.sdkError, 'recorded'),
+    );
   }
 
   @override
-  TaskEither<String, PartiallySignedTransaction> beginDrainTransaction({
+  TaskEither<WalletError, PartiallySignedTransaction> beginDrainTransaction({
     required String destination,
     required Asset asset,
     required PaymentNetwork blockchain,
@@ -59,7 +61,9 @@ class _RecordingController extends WalletController {
     double? feeRateSatPerVByte,
   }) {
     rates.add(feeRateSatPerVByte);
-    return TaskEither.left('recorded');
+    return TaskEither.left(
+      const WalletError(WalletErrorType.sdkError, 'recorded'),
+    );
   }
 }
 

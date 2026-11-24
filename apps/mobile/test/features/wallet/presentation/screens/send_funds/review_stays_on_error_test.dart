@@ -135,7 +135,9 @@ void main() {
     expect(wallet.core.count(#liquidPrepareSend), 1);
     expect(location(app), _review);
     expect(find.text(t.wallet_send_prepare_error), findsOneWidget);
-    expect(find.textContaining('node unreachable'), findsOneWidget);
+    // The copy of the error's type: the core's text stays in the logs.
+    expect(find.text(t.wallet_errors_tx_cannot_finalize), findsOneWidget);
+    expect(find.textContaining('node unreachable'), findsNothing);
     expect(find.text(t.common_back), findsOneWidget);
 
     await tester.tap(find.text(t.common_back));
@@ -171,7 +173,8 @@ void main() {
 
     expect(location(app), _review);
     expect(find.text(t.wallet_send_prepare_error), findsOneWidget);
-    expect(find.textContaining('wallet not loaded'), findsOneWidget);
+    expect(find.text(t.wallet_send_review_prepare_error), findsOneWidget);
+    expect(find.textContaining('wallet not loaded'), findsNothing);
 
     await tester.tap(find.text(t.common_back));
     await app.settle(tester);

@@ -1,13 +1,56 @@
 import 'package:flutter/services.dart';
+import 'package:mooze_mobile/shared/formatters/below_cent.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
+/// Writes a fiat amount as `1.234,56`, whatever the language, and fills it
+/// from the right: each digit typed comes in as the last cent.
+///
+/// A paste is a whole amount ([PastedAmount]): `950` pasted is 950,00, and
+/// `1.000,50` is a thousand and fifty cents. It is read the way the app
+/// [language] writes amounts, then the way the field shows them, without
+/// its spaces and the [marks] of the currency (`R$ 1.234,56`). A paste that
+/// is not an amount keeps the field as it was.
 class FiatInputFormatter extends TextInputFormatter {
+  FiatInputFormatter({
+    this.language = MoneyLocale.ptBr,
+    this.marks = AmountMarks.brl,
+  });
+
+  /// How the app language writes amounts, to read a paste.
+  final MoneyLocale language;
+
+  /// The symbols and codes of the currency a paste may carry.
+  final Set<String> marks;
+
   static const int _decimalPlaces = 2;
+
+  /// 16 raw digits = 14 integer + 2 decimal.
+  static const int _maxDigits = 16;
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    // A field that shows an amount below a cent, `< 0,01`, starts over.
+    final fresh = BelowCent.editOf(oldValue, newValue);
+    if (fresh != null) return formatEditUpdate(TextEditingValue.empty, fresh);
+    final pasted = PastedAmount.textOf(oldValue, newValue);
+    if (pasted != null) {
+      final cents = PastedAmount.parse(
+        pasted,
+        decimals: _decimalPlaces,
+        language: language,
+        shown: MoneyLocale.ptBr,
+        marks: marks,
+      );
+      if (cents == null || cents.toString().length > _maxDigits) {
+        return oldValue;
+      }
+      return _written(cents.toString());
+    }
+
     if (newValue.text.isEmpty) {
       return const TextEditingValue(
         text: '0,00',
@@ -33,10 +76,16 @@ class FiatInputFormatter extends TextInputFormatter {
     // formatter caps so all three input modes share the same digit
     // budget. Per-screen tighter caps (e.g. the Pix flow) override via
     // subclass.
-    if (newDigits.length > 16) {
-      newDigits = newDigits.substring(0, 16);
+    if (newDigits.length > _maxDigits) {
+      newDigits = newDigits.substring(0, _maxDigits);
     }
 
+    return _written(newDigits);
+  }
+
+  /// [newDigits], the amount in cents without leading zeros, as the field
+  /// writes it.
+  TextEditingValue _written(String newDigits) {
     if (newDigits.length < 3) {
       newDigits = newDigits.padLeft(3, '0');
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:mooze_mobile/shared/formatters/decimal_amount_input_formatter.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
+import 'package:mooze_mobile/shared/formatters/pasted_amount.dart';
 
 /// Fills an amount from the right, as the merchant keypad does: each digit
 /// typed comes in as the last cent. `9` is `0,09`, `950` is `9,50` and
@@ -12,13 +13,17 @@ import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 /// digit off. Zero leaves the text empty, for the hint to show.
 ///
 /// A paste is a whole amount, read the [locale] way: `1.000,50` or `9,5` in
-/// pt-BR, `1,000.50` in English; `950` is 950,00. Badly grouped text
-/// (`1.00,5`), a third decimal, or anything else that is not an amount in
-/// [locale] keeps the text as it was.
+/// pt-BR, `1,000.50` in English; `950` is 950,00. Its spaces and the
+/// [marks] of the asset go first (`R$ 1.234,56` in Depix). Badly grouped
+/// text (`1.00,5`), a third decimal, or anything else that is not an amount
+/// in [locale] keeps the text as it was.
 class CentsAmountInputFormatter extends TextInputFormatter {
-  CentsAmountInputFormatter({required this.locale});
+  CentsAmountInputFormatter({required this.locale, this.marks = const {}});
 
   final MoneyLocale locale;
+
+  /// The ticker and symbols of the asset a paste may carry.
+  final Set<String> marks;
 
   /// 10 whole digits and 2 decimals. Any amount this long fits
   /// [MoneyParser.maxUnits] in an asset with 8 decimals.
@@ -37,10 +42,11 @@ class CentsAmountInputFormatter extends TextInputFormatter {
   ) {
     final BigInt? cents;
     if (insertsSeveralCharacters(oldValue.text, newValue.text)) {
-      cents = MoneyParser.tryParseUnits(
+      cents = PastedAmount.parse(
         newValue.text,
         decimals: _decimals,
-        locale: locale,
+        language: locale,
+        marks: marks,
       );
     } else {
       final digits = newValue.text.replaceAll(_notDigit, '');

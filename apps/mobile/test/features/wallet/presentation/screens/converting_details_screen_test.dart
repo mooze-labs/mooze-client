@@ -185,13 +185,14 @@ void main() {
     ]);
   });
 
-  testWidgets('a failed swap shows the error and strikes the amount '
-      'through', (tester) async {
+  testWidgets('a failed swap explains the failure in its own words, never '
+      'the stored text, and strikes the amount through', (tester) async {
     await pump(tester, [
       _swap(PendingSwapPhase.failed, errorMessage: 'Fee too low'),
     ]);
 
-    expect(find.text('Fee too low'), findsOneWidget);
+    expect(find.text(t.converting_details_explanation_failed), findsOneWidget);
+    expect(find.text('Fee too low'), findsNothing);
     expect(steps(tester)[1], TxStepState.failed);
     expect(
       tester.widget<HeroAmount>(find.byType(HeroAmount)).struckThrough,
@@ -395,7 +396,9 @@ void main() {
       );
     });
 
-    testWidgets('a failed order shows its reason', (tester) async {
+    testWidgets('a failed order says so, without the stored text', (
+      tester,
+    ) async {
       await pump(tester, [
         _swap(
           PendingSwapPhase.needsAttention,
@@ -404,7 +407,7 @@ void main() {
         ),
       ]);
 
-      expect(find.text('Ordem não encontrada'), findsOneWidget);
+      expect(find.text('Ordem não encontrada'), findsNothing);
       expect(find.text(t.converting_details_attention_failed), findsOneWidget);
       expect(
         find.text(t.converting_details_attention_below_minimum_peg_in),

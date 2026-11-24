@@ -15,6 +15,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/refresh_scroll_view.dart';
+import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:mooze_mobile/shared/widgets/status_island.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_holdings_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
@@ -155,7 +156,6 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
   Widget _buildAssetsList() {
     return Consumer(
       builder: (context, ref, child) {
-        final t = AppLocalizations.of(context);
         final holdingsAsync = ref.watch(walletHoldingsProvider);
 
         // `skipLoadingOnRefresh`/`skipLoadingOnReload` keep rendering the
@@ -179,9 +179,7 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
           loading: () => const AssetLoading(key: ValueKey('loading')),
           error: (error, stack) => KeyedSubtree(
             key: const ValueKey('error'),
-            child: _buildErrorWidget(
-              t.wallet_holding_unexpected_error('$error'),
-            ),
+            child: _buildErrorWidget(humanizeError(context, error)),
           ),
         );
 

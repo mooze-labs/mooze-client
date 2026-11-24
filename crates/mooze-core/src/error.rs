@@ -127,3 +127,19 @@ impl From<serde_json::Error> for Error {
         Error::Protocol(format!("json: {e}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The bridge has no kind for a short L-BTC balance: the mobile app tells
+    // it apart by this text (`insufficientBalanceError`). A new text would
+    // show the generic "insufficient funds" copy instead of the L-BTC one.
+    #[test]
+    fn a_short_fee_asset_keeps_the_text_the_hosts_read() {
+        let e = Error::InsufficientFeeAsset { missing_sat: 5 };
+        assert_eq!(e.to_string(), "insufficient L-BTC for fees: missing 5 sats");
+        let wrapped = Error::service(ChainId::Liquid, &e);
+        assert!(wrapped.to_string().contains("insufficient L-BTC for fees"));
+    }
+}

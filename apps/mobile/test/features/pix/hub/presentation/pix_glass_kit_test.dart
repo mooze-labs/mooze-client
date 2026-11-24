@@ -425,7 +425,7 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(TextField), '1250');
+      await tester.enterText(find.byType(TextField), '12,50');
       expect(cents, 1250);
       expect(find.text('Saldo insuficiente'), findsOneWidget);
       expect(

@@ -69,6 +69,9 @@ SwapError swapExecutionError(String message) => SwapError(
 /// Locale-agnostic swap error payload — UI calls [localize] to render it
 class SwapError {
   final SwapErrorCode code;
+
+  /// The core's or SideSwap's text, for the logs. Never shown: [localize]
+  /// gives the copy of [code].
   final String? rawMessage;
   final int? available;
   final int? required;
@@ -100,9 +103,8 @@ class SwapError {
       case SwapErrorCode.timeout:
         return t.swap_error_timeout;
       case SwapErrorCode.unexpected:
-        return t.swap_error_unexpected(rawMessage ?? '');
       case SwapErrorCode.upstream:
-        return rawMessage ?? t.swap_error_unexpected('');
+        return t.swap_error_unexpected;
       case SwapErrorCode.psetRejected:
         return t.swap_error_pset_rejected;
       case SwapErrorCode.outcomeUnknown:

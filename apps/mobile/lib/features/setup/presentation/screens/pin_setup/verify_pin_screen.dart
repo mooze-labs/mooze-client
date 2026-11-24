@@ -13,8 +13,10 @@ import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_entry_v
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_keypad.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/auth.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
+import 'package:mooze_mobile/shared/authentication/services/biometric_error_text.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/key_management/pin/pin_lockout.dart';
@@ -218,7 +220,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
           _pinController.clear();
         case PinUnavailable(:final reason):
           if (!mounted) return;
-          AppSnackBar.error(context, t.error_generic(reason));
+          // The storage failure stays in the log, never on the screen.
+          AppLoggerService().warning('VerifyPin', 'PIN check failed: $reason');
+          AppSnackBar.error(context, t.pin_check_unavailable);
           _pinController.clear();
       }
     } finally {
@@ -304,7 +308,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     result.fold(
       (error) {
         _seal.fail();
-        AppSnackBar.error(context, t.biometric_auth_error(error.message));
+        AppSnackBar.error(context, biometricErrorText(t, error));
         setState(() => _isBiometricLoading = false);
       },
       (authenticated) {
@@ -388,8 +392,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     if (!mounted) return;
 
     result.fold(
-      (error) =>
-          AppSnackBar.error(context, t.biometric_auth_error(error.message)),
+      (error) => AppSnackBar.error(context, biometricErrorText(t, error)),
       (authenticated) async {
         if (!authenticated) return;
         BootTracer.mark('pin.confirmed.device_credential');

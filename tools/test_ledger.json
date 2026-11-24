@@ -1,0 +1,346 @@
+{
+  "about": "The 22 tests the audit found missing (roadmap section 11.2), and the tests that now cover each one. tools/check_test_ledger.sh fails when a file or test named here is gone, renamed or turned off, and while an entry is marked missing. When a test moves or is renamed on purpose, update this file in the same change.",
+  "entries": [
+    {
+      "id": 1,
+      "scenario": "Router guard: crafted scheme URIs captured, not routed; nothing reaches /home without the PIN",
+      "tasks": ["R0-01", "R0-02", "R1-01", "R1-02", "R1-03"],
+      "tests": [
+        {"file": "apps/mobile/test/app/router/external_uri_guard_test.dart", "name": "a link while running (\"$uri\") does not navigate", "covers": "crafted URI while running"},
+        {"file": "apps/mobile/test/app/router/external_uri_guard_test.dart", "name": "a link at cold start (\"$uri\") opens the splash only", "covers": "crafted URI at cold start"},
+        {"file": "apps/mobile/test/app/router/external_uri_guard_test.dart", "name": "an initial route from the platform (\"$path\") opens the splash only", "covers": "initial route injected by the platform"},
+        {"file": "apps/mobile/test/app/router/external_uri_guard_test.dart", "name": "a payment link while running is captured as data and the location returns to where the user was", "covers": "payment link captured, not routed"},
+        {"file": "apps/mobile/test/app/router/external_uri_guard_test.dart", "name": "a running link never reaches the router: the pages and their arguments stay as they were", "group": "with the link interceptor installed before the app"},
+        {"file": "apps/mobile/test/shared/deep_links/payment_link_channel_test.dart", "name": "drops links of any other scheme", "covers": "channel accepts payment schemes only"},
+        {"file": "apps/mobile/test/shared/deep_links/payment_link_channel_test.dart", "name": "drops links longer than the cap"},
+        {"file": "apps/mobile/test/app/router/cold_start_guard_test.dart", "name": "a navigation to the wallet before the PIN opens the splash", "covers": "/home without the PIN at cold start"},
+        {"file": "apps/mobile/test/app/router/auth_guard_router_test.dart", "name": "locked: a navigation is redirected, and the internal location waits for the PIN", "group": "before the PIN"},
+        {"file": "apps/mobile/test/app/router/route_policy_test.dart", "name": "a route the table does not name needs the PIN"},
+        {"file": "apps/mobile/test/app/router/route_policy_test.dart", "name": "the wallet needs the PIN of this process"},
+        {"file": "apps/mobile/test/app/router/auth_guard_router_test.dart", "name": "opens the PIN screens with a valid token only", "group": "PIN change", "covers": "PIN change route needs a token"},
+        {"file": "apps/mobile/test/features/settings/presentation/screens/wallet_deleting_screen_test.dart", "name": "opened without a token, it deletes nothing and goes back to the settings", "group": "authorization", "covers": "crafted delete-wallet route"}
+      ]
+    },
+    {
+      "id": 2,
+      "scenario": "SideSwap PSET verification",
+      "tasks": ["R1-04"],
+      "tests": [
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "a_redirected_receive_output_is_refused"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "one_unit_short_is_refused"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "a_redirected_change_output_is_refused"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "an_input_that_was_not_offered_is_refused"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "only_sighash_all_is_signed"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "losing_another_asset_is_refused"},
+        {"file": "crates/mooze-core/src/sideswap/verify.rs", "name": "the_quote_binds_by_id_and_time"},
+        {"file": "crates/mooze-core/src/wallet/liquid/swap_sign.rs", "name": "a_tampered_pset_is_refused_and_taker_sign_is_never_sent", "covers": "end to end with the fake SideSwap"},
+        {"file": "crates/mooze-core/src/wallet/liquid/swap_sign.rs", "name": "l_btc_beyond_the_network_fee_margin_is_refused"},
+        {"file": "crates/mooze-core/src/wallet/liquid/swap_sign.rs", "name": "every_wallet_input_must_get_its_signature"},
+        {"file": "crates/mooze-core/src/sideswap/swap.rs", "name": "full_swap_flow_signs_nothing_the_wallet_cannot_check"},
+        {"file": "crates/mooze-core/src/sideswap/recorded.rs", "name": "the_quote_table_holds_for_a_recorded_swap_in_each_direction", "covers": "real testnet fixture"},
+        {"file": "apps/mobile/test/features/swap/presentation/swap_execution_error_test.dart", "name": "a refused swap offer gets its own code, and keeps its reason", "covers": "rejection reaches the app"}
+      ]
+    },
+    {
+      "id": 3,
+      "scenario": "MAX + BIP21; success-close reset; review renders the PSBT",
+      "tasks": ["R0-05", "R1-05", "R1-06"],
+      "tests": [
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_request_applier_test.dart", "name": "a request with an amount, on the same asset, sends exactly that amount and never the whole balance", "group": "MAX and payment requests"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_request_applier_test.dart", "name": "an amount in the request disables drain even if MAX is still set", "group": "MAX and payment requests"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/send_form_session_test.dart", "name": "a full reset puts every piece of form state back to its default"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/send_form_session_test.dart", "name": "every send-funds provider is either reset or declared as not form state"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/transaction_sent_screen_test.dart", "name": "its button clears the send form and goes home", "covers": "success-close reset"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_shows_built_transaction_test.dart", "name": "shows the built amount, address and asset, not the form", "group": "on-chain review"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_shows_built_transaction_test.dart", "name": "a built non-drain never shows the send-all notice, even with MAX still on", "group": "on-chain review"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_shows_built_transaction_test.dart", "name": "a built drain shows the amount it sends, not a balance read live", "group": "Liquid review"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/review_button_test.dart", "name": "Review builds the transaction on the wallet and opens the on-chain review with it"}
+      ]
+    },
+    {
+      "id": 4,
+      "scenario": "A timed-out spend never runs",
+      "tasks": ["R0-04", "R3-35"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/concurrency/liquid_spend_coordinator_test.dart", "name": "a timed-out waiter never runs once the lock frees", "covers": "the inverted coordinator test"},
+        {"file": "apps/mobile/test/shared/concurrency/liquid_spend_coordinator_test.dart", "name": "skips beforeSpend, body and afterSpend of an abandoned waiter"},
+        {"file": "apps/mobile/test/features/wallet/data/service_backed_wallet_repository_test.dart", "name": "a send that timed out on the spend lock never broadcasts, so a retry sends exactly once", "group": "liquid build + send", "covers": "repository-level fake counting the sends"},
+        {"file": "apps/mobile/test/shared/concurrency/liquid_spend_paths_test.dart", "name": "every spend path started at once signs one at a time"}
+      ]
+    },
+    {
+      "id": 5,
+      "scenario": "PIN lockout persisted; no passcode in forceAuth; create and verify through the same path",
+      "tasks": ["R1-03", "R2-09", "R2-10"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/key_management/pin_service_test.dart", "name": "the count and the wait survive a restart", "group": "lockout"},
+        {"file": "apps/mobile/test/shared/key_management/pin_service_test.dart", "name": "the tenth wrong PIN locks hard: no PIN opens, not even the right one, and no time ends it", "group": "lockout"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_test.dart", "name": "eleven wrong PINs, each after any wait, lock the PIN: the right one no longer opens"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_ui_test.dart", "name": "a restart in the middle of a wait keeps it: the screen opens with the keypad off and the time left"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_device_credential_test.dart", "name": "offers no device passcode, even with the setting on", "group": "a forced PIN check (seed, deletion, PIN change)"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_device_credential_test.dart", "name": "never takes the device passcode for the PIN", "group": "a forced PIN check (seed, deletion, PIN change)"},
+        {"file": "apps/mobile/test/features/setup/presentation/verify_pin_lockout_ui_test.dart", "name": "the PIN the onboarding creates is the one the PIN screen checks, through one service and as a v2 hash"},
+        {"file": "apps/mobile/test/shared/key_management/pin_service_authorization_test.dart", "name": "an existing PIN is never overwritten as an initial setup"},
+        {"file": "apps/mobile/test/shared/key_management/pin_service_authorization_test.dart", "name": "a token that was not issued is refused"}
+      ]
+    },
+    {
+      "id": 6,
+      "scenario": "Seed lifecycle; clipboard",
+      "tasks": ["R2-11", "R0-07"],
+      "tests": [
+        {"file": "apps/mobile/test/features/settings/presentation/screens/seed_reveal_test.dart", "name": "the reveal shows the phrase of the wallet stored now, after a delete and a new wallet"},
+        {"file": "apps/mobile/test/shared/storage/mnemonic_prefetch_test.dart", "name": "another wallet drops the cache but not the release"},
+        {"file": "apps/mobile/test/features/setup/presentation/seed_display_screens_test.dart", "name": "the settings offer no way to copy the phrase"},
+        {"file": "apps/mobile/test/features/setup/presentation/providers/seed_phrase_clipboard_test.dart", "name": "a pasted phrase is cleared from the clipboard after import"}
+      ]
+    },
+    {
+      "id": 7,
+      "scenario": "Ambiguous broadcast becomes unknown; locked inputs; no shared inputs before sync",
+      "tasks": ["R2-03", "R2-04", "R2-05"],
+      "tests": [
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_broadcast_dropped_after_relay_is_unknown_and_keeps_its_inputs"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "the_next_build_skips_reserved_inputs_until_the_reconciler_frees_them"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "two_sends_in_a_row_never_share_inputs"},
+        {"file": "crates/mooze-core/src/wallet/liquid/mod.rs", "name": "a_broadcast_dropped_after_relay_is_unknown_and_keeps_its_inputs"},
+        {"file": "crates/mooze-core/src/wallet/liquid/mod.rs", "name": "a_send_s_coins_are_gone_for_the_next_build_without_a_sync"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/send_outcome_unknown_test.dart", "name": "a send whose outcome is unknown says not to send again, and offers no try again"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/send_outcome_unknown_test.dart", "name": "Rebroadcast sends the same operation again, never a new one"}
+      ]
+    },
+    {
+      "id": 8,
+      "scenario": "Review screens: no back during confirm; success after unmount",
+      "tasks": ["R1-05", "R2-06"],
+      "tests": [
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_broadcast_guard_test.dart", "name": "while the broadcast runs, back leaves the review in place"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_broadcast_guard_test.dart", "name": "a send that ends after its review was removed still shows as sent, and the form is cleared"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_broadcast_guard_test.dart", "name": "an unknown outcome after the review was removed still says not to send again"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_confirm_test.dart", "name": "while the broadcast is in flight, a second slide sends nothing", "group": "on-chain review"}
+      ]
+    },
+    {
+      "id": 9,
+      "scenario": "Swap confirm: 61 s, dismissal, disposal",
+      "tasks": ["R2-07"],
+      "tests": [
+        {"file": "apps/mobile/test/features/swap/presentation/swap_confirm_reliability_test.dart", "name": "a swap that answers after 61 s says it is slow, never that it failed, and its success applies"},
+        {"file": "apps/mobile/test/features/swap/presentation/swap_confirm_reliability_test.dart", "name": "while the swap runs, no tap outside, drag or back closes the sheet"},
+        {"file": "apps/mobile/test/features/swap/presentation/swap_confirm_reliability_test.dart", "name": "a swap whose sheet and controller are gone still applies its success, and shows it"},
+        {"file": "crates/mooze-core/src/wallet/liquid/swap_sign.rs", "name": "a_submission_whose_answer_never_comes_is_unknown_and_blocks_the_wallet", "covers": "taker_sign timeout is SubmissionUnknown"}
+      ]
+    },
+    {
+      "id": 10,
+      "scenario": "Peg: unknown not evicted; restore at startup; unmounted context; double sheet",
+      "tasks": ["R2-08", "R3-17", "R3-23"],
+      "tests": [
+        {"file": "apps/mobile/test/features/swap/presentation/peg_reliability_test.dart", "name": "shows as checking, is never evicted, and offers no retry", "group": "a peg funding whose outcome is unknown"},
+        {"file": "apps/mobile/test/features/swap/presentation/peg_reliability_test.dart", "name": "with the screen gone before the answer, the row, the tracker and the balances are still updated", "covers": "unmounted context"},
+        {"file": "apps/mobile/test/features/swap/presentation/peg_reliability_test.dart", "name": "with a route on top when the answer comes, only the sheet closes", "group": "the sheet"},
+        {"file": "apps/mobile/test/features/swap/presentation/peg_follow_up_test.dart", "name": "are restored once the app is ready, not before", "group": "the stored pegs", "covers": "restore at startup"},
+        {"file": "apps/mobile/test/features/swap/presentation/peg_confirm_sheet_guard_test.dart", "name": "a second show opens nothing and ends at once with no peg", "group": "while a sheet is open", "covers": "double sheet"},
+        {"file": "crates/mooze-core/src/peg/orchestrator.rs", "name": "a_funding_whose_broadcast_gets_no_settling_answer_stays_pending_with_its_txid"},
+        {"file": "crates/mooze-core/src/peg/orchestrator.rs", "name": "a_funding_of_unknown_outcome_is_resumed_after_a_restart"},
+        {"file": "crates/mooze-core/src/peg/orchestrator.rs", "name": "execute_persists_before_broadcast"}
+      ]
+    },
+    {
+      "id": 11,
+      "scenario": "Price: currency switch; stale cache blocks fiat; hybrid tries live first",
+      "tasks": ["R2-13"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/prices/conversion_quote_provider_test.dart", "name": "a currency switch never converts with the old currency; the next price in the new one does", "group": "the price store"},
+        {"file": "apps/mobile/test/shared/prices/conversion_quote_provider_test.dart", "name": "a quote five minutes old converts; six minutes old does not", "group": "freshness"},
+        {"file": "apps/mobile/test/shared/prices/conversion_quote_provider_test.dart", "name": "a cached quote converts only by the time it was fetched", "group": "freshness"},
+        {"file": "apps/mobile/test/shared/prices/hybrid_price_service_test.dart", "name": "every live source is tried before the cache"},
+        {"file": "apps/mobile/test/shared/prices/hybrid_price_service_test.dart", "name": "with no live source, the cached price keeps the time it was fetched"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/amount_field_fresh_quote_test.dart", "name": "a quote six minutes old turns fiat input off: the field moves to BTC and says why"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/amount_field_fresh_quote_test.dart", "name": "after a currency switch, fiat input waits for a quote in the new currency and converts at it"}
+      ]
+    },
+    {
+      "id": 12,
+      "scenario": "Unknown assets (display and URI)",
+      "tasks": ["R2-14", "R2-15"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/entities/unknown_asset_test.dart", "name": "an unknown id is no asset, and never bitcoin", "group": "asset lookup"},
+        {"file": "apps/mobile/test/shared/entities/unknown_asset_test.dart", "name": "shows no confirmation popup", "group": "a receive of an unknown asset"},
+        {"file": "apps/mobile/test/features/wallet/data/mappers/unknown_asset_mapper_test.dart", "name": "an unknown asset is never a money row"},
+        {"file": "apps/mobile/test/features/transaction_history/presentation/widgets/unknown_asset_activity_tile_test.dart", "name": "an unknown asset reads as unknown, in raw units, without fiat"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/amount_detection_service_test.dart", "name": "never reads an unknown asset ID as L-BTC", "covers": "the inverted test"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/payment_request_query_test.dart", "name": "an unknown asset id yields no asset and no amount, not L-BTC"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/payment_request_query_test.dart", "name": "an uppercase USDt id is USDt, with its exact amount"}
+      ]
+    },
+    {
+      "id": 13,
+      "scenario": "Amount parsing: 0.29, 1.15, 2.01, 64,35; Pix cents; \"10,50\"; \"1.000\"",
+      "tasks": ["R3-01", "R3-02", "R3-03", "R3-04", "R3-05"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/formatters/money_parser_test.dart", "name": "\"$text\" (${locale.name}, $decimals decimals) is $units", "group": "parseUnits", "covers": "0,29 1,15 2,01 10,50 1.000 vectors"},
+        {"file": "apps/mobile/test/shared/formatters/money_parser_test.dart", "name": "every cents value from R$0,01 to R$5.000,00 (500,000 cases)"},
+        {"file": "apps/mobile/test/shared/formatters/money_parser_test.dart", "name": "DePix R$64,35 at 1.0 is 6,435,000,000 base units"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/amount_field_exact_units_test.dart", "name": "$typed ${asset.ticker} sends exactly $units base units", "group": "typed in the asset"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/amount_field_exact_units_test.dart", "name": "R$ 64,35 of DePix at R$ 1.00 sends exactly 6,435,000,000 base units, and the line below shows them"},
+        {"file": "apps/mobile/test/features/pix/receive_pix/presentation/providers/deposit_amount_provider_test.dart", "name": "every amount from R$ 0,01 to R$ 5.000,00 typed in the field reaches the charge as the cents typed", "covers": "Pix cents"},
+        {"file": "apps/mobile/test/features/merchant/merchant_charge_cents_test.dart", "name": "R$ 20,06 typed on the keypad is charged as 2006 cents"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/receive_funds/receive_amount_locale_test.dart", "name": "$keys typed is $shown ${asset.ticker}, exactly $units base units", "group": "a stablecoin amount in pt-BR fills its cents from the right"},
+        {"file": "apps/mobile/test/features/swap/presentation/swap_input_locale_test.dart", "name": "$typed Depix asks a quote of exactly $units base units", "group": "in pt-BR"},
+        {"file": "apps/mobile/test/features/swap/presentation/swap_input_locale_test.dart", "name": "1.000 shows as 1,000 and asks one Depix, as the field reads"},
+        {"file": "crates/mooze-core/src/pix/rules.rs", "name": "cents"},
+        {"file": "crates/mooze-core/src/pix/rules.rs", "name": "every_cent_round_trips"}
+      ]
+    },
+    {
+      "id": 14,
+      "scenario": "Uppercase QR codes",
+      "tasks": ["R3-09"],
+      "tests": [
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_uri_case_test.dart", "name": "the vector file has vectors of every kind", "covers": "test/fixtures/payment_uri_vectors.json"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_uri_case_test.dart", "name": "an all-uppercase address of every Bitcoin and Liquid HRP is lowercased, and one in mixed case is refused"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_uri_case_test.dart", "name": "case never changes what a bech32 request pays"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/payment_uri_entry_points_test.dart", "name": "is paid at its lowercase address", "group": "an uppercase QR code"}
+      ]
+    },
+    {
+      "id": 15,
+      "scenario": "Review vs confirm drift: AmountChanged / FeeLimitExceeded",
+      "tasks": ["R3-06"],
+      "tests": [
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_draft_that_differs_from_its_review_signs_nothing"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_reviewed_drain_leaves_a_later_deposit_in_the_wallet"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_draft_whose_coin_was_spent_elsewhere_signs_nothing"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "bounded_sign_rejects_fee_before_signing", "covers": "fee above the reviewed bound"},
+        {"file": "crates/mooze-core/src/wallet/liquid/mod.rs", "name": "a_draft_that_differs_from_its_review_signs_nothing"},
+        {"file": "crates/mooze-core/src/wallet/liquid/mod.rs", "name": "a_reviewed_drain_leaves_a_later_deposit_in_the_wallet"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/draft_confirm_test.dart", "name": "${kind.name}: back to the form, which says why, and the next review signs its own new draft"},
+        {"file": "apps/mobile/test/features/wallet/presentation/screens/send_funds/review_confirm_test.dart", "name": "the slide signs and broadcasts the reviewed draft once and shows it sent", "group": "on-chain review"}
+      ]
+    },
+    {
+      "id": 16,
+      "scenario": "Fee fallback: no implicit 1 sat/vB",
+      "tasks": ["R3-07"],
+      "tests": [
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_send_without_a_fee_rate_builds_nothing", "covers": "the fee_rate_required case"},
+        {"file": "crates/mooze-core/src/wallet/bitcoin.rs", "name": "a_send_without_a_fee_rate_records_and_broadcasts_nothing"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/bitcoin_send_fee_rate_provider_test.dart", "name": "without fee rates there is no rate, so nothing is built"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/bitcoin_send_fee_rate_provider_test.dart", "name": "gives the rates when both public fee APIs fail", "group": "the wallet backend"},
+        {"file": "apps/mobile/test/features/wallet/presentation/providers/send_fee_rate_wiring_test.dart", "name": "without a fee rate, no transaction starts (${drain ? 'whole balance' : 'amount'})"},
+        {"file": "apps/mobile/test/features/wallet/presentation/widgets/send_funds/review_button_test.dart", "name": "with no fee rate from any source, Review builds nothing and says why"}
+      ]
+    },
+    {
+      "id": 17,
+      "scenario": "Token balance validation",
+      "tasks": ["R3-13"],
+      "tests": [
+        {"file": "apps/mobile/test/features/wallet/send_funds/token_balance_validation_test.dart", "name": "10 $ticker of a 10 $ticker balance, a $_fee-sat fee and 1,000 sats of L-BTC: valid"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/token_balance_validation_test.dart", "name": "no L-BTC: the form shows the L-BTC error, not a token shortfall, and Review stays off"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/token_balance_validation_test.dart", "name": "a built fee above the L-BTC balance: the L-BTC error, never a token shortfall"},
+        {"file": "apps/mobile/test/features/wallet/send_funds/token_balance_validation_test.dart", "name": "an amount above the token balance is the token error alone while the L-BTC is there"}
+      ]
+    },
+    {
+      "id": 18,
+      "scenario": "Pix lifecycle: payment after local expiry; polling resumes; HTTP timeouts",
+      "tasks": ["R3-11", "R3-12"],
+      "tests": [
+        {"file": "crates/mooze-core/src/pix/rules.rs", "name": "local_timeout_fetches_and_keeps_a_late_payment", "covers": "payment after local expiry"},
+        {"file": "crates/mooze-core/src/pix/rules.rs", "name": "local_timeout_with_server_pending_is_not_terminal"},
+        {"file": "crates/mooze-core/src/pix/rules.rs", "name": "resume_polls_only_deposits_that_await_the_server"},
+        {"file": "crates/mooze-core/src/pix/service.rs", "name": "a_poll_after_the_local_timeout_stores_the_server_status"},
+        {"file": "apps/mobile/test/features/pix/receive_pix/polling_resume_test.dart", "name": "a restart with a deposit waiting for the server polls it again once the wallet is ready", "covers": "polling resumes"},
+        {"file": "apps/mobile/test/features/pix/receive_pix/polling_resume_test.dart", "name": "coming back from the background checks the deposits again"},
+        {"file": "crates/mooze-core/src/pix/client.rs", "name": "both_pix_requests_carry_the_pix_timeout", "covers": "HTTP timeouts"},
+        {"file": "crates/mooze-core/src/pix/client.rs", "name": "a_gateway_timeout_has_an_unknown_outcome_and_other_server_errors_do_not"},
+        {"file": "crates/mooze-core/src/api/client.rs", "name": "a_stalled_api_request_ends_with_the_platform_timeout"},
+        {"file": "packages/mooze_core_bridge/rust/src/ports.rs", "name": "a_stalled_server_ends_with_a_timeout_at_the_client_limit"},
+        {"file": "packages/mooze_core_bridge/rust/src/ports.rs", "name": "a_body_that_stalls_after_the_status_is_a_timeout_too"},
+        {"file": "apps/mobile/test/features/pix/receive_pix/core_pix_repository_test.dart", "name": "a deposit request that timed out after it left is an unknown outcome: one call, no event, no polling", "group": "newDeposit"},
+        {"file": "apps/mobile/test/features/pix/receive_pix/presentation/screens/pix_confirmation_screen_test.dart", "name": "a deposit request that timed out after it left tells that the charge may exist, offers no retry and is never sent again"}
+      ]
+    },
+    {
+      "id": 19,
+      "scenario": "Offline, boot and sync orchestrators",
+      "tasks": ["R3-16", "R4-07"],
+      "tests": [
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "offline, with the API out of reach, it still opens the wallet: the session is not needed for it", "group": "a cold start", "covers": "offline cold start (boot)"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "an API that does not answer holds it for the auth timeout only", "group": "a cold start"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "starts asked at the same time share one boot", "group": "a cold start", "covers": "concurrent boot starts (single flight)"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "without a recovery phrase it waits for the setup: nothing connects, and it is no failure", "group": "a cold start"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "a Keychain that cannot be read is a failure, never a new wallet", "group": "a failed boot"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "both chains failing to connect fails it, with the reason", "group": "a failed boot"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "one chain down is no failure: the wallet opens on the other", "group": "a failed boot"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "runs again from the first phase, and opens the wallet", "group": "a failed boot", "covers": "boot failure and its retry"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "a chain whose connect does not answer is given up after 45 s; the wallet opens on the other", "group": "the connect timeout", "covers": "45 s connect timeout (boot)"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "a Bitcoin connect that does not answer is logged as Bitcoin's, not Liquid's", "group": "the connect timeout"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "both chains silent: it fails at 45 s instead of hanging, and a later start opens the wallet", "group": "the connect timeout"},
+        {"file": "apps/mobile/test/features/boot/boot_orchestrator_impl_test.dart", "name": "a disconnect that does not answer is given up after 5 s, and the shutdown still ends", "group": "a shutdown"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "is kept per chain: a chain that stops answering keeps its own time while the other moves on", "group": "the time of the last sync"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "a chain that is not connected counts as failed, never as synced", "group": "the time of the last sync"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "connects again a chain whose connect failed, then syncs it", "group": "a reconnect", "covers": "reconnect"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "leaves a connect still running to finish: one attempt per chain", "group": "a reconnect"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "gives up on a connect that does not answer after the connect timeout, so the sync is free again", "group": "a reconnect"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "gives up on a silent connect at 45 s by default, and the sync waits for nothing longer", "group": "a reconnect", "covers": "45 s connect timeout (reconnect)"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "does nothing once the sync is stopped: a wallet being deleted stays down", "group": "a reconnect"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "fails with the reason when no chain is up after it", "group": "a reconnect"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "of the same kind run one sync, and share its result", "group": "refreshes asked together", "covers": "concurrent refresh (single flight)"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "of different kinds run one after the other: the syncs of a chain never overlap", "group": "refreshes asked together", "covers": "concurrent refresh (mutex)"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "a reconnect asked during a refresh waits for it: no chain is connected in the middle of a sync", "group": "refreshes asked together"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "the ticker refreshes on its own, and a tick during a long refresh joins it", "group": "refreshes asked together"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "of a chain that never ends is given up at its time limit plus 5 s; the other chain still lands", "group": "a sync"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "writes the transactions it finds to the store, at once, before the chain counts as synced, then publishes them", "group": "a sync"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "waits at most 5 s for a refresh in flight", "group": "a stop", "covers": "in-flight refresh that does not finish within 5 s"},
+        {"file": "apps/mobile/test/features/sync/sync_orchestrator_impl_test.dart", "name": "a refresh that outlives it leaves the state of the stopped wallet empty", "group": "a stop"},
+        {"file": "apps/mobile/test/features/sync/sync_supervisor_test.dart", "name": "is tried again, and the wallet opens", "group": "a failed boot"},
+        {"file": "apps/mobile/test/features/sync/sync_supervisor_test.dart", "name": "a start offline syncs once the device is back online, without waiting for the next tick", "group": "data that did not sync"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "an offline cold start opens the wallet without waiting for the network: ready, its stored transactions kept, both chains failed", "group": "over the boot and sync of the app", "covers": "offline cold start (app)"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "ready does not wait for the first sync", "group": "over the boot and sync of the app"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "a failed boot is not terminal: the next start boots again from the first phase and opens the wallet", "group": "over the boot and sync of the app", "covers": "boot failure and its retry (app)"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "starts asked together share one boot", "group": "over the boot and sync of the app"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "without a recovery phrase it asks for the setup, and starts no sync", "group": "over the boot and sync of the app"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "while the wallet of an earlier installation waits for the user's choice, a start opens nothing", "group": "over the boot and sync of the app"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "a shutdown stops the sync before the boot, and a second one does nothing", "group": "over the boot and sync of the app"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "a sync that cannot start leaves the wallet open, and says so in the log"}
+      ]
+    },
+    {
+      "id": 20,
+      "scenario": "Delete: partial failures; logs wiped; analytics reset",
+      "tasks": ["R3-19", "R0-02"],
+      "tests": [
+        {"file": "apps/mobile/test/features/wallet/domain/delete_wallet_usecase_test.dart", "name": "a failure at any step makes the delete partial and names that step, and every other step still runs"},
+        {"file": "apps/mobile/test/features/wallet/domain/delete_wallet_usecase_test.dart", "name": "a mnemonic that cannot be deleted fails the delete: the wallet is still there, and nothing after it runs"},
+        {"file": "apps/mobile/test/app/di/wallet_cleanup_hooks_test.dart", "name": "removing the wallet deletes its logs and support exports", "covers": "logs wiped"},
+        {"file": "apps/mobile/test/app/di/delete_wallet_wiring_test.dart", "name": "the wallet delete runs every cleanup step, the logs last"},
+        {"file": "apps/mobile/test/shared/analytics/analytics_identity_test.dart", "name": "deleting the wallet keeps the anonymous identity", "covers": "analytics: the team kept one anonymous identity (decision of 2026-11-23) instead of a reset"},
+        {"file": "apps/mobile/test/app/lifecycle/app_lifecycle_controller_impl_test.dart", "name": "a delete that left some data still removed the wallet: the app starts over, and the caller learns what is left"},
+        {"file": "apps/mobile/test/features/settings/presentation/screens/wallet_deleting_screen_test.dart", "name": "says so, keeps the coins gone, and cannot be left by going back", "group": "a delete that left some data"}
+      ]
+    },
+    {
+      "id": 21,
+      "scenario": "Release config in CI: signing digest, privacy manifest, permissions, deny, BootTracer off",
+      "tasks": ["R5-03", "R5-07"],
+      "tests": [
+        {"file": "apps/mobile/test/shared/diagnostics/boot_tracer_test.dart", "name": "tracing is off unless a debug build opts in with a define", "covers": "BootTracer off, in the source"},
+        {"file": "apps/mobile/test/app/location_permissions_test.dart", "name": "no manifest of the app asks for a location permission", "covers": "permissions, in the source manifests"},
+        {"file": "apps/mobile/test/app/env_guard_test.dart", "name": "a debug define", "group": "an unfit release build stops"}
+      ],
+      "missing": true,
+      "reason": "R5-07 (open): tools/release_check.sh does not exist, so nothing checks the release artifacts (apksigner digest, PrivacyInfo.xcprivacy in the .app, aapt permissions, merged manifest, strings for [HB and MOOZE_BOOT_TRACE). R5-03 (open): no weekly scheduled cargo deny run. Today cargo deny runs on pull requests in mooze-core.yml (core, app, bridge), and the source-level tests listed here hold."
+    },
+    {
+      "id": 22,
+      "scenario": "Device integration: boot, receive, send; network loss; kill mid-send",
+      "tasks": ["R4-06"],
+      "tests": [],
+      "missing": true,
+      "reason": "R4-06 (open, needs R4-05 and R5-04): apps/mobile/integration_test holds only core_bridge_test.dart; send_flow_test.dart, deep_link_test.dart and kill_restart_test.dart do not exist, and no CI job runs an emulator or simulator."
+    }
+  ]
+}

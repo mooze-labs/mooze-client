@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/formatters/fiat_input_formatter.dart';
+import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
@@ -127,7 +129,13 @@ class _PixAmountFieldState extends State<PixAmountField> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                inputFormatters: [FiatInputFormatter()],
+                inputFormatters: [
+                  FiatInputFormatter(
+                    language: MoneyLocale.of(
+                      AppLocalizations.of(context).localeName,
+                    ),
+                  ),
+                ],
                 style: context.textTheme.headlineLarge?.copyWith(
                   color: hasError
                       ? context.colors.negativeColor

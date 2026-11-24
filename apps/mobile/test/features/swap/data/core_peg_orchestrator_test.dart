@@ -307,15 +307,80 @@ void main() {
       expect(result.getLeft().toNullable(), isA<PegAddressMismatch>());
     });
 
-    test('other core errors keep the core text', () {
+    // mooze-app words a peg error as `peg <code>: <detail>`
+    // (`peg_app_error`): the variant comes from the code, never the text.
+    test('a core peg error maps by its code', () {
+      PegError map(CoreErrorKind kind, String message) =>
+          pegErrorFromCore(CoreError(kind: kind, message: message));
+
+      final below = map(
+        CoreErrorKind.invalidInput,
+        'peg below_minimum: minimum_sat=25000 actual_sat=1000',
+      );
+      expect(below, isA<PegBelowMinimum>());
+      expect((below as PegBelowMinimum).minimumSat, 25000);
+      expect(below.actualSat, 1000);
+      expect(
+        map(CoreErrorKind.invalidInput, 'peg insufficient_funds: lwk x'),
+        isA<PegInsufficientFunds>(),
+      );
+      expect(
+        map(CoreErrorKind.service, 'peg provider_rejected: unknown order'),
+        isA<PegProviderRejected>(),
+      );
+      expect(
+        map(CoreErrorKind.service, 'peg order_not_found: o1'),
+        isA<PegOrderNotFound>(),
+      );
+      expect(
+        map(CoreErrorKind.network, 'peg transport_failure: closed'),
+        isA<PegTransportFailure>(),
+      );
+      expect(
+        map(CoreErrorKind.service, 'peg wallet_failure: no utxo'),
+        isA<PegWalletFailure>(),
+      );
+      expect(
+        map(CoreErrorKind.invalidState, 'peg wallet_busy: lock'),
+        isA<PegWalletBusy>(),
+      );
+      expect(
+        map(CoreErrorKind.invalidInput, 'peg invalid_payout_address'),
+        isA<PegInvalidPayoutAddress>(),
+      );
+      expect(
+        map(CoreErrorKind.service, 'peg address_mismatch: field=Payout'),
+        isA<PegAddressMismatch>(),
+      );
+      // The kind wins over the code: a timeout may have gone through.
+      expect(
+        map(CoreErrorKind.timeout, 'peg unknown_outcome: stage=x'),
+        isA<PegUnknownOutcome>(),
+      );
+    });
+
+    test('a core error without a peg code keeps its text for the logs', () {
       final error = pegErrorFromCore(
         const CoreError(
-          kind: CoreErrorKind.invalidInput,
-          message: 'Valor mínimo é 25000 sats',
+          kind: CoreErrorKind.invalidState,
+          message: 'sideswap not connected; call sideswap_connect first',
         ),
       );
       expect(error, isA<PegCoreFailure>());
-      expect(error.message, 'Valor mínimo é 25000 sats');
+      expect(
+        (error as PegCoreFailure).detail,
+        'sideswap not connected; call sideswap_connect first',
+      );
+      // A minimum that cannot be read is no minimum to show.
+      expect(
+        pegErrorFromCore(
+          const CoreError(
+            kind: CoreErrorKind.invalidInput,
+            message: 'peg below_minimum',
+          ),
+        ),
+        isA<PegCoreFailure>(),
+      );
     });
 
     test('a failed execute returns the mapped error', () async {
@@ -331,7 +396,7 @@ void main() {
       ).thenThrow(
         const CoreError(
           kind: CoreErrorKind.service,
-          message: 'SideSwap recusou a operação: x',
+          message: 'peg provider_rejected: x',
         ),
       );
 
@@ -339,10 +404,9 @@ void main() {
           .execute(direction: PegDirection.pegIn, amountSat: BigInt.from(1))
           .run();
 
-      expect(
-        result.getLeft().toNullable()!.message,
-        'SideSwap recusou a operação: x',
-      );
+      final error = result.getLeft().toNullable();
+      expect(error, isA<PegProviderRejected>());
+      expect((error as PegProviderRejected).detail, 'peg provider_rejected: x');
       verifyNever(
         () => audit.recordPending(
           provider: any(named: 'provider'),

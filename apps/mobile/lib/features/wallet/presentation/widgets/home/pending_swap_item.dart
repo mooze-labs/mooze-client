@@ -94,8 +94,7 @@ class PendingSwapItem extends ConsumerWidget {
                       Flexible(
                         child: Text(
                           isFailed || needsAttention
-                              ? (swap.errorMessage ??
-                                  _subtitle(t, swap.phase))
+                              ? _problemLabel(t, swap)
                               : (pegProgressLabel(t, tracked) ??
                                   _subtitle(t, swap.phase)),
                           style: context.textTheme.bodySmall?.copyWith(
@@ -185,6 +184,17 @@ String _title(AppLocalizations t, PendingSwap swap) {
     swap.fromAsset.ticker,
     swap.toAsset.ticker,
   );
+}
+
+/// A failed row, or one that needs attention, in the app's words: the
+/// stored error is the core's text, kept for support. An order that
+/// SideSwap failed is no deposit below its minimum.
+String _problemLabel(AppLocalizations t, PendingSwap swap) {
+  if (swap.phase == PendingSwapPhase.needsAttention &&
+      swap.errorMessage != null) {
+    return t.converting_details_phase_needs_attention;
+  }
+  return _subtitle(t, swap.phase);
 }
 
 String _subtitle(AppLocalizations t, PendingSwapPhase phase) {

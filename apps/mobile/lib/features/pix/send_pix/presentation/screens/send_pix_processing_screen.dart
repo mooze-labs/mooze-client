@@ -54,7 +54,10 @@ class _SendPixProcessingScreenState
 
     return withdrawStatusStream.when(
       data: (result) {
-        return result.fold((error) => _buildErrorScreen(error), (status) {
+        return result.fold(
+            (_) => _buildErrorScreen(
+                  AppLocalizations.of(context).error_something_went_wrong,
+                ), (status) {
           if (status.status == 'completed') {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
@@ -64,8 +67,9 @@ class _SendPixProcessingScreenState
               }
             });
           } else if (status.status == 'failed') {
+            // The backend's reason is no copy of the app.
             return _buildErrorScreen(
-              status.errorMessage ?? 'Falha no processamento do pagamento',
+              AppLocalizations.of(context).error_something_went_wrong,
             );
           }
 
@@ -73,7 +77,9 @@ class _SendPixProcessingScreenState
         });
       },
       loading: () => _buildProcessingScreen(),
-      error: (error, _) => _buildErrorScreen(error.toString()),
+      error: (error, _) => _buildErrorScreen(
+        AppLocalizations.of(context).error_something_went_wrong,
+      ),
     );
   }
 
@@ -193,7 +199,7 @@ class _SendPixProcessingScreenState
     );
   }
 
-  Widget _buildErrorScreen(String error) {
+  Widget _buildErrorScreen(String message) {
     return Scaffold(
       backgroundColor: context.colors.backgroundColor,
       appBar: AppBar(
@@ -238,7 +244,7 @@ class _SendPixProcessingScreenState
               const SizedBox(height: 16),
 
               Text(
-                error,
+                message,
                 style: Theme.of(
                   context,
                 ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),

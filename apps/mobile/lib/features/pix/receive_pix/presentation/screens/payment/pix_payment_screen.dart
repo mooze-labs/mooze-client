@@ -3,10 +3,10 @@ import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_screen_scaffold.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
-import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/controllers/pix_deposit_controller.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_notice_sheet.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
@@ -40,13 +40,15 @@ class PixPaymentScreen extends ConsumerWidget {
     return deposit.when(
       data: (data) => data.fold(
         (err) => ErrorPixPaymentScreen(
-          errorMessage: t.pix_payment_qr_error(humanizeError(context, err)),
+          errorMessage: switch (err.code) {
+            PixDepositLookupErrorCode.notFound => t.pix_deposit_not_found,
+            PixDepositLookupErrorCode.failed => t.pix_payment_qr_error,
+          },
         ),
         (deposit) => ValidPixPaymentScreen(deposit: deposit),
       ),
-      error: (err, stackTrace) => ErrorPixPaymentScreen(
-        errorMessage: t.pix_payment_qr_error(humanizeError(context, err)),
-      ),
+      error: (err, stackTrace) =>
+          ErrorPixPaymentScreen(errorMessage: t.pix_payment_qr_error),
       loading: () => LoadingPixPaymentScreen(),
     );
   }

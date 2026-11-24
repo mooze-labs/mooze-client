@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fpdart/fpdart.dart';
 
+import '../../../domain/entities/chain.dart';
 import '../../../domain/entities/wallet_credentials.dart';
 import '../../../domain/failures/failure.dart';
 import '../../../domain/repositories/secure_credential_store.dart';
@@ -228,9 +229,10 @@ class BootOrchestratorImpl implements BootOrchestrator {
         {'timeout_ms': connectTimeout.inMilliseconds});
 
     Future<Either<ServiceFailure, Unit>> instrumented(
-      String chain,
+      ChainId chainId,
       Future<Either<ServiceFailure, Unit>> Function() body,
     ) async {
+      final chain = chainId.name;
       final t0 = clock.now();
       try {
         final r = await body().timeout(
@@ -242,7 +244,7 @@ class BootOrchestratorImpl implements BootOrchestrator {
                   clock.now().difference(t0).inMilliseconds,
             });
             return Left(ServiceFailure('$chain connect timeout',
-                chain: liquid.chain));
+                chain: chainId));
           },
         );
         logger.info('boot.connect.service_done', {
@@ -262,8 +264,8 @@ class BootOrchestratorImpl implements BootOrchestrator {
       }
     }
 
-    final liquidF = instrumented('liquid', () => liquid.connect(creds));
-    final bitcoinF = instrumented('bitcoin', () => bitcoin.connect(creds));
+    final liquidF = instrumented(liquid.chain, () => liquid.connect(creds));
+    final bitcoinF = instrumented(bitcoin.chain, () => bitcoin.connect(creds));
 
     final results = await Future.wait([liquidF, bitcoinF]);
     logger.info('boot.connect.fanout_end', {

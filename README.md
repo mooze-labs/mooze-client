@@ -204,6 +204,49 @@ cd .. && fvm flutter test test/bridge_smoke_test.dart
   - The core builds and tests for the host and for wasm32 when `crates/` or `packages/mooze_core_bridge` changes.
   - The bridge crate is tested, the Dart smoke test runs, and `cargo deny` checks dependencies.
 
+### Proving a fix: counter-proof and mutations
+
+A test proves a fix only once it has been seen failing on the code before the fix.
+The scripts below run in a temporary git worktree, never in your working tree, and remove it when they exit.
+`--help` lists their options and exit codes.
+
+- `tools/counterproof.sh <commit before the fix> <test file>...` runs the fix's tests on that commit.
+  It copies the tests and the gitignored generated Dart files there, runs `flutter pub get` and a baseline test (a suite that does not load makes every test look caught), then each test file.
+  Exit 0: every test failed there, as it should. Exit 1: one passed, so it does not catch the defect.
+  Exit 5: one does not compile there; write a variant that does and pass it with `--variant`, or `--rust-unit` for a Rust unit test.
+  ```bash
+  tools/counterproof.sh d890e3011 apps/mobile/test/shared/concurrency/liquid_spend_coordinator_test.dart
+  tools/counterproof.sh <commit> --rust-unit /tmp/cents_cp.rs=crates/mooze-core/src/pix/rules.rs
+  ```
+- `tools/mutate.py --report mutations.md plan.json` breaks each guard of the plan on purpose and runs the tests that must catch it.
+  A plan entry is `{name, file, old, new}` plus the Dart `tests` or a cargo `filter`. It mutates a commit (`--commit`, default `HEAD`): commit first.
+  Exit 0: every mutant was killed. Exit 1: one survived, so a test is missing, or the mutant changes nothing (say why in its `note`).
+  Exit 5: a run executed 0 tests, so no result can be trusted. The report is a table for the pull request.
+- Pull requests follow `.github/pull_request_template.md`. Its "Counter-proof" and "Mutations" sections take that output, or "Not applicable: <reason>".
+  `tools/check_pr_body.py` refuses a body without them. Its `--help` shows a GitHub Actions job to run it; making that job a required check blocks the merge.
+- `tools/selftest.sh` checks the three scripts on a known-red case in a throwaway repository. `--no-dart` skips the Flutter half, which takes a few minutes.
+
+To reuse built dependencies, give an existing target directory with `--target-dir` or `CARGO_TARGET_DIR`.
+Before each cargo run the scripts date every Rust source of their worktree a year ahead: cargo then never takes a build that another worktree made in the same directory, even while the run waited for the build lock, for the code under test.
+`FLUTTER` overrides the Flutter command (default `fvm flutter`).
+
+### Missing-test ledger and money-path coverage
+
+An audit listed 22 tests the app lacked. `tools/test_ledger.json` names, for each one, the test files and test names that now cover it, or marks the entry `"missing"` with the reason.
+
+- `tools/check_test_ledger.sh` fails when a listed file is gone, a listed test is renamed or turned off (`skip:`, `@Skip`, `#[ignore]`), or an entry is still missing.
+  A Dart test is matched by the exact description of its `test(`, `testWidgets(` or `group(` call, and a Rust test by its `#[test] fn` name.
+  When you move or rename a ledger test on purpose, update the ledger in the same change.
+  `--allow-missing` lists the missing entries without failing, for local runs; CI does not pass it.
+  `--self-test` checks the gate on planted cases, then renames each ledger test in a copy and checks that the gate catches it.
+- `tools/money_coverage.sh` runs the `apps/mobile` suite with `flutter test --coverage` and prints the line coverage of `lib/features/wallet`, `lib/features/swap`, `lib/features/pix`, `lib/shared/concurrency`, `lib/shared/formatters` and `lib/shared/prices`, with the total.
+  Under the 80% target it lists the files with the most uncovered lines.
+  The run also loads every library of those directories, so a file that no test imports counts as uncovered instead of dropping out.
+  Coverage is a signal, never a substitute for a counter-proof: the script exits 0 unless you pass `--fail-under`.
+  `--lcov <file>` reads an existing `lcov.info` instead of running the tests. Options after `--` go to `flutter test`, for example `-- --no-pub`.
+
+Both run in the Flutter workflow (`dart.yml`), and the ledger check also in `mooze-core.yml`. In CI, the coverage table goes to the job summary.
+
 ## Security notes
 
 - Never share your mnemonic phrase or PIN with anyone.

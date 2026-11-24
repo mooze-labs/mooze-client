@@ -36,7 +36,6 @@ export interface CoreClient {
   bitcoinPrepareFeeBump(txid: string, feeRateSatPerVbyte: number): Promise<T.FeeBumpDraftDto>;
   bitcoinConfirmFeeBump(draftId: string): Promise<T.BroadcastResultDto>;
   bitcoinSendBounded(request: T.SendRequestDto, maxFeeSat: number): Promise<T.BroadcastResultDto>;
-  liquidSendBounded(request: T.SendRequestDto, maxFeeSat: number): Promise<T.BroadcastResultDto>;
   bitcoinSend(request: T.SendRequestDto): Promise<T.BroadcastResultDto>;
   bitcoinBlockHeight(): Promise<number>;
   bitcoinDerivedAddresses(keychain: T.KeychainDto, start: number, count: number): Promise<Array<T.DerivedAddressDto>>;
@@ -144,7 +143,6 @@ export const METHOD_NAMES = [
   "bitcoin_prepare_fee_bump",
   "bitcoin_confirm_fee_bump",
   "bitcoin_send_bounded",
-  "liquid_send_bounded",
   "bitcoin_send",
   "bitcoin_block_height",
   "bitcoin_derived_addresses",
