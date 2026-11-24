@@ -60,6 +60,11 @@ class VerifyPinScreen extends ConsumerStatefulWidget {
   /// alone.
   final PinCheckPurpose purpose;
 
+  /// Opens the recovery with the phrase under a hard lock. Without it, the
+  /// recovery route opens on the router. The lock of the session lives
+  /// above the router, so it shows the recovery itself.
+  final VoidCallback? onRecoverWithPhrase;
+
   /// Start directly on the PIN keypad and do not auto-trigger biometrics. Used
   /// when the user chose "Use PIN" from the lock overlay's biometric step;
   /// re-prompting biometrics here would undo that choice. The in-screen "use
@@ -73,6 +78,7 @@ class VerifyPinScreen extends ConsumerStatefulWidget {
     this.isAppResuming = false,
     this.canGoBack = true,
     this.purpose = PinCheckPurpose.sensitiveAction,
+    this.onRecoverWithPhrase,
     this.startInPinMode = false,
   });
 
@@ -280,7 +286,14 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   /// The recovery phrase lifts the hard lock. The recovery screen moves
   /// [pinLockoutRevisionProvider] on, and this screen reads the lockout
   /// again.
-  void _recoverWithPhrase() => context.push('/setup/pin/recover');
+  void _recoverWithPhrase() {
+    final recover = widget.onRecoverWithPhrase;
+    if (recover != null) {
+      recover();
+    } else {
+      context.push('/setup/pin/recover');
+    }
+  }
 
   Future<void> _reloadLockout() async {
     final status = await ref.read(pinServiceProvider).status();
