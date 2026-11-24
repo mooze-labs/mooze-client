@@ -30,6 +30,14 @@ jobs:
           bash tools/defect_assertions_gate.sh --self-test
           bash tools/defect_assertions_gate.sh
 
+      # Fails when a test of the missing-test ledger (tools/test_ledger.json)
+      # is gone, renamed or skipped, or an entry still has no test.
+      - name: Missing-test ledger
+        working-directory: .
+        run: |
+          bash tools/check_test_ledger.sh --self-test
+          bash tools/check_test_ledger.sh
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
