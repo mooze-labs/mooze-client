@@ -4491,7 +4491,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_levels_title => 'Wallet Levels';
 
   @override
-  String get wallet_levels_api_down_title => 'API Unavailable';
+  String get wallet_levels_api_down_title => 'Couldn\'t update';
 
   @override
   String get wallet_levels_api_down_body =>
@@ -4597,15 +4597,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auth_syncing => 'Syncing...';
 
   @override
-  String get api_down_dialog_title => 'API Unavailable';
+  String get api_down_dialog_title => 'Couldn\'t update';
 
   @override
   String get api_down_dialog_body =>
-      'The Mooze API is temporarily unavailable.';
+      'Some features are temporarily unavailable.';
 
   @override
-  String get api_down_maintenance_title =>
-      'The server may be under maintenance';
+  String get api_down_maintenance_title => 'In the meantime';
 
   @override
   String get api_down_warning_list =>
@@ -4615,7 +4614,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get api_down_dialog_footer => 'Please try again in a few minutes.';
 
   @override
-  String get api_down_indicator => 'API Unavailable';
+  String get api_down_indicator => 'Couldn\'t update';
 
   @override
   String get sync_error_indicator => 'Sync Error';
@@ -4624,10 +4623,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sync_error_dialog_title => 'Synchronization Error';
 
   @override
-  String get sync_error_dialog_body => 'Unable to synchronize Mooze services.';
+  String get sync_error_dialog_body => 'Couldn\'t update. Try again.';
 
   @override
-  String get sync_error_warning => 'Operation not authorized';
+  String get sync_error_warning => 'Some features are temporarily unavailable.';
 
   @override
   String get status_banner_hint => 'Tap for details';
@@ -4741,7 +4740,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get referral_api_down_warning =>
-      'The API is unavailable. Referral codes cannot be applied at the moment.';
+      'Referral codes can\'t be applied right now. Try again later.';
 
   @override
   String get referral_input_unavailable => 'Unavailable';

@@ -17,6 +17,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_displ
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_total_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/authentication/providers/ensure_auth_session_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -201,10 +202,11 @@ void main() {
   });
 
   testWidgets('the home hero reads the freshness of the sync, and its retry '
-      'asks the supervisor', (tester) async {
+      'asks the supervisor and checks the session again', (tester) async {
     final clock = FakeClock();
     final supervisor = _MockSupervisor();
     when(() => supervisor.retryNow()).thenAnswer((_) async {});
+    var sessionChecks = 0;
     final sync = SyncState(
       phase: SyncPhase.cooling,
       perChain: const {},
@@ -215,7 +217,17 @@ void main() {
     );
 
     await tester.pumpWidget(
-      _homeHero(clock: clock, sync: sync, supervisor: supervisor),
+      _homeHero(
+        clock: clock,
+        sync: sync,
+        supervisor: supervisor,
+        overrides: [
+          ensureAuthSessionProvider.overrideWith((ref) async {
+            sessionChecks++;
+            return false;
+          }),
+        ],
+      ),
     );
     await tester.pump();
     await tester.pump();
@@ -227,8 +239,11 @@ void main() {
     expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
     expect(find.text('Atualizado há 11 min'), findsOneWidget);
 
+    expect(sessionChecks, 0);
     await tester.tap(find.text('Tentar de novo'));
+    await tester.pump();
     verify(() => supervisor.retryNow()).called(1);
+    expect(sessionChecks, 1, reason: 'as the retry of the status island');
 
     // No timer left behind.
     await tester.pumpWidget(const SizedBox());
@@ -278,8 +293,10 @@ Widget _homeHero({
   required FakeClock clock,
   required SyncState sync,
   required SyncSupervisor supervisor,
+  List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
+    ...overrides,
     appStateProvider.overrideWith(
       (ref) => Stream.value(const AppState(phase: AppPhase.ready)),
     ),
