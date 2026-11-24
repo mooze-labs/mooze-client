@@ -149,7 +149,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // re-entering the screen renders cached holdings/transactions
     // immediately because the underlying providers are no longer
     // `.autoDispose` and consumers use `skipLoadingOnRefresh: true`.
-    // A failed boot ends the pill: the balance shows the error instead.
+    // A failed boot ends the pill: the supervisor retries it by itself.
     final isLoadingData = ref.watch(walletLoadingProvider);
 
     // Payment links opened from outside open the send flow from here.

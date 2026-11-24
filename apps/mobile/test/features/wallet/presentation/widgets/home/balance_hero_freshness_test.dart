@@ -3,21 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
-import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
-import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_display_mode_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_total_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/authentication/providers/ensure_auth_session_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/prices/models/price_service_config.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -45,7 +41,6 @@ const _failed = SyncFreshness(
 Widget _view({
   required SyncFreshness freshness,
   bool hidden = false,
-  VoidCallback? onRetry,
   Locale locale = const Locale('pt'),
 }) => MaterialApp(
   locale: locale,
@@ -63,13 +58,27 @@ Widget _view({
         onToggleVisibility: () {},
         onCycleMode: () {},
         freshness: freshness,
-        onRetrySync: onRetry ?? () {},
       ),
     ),
   ),
 );
 
-class _MockSupervisor extends Mock implements SyncSupervisor {}
+/// Nothing under the balance tells of a failure or offers a retry, in any
+/// language.
+void _expectNoFailureNorRetry() {
+  for (final text in const [
+    'Não foi possível atualizar o saldo',
+    "Couldn't update the balance",
+    'No se pudo actualizar el saldo',
+    'Tentar de novo',
+    'Try again',
+    'Intentar de nuevo',
+  ]) {
+    expect(find.text(text), findsNothing, reason: text);
+  }
+  expect(find.byType(TextButton), findsNothing);
+  expect(find.byIcon(Icons.sync_problem_rounded), findsNothing);
+}
 
 /// Currency without storage access.
 class _FakeCurrency extends StateNotifier<Currency>
@@ -104,33 +113,27 @@ void main() {
 
       expect(find.text('8.908,47'), findsOneWidget);
       expect(find.text('Atualizado há 3 min'), findsOneWidget);
-      expect(find.text('Tentar de novo'), findsNothing);
+      _expectNoFailureNorRetry();
     });
 
-    testWidgets('failed data keeps the balance and offers to try again', (
+    testWidgets('failed data keeps the balance and tells only its age', (
       tester,
     ) async {
-      var retries = 0;
-      await tester.pumpWidget(
-        _view(freshness: _failed, onRetry: () => retries++),
-      );
+      await tester.pumpWidget(_view(freshness: _failed));
 
       expect(find.text('8.908,47'), findsOneWidget);
-      expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
       expect(find.text('Atualizado há 12 min'), findsOneWidget);
-
-      await tester.tap(find.text('Tentar de novo'));
-      expect(retries, 1);
+      _expectNoFailureNorRetry();
     });
 
-    testWidgets('a hidden balance stays masked, and still tells that it '
-        'failed', (tester) async {
+    testWidgets('a hidden balance stays masked, and still tells the age of '
+        'failed data', (tester) async {
       await tester.pumpWidget(_view(freshness: _failed, hidden: true));
 
       expect(find.text(balanceMask), findsOneWidget);
       expect(find.text('8.908,47'), findsNothing);
-      expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
-      expect(find.text('Tentar de novo'), findsOneWidget);
+      expect(find.text('Atualizado há 12 min'), findsOneWidget);
+      _expectNoFailureNorRetry();
     });
 
     testWidgets('a hidden balance stays masked, and still tells its age', (
@@ -143,11 +146,14 @@ void main() {
       expect(find.text('Atualizado há 3 min'), findsOneWidget);
     });
 
-    testWidgets('a failed boot shows no age', (tester) async {
+    testWidgets('failed data with no sync time shows no note', (tester) async {
+      // A failed boot, or a chain that failed before it ever synced.
       await tester.pumpWidget(_view(freshness: SyncFreshness.bootFailed));
 
-      expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
+      expect(find.text('8.908,47'), findsOneWidget);
       expect(find.textContaining('Atualizado'), findsNothing);
+      expect(find.byIcon(Icons.schedule_rounded), findsNothing);
+      _expectNoFailureNorRetry();
     });
 
     testWidgets('from an hour on, the age is in hours', (tester) async {
@@ -161,6 +167,7 @@ void main() {
       );
 
       expect(find.text('Atualizado há 2 h'), findsOneWidget);
+      _expectNoFailureNorRetry();
     });
 
     testWidgets('fresh data and an opening wallet show no note', (
@@ -170,21 +177,20 @@ void main() {
         _view(freshness: const SyncFreshness(SyncFreshnessLevel.fresh)),
       );
       expect(find.textContaining('Atualizado'), findsNothing);
-      expect(find.text('Tentar de novo'), findsNothing);
+      _expectNoFailureNorRetry();
 
       await tester.pumpWidget(_view(freshness: SyncFreshness.pending));
       await tester.pumpAndSettle();
       expect(find.textContaining('Atualizado'), findsNothing);
-      expect(find.text('Tentar de novo'), findsNothing);
+      _expectNoFailureNorRetry();
     });
 
     testWidgets('speaks English and Spanish', (tester) async {
       await tester.pumpWidget(
         _view(freshness: _failed, locale: const Locale('en')),
       );
-      expect(find.text("Couldn't update the balance"), findsOneWidget);
       expect(find.text('Updated 12 min ago'), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+      _expectNoFailureNorRetry();
 
       await tester.pumpWidget(
         _view(freshness: _stale, locale: const Locale('es')),
@@ -196,17 +202,14 @@ void main() {
         _view(freshness: _failed, locale: const Locale('es')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No se pudo actualizar el saldo'), findsOneWidget);
-      expect(find.text('Intentar de nuevo'), findsOneWidget);
+      expect(find.text('Actualizado hace 12 min'), findsOneWidget);
+      _expectNoFailureNorRetry();
     });
   });
 
-  testWidgets('the home hero reads the freshness of the sync, and its retry '
-      'asks the supervisor and checks the session again', (tester) async {
+  testWidgets('the home hero reads the freshness of the sync: past 10 min it '
+      'still tells only the age, with the balance hidden', (tester) async {
     final clock = FakeClock();
-    final supervisor = _MockSupervisor();
-    when(() => supervisor.retryNow()).thenAnswer((_) async {});
-    var sessionChecks = 0;
     final sync = SyncState(
       phase: SyncPhase.cooling,
       perChain: const {},
@@ -216,19 +219,7 @@ void main() {
       },
     );
 
-    await tester.pumpWidget(
-      _homeHero(
-        clock: clock,
-        sync: sync,
-        supervisor: supervisor,
-        overrides: [
-          ensureAuthSessionProvider.overrideWith((ref) async {
-            sessionChecks++;
-            return false;
-          }),
-        ],
-      ),
-    );
+    await tester.pumpWidget(_homeHero(clock: clock, sync: sync));
     await tester.pump();
     await tester.pump();
     // The note grows in.
@@ -236,22 +227,61 @@ void main() {
 
     // Bitcoin last synced 11 min ago: the total failed, and stays hidden.
     expect(find.text(balanceMask), findsOneWidget);
-    expect(find.text('Não foi possível atualizar o saldo'), findsOneWidget);
     expect(find.text('Atualizado há 11 min'), findsOneWidget);
+    _expectNoFailureNorRetry();
 
-    // The session was checked at the start, as the home does.
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(BalanceHero)),
-    );
-    await container.read(ensureAuthSessionProvider.future);
-    expect(sessionChecks, 1);
-
-    await tester.tap(find.text('Tentar de novo'));
-    await tester.pump();
-    verify(() => supervisor.retryNow()).called(1);
-    expect(sessionChecks, 2, reason: 'as the retry of the status island');
+    // An hour later, still only the age.
+    clock.advance(const Duration(minutes: 60));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Atualizado há 1 h'), findsOneWidget);
+    _expectNoFailureNorRetry();
 
     // No timer left behind.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the home hero shows no note for a wallet that never synced: '
+      'a failed boot, or a chain that failed before its first sync', (
+    tester,
+  ) async {
+    final clock = FakeClock();
+    await tester.pumpWidget(
+      _homeHero(
+        clock: clock,
+        phase: AppPhase.error,
+        sync: SyncState(phase: SyncPhase.idle, perChain: const {}),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(balanceMask), findsOneWidget);
+    expect(find.textContaining('Atualizado'), findsNothing);
+    _expectNoFailureNorRetry();
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      _homeHero(
+        clock: clock,
+        sync: SyncState(
+          phase: SyncPhase.cooling,
+          perChain: const {},
+          lastSuccessAtByChain: {
+            ChainId.liquid: clock.now().subtract(const Duration(minutes: 20)),
+          },
+          failedChains: const {ChainId.bitcoin},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(balanceMask), findsOneWidget);
+    expect(find.textContaining('Atualizado'), findsNothing);
+    _expectNoFailureNorRetry();
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
   });
@@ -270,9 +300,7 @@ void main() {
       },
     );
 
-    await tester.pumpWidget(
-      _homeHero(clock: clock, sync: sync, supervisor: _MockSupervisor()),
-    );
+    await tester.pumpWidget(_homeHero(clock: clock, sync: sync));
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -293,22 +321,19 @@ void main() {
   });
 }
 
-/// The hero of the home on an open wallet whose chains synced as [sync]
-/// says, with the balance hidden.
+/// The hero of the home on a wallet in [phase] whose chains synced as
+/// [sync] says, with the balance hidden.
 Widget _homeHero({
   required FakeClock clock,
   required SyncState sync,
-  required SyncSupervisor supervisor,
-  List<Override> overrides = const [],
+  AppPhase phase = AppPhase.ready,
 }) => ProviderScope(
   overrides: [
-    ...overrides,
     appStateProvider.overrideWith(
-      (ref) => Stream.value(const AppState(phase: AppPhase.ready)),
+      (ref) => Stream.value(AppState(phase: phase)),
     ),
     syncStateProvider.overrideWith((ref) => Stream.value(sync)),
     clockProvider.overrideWithValue(clock),
-    syncSupervisorProvider.overrideWithValue(supervisor),
     allBalancesProvider.overrideWith(
       (ref) async => {Asset.btc: BigInt.from(100000000)},
     ),

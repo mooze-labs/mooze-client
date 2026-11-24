@@ -18,7 +18,8 @@ enum SyncFreshnessLevel {
 
   /// The wallet did not open, a chain failed before it ever synced this
   /// session, or a chain last synced more than [SyncFreshness.failedAfter]
-  /// ago. The screen offers to try again.
+  /// ago. The screen tells only the age, as for stale data, and nothing
+  /// without one: the supervisor tries again by itself.
   failed,
 }
 
@@ -34,7 +35,7 @@ class SyncFreshness {
   /// so a single slow or missed tick stays quiet.
   static const Duration staleAfter = Duration(minutes: 3);
 
-  /// Older than this, the data shows as failed.
+  /// Older than this, the data counts as failed.
   static const Duration failedAfter = Duration(minutes: 10);
 
   /// The chains of the wallet. Lightning has no service of its own.

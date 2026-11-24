@@ -13,7 +13,6 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/balance_fres
 import 'package:mooze_mobile/features/wallet/presentation/providers/data_refresh_trigger.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/market_period.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/portfolio_history_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_display_mode_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_total_provider.dart';
@@ -186,7 +185,6 @@ class BalanceHero extends ConsumerWidget {
       onPendingPixTap: () => context.go('/asset'),
       onVariationTap: onVariationTap,
       freshness: freshness,
-      onRetrySync: () => retryBalanceSync(ref),
     );
   }
 
@@ -243,7 +241,7 @@ class BalanceHero extends ConsumerWidget {
 /// - Visibility: cross-fade between digits and mask over
 ///   [Motion.durationFast].
 /// - Note of a partial total: grows and shrinks over [Motion.durationFast].
-/// - Note of stale or failed data: the same.
+/// - Note of the age of old data: the same.
 ///
 /// Reduced motion removes all of these animations.
 class BalanceHeroView extends StatefulWidget {
@@ -259,7 +257,6 @@ class BalanceHeroView extends StatefulWidget {
     this.onPendingPixTap,
     this.onVariationTap,
     this.freshness = SyncFreshness.pending,
-    this.onRetrySync,
   });
 
   /// The balance. Null data means that the balance is not available.
@@ -281,15 +278,9 @@ class BalanceHeroView extends StatefulWidget {
   /// Runs on a tap on the change chip (see [BalanceHero.onVariationTap]).
   final void Function(BuildContext origin)? onVariationTap;
 
-  /// How current the balance is. Stale data tells its age; failed data
-  /// offers [onRetrySync]. Either way the last known balance stays, masked
-  /// when hidden.
+  /// How current the balance is. Old data tells its age, whether it is
+  /// stale or failed. The last known balance stays, masked when hidden.
   final SyncFreshness freshness;
-
-  /// Tries to reconnect and sync again, from the note of failed data. On
-  /// the wallet screens it also checks the session with the Mooze services
-  /// again, as the retry of the status island does.
-  final VoidCallback? onRetrySync;
 
   @override
   State<BalanceHeroView> createState() => _BalanceHeroViewState();
@@ -540,71 +531,36 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
         Asset.btc => 'BTC',
       };
 
-  /// Tells the age of stale data, or that the update failed with a way to
-  /// try again. It names no amount, so a hidden balance shows it too: the
-  /// user still learns that what is masked is old.
+  /// Tells the age of data older than [SyncFreshness.staleAfter], stale or
+  /// failed alike: the supervisor tries again by itself, so the note never
+  /// tells of a failure nor offers a retry. Data with no sync time shows no
+  /// note. It names no amount, so a hidden balance shows it too: the user
+  /// still learns that what is masked is old.
   Widget _buildFreshnessNote(BuildContext context, AppLocalizations t) {
     final freshness = widget.freshness;
     final style = context.textTheme.bodySmall?.copyWith(
       color: context.colors.textSecondary,
     );
     final age = freshness.age;
-    final ageText = age == null ? null : _updatedAgo(t, age);
     final Widget note;
-    switch (freshness.level) {
-      case SyncFreshnessLevel.stale when ageText != null:
-        note = Padding(
-          key: const ValueKey('stale'),
-          padding: const EdgeInsets.only(top: 4),
-          child: Row(
-            children: [
-              Icon(
-                Icons.schedule_rounded,
-                size: 14,
-                color: context.colors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Flexible(child: Text(ageText, style: style)),
-            ],
-          ),
-        );
-      case SyncFreshnessLevel.failed:
-        note = Padding(
-          key: const ValueKey('failed'),
-          padding: const EdgeInsets.only(top: 4),
-          child: Row(
-            children: [
-              Icon(
-                Icons.sync_problem_rounded,
-                size: 14,
-                color: context.appColors.warning,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t.wallet_balance_sync_failed, style: style),
-                    if (ageText != null) Text(ageText, style: style),
-                  ],
-                ),
-              ),
-              if (widget.onRetrySync != null)
-                TextButton(
-                  onPressed: widget.onRetrySync,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: Text(t.wallet_balance_sync_retry),
-                ),
-            ],
-          ),
-        );
-      case SyncFreshnessLevel.stale:
-      case SyncFreshnessLevel.pending:
-      case SyncFreshnessLevel.fresh:
-        note = const SizedBox.shrink();
+    if (freshness.isBehind && age != null) {
+      note = Padding(
+        key: const ValueKey('age'),
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            Icon(
+              Icons.schedule_rounded,
+              size: 14,
+              color: context.colors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(child: Text(_updatedAgo(t, age), style: style)),
+          ],
+        ),
+      );
+    } else {
+      note = const SizedBox.shrink();
     }
 
     // `AnimatedSize` with a zero duration changes its own layout during

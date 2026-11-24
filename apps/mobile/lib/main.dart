@@ -45,6 +45,7 @@ import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
 
 void main() async {
   silenceDebugPrintInRelease();
@@ -196,6 +197,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _superviseSync());
     }
     ref.read(connectivityProvider);
+    // Checks a failed session again when the device is back online.
+    ref.watch(sessionRecoveryProvider);
     // Resumes the stored pegs once the wallet is open.
     ref.watch(pegFollowUpProvider);
     final themeMode = ref.watch(themeModeProvider);
