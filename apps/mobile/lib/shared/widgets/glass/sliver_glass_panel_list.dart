@@ -202,8 +202,9 @@ class _RenderSliverPanelList extends RenderSliverList {
   /// built item is [first].
   ///
   /// Items of the panel that are not built are off screen. Each counts with
-  /// the mean extent of the built items, so the gradients of a tall panel
-  /// stay in place while it scrolls.
+  /// the mean extent of the built items: the rows of a panel are about the
+  /// same height, so a tall panel keeps its size, and its soft gradients
+  /// their place, while it scrolls.
   Rect _panelRect(RenderBox first, GlassPanelSpan span, Offset offset) {
     final firstIndex = indexOf(first);
     final top = childScrollOffset(first)!;
