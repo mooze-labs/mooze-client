@@ -4065,6 +4065,57 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get guided_tour_show_again => 'Ver como funciona';
+
+  @override
+  String get swap_tour_send_title => 'Troque uma moeda por outra';
+
+  @override
+  String get swap_tour_send_body =>
+      'Escolha a moeda que você vai enviar e digite quanto. Quer usar tudo o que tem dessa moeda? Toque em MAX.';
+
+  @override
+  String get swap_tour_reverse_title => 'Inverter';
+
+  @override
+  String get swap_tour_reverse_body =>
+      'Toque nesta seta para trocar de lugar: o que você envia vira o que você recebe.';
+
+  @override
+  String get swap_tour_receive_title => 'Quanto você recebe';
+
+  @override
+  String get swap_tour_receive_body =>
+      'Aqui aparece quanto vai chegar na sua carteira. Esse valor muda um pouco, porque o preço das moedas muda toda hora.';
+
+  @override
+  String swap_tour_fiat_title(String currency) {
+    String _temp0 = intl.Intl.selectLogic(currency, {
+      'brl': 'reais',
+      'usd': 'dólares',
+      'other': 'dinheiro',
+    });
+    return 'Digitar em $_temp0';
+  }
+
+  @override
+  String swap_tour_fiat_body(String currency) {
+    String _temp0 = intl.Intl.selectLogic(currency, {
+      'brl': 'reais',
+      'usd': 'dólares',
+      'other': 'dinheiro',
+    });
+    return 'Ligue este botão se for mais fácil digitar o valor em $_temp0.';
+  }
+
+  @override
+  String get swap_tour_review_title => 'Confira antes de trocar';
+
+  @override
+  String get swap_tour_review_body =>
+      'Toque em Swap para ver um resumo com o valor e as taxas. Nada sai da sua carteira antes de você confirmar.';
+
+  @override
   String get merchant_total_label => 'Total da venda';
 
   @override
