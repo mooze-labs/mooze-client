@@ -100,12 +100,15 @@ class BalanceAmount {
 /// runs it, and the hero keeps the 1D history of the portfolio computed,
 /// so the history sheet of the chip opens with its chart at once.
 class BalanceHero extends ConsumerWidget {
-  const BalanceHero({super.key, this.onVariationTap});
+  const BalanceHero({super.key, this.onVariationTap, this.variationKey});
 
   /// Runs on a tap on the change chip, with a context below the chip's
   /// [GlassSheetOrigin], so a sheet can grow out of the chip. Null leaves
   /// the chip without a tap.
   final void Function(BuildContext origin)? onVariationTap;
+
+  /// See [BalanceHeroView.variationKey].
+  final GlobalKey? variationKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -184,6 +187,7 @@ class BalanceHero extends ConsumerWidget {
           ref.read(walletDisplayModeProvider.notifier).state = displayMode.next,
       onPendingPixTap: () => context.go('/asset'),
       onVariationTap: onVariationTap,
+      variationKey: variationKey,
       freshness: freshness,
     );
   }
@@ -256,6 +260,7 @@ class BalanceHeroView extends StatefulWidget {
     this.showPendingPix = false,
     this.onPendingPixTap,
     this.onVariationTap,
+    this.variationKey,
     this.freshness = SyncFreshness.pending,
   });
 
@@ -277,6 +282,10 @@ class BalanceHeroView extends StatefulWidget {
 
   /// Runs on a tap on the change chip (see [BalanceHero.onVariationTap]).
   final void Function(BuildContext origin)? onVariationTap;
+
+  /// Goes on the change chip that opens [onVariationTap], below its sheet
+  /// origin: a guided tour points at the chip and opens its sheet from it.
+  final GlobalKey? variationKey;
 
   /// How current the balance is. Old data tells its age, whether it is
   /// stale or failed. The last known balance stays, masked when hidden.
@@ -603,6 +612,7 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
               button: true,
               hint: AppLocalizations.of(origin).wallet_portfolio_history_title,
               child: GestureDetector(
+                key: widget.variationKey,
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onTap(origin),
                 child: PressScale(child: ChangeChip(percentage: value)),

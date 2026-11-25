@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/providers/pix_send_pr
 import 'package:mooze_mobile/features/pix/hub/presentation/screens/deposit/pix_deposit_entry.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_formatters.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_header.dart';
+import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_tour.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_operation_list.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_primary_action_cards.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_section_header.dart';
@@ -17,7 +19,10 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/first_time
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_limits_info_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
+import 'package:mooze_mobile/features/wallet/routes.dart'
+    show PageVisibilityProvider;
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -35,6 +40,10 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 ///
 /// The five blocks enter with a staggered fade and rise, once per app
 /// session (see [StaggeredEntrance]). A tab return shows them at once.
+///
+/// On the first visit, after the first-access notices, a guided tour walks
+/// the hub (see [PixHubTour]); "How it works" in the info sheet shows it
+/// again.
 class PixHubScreen extends ConsumerStatefulWidget {
   const PixHubScreen({super.key});
 
@@ -57,6 +66,21 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
   /// Drives the header background: transparent at the top, page color below.
   bool _isScrolled = false;
 
+  /// The guided tour of the hub, and the one on screen, if any.
+  final _tour = PixHubTour();
+  GuidedTour? _tourShown;
+
+  /// Set from the moment the tour is asked for until it ends.
+  bool _touring = false;
+
+  /// Whether the first-access notices are behind the user: the terms were
+  /// accepted, now or before, and the limits notice closed. The tour waits
+  /// for them.
+  bool _noticesDone = false;
+
+  /// Where the main pager stands, or null outside it.
+  ValueNotifier<double>? _pageFloat;
+
   @override
   void initState() {
     super.initState();
@@ -65,7 +89,25 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pageFloat = PageVisibilityProvider.pageFloatOf(context);
+    if (!identical(pageFloat, _pageFloat)) {
+      _pageFloat?.removeListener(_onPageFloat);
+      _pageFloat = pageFloat;
+      _pageFloat?.addListener(_onPageFloat);
+    }
+    // A page pushed over the tabs hides the hub, not the tour, which sits
+    // above the whole app: it goes.
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) _dismissTour();
+  }
+
+  @override
   void dispose() {
+    _pageFloat?.removeListener(_onPageFloat);
+    // The pager keeps no tab alive: leaving the hub disposes it, and its
+    // tour closes unseen, to show on the next visit.
+    _dismissTour();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
@@ -82,15 +124,108 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
   ///
   /// The hub keeps this behaviour from the previous Pix screen so the existing
   /// onboarding is not lost.
+  ///
+  /// Then, on the first visit, the guided tour, once the last notice is
+  /// gone. Terms not accepted: no tour, as no Pix.
   Future<void> _checkFirstAccess() async {
     final onboarding = ref.read(pixOnboardingServiceProvider);
-    if (await onboarding.hasSeenFirstTimeDialog() || !mounted) return;
+    if (await onboarding.hasSeenFirstTimeDialog()) {
+      if (!mounted) return;
+      _noticesDone = true;
+      _startTourOnFirstVisit();
+      return;
+    }
+    if (!mounted) return;
 
     final accepted = await FirstTimePixSheet.show(context);
     if (accepted != true || !mounted) return;
 
     await onboarding.markFirstTimeDialogAsSeen();
-    if (mounted) await PixLimitsInfoSheet.show(context);
+    if (!mounted) return;
+    await PixLimitsInfoSheet.show(context);
+    if (!mounted) return;
+    _noticesDone = true;
+    _startTourAfterSheet(() => _startTourOnFirstVisit());
+  }
+
+  bool _settled(double page) => (page - _pixPageIndex).abs() < 0.001;
+
+  /// The tour points at the widgets of the tab: it starts once the tab
+  /// stands still. It goes away with the tab, which the pager disposes.
+  void _onPageFloat() {
+    final page = _pageFloat?.value;
+    if (page == null || !mounted) return;
+    if (_settled(page)) _startTourOnFirstVisit();
+  }
+
+  /// Shows the guided tour on the first visit, once the notices are behind
+  /// the user and the tab stands still with nothing over it. Only in the
+  /// main pager: a screen without it never knows that the tab stands
+  /// still.
+  void _startTourOnFirstVisit() {
+    if (_touring || !_noticesDone) return;
+    final page = _pageFloat?.value;
+    if (page == null || !_settled(page)) return;
+    if (ref.read(guidedTourSeenProvider(PixHubTour.id))) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _touring) return;
+      final page = _pageFloat?.value;
+      if (page == null || !_settled(page)) return;
+      if (ref.read(guidedTourSeenProvider(PixHubTour.id))) return;
+      // A sheet or a dialog on top: not now, the next visit.
+      if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+      _showTour();
+    });
+    // The tab may come to rest with nothing left to draw: without a frame,
+    // the callback above would wait.
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Runs [start] once a sheet that just closed has left the screen: the
+  /// tour does not come in over it.
+  void _startTourAfterSheet(VoidCallback start) {
+    unawaited(
+      Future<void>.delayed(Motion.of(context, Motion.durationExit), () {
+        if (mounted) start();
+      }),
+    );
+  }
+
+  /// Shows the guided tour, and marks it seen when the user ends it, by its
+  /// last step or by "Skip".
+  void _showTour() {
+    _tourShown?.dismiss();
+    _tourShown = null;
+    _touring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_touring || _tourShown != null) return;
+      _tourShown = GuidedTour.show(
+        context,
+        steps: _tour.steps(AppLocalizations.of(context)),
+        onEnd: (_) {
+          _tourShown = null;
+          _touring = false;
+          if (!mounted) return;
+          unawaited(
+            ref.read(guidedTourSeenProvider(PixHubTour.id).notifier).markSeen(),
+          );
+        },
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Shows the tour again, from the info sheet, once the sheet is gone and
+  /// if the hub is still on top.
+  void _showTourAgain() => _startTourAfterSheet(() {
+    if (ModalRoute.isCurrentOf(context) ?? true) _showTour();
+  });
+
+  /// Closes the tour unseen: the user did not end it.
+  void _dismissTour() {
+    _tourShown?.dismiss();
+    _tourShown = null;
+    _touring = false;
   }
 
   void _openDeposit() => openOwnPixDeposit(context, ref);
@@ -117,6 +252,8 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
       onAction: () => context.push('/pix/deposit/notice'),
       secondaryActionLabel: t.pix_hub_menu_fees,
       onSecondaryAction: () => context.push('/pix/fees'),
+      tertiaryActionLabel: t.guided_tour_show_again,
+      onTertiaryAction: _showTourAgain,
     );
   }
 
@@ -177,15 +314,22 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
                           _PrimaryActions(
                             onDeposit: _openDeposit,
                             onSend: _startSend,
+                            tour: _tour,
                           ),
-                          const _PendingWithdrawals(),
+                          _PendingWithdrawals(listKey: _tour.pending),
                           _HubSection(
                             title: t.pix_hub_other_operations,
-                            child: _OtherOperations(onSend: _startSend),
+                            child: KeyedSubtree(
+                              key: _tour.operations,
+                              child: _OtherOperations(onSend: _startSend),
+                            ),
                           ),
                           _HubSection(
                             title: t.pix_hub_preferences,
-                            child: const _Preferences(),
+                            child: KeyedSubtree(
+                              key: _tour.preferences,
+                              child: const _Preferences(),
+                            ),
                           ),
                         ],
                       ),
@@ -202,6 +346,7 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
                     isScrolled: _isScrolled,
                     horizontalPadding: gutter,
                     backdropOrigin: topInset,
+                    scanKey: _tour.scan,
                   ),
                 ),
               ],
@@ -212,6 +357,9 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
     );
   }
 }
+
+/// The place of the Pix tab in the main pager.
+const int _pixPageIndex = 2;
 
 /// Space above each section below the primary actions.
 const double _sectionGap = 32;
@@ -292,7 +440,14 @@ class _PrimaryActions extends StatelessWidget {
   final VoidCallback onDeposit;
   final void Function(String route) onSend;
 
-  const _PrimaryActions({required this.onDeposit, required this.onSend});
+  /// Puts its keys on the three cards.
+  final PixHubTour tour;
+
+  const _PrimaryActions({
+    required this.onDeposit,
+    required this.onSend,
+    required this.tour,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -300,11 +455,14 @@ class _PrimaryActions extends StatelessWidget {
 
     return Column(
       children: [
-        PixHighlightActionCard(
-          icon: PixIcons.qrCode,
-          label: t.pix_hub_shortcut_receive,
-          description: t.pix_hub_shortcut_receive_description,
-          onTap: () => context.push('/pix/receive'),
+        KeyedSubtree(
+          key: tour.receive,
+          child: PixHighlightActionCard(
+            icon: PixIcons.qrCode,
+            label: t.pix_hub_shortcut_receive,
+            description: t.pix_hub_shortcut_receive_description,
+            onTap: () => context.push('/pix/receive'),
+          ),
         ),
         const SizedBox(height: 12),
         IntrinsicHeight(
@@ -312,18 +470,24 @@ class _PrimaryActions extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: PixCompactActionCard(
-                  icon: PixIcons.send,
-                  label: t.pix_hub_shortcut_send,
-                  onTap: () => onSend('/pix/send'),
+                child: KeyedSubtree(
+                  key: tour.send,
+                  child: PixCompactActionCard(
+                    icon: PixIcons.send,
+                    label: t.pix_hub_shortcut_send,
+                    onTap: () => onSend('/pix/send'),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: PixCompactActionCard(
-                  icon: PixIcons.deposit,
-                  label: t.pix_hub_shortcut_deposit,
-                  onTap: onDeposit,
+                child: KeyedSubtree(
+                  key: tour.deposit,
+                  child: PixCompactActionCard(
+                    icon: PixIcons.deposit,
+                    label: t.pix_hub_shortcut_deposit,
+                    onTap: onDeposit,
+                  ),
                 ),
               ),
             ],
@@ -345,14 +509,21 @@ class _PrimaryActions extends StatelessWidget {
 /// shrinks and fades out when the last one goes, over
 /// [Motion.durationEmphasis]. With reduced motion, it changes at once.
 class _PendingWithdrawals extends ConsumerWidget {
-  const _PendingWithdrawals();
+  /// Goes on the list of the sends: a guided tour points at it.
+  final GlobalKey? listKey;
+
+  const _PendingWithdrawals({this.listKey});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final records = ref.watch(pixPendingWithdrawalsProvider);
     final content = records.isEmpty
         ? const SizedBox(key: ValueKey('none'), width: double.infinity)
-        : _PendingWithdrawalList(key: const ValueKey('list'), records: records);
+        : _PendingWithdrawalList(
+            key: const ValueKey('list'),
+            records: records,
+            listKey: listKey,
+          );
 
     return SizeFadeSwitcher(child: content);
   }
@@ -360,8 +531,13 @@ class _PendingWithdrawals extends ConsumerWidget {
 
 class _PendingWithdrawalList extends ConsumerWidget {
   final List<PixWithdrawalRecord> records;
+  final GlobalKey? listKey;
 
-  const _PendingWithdrawalList({super.key, required this.records});
+  const _PendingWithdrawalList({
+    super.key,
+    required this.records,
+    this.listKey,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -373,6 +549,7 @@ class _PendingWithdrawalList extends ConsumerWidget {
         PixSectionHeader(title: t.pix_hub_pending_withdrawals_title),
         const SizedBox(height: _sectionTitleGap),
         PixOperationList(
+          key: listKey,
           items: [
             for (final record in records)
               PixOperationItem(

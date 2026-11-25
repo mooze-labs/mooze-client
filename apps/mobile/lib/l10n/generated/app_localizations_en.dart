@@ -69,9 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get common_finish => 'Finish';
 
   @override
-  String get common_redo => 'Redo';
-
-  @override
   String get nav_home => 'Home';
 
   @override
@@ -3761,67 +3758,70 @@ class AppLocalizationsEn extends AppLocalizations {
       'Simulated error: Transaction broadcast failed';
 
   @override
-  String get merchant_welcome_title => 'Welcome to Merchant Mode!';
+  String get merchant_welcome_title => 'Welcome to Merchant Mode';
 
   @override
   String get merchant_welcome_body =>
-      'Here\'s your mini point-of-sale: register items, total amounts, and quickly charge your customers.';
+      'Here you sell and charge your customers by Pix. Let\'s see how it works, step by step.';
 
   @override
-  String get merchant_step_enter_value_title => 'Enter the desired amount';
+  String get merchant_step_enter_value_title => 'Type the amount';
 
   @override
   String get merchant_step_enter_value_body =>
-      'Let\'s start by entering R\$ 20.00 using the keypad below.';
+      'Use the keypad to type how much the customer will pay. We put R\$ 20.00 as an example.';
 
   @override
-  String get merchant_step_add_value_title => 'Add amount';
+  String get merchant_step_add_value_title => 'Add to the sale';
 
   @override
   String get merchant_step_add_value_body =>
-      'Now tap the green \'+\' button to add the amount to the items list.';
+      'The + button adds the amount to the sale. Tap Next and watch the total change at the top.';
 
   @override
-  String get merchant_step_items_tab_title => 'Items Tab';
+  String get merchant_keypad_add_label => 'Add amount';
+
+  @override
+  String get merchant_step_items_tab_title => 'Your products';
 
   @override
   String get merchant_step_items_tab_body =>
-      'Tap here to see your registered products and create new items.';
+      'This tab holds the products you sell, each with a name and a price.';
 
   @override
-  String get merchant_step_create_product_title => 'Create product';
+  String get merchant_step_create_product_title => 'Create a product';
 
   @override
   String get merchant_step_create_product_body =>
-      'Tap the \'+\' button to automatically create \'Produto 01\' priced at R\$ 21.00.';
+      'Tap + to create a product. Tap Next and we create a sample one: Product 01, at R\$ 21.00.';
 
   @override
-  String get merchant_step_edit_delete_title => 'Edit and Delete products';
+  String get merchant_step_edit_delete_title => 'Edit or delete';
 
   @override
   String get merchant_step_edit_delete_body =>
-      'Swipe this product from right to left to see the edit and delete options.';
+      'Swipe the product to the left to edit or delete it.';
 
   @override
-  String get merchant_step_finalize_title => 'Finalize sale';
+  String get merchant_step_finalize_title => 'Complete the sale';
 
   @override
   String get merchant_step_finalize_body =>
-      'Once you have items in the cart (minimum R\$ 20.00), tap here to finalize the sale.';
+      'When the sale reaches at least R\$ 20.00, tap here to charge the customer.';
 
   @override
-  String get merchant_step_clear_cart_title => 'Clear cart';
+  String get merchant_step_clear_cart_title => 'Clear the sale';
 
   @override
   String get merchant_step_clear_cart_body =>
-      'If you\'d like to start over, tap here to clear all items from the cart.';
+      'To start over, tap here. Everything in the sale is removed.';
 
   @override
-  String get merchant_tutorial_done_title => 'Tutorial Complete!';
+  String get merchant_tutorial_done_title => 'All set!';
 
   @override
   String get merchant_tutorial_done_body =>
-      'You now know all the features of Merchant Mode. Ready to start?';
+      'Now you know how to sell in Merchant Mode. When you tap Got it, we remove the tutorial samples.';
 
   @override
   String get merchant_default_product_name => 'Product 01';
@@ -4029,9 +4029,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get merchant_tutorial_skip => 'Skip';
-
-  @override
   String get guided_tour_skip => 'Skip';
 
   @override
@@ -4089,6 +4086,69 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get swap_tour_review_body =>
       'Tap Swap to see a summary with the amount and the fees. Nothing leaves your wallet until you confirm.';
+
+  @override
+  String get home_tour_balance_title => 'Your balance';
+
+  @override
+  String get home_tour_balance_body =>
+      'This is all you have in the wallet. Tap the eye to hide the amount.';
+
+  @override
+  String get home_tour_change_title => 'Up or down?';
+
+  @override
+  String get home_tour_change_body =>
+      'This shows how much your balance changed. Tap it to see the history.';
+
+  @override
+  String get home_tour_history_title => 'Balance history';
+
+  @override
+  String get home_tour_history_body =>
+      'This chart shows when your balance went up or down. To close it, tap outside or drag it down.';
+
+  @override
+  String get home_tour_actions_title => 'Receive and send';
+
+  @override
+  String get home_tour_actions_body =>
+      'Tap Receive so someone can send you coins. Tap Send to send coins to someone else.';
+
+  @override
+  String get home_tour_assets_title => 'Your assets';
+
+  @override
+  String get home_tour_assets_body =>
+      'These are the coins in your wallet. Tap one to see its price.';
+
+  @override
+  String get home_tour_market_title => 'Coin price';
+
+  @override
+  String get home_tour_market_body =>
+      'Here you see the price of the coin and its chart. To close it, tap outside or drag it down.';
+
+  @override
+  String get home_tour_transactions_title => 'Your transactions';
+
+  @override
+  String get home_tour_transactions_body =>
+      'Everything that comes in or goes out of your wallet shows down here.';
+
+  @override
+  String get home_tour_status_title => 'Notices';
+
+  @override
+  String get home_tour_status_body =>
+      'When the app is updating or has no internet, a notice shows up here.';
+
+  @override
+  String get home_tour_phrase_title => 'Keep your phrase safe';
+
+  @override
+  String get home_tour_phrase_body =>
+      'The recovery phrase is the key to your wallet. Write it on paper and keep it safe. To see it again, go to Menu and tap View recovery phrase.';
 
   @override
   String get merchant_total_label => 'Sale total';
@@ -7187,7 +7247,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pix_hub_shortcut_receive_description =>
-      'Share your key or generate a QR Code';
+      'Share a payment link or generate a QR Code';
+
+  @override
+  String get pix_hub_tour_receive_title => 'Receive';
+
+  @override
+  String get pix_hub_tour_receive_body =>
+      'For someone to pay you by Pix: send a payment link or create a QR Code. The money comes to your wallet.';
+
+  @override
+  String get pix_hub_tour_send_title => 'Send';
+
+  @override
+  String get pix_hub_tour_send_body =>
+      'To pay someone by Pix. The money comes out of your DePix balance.';
+
+  @override
+  String get pix_hub_tour_deposit_title => 'Deposit';
+
+  @override
+  String get pix_hub_tour_deposit_body =>
+      'To add money to your wallet: send a Pix from a bank account in your name. You choose which coin the money turns into.';
+
+  @override
+  String get pix_hub_tour_scan_title => 'Pay with the camera';
+
+  @override
+  String get pix_hub_tour_scan_body =>
+      'Tap here to read the QR Code of a charge and pay faster.';
+
+  @override
+  String get pix_hub_tour_pending_title => 'Pix in progress';
+
+  @override
+  String get pix_hub_tour_pending_body =>
+      'A Pix you sent that has not finished yet stays here. Tap it to see how it is going.';
+
+  @override
+  String get pix_hub_tour_operations_title => 'More options';
+
+  @override
+  String get pix_hub_tour_operations_body =>
+      'Here you pay with a Pix key, a QR Code or Pix Copy and Paste, create payment links, and see your Pix history.';
+
+  @override
+  String get pix_hub_tour_preferences_title => 'Limits and level';
+
+  @override
+  String get pix_hub_tour_preferences_body =>
+      'Here you see your Pix limits and your level. The higher your level, the higher your limit.';
 
   @override
   String get pix_hub_failure_invalid_request =>

@@ -69,9 +69,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get common_finish => 'Concluir';
 
   @override
-  String get common_redo => 'Refazer';
-
-  @override
   String get nav_home => 'Início';
 
   @override
@@ -3785,67 +3782,70 @@ class AppLocalizationsPt extends AppLocalizations {
       'Erro simulado: Falha na transmissão da transação';
 
   @override
-  String get merchant_welcome_title => 'Bem-vindo ao Modo Comerciante!';
+  String get merchant_welcome_title => 'Bem-vindo ao Modo Comerciante';
 
   @override
   String get merchant_welcome_body =>
-      'Aqui você tem um mini PDV: cadastre itens, some valores e cobre seus clientes de forma rápida.';
+      'Aqui você vende e cobra seus clientes por Pix. Vamos ver como funciona, passo a passo.';
 
   @override
-  String get merchant_step_enter_value_title => 'Digite o valor desejado';
+  String get merchant_step_enter_value_title => 'Digite o valor';
 
   @override
   String get merchant_step_enter_value_body =>
-      'Vamos começar inserindo um valor de R\$ 20,00 usando o teclado abaixo.';
+      'Use o teclado para digitar quanto o cliente vai pagar. Colocamos R\$ 20,00 de exemplo.';
 
   @override
-  String get merchant_step_add_value_title => 'Adicionar valor';
+  String get merchant_step_add_value_title => 'Somar à venda';
 
   @override
   String get merchant_step_add_value_body =>
-      'Agora toque no botão \'+\' verde para adicionar o valor à lista de itens.';
+      'O botão + soma o valor à venda. Toque em Próximo e veja o total mudar lá em cima.';
 
   @override
-  String get merchant_step_items_tab_title => 'Aba de Itens';
+  String get merchant_keypad_add_label => 'Adicionar valor';
+
+  @override
+  String get merchant_step_items_tab_title => 'Seus produtos';
 
   @override
   String get merchant_step_items_tab_body =>
-      'Toque aqui para ver seus produtos cadastrados e criar novos itens.';
+      'Nesta aba ficam os produtos que você vende, cada um com nome e preço.';
 
   @override
   String get merchant_step_create_product_title => 'Criar produto';
 
   @override
   String get merchant_step_create_product_body =>
-      'Toque no botão \'+\' para criar automaticamente o produto \'Produto 01\' com preço de R\$ 21,00.';
+      'Toque em + para criar um produto. Toque em Próximo e criamos um de exemplo: Produto 01, de R\$ 21,00.';
 
   @override
-  String get merchant_step_edit_delete_title => 'Editar e Deletar produtos';
+  String get merchant_step_edit_delete_title => 'Editar ou apagar';
 
   @override
   String get merchant_step_edit_delete_body =>
-      'Arraste este produto da direita para a esquerda para ver as opções de editar e excluir.';
+      'Arraste o produto para a esquerda para editar ou apagar.';
 
   @override
   String get merchant_step_finalize_title => 'Finalizar venda';
 
   @override
   String get merchant_step_finalize_body =>
-      'Quando tiver itens no carrinho (mínimo R\$ 20,00), toque aqui para finalizar a venda.';
+      'Quando a venda tiver pelo menos R\$ 20,00, toque aqui para cobrar o cliente.';
 
   @override
-  String get merchant_step_clear_cart_title => 'Limpar carrinho';
+  String get merchant_step_clear_cart_title => 'Limpar a venda';
 
   @override
   String get merchant_step_clear_cart_body =>
-      'Se quiser começar do zero, toque aqui para limpar todos os itens do carrinho.';
+      'Para começar de novo, toque aqui. Tudo o que está na venda é apagado.';
 
   @override
-  String get merchant_tutorial_done_title => 'Tutorial Concluído!';
+  String get merchant_tutorial_done_title => 'Pronto!';
 
   @override
   String get merchant_tutorial_done_body =>
-      'Agora você já sabe usar todas as funcionalidades do Modo Comerciante. Pronto para começar?';
+      'Agora você já sabe vender no Modo Comerciante. Ao tocar em Entendi, apagamos os exemplos do tutorial.';
 
   @override
   String get merchant_default_product_name => 'Produto 01';
@@ -4054,9 +4054,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get merchant_tutorial_skip => 'Pular';
-
-  @override
   String get guided_tour_skip => 'Pular';
 
   @override
@@ -4114,6 +4111,69 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get swap_tour_review_body =>
       'Toque em Swap para ver um resumo com o valor e as taxas. Nada sai da sua carteira antes de você confirmar.';
+
+  @override
+  String get home_tour_balance_title => 'Seu saldo';
+
+  @override
+  String get home_tour_balance_body =>
+      'Este é o total que você tem na carteira. Toque no olho para esconder o valor.';
+
+  @override
+  String get home_tour_change_title => 'Subiu ou caiu?';
+
+  @override
+  String get home_tour_change_body =>
+      'Aqui mostra quanto o seu saldo mudou. Toque para ver o histórico.';
+
+  @override
+  String get home_tour_history_title => 'Histórico do saldo';
+
+  @override
+  String get home_tour_history_body =>
+      'Este gráfico mostra quando o seu saldo subiu ou caiu. Para fechar, toque fora ou arraste para baixo.';
+
+  @override
+  String get home_tour_actions_title => 'Receber e enviar';
+
+  @override
+  String get home_tour_actions_body =>
+      'Toque em Receber para alguém te mandar moedas. Toque em Enviar para mandar moedas para outra pessoa.';
+
+  @override
+  String get home_tour_assets_title => 'Seus ativos';
+
+  @override
+  String get home_tour_assets_body =>
+      'Aqui ficam as moedas da sua carteira. Toque em uma para ver o preço dela.';
+
+  @override
+  String get home_tour_market_title => 'Preço da moeda';
+
+  @override
+  String get home_tour_market_body =>
+      'Aqui você vê o preço e o gráfico da moeda. Para fechar, toque fora ou arraste para baixo.';
+
+  @override
+  String get home_tour_transactions_title => 'Suas transações';
+
+  @override
+  String get home_tour_transactions_body =>
+      'Tudo o que entrar e sair da sua carteira aparece aqui embaixo.';
+
+  @override
+  String get home_tour_status_title => 'Avisos';
+
+  @override
+  String get home_tour_status_body =>
+      'Quando o app estiver atualizando ou sem internet, aparece um aviso aqui em cima.';
+
+  @override
+  String get home_tour_phrase_title => 'Guarde sua frase';
+
+  @override
+  String get home_tour_phrase_body =>
+      'A frase de recuperação é a chave da sua carteira. Anote num papel e guarde bem. Para ver de novo, vá em Menu e toque em Ver frase de recuperação.';
 
   @override
   String get merchant_total_label => 'Total da venda';
@@ -7242,7 +7302,56 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pix_hub_shortcut_receive_description =>
-      'Compartilhe sua chave ou gere um QR Code';
+      'Compartilhe um link de pagamento ou gere um QR Code';
+
+  @override
+  String get pix_hub_tour_receive_title => 'Receber';
+
+  @override
+  String get pix_hub_tour_receive_body =>
+      'Para alguém te pagar por Pix: mande um link de pagamento ou gere um QR Code. O dinheiro vem para a sua carteira.';
+
+  @override
+  String get pix_hub_tour_send_title => 'Enviar';
+
+  @override
+  String get pix_hub_tour_send_body =>
+      'Para pagar alguém por Pix. O dinheiro sai do seu saldo de DePix.';
+
+  @override
+  String get pix_hub_tour_deposit_title => 'Depositar';
+
+  @override
+  String get pix_hub_tour_deposit_body =>
+      'Para colocar dinheiro na carteira: faça um Pix de uma conta do banco no seu nome. Você escolhe em qual moeda o dinheiro entra.';
+
+  @override
+  String get pix_hub_tour_scan_title => 'Pagar com a câmera';
+
+  @override
+  String get pix_hub_tour_scan_body =>
+      'Toque aqui para ler o QR Code de uma cobrança e pagar mais rápido.';
+
+  @override
+  String get pix_hub_tour_pending_title => 'Pix em andamento';
+
+  @override
+  String get pix_hub_tour_pending_body =>
+      'Um Pix que você mandou e ainda não terminou fica aqui. Toque nele para ver como está.';
+
+  @override
+  String get pix_hub_tour_operations_title => 'Mais opções';
+
+  @override
+  String get pix_hub_tour_operations_body =>
+      'Aqui você paga com chave Pix, QR Code ou Pix Copia e Cola, cria links de pagamento e vê o histórico do Pix.';
+
+  @override
+  String get pix_hub_tour_preferences_title => 'Limites e nível';
+
+  @override
+  String get pix_hub_tour_preferences_body =>
+      'Aqui você vê os seus limites do Pix e o seu nível. Quanto maior o nível, maior o limite.';
 
   @override
   String get pix_hub_failure_invalid_request =>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,11 @@ import 'package:mooze_mobile/features/wallet/presentation/screens/all_assets/all
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/asset_section.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/balance_hero.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/home_action_row.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/home/home_tour.dart';
+import 'package:mooze_mobile/features/wallet/routes.dart'
+    show PageVisibilityProvider;
+import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
+import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/shared/widgets/update_notification_widget.dart';
 import 'package:mooze_mobile/shared/security/device_integrity_warning.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -41,6 +48,12 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/unreadable_ope
 /// Side margin of the home content.
 const double _homeMargin = 20;
 
+/// Index of the home in the tab pager.
+const int _homePageIndex = 0;
+
+/// Number of sections of the staggered entrance of the home.
+const int _homeSections = 5;
+
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -52,6 +65,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _pull = PullRefreshController();
   Stopwatch? _mountStopwatch;
   int _buildCount = 0;
+
+  /// The guided tour of the home, and the one on screen, if any.
+  final _tour = HomeTour();
+  GuidedTour? _tourShown;
+
+  /// Set from the moment the tour is asked for until it ends. The light
+  /// does not follow a jump, so the banners that come and go above the
+  /// balance stay out meanwhile.
+  bool _touring = false;
+
+  /// Set while the tour waits for the entrance of the home to end.
+  bool _tourWaiting = false;
+
+  /// The position of the tab pager: the tour starts once the home stands
+  /// still in it.
+  ValueNotifier<double>? _pageFloat;
 
   @override
   void initState() {
@@ -126,9 +155,106 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pageFloat = PageVisibilityProvider.pageFloatOf(context);
+    if (!identical(pageFloat, _pageFloat)) {
+      _pageFloat?.removeListener(_onPageFloat);
+      _pageFloat = pageFloat;
+      _pageFloat?.addListener(_onPageFloat);
+    }
+    // A page pushed over the home (a payment link, a confirmation) hides
+    // it, not the tour, which sits above the whole app: the tour goes, and
+    // waits for the home to come back. A sheet the tour opened stays.
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (!current && !_tour.sheetOpen) _dismissTour(rebuild: false);
+    if (current) _startTourWhenDue();
+  }
+
+  @override
   void dispose() {
+    _pageFloat?.removeListener(_onPageFloat);
+    // The pager keeps no tab alive: leaving the home disposes it, and its
+    // tour closes unseen, to show again on the next visit.
+    _dismissTour(rebuild: false);
     _pull.dispose();
     super.dispose();
+  }
+
+  void _onPageFloat() {
+    final page = _pageFloat?.value;
+    if (page == null || !mounted) return;
+    if (_homeStandsStill(page)) _startTourWhenDue();
+  }
+
+  bool _homeStandsStill(double page) => (page - _homePageIndex).abs() < 0.001;
+
+  /// Whether the tour may show now: a new wallet asked for it, it was not
+  /// seen, and the home stands still in the main pager with nothing over
+  /// it. Without the pager, it never starts by itself.
+  bool _tourWanted() {
+    final page = _pageFloat?.value;
+    return page != null &&
+        _homeStandsStill(page) &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        ref.read(guidedTourDueProvider(HomeTour.id)) &&
+        !ref.read(guidedTourSeenProvider(HomeTour.id));
+  }
+
+  /// Shows the guided tour after a new wallet, once the entrance of the
+  /// home has played: it points at widgets in their places.
+  void _startTourWhenDue() {
+    if (_touring || _tourWaiting || !_tourWanted()) return;
+    _tourWaiting = true;
+    Future.delayed(
+      Motion.of(context, Motion.staggeredEntrance(_homeSections)),
+      () {
+        _tourWaiting = false;
+        if (!mounted || _touring || !_tourWanted()) return;
+        _showTour();
+      },
+    );
+  }
+
+  /// The banners leave first, and the light comes in the next frame, with
+  /// every widget in its place. Ending the tour, by its last step or by
+  /// "Skip", marks it seen and brings them back.
+  void _showTour() {
+    setState(() => _touring = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_touring || _tourShown != null) return;
+      _tourShown = GuidedTour.show(
+        context,
+        steps: _tour.steps(
+          AppLocalizations.of(context),
+          firstAsset: ref.read(favoriteAssetsProvider).firstOrNull,
+        ),
+        onEnd: (_) {
+          _tourShown = null;
+          if (!mounted) return;
+          setState(() => _touring = false);
+          unawaited(
+            ref.read(guidedTourSeenProvider(HomeTour.id).notifier).markSeen(),
+          );
+          unawaited(
+            ref.read(guidedTourDueProvider(HomeTour.id).notifier).clear(),
+          );
+        },
+      );
+    });
+  }
+
+  /// Closes the tour unseen: the user did not end it, so it shows again
+  /// on the next visit. [rebuild] is false where a build follows anyway.
+  void _dismissTour({bool rebuild = true}) {
+    if (!_touring) return;
+    _tourShown?.dismiss();
+    _tourShown = null;
+    if (rebuild && mounted) {
+      setState(() => _touring = false);
+    } else {
+      _touring = false;
+    }
   }
 
   @override
@@ -196,36 +322,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             LogoHeader(
-                              status: _buildStatusIsland(
-                                context,
-                                loading: isLoadingData,
+                              // The whole corner, which the island fills
+                              // only while it has something to say.
+                              status: SizedBox.expand(
+                                key: _tour.status,
+                                child: _buildStatusIsland(
+                                  context,
+                                  loading: isLoadingData,
+                                ),
                               ),
                             ),
-                            StatusIndicators(onRetrySync: _retrySync),
-                            const PendingOperationBanner(),
-                            const UnreadableOperationNotice(),
-                            UpdateNotificationWidget(),
-                            const DeviceIntegrityBanner(),
+                            // Out of the layout while the tour shows, and
+                            // kept alive for when it ends.
+                            Offstage(
+                              offstage: _touring,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  StatusIndicators(onRetrySync: _retrySync),
+                                  const PendingOperationBanner(),
+                                  const UnreadableOperationNotice(),
+                                  UpdateNotificationWidget(),
+                                  const DeviceIntegrityBanner(),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 8),
                           ],
                         ),
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 24),
-                          child: BalanceHero(
-                            onVariationTap: showPortfolioHistorySheet,
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: KeyedSubtree(
+                            key: _tour.balance,
+                            child: BalanceHero(
+                              onVariationTap: showPortfolioHistorySheet,
+                              variationKey: _tour.change,
+                            ),
                           ),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 32),
-                          child: _buildActionButtons(
-                            context,
-                            onMore: _openMoreSheet,
+                          child: KeyedSubtree(
+                            key: _tour.actions,
+                            child: _buildActionButtons(
+                              context,
+                              onMore: _openMoreSheet,
+                            ),
                           ),
                         ),
-                        const AssetSection(),
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 120),
-                          child: TransactionSection(),
+                        AssetSection(firstRowKey: _tour.asset),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 120),
+                          child: TransactionSection(
+                            headerKey: _tour.transactions,
+                          ),
                         ),
                       ],
                     ),

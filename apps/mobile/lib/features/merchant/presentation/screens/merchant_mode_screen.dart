@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,21 +14,17 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/items_list_w
 import 'package:mooze_mobile/features/merchant/presentation/widgets/keypad_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_confirm_dialog.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_flow_scaffold.dart';
-import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_glass_button.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_header_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_segmented_tabs.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/finalizar_venda_button.dart';
 import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
 import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/guided_tour/guided_tour_card.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
-import 'package:mooze_mobile/themes/motion.dart';
-import 'package:mooze_mobile/themes/theme_context_x.dart';
-import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 /// Merchant Mode Screen (Presentation Layer)
 ///
@@ -65,14 +64,24 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
   final GlobalKey _finalizarVendaKey = GlobalKey();
   final GlobalKey _limparKey = GlobalKey();
 
-  TutorialCoachMark? _tutorialCoachMark;
   final _tutorialService = MerchantTutorialService();
+
+  /// The guided tour of the screen, while it shows.
+  GuidedTour? _tour;
+  bool _touring = false;
+
+  /// What the tour puts on the screen to show it, so that its end takes
+  /// away that and nothing else: the value typed and the tab open before
+  /// it, the line it adds to the sale, and the sample product it creates.
+  String _typedBeforeTour = '0.00';
+  int _tabBeforeTour = 0;
+  int? _tourLineId;
+  int? _tourProductId;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    // _tutorialService.resetTutorial();
 
     // Mark that we're in merchant mode
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -89,233 +98,181 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A page over the screen, as the exit: the tour, which sits above the
+    // whole app, goes, unseen.
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) _dismissTutorial();
+  }
+
+  @override
   void dispose() {
+    _tour?.dismiss();
     _tabController.dispose();
-    _tutorialCoachMark?.finish();
     super.dispose();
   }
 
+  /// Shows the guided tour: on the first visit, and again from the help
+  /// button. The tour does what it shows, as the taps would: it types a
+  /// value, adds it to the sale, opens the items, and creates a sample
+  /// product. Its end, by its last step or by "Skip", marks it seen and
+  /// takes them away.
   void _showTutorial() {
-    setState(() {
-      valorDigitado = '20.00';
+    if (_touring) return;
+    _typedBeforeTour = valorDigitado;
+    _tabBeforeTour = _tabController.index;
+    setState(() => _touring = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_touring || _tour != null) return;
+      _tour = GuidedTour.show(
+        context,
+        steps: _tutorialSteps(AppLocalizations.of(context)),
+        onEnd: (_) {
+          _tour = null;
+          unawaited(_tutorialService.setTutorialShown());
+          if (!mounted) return;
+          setState(() => _touring = false);
+          unawaited(_undoTutorial());
+        },
+      );
     });
-
-    final t = AppLocalizations.of(context);
-    final focusDuration = Motion.of(context, Motion.durationSlow);
-    _tutorialCoachMark = TutorialCoachMark(
-      targets: _createTutorialTargets(),
-      // A neutral scrim, so the glass cards and the brand button read as
-      // on the rest of the app.
-      colorShadow: context.colorScheme.scrim,
-      opacityShadow: 0.8,
-      paddingFocus: 10,
-      focusAnimationDuration: focusDuration,
-      unFocusAnimationDuration: focusDuration,
-      pulseEnable: !Motion.isReduced(context),
-      alignSkip: Alignment.topLeft,
-      skipWidget: GuidedTourSkip(label: t.merchant_tutorial_skip),
-      onClickOverlay: (target) {},
-      onClickTarget: (target) async {
-        if (target.identify == "add_button") {
-          _adicionarAoTotal();
-        } else if (target.identify == "items_tab") {
-          _tabController.animateTo(1);
-        } else if (target.identify == "add_product") {
-          // Add tutorial product
-          final product = ProductEntity(
-            name: AppLocalizations.of(context).merchant_default_product_name,
-            price: 21.00,
-            createdAt: DateTime.now(),
-          );
-          await _adicionarItem(product);
-
-          Future.delayed(Duration(milliseconds: 600), () {
-            if (mounted) {
-              _tutorialCoachMark?.next();
-            }
-          });
-        }
-      },
-      onFinish: () async {
-        await _tutorialService.setTutorialShown();
-      },
-      onSkip: () {
-        _tutorialService.setTutorialShown();
-        _limparDadosTutorial();
-        return true;
-      },
-    );
-
-    _tutorialCoachMark?.show(context: context);
   }
 
-  /// A step that points at the widget of [key], with a glass card that
-  /// explains it.
-  TargetFocus _stepTarget({
-    required String identify,
-    required GlobalKey key,
-    required ShapeLightFocus shape,
-    required ContentAlign align,
-    required String title,
-    required String body,
-    double? radius,
-  }) {
-    return TargetFocus(
-      identify: identify,
-      keyTarget: key,
-      shape: shape,
-      radius: radius,
-      contents: [
-        TargetContent(
-          align: align,
-          child: GuidedTourCard(title: title, body: body),
-        ),
-      ],
-    );
+  /// Closes the tour unseen, and takes away what it put on the screen,
+  /// after the build that found it out.
+  void _dismissTutorial() {
+    if (!_touring) return;
+    _tour?.dismiss();
+    _tour = null;
+    _touring = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_undoTutorial());
+    });
   }
 
-  /// A step without a target, with a card in the middle of the screen.
-  TargetFocus _centeredTarget({
-    required String identify,
-    required Widget Function(BuildContext, TutorialCoachMarkController) builder,
-  }) {
-    return TargetFocus(
-      identify: identify,
-      targetPosition: TargetPosition(
-        Size(MediaQuery.of(context).size.width * 0.9, 0),
-        Offset(MediaQuery.of(context).size.width * 1.5, 0),
-      ),
-      shape: ShapeLightFocus.RRect,
-      radius: 20,
-      contents: [
-        TargetContent(
-          align: ContentAlign.custom,
-          customPosition: CustomTargetContentPosition(
-            top: 0,
-            bottom: 0,
-            left: 0,
-            right: 0,
-          ),
-          builder: builder,
-        ),
-      ],
-    );
+  /// From the welcome to the end: the keypad, "+", the items, the product
+  /// button, a product, the charge, and the clear pill.
+  List<GuidedTourStep> _tutorialSteps(AppLocalizations t) => [
+    GuidedTourStep(
+      title: t.merchant_welcome_title,
+      body: t.merchant_welcome_body,
+    ),
+    GuidedTourStep(
+      target: _valorInputKey,
+      title: t.merchant_step_enter_value_title,
+      body: t.merchant_step_enter_value_body,
+      radius: 10,
+      enter: () async {
+        await _showTab(0);
+        if (mounted) setState(() => valorDigitado = '20.00');
+      },
+    ),
+    GuidedTourStep(
+      target: _addButtonKey,
+      title: t.merchant_step_add_value_title,
+      body: t.merchant_step_add_value_body,
+      // The corners of the key, with the 5 points of light around it.
+      radius: KeypadWidget.keyRadius + 5,
+    ),
+    GuidedTourStep(
+      target: _itemsTabKey,
+      title: t.merchant_step_items_tab_title,
+      body: t.merchant_step_items_tab_body,
+      radius: 24,
+      // As a tap on "+": the value goes to the sale.
+      enter: () async => _tourLineId = _adicionarAoTotal(),
+    ),
+    GuidedTourStep(
+      target: _addProductButtonKey,
+      title: t.merchant_step_create_product_title,
+      body: t.merchant_step_create_product_body,
+      // The add button is a capsule.
+      radius: 28,
+      enter: () => _showTab(1),
+    ),
+    GuidedTourStep(
+      target: _firstProductKey,
+      title: t.merchant_step_edit_delete_title,
+      body: t.merchant_step_edit_delete_body,
+      radius: 10,
+      enter: _createTutorialProduct,
+    ),
+    GuidedTourStep(
+      target: _finalizarVendaKey,
+      title: t.merchant_step_finalize_title,
+      body: t.merchant_step_finalize_body,
+      radius: 10,
+    ),
+    GuidedTourStep(
+      target: _limparKey,
+      title: t.merchant_step_clear_cart_title,
+      body: t.merchant_step_clear_cart_body,
+      radius: 24,
+    ),
+    GuidedTourStep(
+      title: t.merchant_tutorial_done_title,
+      body: t.merchant_tutorial_done_body,
+    ),
+  ];
+
+  /// Opens the tab [index] and waits until it stands still.
+  Future<void> _showTab(int index) async {
+    if (!mounted) return;
+    if (_tabController.index != index) _tabController.animateTo(index);
+    for (var frame = 0; frame < 120; frame++) {
+      if (!mounted || !_tabController.indexIsChanging) return;
+      await SchedulerBinding.instance.endOfFrame;
+    }
   }
 
-  List<TargetFocus> _createTutorialTargets() {
-    final t = AppLocalizations.of(context);
-    return [
-      _centeredTarget(
-        identify: "welcome",
-        builder: (context, controller) => GuidedTourCard(
-          center: true,
-          title: t.merchant_welcome_title,
-          body: t.merchant_welcome_body,
-          actions: PrimaryButton(
-            text: t.common_continue,
-            onPressed: () => controller.next(),
-          ),
-        ),
-      ),
-      _stepTarget(
-        identify: "valor_input",
-        key: _valorInputKey,
-        shape: ShapeLightFocus.RRect,
-        radius: 10,
-        align: ContentAlign.bottom,
-        title: t.merchant_step_enter_value_title,
-        body: t.merchant_step_enter_value_body,
-      ),
-      _stepTarget(
-        identify: "add_button",
-        key: _addButtonKey,
-        shape: ShapeLightFocus.Circle,
-        align: ContentAlign.top,
-        title: t.merchant_step_add_value_title,
-        body: t.merchant_step_add_value_body,
-      ),
-      _stepTarget(
-        identify: "items_tab",
-        key: _itemsTabKey,
-        shape: ShapeLightFocus.RRect,
-        radius: 24,
-        align: ContentAlign.bottom,
-        title: t.merchant_step_items_tab_title,
-        body: t.merchant_step_items_tab_body,
-      ),
-      _stepTarget(
-        identify: "add_product",
-        key: _addProductButtonKey,
-        // The add button is a capsule.
-        shape: ShapeLightFocus.RRect,
-        radius: 28,
-        align: ContentAlign.top,
-        title: t.merchant_step_create_product_title,
-        body: t.merchant_step_create_product_body,
-      ),
-      _stepTarget(
-        identify: "manage_products",
-        key: _firstProductKey,
-        shape: ShapeLightFocus.RRect,
-        radius: 10,
-        align: ContentAlign.bottom,
-        title: t.merchant_step_edit_delete_title,
-        body: t.merchant_step_edit_delete_body,
-      ),
-      _stepTarget(
-        identify: "finalizar_venda",
-        key: _finalizarVendaKey,
-        shape: ShapeLightFocus.RRect,
-        radius: 10,
-        align: ContentAlign.top,
-        title: t.merchant_step_finalize_title,
-        body: t.merchant_step_finalize_body,
-      ),
-      _stepTarget(
-        identify: "limpar",
-        key: _limparKey,
-        shape: ShapeLightFocus.RRect,
-        radius: 24,
-        align: ContentAlign.bottom,
-        title: t.merchant_step_clear_cart_title,
-        body: t.merchant_step_clear_cart_body,
-      ),
-      _centeredTarget(
-        identify: "conclusion",
-        builder: (context, controller) => GuidedTourCard(
-          center: true,
-          title: t.merchant_tutorial_done_title,
-          body: t.merchant_tutorial_done_body,
-          actions: Row(
-            children: [
-              Expanded(
-                child: MerchantGlassButton(
-                  label: t.common_redo,
-                  onPressed: () async {
-                    controller.skip();
-                    await _limparDadosTutorial();
-                    await _tutorialService.resetTutorial();
-                    if (mounted) {
-                      _showTutorial();
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: PrimaryButton(
-                  text: t.common_finish,
-                  onPressed: () async {
-                    await _limparDadosTutorial();
-                    controller.next();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ];
+  /// Creates the sample product, as the add button would, and waits until
+  /// its row shows. The tour takes it away at its end.
+  Future<void> _createTutorialProduct() async {
+    if (!mounted) return;
+    final name = AppLocalizations.of(context).merchant_default_product_name;
+    final before = {
+      for (final product in await ref.read(productControllerProvider.future))
+        product.id,
+    };
+    await _adicionarItem(
+      ProductEntity(name: name, price: 21.00, createdAt: DateTime.now()),
+    );
+    if (!mounted) return;
+    final after = await ref.read(productControllerProvider.future);
+    _tourProductId = [
+      for (final product in after)
+        if (!before.contains(product.id)) product.id,
+    ].firstOrNull;
+    await GuidedTour.untilShown(_firstProductKey);
+  }
+
+  /// Takes away what the tour put on the screen, and nothing else: the
+  /// line it added to the sale, the sample product, the value it typed and
+  /// the tab it opened.
+  Future<void> _undoTutorial() async {
+    final line = _tourLineId;
+    final product = _tourProductId;
+    _tourLineId = null;
+    _tourProductId = null;
+    if (line != null) {
+      ref
+          .read(cartControllerProvider.notifier)
+          .updateQuantity(line, '', 0, false);
+    }
+    _tabController.animateTo(_tabBeforeTour);
+    setState(() => valorDigitado = _typedBeforeTour);
+    if (product == null) return;
+    try {
+      await ref.read(productControllerProvider.notifier).removeProduct(product);
+    } catch (e, st) {
+      // Only the sample product of the tutorial: the user can remove it.
+      AppLoggerService().caught(
+        'MerchantMode',
+        'tutorial sample product not removed',
+        e,
+        stackTrace: st,
+      );
+    }
   }
 
   void _adicionarNumero(String numero) {
@@ -351,48 +308,10 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
     ref.read(cartControllerProvider.notifier).clearCart();
   }
 
-  Future<void> _limparDadosTutorial() async {
-    try {
-      ref.read(cartControllerProvider.notifier).clearCart();
-
-      final productsAsync = ref.read(productControllerProvider);
-      final products = productsAsync.maybeWhen(
-        data: (data) => data,
-        orElse: () => <ProductEntity>[],
-      );
-
-      final tutorialName = AppLocalizations.of(
-        context,
-      ).merchant_default_product_name;
-      for (var product in products) {
-        if (product.name == tutorialName && product.price == 21.00) {
-          if (product.id != null) {
-            await ref
-                .read(productControllerProvider.notifier)
-                .removeProduct(product.id!);
-          }
-        }
-      }
-
-      _tabController.animateTo(0);
-
-      if (mounted) {
-        setState(() {
-          valorDigitado = '0.00';
-        });
-      }
-    } catch (e, st) {
-      // Only the sample product of the tutorial: the user can remove it.
-      AppLoggerService().caught(
-        'MerchantMode',
-        'tutorial data not cleaned up',
-        e,
-        stackTrace: st,
-      );
-    }
-  }
-
-  void _adicionarAoTotal() {
+  /// Adds the typed value to the sale as a line of its own, and returns
+  /// the id of the line, or null when nothing was typed.
+  int? _adicionarAoTotal() {
+    int? line;
     setState(() {
       final typedCents = merchantTypedCents(valorDigitado);
       if (typedCents > 0) {
@@ -401,9 +320,11 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
         ref
             .read(cartControllerProvider.notifier)
             .updateQuantity(timestamp, looseLabel, typedCents / 100, true);
+        line = timestamp;
       }
       valorDigitado = '0.00';
     });
+    return line;
   }
 
   /// Adds a product to the database
@@ -613,6 +534,7 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
                             onBack: _handleWillPop,
                             clearButtonKey: _limparKey,
                             totalAmountKey: _valorTotalKey,
+                            onHelp: _touring ? null : _showTutorial,
                           ),
                         );
                       },

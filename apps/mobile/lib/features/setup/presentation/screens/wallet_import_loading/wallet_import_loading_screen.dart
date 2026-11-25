@@ -16,6 +16,7 @@ import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour_due.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
@@ -368,6 +369,11 @@ class _WalletImportLoadingScreenState
       HapticFeedback.lightImpact();
     }
     if (!mounted) return;
+    // A new wallet, created, imported or kept from an earlier install: the
+    // home shows its guided tour once.
+    unawaited(
+      ref.read(guidedTourDueProvider(GuidedTourIds.home).notifier).ask(),
+    );
     // The onboarding is over: the route guard closes its last steps.
     final auth = ref.read(appAuthStateProvider)..endOnboarding();
     // A wallet opened by its PIN goes where a navigation asked to before it.

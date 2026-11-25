@@ -24,7 +24,11 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 /// The favorite assets as rows of an [AssetRowPanel].
 class AssetRowList extends ConsumerWidget {
-  const AssetRowList({super.key});
+  const AssetRowList({super.key, this.firstRowKey});
+
+  /// Goes on the first row, inside its sheet origin: a guided tour points
+  /// at the row and opens its market sheet from it.
+  final GlobalKey? firstRowKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,7 +40,10 @@ class AssetRowList extends ConsumerWidget {
     if (favoriteAssets.isEmpty) return const SizedBox.shrink();
 
     return AssetRowPanel(
-      rows: [for (final asset in favoriteAssets) AssetRow(asset: asset)],
+      rows: [
+        for (final (i, asset) in favoriteAssets.indexed)
+          AssetRow(key: i == 0 ? firstRowKey : null, asset: asset),
+      ],
     );
   }
 }

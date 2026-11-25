@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/favorite_payers/data/datasources/own_payer_store.dart';
 import '../../features/favorite_payers/presentation/controllers/favorite_payers_controller.dart';
 import '../../features/favorite_payers/presentation/controllers/own_payer_controller.dart';
+import '../../features/merchant/presentation/services/merchant_tutorial_service.dart';
 import '../../features/pix/hub/data/datasources/pix_payment_link_reference_store.dart';
 import '../../features/pix/hub/data/datasources/pix_withdrawal_record_store.dart';
 import '../../features/pix/shared/data/services/pix_deposit_profile_service.dart';
@@ -22,6 +23,8 @@ import '../../shared/authentication/providers/biometric_service_provider.dart';
 import '../../shared/infra/db/providers.dart';
 import '../../shared/key_management/store/key_store_impl.dart';
 import '../../shared/clock/clock.dart';
+import '../../shared/guided_tour/guided_tour_due.dart';
+import '../../shared/guided_tour/guided_tour_seen.dart';
 import '../../shared/key_management/pin/pin_kdf.dart';
 import '../../shared/key_management/pin/pin_service.dart';
 import '../../shared/user/providers/user_service_provider.dart';
@@ -154,6 +157,27 @@ Future<void> Function() buildBiometricResetHook(Ref ref) {
   };
 }
 
+/// Makes the guided tours and the merchant tutorial show again, as on the
+/// first launch: whoever uses the next wallet may not know the app yet. A
+/// tour the removed wallet asked for goes too; a new wallet asks again.
+Future<void> Function() buildGuidedTourResetHook(Ref ref) {
+  return () async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await _remove(
+      prefs,
+      prefs.getKeys().where(
+        (k) =>
+            k.startsWith(GuidedTourSeen.prefsPrefix) ||
+            k.startsWith(GuidedTourDue.prefsPrefix),
+      ),
+    );
+    await MerchantTutorialService().resetTutorial();
+    // The marks read before stay in memory until read again.
+    ref.invalidate(guidedTourSeenProvider);
+    ref.invalidate(guidedTourDueProvider);
+  };
+}
+
 /// The steps that need the app's providers, run once the mnemonic is gone.
 List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
   return [
@@ -161,6 +185,7 @@ List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
     WalletCleanupStep('app_database', buildAppDatabaseCleanupHook(ref)),
     WalletCleanupStep('pending_swaps', buildPendingSwapsCleanupHook(ref)),
     WalletCleanupStep('biometric_unlock', buildBiometricResetHook(ref)),
+    WalletCleanupStep('guided_tours', buildGuidedTourResetHook(ref)),
   ];
 }
 

@@ -22,12 +22,13 @@ const String _mask = '•••••';
 ///
 /// The sheet grows out of the nearest [GlassSheetOrigin] above [context],
 /// for example the change chip of the balance, and floats above the bottom
-/// edge of the screen (see [showExpandingGlassSheet]).
-Future<void> showPortfolioHistorySheet(BuildContext context) {
+/// edge of the screen (see [showExpandingGlassSheet]). [chartKey] goes on
+/// the chart, for a guided tour to point at it.
+Future<void> showPortfolioHistorySheet(BuildContext context, {Key? chartKey}) {
   return showExpandingGlassSheet<void>(
     context,
     padding: const EdgeInsets.fromLTRB(8, 10, 8, 20),
-    builder: (_) => const PortfolioHistorySheet(),
+    builder: (_) => PortfolioHistorySheet(chartKey: chartKey),
   );
 }
 
@@ -51,7 +52,10 @@ Future<void> showPortfolioHistorySheet(BuildContext context) {
 /// The widget is the sheet content. [showPortfolioHistorySheet] puts it on
 /// the glass.
 class PortfolioHistorySheet extends ConsumerStatefulWidget {
-  const PortfolioHistorySheet({super.key});
+  const PortfolioHistorySheet({super.key, this.chartKey});
+
+  /// The key of the chart, for a guided tour to point at it.
+  final Key? chartKey;
 
   @override
   ConsumerState<PortfolioHistorySheet> createState() =>
@@ -209,7 +213,10 @@ class _PortfolioHistorySheetState extends ConsumerState<PortfolioHistorySheet> {
                   following: selection != null,
                 ),
                 const SizedBox(height: 20),
-                MarketChartSwitcher(child: chart),
+                KeyedSubtree(
+                  key: widget.chartKey,
+                  child: MarketChartSwitcher(child: chart),
+                ),
                 const SizedBox(height: 16),
                 MarketPeriodSelector(
                   selected: _period,

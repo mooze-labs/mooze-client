@@ -310,20 +310,27 @@ void main() {
     expect(find.text(t.swap_tour_send_title), findsOneWidget);
   });
 
-  testWidgets('it only shows: a tap on each widget in the light goes on, '
-      'and nothing is typed, reversed or quoted', (tester) async {
+  testWidgets('it only shows: a tap on each widget in the light does '
+      'nothing, and nothing is typed, reversed or quoted; only "Next" goes '
+      'on', (tester) async {
     await open(tester);
 
     // MAX in the card of what you send, the reverse circle, the card of
     // what you receive, the switch of the app currency, the Swap button.
-    for (final target in [
-      find.text(t.common_max),
-      tourTarget('reverse'),
-      tourTarget('receive'),
-      find.byType(Switch),
-      tourTarget('review'),
-    ]) {
+    final steps = [
+      (t.swap_tour_send_title, find.text(t.common_max)),
+      (t.swap_tour_reverse_title, tourTarget('reverse')),
+      (t.swap_tour_receive_title, tourTarget('receive')),
+      (t.swap_tour_fiat_title('brl'), find.byType(Switch)),
+      (t.swap_tour_review_title, tourTarget('review')),
+    ];
+    for (final (i, (title, target)) in steps.indexed) {
       await tester.tapAt(tester.getCenter(target));
+      await settle(tester);
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(
+        find.text(i == steps.length - 1 ? t.common_understood : t.common_next),
+      );
       await settle(tester);
     }
 

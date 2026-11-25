@@ -13,6 +13,7 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// - A glass back button that leaves Merchant Mode
 /// - The title "Merchant Mode"
 /// - A "Clear" pill, only while the cart has items
+/// - A help button that shows the guided tour again, when [onHelp] is set
 /// - The cart total as the hero of the screen. A new total slides in from
 ///   the side of the change, and screen readers announce it.
 class MerchantHeaderWidget extends StatelessWidget {
@@ -23,6 +24,10 @@ class MerchantHeaderWidget extends StatelessWidget {
   final GlobalKey? clearButtonKey;
   final GlobalKey? totalAmountKey;
 
+  /// Shows the guided tour of the screen again. Null hides the button, as
+  /// while the tour runs.
+  final VoidCallback? onHelp;
+
   const MerchantHeaderWidget({
     super.key,
     required this.totalAmountInBRL,
@@ -30,6 +35,7 @@ class MerchantHeaderWidget extends StatelessWidget {
     this.onBack,
     this.clearButtonKey,
     this.totalAmountKey,
+    this.onHelp,
   });
 
   /// Largest text scale of the title.
@@ -63,28 +69,47 @@ class MerchantHeaderWidget extends StatelessWidget {
                 ),
               ),
             ),
-            // The key sits outside the switcher: during a switch, the old
-            // and the new pill are both in the tree.
-            trailing: KeyedSubtree(
-              key: clearButtonKey,
-              child: AnimatedSwitcher(
-                duration: duration,
-                switchInCurve: Motion.curveEnter,
-                switchOutCurve: Motion.curveExit,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
-                    child: child,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The key sits outside the switcher: during a switch, the
+                // old and the new pill are both in the tree.
+                KeyedSubtree(
+                  key: clearButtonKey,
+                  child: AnimatedSwitcher(
+                    duration: duration,
+                    switchInCurve: Motion.curveEnter,
+                    switchOutCurve: Motion.curveExit,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 0.9,
+                          end: 1,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: hasItems
+                        ? _ClearCartButton(
+                            label: t.merchant_clear_cart,
+                            onPressed: onClearCart,
+                          )
+                        : const SizedBox.shrink(),
                   ),
                 ),
-                child: hasItems
-                    ? _ClearCartButton(
-                        label: t.merchant_clear_cart,
-                        onPressed: onClearCart,
-                      )
-                    : const SizedBox.shrink(),
-              ),
+                if (onHelp case final onHelp?)
+                  IconButton(
+                    tooltip: t.guided_tour_show_again,
+                    onPressed: onHelp,
+                    // Neutral: the brand color stays on the main action.
+                    icon: Icon(
+                      Icons.help_outline_rounded,
+                      size: 22,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

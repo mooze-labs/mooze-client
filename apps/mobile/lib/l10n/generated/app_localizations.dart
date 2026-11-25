@@ -220,12 +220,6 @@ abstract class AppLocalizations {
   /// **'Concluir'**
   String get common_finish;
 
-  /// No description provided for @common_redo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Refazer'**
-  String get common_redo;
-
   /// No description provided for @nav_home.
   ///
   /// In pt, this message translates to:
@@ -6769,49 +6763,55 @@ abstract class AppLocalizations {
   /// No description provided for @merchant_welcome_title.
   ///
   /// In pt, this message translates to:
-  /// **'Bem-vindo ao Modo Comerciante!'**
+  /// **'Bem-vindo ao Modo Comerciante'**
   String get merchant_welcome_title;
 
   /// No description provided for @merchant_welcome_body.
   ///
   /// In pt, this message translates to:
-  /// **'Aqui você tem um mini PDV: cadastre itens, some valores e cobre seus clientes de forma rápida.'**
+  /// **'Aqui você vende e cobra seus clientes por Pix. Vamos ver como funciona, passo a passo.'**
   String get merchant_welcome_body;
 
   /// No description provided for @merchant_step_enter_value_title.
   ///
   /// In pt, this message translates to:
-  /// **'Digite o valor desejado'**
+  /// **'Digite o valor'**
   String get merchant_step_enter_value_title;
 
   /// No description provided for @merchant_step_enter_value_body.
   ///
   /// In pt, this message translates to:
-  /// **'Vamos começar inserindo um valor de R\$ 20,00 usando o teclado abaixo.'**
+  /// **'Use o teclado para digitar quanto o cliente vai pagar. Colocamos R\$ 20,00 de exemplo.'**
   String get merchant_step_enter_value_body;
 
   /// No description provided for @merchant_step_add_value_title.
   ///
   /// In pt, this message translates to:
-  /// **'Adicionar valor'**
+  /// **'Somar à venda'**
   String get merchant_step_add_value_title;
 
   /// No description provided for @merchant_step_add_value_body.
   ///
   /// In pt, this message translates to:
-  /// **'Agora toque no botão \'+\' verde para adicionar o valor à lista de itens.'**
+  /// **'O botão + soma o valor à venda. Toque em Próximo e veja o total mudar lá em cima.'**
   String get merchant_step_add_value_body;
+
+  /// No description provided for @merchant_keypad_add_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar valor'**
+  String get merchant_keypad_add_label;
 
   /// No description provided for @merchant_step_items_tab_title.
   ///
   /// In pt, this message translates to:
-  /// **'Aba de Itens'**
+  /// **'Seus produtos'**
   String get merchant_step_items_tab_title;
 
   /// No description provided for @merchant_step_items_tab_body.
   ///
   /// In pt, this message translates to:
-  /// **'Toque aqui para ver seus produtos cadastrados e criar novos itens.'**
+  /// **'Nesta aba ficam os produtos que você vende, cada um com nome e preço.'**
   String get merchant_step_items_tab_body;
 
   /// No description provided for @merchant_step_create_product_title.
@@ -6823,19 +6823,19 @@ abstract class AppLocalizations {
   /// No description provided for @merchant_step_create_product_body.
   ///
   /// In pt, this message translates to:
-  /// **'Toque no botão \'+\' para criar automaticamente o produto \'Produto 01\' com preço de R\$ 21,00.'**
+  /// **'Toque em + para criar um produto. Toque em Próximo e criamos um de exemplo: Produto 01, de R\$ 21,00.'**
   String get merchant_step_create_product_body;
 
   /// No description provided for @merchant_step_edit_delete_title.
   ///
   /// In pt, this message translates to:
-  /// **'Editar e Deletar produtos'**
+  /// **'Editar ou apagar'**
   String get merchant_step_edit_delete_title;
 
   /// No description provided for @merchant_step_edit_delete_body.
   ///
   /// In pt, this message translates to:
-  /// **'Arraste este produto da direita para a esquerda para ver as opções de editar e excluir.'**
+  /// **'Arraste o produto para a esquerda para editar ou apagar.'**
   String get merchant_step_edit_delete_body;
 
   /// No description provided for @merchant_step_finalize_title.
@@ -6847,31 +6847,31 @@ abstract class AppLocalizations {
   /// No description provided for @merchant_step_finalize_body.
   ///
   /// In pt, this message translates to:
-  /// **'Quando tiver itens no carrinho (mínimo R\$ 20,00), toque aqui para finalizar a venda.'**
+  /// **'Quando a venda tiver pelo menos R\$ 20,00, toque aqui para cobrar o cliente.'**
   String get merchant_step_finalize_body;
 
   /// No description provided for @merchant_step_clear_cart_title.
   ///
   /// In pt, this message translates to:
-  /// **'Limpar carrinho'**
+  /// **'Limpar a venda'**
   String get merchant_step_clear_cart_title;
 
   /// No description provided for @merchant_step_clear_cart_body.
   ///
   /// In pt, this message translates to:
-  /// **'Se quiser começar do zero, toque aqui para limpar todos os itens do carrinho.'**
+  /// **'Para começar de novo, toque aqui. Tudo o que está na venda é apagado.'**
   String get merchant_step_clear_cart_body;
 
   /// No description provided for @merchant_tutorial_done_title.
   ///
   /// In pt, this message translates to:
-  /// **'Tutorial Concluído!'**
+  /// **'Pronto!'**
   String get merchant_tutorial_done_title;
 
   /// No description provided for @merchant_tutorial_done_body.
   ///
   /// In pt, this message translates to:
-  /// **'Agora você já sabe usar todas as funcionalidades do Modo Comerciante. Pronto para começar?'**
+  /// **'Agora você já sabe vender no Modo Comerciante. Ao tocar em Entendi, apagamos os exemplos do tutorial.'**
   String get merchant_tutorial_done_body;
 
   /// No description provided for @merchant_default_product_name.
@@ -7228,12 +7228,6 @@ abstract class AppLocalizations {
   /// **'x{qty}'**
   String merchant_qty_prefix(int qty);
 
-  /// No description provided for @merchant_tutorial_skip.
-  ///
-  /// In pt, this message translates to:
-  /// **'Pular'**
-  String get merchant_tutorial_skip;
-
   /// No description provided for @guided_tour_skip.
   ///
   /// In pt, this message translates to:
@@ -7311,6 +7305,114 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Toque em Swap para ver um resumo com o valor e as taxas. Nada sai da sua carteira antes de você confirmar.'**
   String get swap_tour_review_body;
+
+  /// No description provided for @home_tour_balance_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu saldo'**
+  String get home_tour_balance_title;
+
+  /// No description provided for @home_tour_balance_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este é o total que você tem na carteira. Toque no olho para esconder o valor.'**
+  String get home_tour_balance_body;
+
+  /// No description provided for @home_tour_change_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Subiu ou caiu?'**
+  String get home_tour_change_title;
+
+  /// No description provided for @home_tour_change_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui mostra quanto o seu saldo mudou. Toque para ver o histórico.'**
+  String get home_tour_change_body;
+
+  /// No description provided for @home_tour_history_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Histórico do saldo'**
+  String get home_tour_history_title;
+
+  /// No description provided for @home_tour_history_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este gráfico mostra quando o seu saldo subiu ou caiu. Para fechar, toque fora ou arraste para baixo.'**
+  String get home_tour_history_body;
+
+  /// No description provided for @home_tour_actions_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber e enviar'**
+  String get home_tour_actions_title;
+
+  /// No description provided for @home_tour_actions_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque em Receber para alguém te mandar moedas. Toque em Enviar para mandar moedas para outra pessoa.'**
+  String get home_tour_actions_body;
+
+  /// No description provided for @home_tour_assets_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seus ativos'**
+  String get home_tour_assets_title;
+
+  /// No description provided for @home_tour_assets_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui ficam as moedas da sua carteira. Toque em uma para ver o preço dela.'**
+  String get home_tour_assets_body;
+
+  /// No description provided for @home_tour_market_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preço da moeda'**
+  String get home_tour_market_title;
+
+  /// No description provided for @home_tour_market_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui você vê o preço e o gráfico da moeda. Para fechar, toque fora ou arraste para baixo.'**
+  String get home_tour_market_body;
+
+  /// No description provided for @home_tour_transactions_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Suas transações'**
+  String get home_tour_transactions_title;
+
+  /// No description provided for @home_tour_transactions_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tudo o que entrar e sair da sua carteira aparece aqui embaixo.'**
+  String get home_tour_transactions_body;
+
+  /// No description provided for @home_tour_status_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Avisos'**
+  String get home_tour_status_title;
+
+  /// No description provided for @home_tour_status_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Quando o app estiver atualizando ou sem internet, aparece um aviso aqui em cima.'**
+  String get home_tour_status_body;
+
+  /// No description provided for @home_tour_phrase_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Guarde sua frase'**
+  String get home_tour_phrase_title;
+
+  /// No description provided for @home_tour_phrase_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A frase de recuperação é a chave da sua carteira. Anote num papel e guarde bem. Para ver de novo, vá em Menu e toque em Ver frase de recuperação.'**
+  String get home_tour_phrase_body;
 
   /// No description provided for @merchant_total_label.
   ///
@@ -12703,8 +12805,92 @@ abstract class AppLocalizations {
   /// No description provided for @pix_hub_shortcut_receive_description.
   ///
   /// In pt, this message translates to:
-  /// **'Compartilhe sua chave ou gere um QR Code'**
+  /// **'Compartilhe um link de pagamento ou gere um QR Code'**
   String get pix_hub_shortcut_receive_description;
+
+  /// No description provided for @pix_hub_tour_receive_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber'**
+  String get pix_hub_tour_receive_title;
+
+  /// No description provided for @pix_hub_tour_receive_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para alguém te pagar por Pix: mande um link de pagamento ou gere um QR Code. O dinheiro vem para a sua carteira.'**
+  String get pix_hub_tour_receive_body;
+
+  /// No description provided for @pix_hub_tour_send_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar'**
+  String get pix_hub_tour_send_title;
+
+  /// No description provided for @pix_hub_tour_send_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para pagar alguém por Pix. O dinheiro sai do seu saldo de DePix.'**
+  String get pix_hub_tour_send_body;
+
+  /// No description provided for @pix_hub_tour_deposit_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Depositar'**
+  String get pix_hub_tour_deposit_title;
+
+  /// No description provided for @pix_hub_tour_deposit_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para colocar dinheiro na carteira: faça um Pix de uma conta do banco no seu nome. Você escolhe em qual moeda o dinheiro entra.'**
+  String get pix_hub_tour_deposit_body;
+
+  /// No description provided for @pix_hub_tour_scan_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pagar com a câmera'**
+  String get pix_hub_tour_scan_title;
+
+  /// No description provided for @pix_hub_tour_scan_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque aqui para ler o QR Code de uma cobrança e pagar mais rápido.'**
+  String get pix_hub_tour_scan_body;
+
+  /// No description provided for @pix_hub_tour_pending_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pix em andamento'**
+  String get pix_hub_tour_pending_title;
+
+  /// No description provided for @pix_hub_tour_pending_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Um Pix que você mandou e ainda não terminou fica aqui. Toque nele para ver como está.'**
+  String get pix_hub_tour_pending_body;
+
+  /// No description provided for @pix_hub_tour_operations_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mais opções'**
+  String get pix_hub_tour_operations_title;
+
+  /// No description provided for @pix_hub_tour_operations_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui você paga com chave Pix, QR Code ou Pix Copia e Cola, cria links de pagamento e vê o histórico do Pix.'**
+  String get pix_hub_tour_operations_body;
+
+  /// No description provided for @pix_hub_tour_preferences_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limites e nível'**
+  String get pix_hub_tour_preferences_title;
+
+  /// No description provided for @pix_hub_tour_preferences_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui você vê os seus limites do Pix e o seu nível. Quanto maior o nível, maior o limite.'**
+  String get pix_hub_tour_preferences_body;
 
   /// No description provided for @pix_hub_failure_invalid_request.
   ///

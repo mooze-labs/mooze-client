@@ -155,6 +155,8 @@ Future<void> showGlassInfoSheet(
   VoidCallback? onAction,
   String? secondaryActionLabel,
   VoidCallback? onSecondaryAction,
+  String? tertiaryActionLabel,
+  VoidCallback? onTertiaryAction,
 }) {
   return showFloatingGlassSheet<void>(
     context,
@@ -166,14 +168,16 @@ Future<void> showGlassInfoSheet(
       onAction: onAction,
       secondaryActionLabel: secondaryActionLabel,
       onSecondaryAction: onSecondaryAction,
+      tertiaryActionLabel: tertiaryActionLabel,
+      onTertiaryAction: onTertiaryAction,
     ),
   );
 }
 
 /// Floating glass sheet that explains a screen in numbered steps.
 ///
-/// Below the steps, it can show a hint, one action and a secondary text
-/// action. The steps scroll when they do not fit, and the actions stay
+/// Below the steps, it can show a hint, one action and up to two text
+/// actions. The steps scroll when they do not fit, and the actions stay
 /// visible. A tap on an action closes the sheet first and then runs it.
 class GlassInfoSheet extends StatelessWidget {
   const GlassInfoSheet({
@@ -185,6 +189,8 @@ class GlassInfoSheet extends StatelessWidget {
     this.onAction,
     this.secondaryActionLabel,
     this.onSecondaryAction,
+    this.tertiaryActionLabel,
+    this.onTertiaryAction,
   }) : assert(
          (actionLabel == null) == (onAction == null),
          'Give both actionLabel and onAction, or neither',
@@ -192,6 +198,10 @@ class GlassInfoSheet extends StatelessWidget {
        assert(
          (secondaryActionLabel == null) == (onSecondaryAction == null),
          'Give both secondaryActionLabel and onSecondaryAction, or neither',
+       ),
+       assert(
+         (tertiaryActionLabel == null) == (onTertiaryAction == null),
+         'Give both tertiaryActionLabel and onTertiaryAction, or neither',
        );
 
   final String title;
@@ -208,6 +218,10 @@ class GlassInfoSheet extends StatelessWidget {
   /// Null hides the button.
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
+
+  /// Label of a second text button, below the first. Null hides it.
+  final String? tertiaryActionLabel;
+  final VoidCallback? onTertiaryAction;
 
   @override
   Widget build(BuildContext context) {
@@ -278,26 +292,40 @@ class GlassInfoSheet extends StatelessWidget {
               ),
             ),
           ],
-          if (secondaryActionLabel case final label?) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  onSecondaryAction!();
-                },
-                style: TextButton.styleFrom(
-                  // A secondary path stays neutral. The brand color is for
-                  // the main action.
-                  foregroundColor: context.colors.textPrimary,
-                  minimumSize: const Size(64, 48),
-                ),
-                child: Text(label),
-              ),
-            ),
-          ],
+          if (secondaryActionLabel case final label?)
+            _TextAction(label: label, onPressed: onSecondaryAction!),
+          if (tertiaryActionLabel case final label?)
+            _TextAction(label: label, onPressed: onTertiaryAction!),
         ],
+      ),
+    );
+  }
+}
+
+/// A text button below the action, for a less common path. A tap closes
+/// the sheet first and then runs [onPressed].
+class _TextAction extends StatelessWidget {
+  const _TextAction({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 12, top: 4, right: 12),
+      child: TextButton(
+        onPressed: () {
+          Navigator.of(context).pop();
+          onPressed();
+        },
+        style: TextButton.styleFrom(
+          // A secondary path stays neutral. The brand color is for the
+          // main action.
+          foregroundColor: context.colors.textPrimary,
+          minimumSize: const Size(64, 48),
+        ),
+        child: Text(label),
       ),
     );
   }

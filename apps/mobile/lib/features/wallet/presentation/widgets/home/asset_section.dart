@@ -5,7 +5,10 @@ import 'asset_row.dart';
 import 'section_header.dart';
 
 class AssetSection extends StatelessWidget {
-  const AssetSection({super.key});
+  const AssetSection({super.key, this.firstRowKey});
+
+  /// See [AssetRowList.firstRowKey].
+  final GlobalKey? firstRowKey;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +25,7 @@ class AssetSection extends StatelessWidget {
           title: t.wallet_assets_section_title,
           actionDescription: t.wallet_section_see_more,
         ),
-        const AssetRowList(),
+        AssetRowList(firstRowKey: firstRowKey),
         const SizedBox(height: 24),
       ],
     );

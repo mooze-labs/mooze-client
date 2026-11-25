@@ -25,15 +25,17 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 ///
 /// The sheet grows out of the nearest [GlassSheetOrigin] above [context],
 /// for example the tapped asset row, and floats above the bottom edge of
-/// the screen (see [showExpandingGlassSheet]).
+/// the screen (see [showExpandingGlassSheet]). [chartKey] goes on the
+/// chart, for a guided tour to point at it.
 Future<void> showAssetMarketSheet(
   BuildContext context, {
   required Asset asset,
+  Key? chartKey,
 }) {
   return showExpandingGlassSheet<void>(
     context,
     padding: const EdgeInsets.fromLTRB(8, 10, 8, 20),
-    builder: (_) => AssetMarketSheet(asset: asset),
+    builder: (_) => AssetMarketSheet(asset: asset, chartKey: chartKey),
   );
 }
 
@@ -62,9 +64,12 @@ Future<void> showAssetMarketSheet(
 /// The widget is the sheet content. [showAssetMarketSheet] puts it on the
 /// glass.
 class AssetMarketSheet extends ConsumerStatefulWidget {
-  const AssetMarketSheet({super.key, required this.asset});
+  const AssetMarketSheet({super.key, required this.asset, this.chartKey});
 
   final Asset asset;
+
+  /// The key of the chart, for a guided tour to point at it.
+  final Key? chartKey;
 
   @override
   ConsumerState<AssetMarketSheet> createState() => _AssetMarketSheetState();
@@ -258,7 +263,10 @@ class _AssetMarketSheetState extends ConsumerState<AssetMarketSheet> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                MarketChartSwitcher(child: chart),
+                KeyedSubtree(
+                  key: widget.chartKey,
+                  child: MarketChartSwitcher(child: chart),
+                ),
                 const SizedBox(height: 16),
                 MarketPeriodSelector(
                   selected: _period,

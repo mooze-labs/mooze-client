@@ -9,8 +9,11 @@ final guidedTourSeenProvider =
 /// The mark of one guided tour. It lives in the preferences, like the other
 /// choices of the device, so a reinstall shows the tours again.
 class GuidedTourSeen extends FamilyNotifier<bool, String> {
+  /// The start of the preferences key of every tour.
+  static const prefsPrefix = 'guided_tour_seen.';
+
   /// The preferences key of the tour [id].
-  static String prefsKeyOf(String id) => 'guided_tour_seen.$id';
+  static String prefsKeyOf(String id) => '$prefsPrefix$id';
 
   @override
   bool build(String id) =>

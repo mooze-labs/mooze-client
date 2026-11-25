@@ -6,7 +6,11 @@ import 'section_header.dart';
 import 'transaction_list.dart';
 
 class TransactionSection extends StatelessWidget {
-  const TransactionSection({super.key});
+  const TransactionSection({super.key, this.headerKey});
+
+  /// Goes on the header of the section, which keeps its size however many
+  /// transactions the list below it shows: a guided tour points at it.
+  final GlobalKey? headerKey;
 
   @override
   Widget build(BuildContext context) {
@@ -14,6 +18,7 @@ class TransactionSection extends StatelessWidget {
     return Column(
       children: [
         SectionHeader(
+          key: headerKey,
           onAction: () => (context.push('/transactions-history')),
           title: t.wallet_transactions_section_title,
           actionDescription: t.wallet_section_see_more,

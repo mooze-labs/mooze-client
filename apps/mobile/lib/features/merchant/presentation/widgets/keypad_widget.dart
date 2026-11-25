@@ -20,6 +20,9 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 ///
 /// Used in: Merchant Mode screen for quick product price entry
 class KeypadWidget extends StatelessWidget {
+  /// The corner radius of the keys.
+  static const double keyRadius = 18;
+
   /// The current value being typed, such as `20.00`.
   final String typedValue;
 
@@ -217,7 +220,7 @@ class _KeyGrid extends StatelessWidget {
         digit('0'),
         _KeypadKey.add(
           key: addButtonKey,
-          semanticLabel: t.merchant_step_add_value_title,
+          semanticLabel: t.merchant_keypad_add_label,
           onPressed: canAdd ? onAddToTotal : null,
         ),
       ],
@@ -288,7 +291,7 @@ class _KeypadKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(18));
+    const radius = BorderRadius.all(Radius.circular(KeypadWidget.keyRadius));
     final enabled = onPressed != null;
     final colorScheme = context.colorScheme;
 

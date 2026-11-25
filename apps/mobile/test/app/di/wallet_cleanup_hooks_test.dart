@@ -12,7 +12,9 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/di/wallet_cleanup_hooks.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/database/database.dart';
+import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
 import 'package:mooze_mobile/features/setup/presentation/providers/onboarding_provider.dart';
+import 'package:mooze_mobile/features/swap/presentation/widgets/swap_tour.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/log_config.dart';
@@ -20,6 +22,7 @@ import 'package:mooze_mobile/shared/authentication/providers.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/session_manager_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
 import 'package:mooze_mobile/shared/infra/db/providers.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 
@@ -129,6 +132,7 @@ void main() {
           'app_database',
           'pending_swaps',
           'biometric_unlock',
+          'guided_tours',
           'pin',
           'logs',
         ]),
@@ -254,6 +258,34 @@ void main() {
       await expectLater(pin(), throwsStateError);
       expect(prefs.containsKey('lastAuthTime'), isFalse);
     });
+
+    test(
+      'the tour step shows the guided tours and the merchant tutorial '
+      'again, as on the first launch, and forgets a tour asked for',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final home = GuidedTourIds.home;
+        await container.read(guidedTourSeenProvider(home).notifier).markSeen();
+        await container
+            .read(guidedTourSeenProvider(SwapTour.id).notifier)
+            .markSeen();
+        await container.read(guidedTourDueProvider(home).notifier).ask();
+        await MerchantTutorialService().setTutorialShown();
+        await prefs.setString('theme_mode', 'dark');
+        final step = buildWalletDataCleanupSteps(
+          ref,
+        ).singleWhere((s) => s.name == 'guided_tours');
+
+        await step();
+
+        expect(container.read(guidedTourSeenProvider(home)), isFalse);
+        expect(container.read(guidedTourSeenProvider(SwapTour.id)), isFalse);
+        expect(container.read(guidedTourDueProvider(home)), isFalse);
+        expect(await MerchantTutorialService().isTutorialShown(), isFalse);
+        // The choices of the device stay.
+        expect(prefs.getKeys(), {'theme_mode'});
+      },
+    );
 
     test('the previous install step ends a pending choice: the next wallet '
         'is this installation\'s own', () async {

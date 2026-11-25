@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,7 @@ import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour_due.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -257,6 +259,23 @@ void main() {
     expect(ending.last.finale, 1);
     // One haptic, with the burst.
     expect(haptics, ['HapticFeedbackType.lightImpact']);
+  });
+
+  testWidgets('the end of the opening asks for the tour of the home, the '
+      'first look at the new wallet', (tester) async {
+    await open(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WalletImportLoadingScreen)),
+    );
+    await bootPhase(tester, BootPhase.connectingServices);
+    lifecycle.open();
+    await tester.pump();
+    await synced(tester, {ChainId.bitcoin, ChainId.liquid});
+    expect(container.read(guidedTourDueProvider(GuidedTourIds.home)), isFalse);
+
+    await untilHome(tester);
+
+    expect(container.read(guidedTourDueProvider(GuidedTourIds.home)), isTrue);
   });
 
   testWidgets('a fast opening still plays its whole ending: every coin '

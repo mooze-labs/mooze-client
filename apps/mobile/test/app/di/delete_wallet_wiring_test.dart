@@ -38,6 +38,7 @@ void main() {
       'app_database',
       'pending_swaps',
       'biometric_unlock',
+      'guided_tours',
       'auth_reset',
       'onboarding',
       'pin',

@@ -37,6 +37,9 @@ class PixHubHeader extends StatelessWidget {
   /// header uses it to paint the matching slice of the backdrop.
   final double backdropOrigin;
 
+  /// Goes on the scan button: a guided tour points at it.
+  final GlobalKey? scanKey;
+
   const PixHubHeader({
     super.key,
     required this.onScan,
@@ -44,6 +47,7 @@ class PixHubHeader extends StatelessWidget {
     this.isScrolled = false,
     this.horizontalPadding = 20,
     this.backdropOrigin = 0,
+    this.scanKey,
   });
 
   /// Height the hub reserves for the pinned header.
@@ -107,6 +111,7 @@ class PixHubHeader extends StatelessWidget {
               ),
               const Spacer(),
               _HeaderAction(
+                key: scanKey,
                 icon: PixIcons.scan,
                 tooltip: t.pix_hub_action_pay_qr,
                 onPressed: onScan,
@@ -133,6 +138,7 @@ class _HeaderAction extends StatelessWidget {
   final VoidCallback onPressed;
 
   const _HeaderAction({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
