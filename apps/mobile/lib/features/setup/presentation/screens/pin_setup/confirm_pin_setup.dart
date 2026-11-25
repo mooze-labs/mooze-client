@@ -44,6 +44,12 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
   /// Number of mismatched attempts. Each rise shakes the PIN dots.
   int _errorCount = 0;
 
+  /// A save is under way. The PIN hash takes a moment (seconds in a debug
+  /// build), and a second tap meanwhile would write again: on a change, its
+  /// token is already spent, so it would report "nothing was changed" over
+  /// a PIN that the first tap did change.
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +67,7 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
   }
 
   void _onConfirmPressed() async {
+    if (_saving) return;
     final t = AppLocalizations.of(context);
     final inputPin = _pinController.text;
 
@@ -71,6 +78,7 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
       return;
     }
 
+    setState(() => _saving = true);
     final pinSetupRepository = ref.read(pinSetupRepositoryProvider);
     BootTracer.mark('pin_confirm.create.begin');
     final result = await pinSetupRepository
@@ -82,6 +90,10 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
         .run();
     BootTracer.mark('pin_confirm.create.end', {'ok': result.isRight()});
     if (!mounted) return;
+
+    // A refused or failed save lets the user try again. A saved PIN keeps
+    // the button busy until the screen is left.
+    if (result.isLeft()) setState(() => _saving = false);
 
     result.match((failure) {
       if (failure == PinService.unauthorized) {
@@ -175,7 +187,8 @@ class _ConfirmPinSetupScreenState extends ConsumerState<ConfirmPinSetupScreen> {
           action: PrimaryButton(
             text: t.common_confirm,
             onPressed: _onConfirmPressed,
-            isEnabled: isPinValid,
+            isEnabled: isPinValid && !_saving,
+            isLoading: _saving,
           ),
         ),
       ),
