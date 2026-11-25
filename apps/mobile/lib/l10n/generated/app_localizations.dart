@@ -7018,6 +7018,12 @@ abstract class AppLocalizations {
   /// **'Mínimo R\$ 20,00'**
   String get merchant_min_sale_short;
 
+  /// No description provided for @merchant_max_sale_short.
+  ///
+  /// In pt, this message translates to:
+  /// **'Máximo R\$ {amount}'**
+  String merchant_max_sale_short(String amount);
+
   /// No description provided for @merchant_finalize_sale_button.
   ///
   /// In pt, this message translates to:

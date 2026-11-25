@@ -3940,6 +3940,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get merchant_min_sale_short => 'Mín. R\$ 20,00';
 
   @override
+  String merchant_max_sale_short(String amount) {
+    return 'Máx. R\$ $amount';
+  }
+
+  @override
   String get merchant_finalize_sale_button => 'Finalizar Venta';
 
   @override

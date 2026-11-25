@@ -21,6 +21,7 @@ import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tu
 import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
+import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -621,6 +622,12 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
                         onPressed: _finalizarVenda,
                         totalOrderAmount: saleCents / 100,
                         buttonKey: _finalizarVendaKey,
+                        // The limit per transaction, as every Pix that the
+                        // user receives.
+                        maxSaleAmount: ref
+                            .watch(levelsProvider)
+                            .valueOrNull
+                            ?.allowedSpending,
                       );
                     },
                   ),

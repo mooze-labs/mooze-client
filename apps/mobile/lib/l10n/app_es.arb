@@ -1400,6 +1400,7 @@
   "merchant_price_label": "Precio",
   "merchant_add_action": "Agregar",
   "merchant_min_sale_short": "Mín. R$ 20,00",
+  "merchant_max_sale_short": "Máx. R$ {amount}",
   "merchant_finalize_sale_button": "Finalizar Venta",
   "merchant_charge_receive_title": "Recibir",
   "merchant_charge_instruction_prefix": "Elige el activo que deseas recibir en ",

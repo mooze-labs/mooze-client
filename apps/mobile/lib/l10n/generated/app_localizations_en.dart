@@ -3903,7 +3903,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get merchant_add_action => 'Add';
 
   @override
-  String get merchant_min_sale_short => 'Min R\$ 20.00';
+  String get merchant_min_sale_short => 'Min R\$ 20,00';
+
+  @override
+  String merchant_max_sale_short(String amount) {
+    return 'Max R\$ $amount';
+  }
 
   @override
   String get merchant_finalize_sale_button => 'Complete Sale';

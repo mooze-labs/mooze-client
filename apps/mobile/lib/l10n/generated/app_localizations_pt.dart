@@ -3931,6 +3931,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get merchant_min_sale_short => 'Mínimo R\$ 20,00';
 
   @override
+  String merchant_max_sale_short(String amount) {
+    return 'Máximo R\$ $amount';
+  }
+
+  @override
   String get merchant_finalize_sale_button => 'Finalizar Venda';
 
   @override

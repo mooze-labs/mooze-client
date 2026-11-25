@@ -15,6 +15,8 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/keypad_widge
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_header_widget.dart';
 import 'package:mooze_mobile/features/merchant/presentation/widgets/merchant_segmented_tabs.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/user/providers/levels_provider.dart';
+import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -476,6 +478,60 @@ void main() {
       await tester.tap(find.text('Finalizar Venda'));
       expect(presses, 1);
     });
+
+    testWidgets('above the minimum, the main button tells the most a sale '
+        'may be for the user; above it, the button is off', (tester) async {
+      var presses = 0;
+      Future<void> pump(double total, {double? max}) async {
+        await tester.pumpWidget(
+          wrapForTest(
+            Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: FinalizarVendaButton(
+                  onPressed: () => presses++,
+                  totalOrderAmount: total,
+                  maxSaleAmount: max,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<bool> pressed() async {
+        final before = presses;
+        await tester.tap(find.text('Finalizar Venda'));
+        return presses > before;
+      }
+
+      await pump(15, max: 5000);
+      expect(find.text('Mínimo R\$ 20,00'), findsOneWidget);
+      expect(find.textContaining('Máximo'), findsNothing);
+
+      await pump(25, max: 5000);
+      expect(find.text('Mínimo R\$ 20,00'), findsNothing);
+      expect(find.text('Máximo R\$ 5.000,00'), findsOneWidget);
+      expect(await pressed(), isTrue);
+
+      // The limit itself is a sale.
+      await pump(5000, max: 5000);
+      expect(await pressed(), isTrue);
+
+      await pump(5000.01, max: 5000);
+      expect(find.text('Máximo R\$ 5.000,00'), findsOneWidget);
+      expect(await pressed(), isFalse);
+
+      // Limits not loaded: the charge checks them.
+      await pump(25);
+      expect(find.textContaining('Máximo'), findsNothing);
+      expect(await pressed(), isTrue);
+
+      await pump(0, max: 5000);
+      expect(find.textContaining('Máximo'), findsNothing);
+      expect(find.textContaining('Mínimo'), findsNothing);
+    });
   });
 
   group('merchant mode screen', () {
@@ -515,6 +571,68 @@ void main() {
       );
       expect(skip.overlaps(clear), isFalse);
       expect(skip.contains(tester.getCenter(find.byType(BackButton))), isTrue);
+    });
+
+    testWidgets('typing past the minimum shows the most a sale may be for '
+        'the user, from their level; past it, the sale cannot finish', (
+      tester,
+    ) async {
+      _phone(tester);
+      SharedPreferences.setMockInitialValues({'merchant_tutorial_shown': true});
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            merchantModeRepositoryProvider.overrideWithValue(_Repository()),
+            productControllerProvider.overrideWith(_Products.new),
+            levelsProvider.overrideWith(
+              (ref) async => const UserLevelsData(
+                spendingLevel: 0,
+                levelProgress: 0,
+                allowedSpending: 300,
+                dailySpending: 0,
+                currentLevelMinLimit: 20,
+                currentLevelMaxLimit: 300,
+                absoluteMinLimit: 20,
+                absoluteMaxLimit: 3000,
+                remainingLimit: 5000,
+              ),
+            ),
+          ],
+          child: wrapForTest(const MerchantModeScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> type(String digits) async {
+        for (final digit in digits.split('')) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(KeypadWidget),
+              matching: find.text(digit),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+      }
+
+      bool finishes() => tester
+          .widget<PrimaryButton>(
+            find.widgetWithText(PrimaryButton, 'Finalizar Venda'),
+          )
+          .isEnabled;
+
+      await type('1500');
+      expect(find.text('Mínimo R\$ 20,00'), findsOneWidget);
+      expect(finishes(), isFalse);
+
+      // R\$ 150,00.
+      await type('0');
+      expect(find.text('Máximo R\$ 300,00'), findsOneWidget);
+      expect(finishes(), isTrue);
+
+      // R\$ 1.500,00.
+      await type('0');
+      expect(find.text('Máximo R\$ 300,00'), findsOneWidget);
+      expect(finishes(), isFalse);
     });
 
     testWidgets('clearing the cart asks for a confirmation', (tester) async {

@@ -1700,6 +1700,14 @@
   "merchant_price_label": "Preço",
   "merchant_add_action": "Adicionar",
   "merchant_min_sale_short": "Mínimo R$ 20,00",
+  "merchant_max_sale_short": "Máximo R$ {amount}",
+  "@merchant_max_sale_short": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "merchant_finalize_sale_button": "Finalizar Venda",
   "merchant_charge_receive_title": "Receber",
   "merchant_charge_instruction_prefix": "Escolha o ativo que deseja receber na ",
