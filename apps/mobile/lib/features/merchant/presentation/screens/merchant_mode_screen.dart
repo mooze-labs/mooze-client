@@ -18,11 +18,11 @@ import 'package:mooze_mobile/features/merchant/presentation/widgets/finalizar_ve
 import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
 import 'package:mooze_mobile/features/pix/shared/access/pix_access_gate.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour_card.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
-import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
@@ -113,7 +113,7 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
       unFocusAnimationDuration: focusDuration,
       pulseEnable: !Motion.isReduced(context),
       alignSkip: Alignment.topLeft,
-      skipWidget: _TutorialSkip(label: t.merchant_tutorial_skip),
+      skipWidget: GuidedTourSkip(label: t.merchant_tutorial_skip),
       onClickOverlay: (target) {},
       onClickTarget: (target) async {
         if (target.identify == "add_button") {
@@ -168,7 +168,7 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
       contents: [
         TargetContent(
           align: align,
-          child: _TutorialCard(title: title, body: body),
+          child: GuidedTourCard(title: title, body: body),
         ),
       ],
     );
@@ -207,7 +207,7 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
     return [
       _centeredTarget(
         identify: "welcome",
-        builder: (context, controller) => _TutorialCard(
+        builder: (context, controller) => GuidedTourCard(
           center: true,
           title: t.merchant_welcome_title,
           body: t.merchant_welcome_body,
@@ -282,7 +282,7 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
       ),
       _centeredTarget(
         identify: "conclusion",
-        builder: (context, controller) => _TutorialCard(
+        builder: (context, controller) => GuidedTourCard(
           center: true,
           title: t.merchant_tutorial_done_title,
           body: t.merchant_tutorial_done_body,
@@ -706,115 +706,6 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A tutorial card: an opaque glass panel with a title, a text, and
-/// optional actions.
-///
-/// The card never grows past the screen. On a short screen, or with very
-/// large text, it scales down to fit.
-class _TutorialCard extends StatelessWidget {
-  final String title;
-  final String body;
-  final Widget? actions;
-  final bool center;
-
-  const _TutorialCard({
-    required this.title,
-    required this.body,
-    this.actions,
-    this.center = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxHeight =
-        media.size.height - media.padding.top - media.padding.bottom - 32;
-    final card = ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.topCenter,
-        child: SizedBox(
-          width: media.size.width - 16,
-          child: LiquidGlass(
-            borderRadius: const BorderRadius.all(Radius.circular(24)),
-            blurBackdrop: false,
-            opaque: true,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: context.textTheme.titleLarge?.copyWith(
-                        color: context.colors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    body,
-                    style: context.textTheme.bodyMedium?.copyWith(
-                      color: context.colors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
-                  if (actions != null) ...[
-                    const SizedBox(height: 20),
-                    actions!,
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return SafeArea(
-      minimum: const EdgeInsets.symmetric(horizontal: 8),
-      child: center ? Center(child: card) : card,
-    );
-  }
-}
-
-/// The skip control of the tutorial: a glass pill with a translated label.
-///
-/// It covers the glass back button of the header. The header has 8 pt of
-/// side padding, and the 44 pt circle of the back button sits in the middle
-/// of a 48 pt button on the 56 pt toolbar: 10 pt from the left and 6 pt from
-/// the top. The 44 pt pill starts at the same point.
-class _TutorialSkip extends StatelessWidget {
-  const _TutorialSkip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-      child: LiquidGlass(
-        blurBackdrop: false,
-        opaque: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Text(
-            label,
-            style: context.textTheme.labelLarge?.copyWith(
-              color: context.colors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
         ),
       ),
     );
