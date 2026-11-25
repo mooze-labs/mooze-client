@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures::{SinkExt, StreamExt};
 use mooze_core::ports::{MaybeSend, WsConnection, WsConnector, WsMessage};
 use mooze_core::sideswap::protocol::DEFAULT_REQUEST_TIMEOUT_MS;
+use mooze_core::sideswap::ReconnectPolicy;
 use mooze_core::{Error, Result};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::{self, Message};
@@ -43,26 +44,42 @@ impl TungsteniteConnection {
     }
 }
 
+impl TungsteniteConnector {
+    /// Longest wait for the TCP, TLS and WebSocket handshakes: the connect
+    /// timeout of the core's [`ReconnectPolicy`].
+    pub const CONNECT_TIMEOUT: Duration = Duration::from_millis(ReconnectPolicy::DEFAULT_CONNECT_TIMEOUT_MS);
+
+    /// Connects to `url`, giving up after `timeout` with [`Error::Timeout`].
+    ///
+    /// The SideSwap client holds its session while it connects, so every
+    /// swap and peg call waits on a handshake that never ends: without a
+    /// limit, only a restart of the app would free them.
+    pub async fn connect_within(url: &str, timeout: Duration) -> Result<TungsteniteConnection> {
+        install_crypto_provider();
+        let url = url.to_owned();
+        // The TCP socket must register with a tokio reactor. Spawn the
+        // connect on the shared runtime, so any executor can call this. The
+        // timeout runs there too, and drops the handshake when it fires.
+        let (stream, _response) = runtime()
+            .spawn(async move { tokio::time::timeout(timeout, tokio_tungstenite::connect_async(url)).await })
+            .await
+            .map_err(|e| Error::Unexpected(format!("ws connect task failed: {e}")))?
+            .map_err(|_| Error::Timeout(format!("ws connect: no handshake in {} ms", timeout.as_millis())))?
+            .map_err(|e| Error::Network(format!("ws connect: {e}")))?;
+        Ok(TungsteniteConnection {
+            stream,
+            closed: false,
+            recv_timeout: Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS),
+        })
+    }
+}
+
 impl WsConnector for TungsteniteConnector {
     type Connection = TungsteniteConnection;
 
     fn connect(&self, url: &str) -> impl Future<Output = Result<TungsteniteConnection>> + MaybeSend {
         let url = url.to_owned();
-        async move {
-            install_crypto_provider();
-            // The TCP socket must register with a tokio reactor. Spawn the
-            // connect on the shared runtime, so any executor can call this.
-            let (stream, _response) = runtime()
-                .spawn(tokio_tungstenite::connect_async(url))
-                .await
-                .map_err(|e| Error::Unexpected(format!("ws connect task failed: {e}")))?
-                .map_err(|e| Error::Network(format!("ws connect: {e}")))?;
-            Ok(TungsteniteConnection {
-                stream,
-                closed: false,
-                recv_timeout: Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS),
-            })
-        }
+        async move { Self::connect_within(&url, Self::CONNECT_TIMEOUT).await }
     }
 }
 
@@ -235,6 +252,30 @@ mod tests {
             conn.send_text("still here".into()).await.unwrap();
             assert_eq!(conn.recv().await.unwrap(), WsMessage::Text("still here".into()));
         });
+    }
+
+    #[test]
+    fn a_handshake_that_never_ends_times_out() {
+        // A network that takes the connection and never answers, as a dead
+        // route or a captive portal: the handshake gives up, so the SideSwap
+        // session it holds is freed for the next try.
+        runtime().block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let _open = tcp;
+                std::future::pending::<()>().await;
+            });
+            let url = format!("ws://{addr}");
+            let err = TungsteniteConnector::connect_within(&url, Duration::from_millis(100)).await.unwrap_err();
+            assert!(matches!(err, Error::Timeout(_)), "{err}");
+        });
+    }
+
+    #[test]
+    fn the_handshake_waits_the_connect_timeout_of_the_policy() {
+        assert_eq!(TungsteniteConnector::CONNECT_TIMEOUT, Duration::from_millis(10_000));
     }
 
     #[test]
