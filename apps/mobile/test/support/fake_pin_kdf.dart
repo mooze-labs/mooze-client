@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -43,6 +44,31 @@ class FakePinKdf implements PinKdf {
 
   @override
   bool needsUpgrade(String stored) => upgrade;
+}
+
+/// A [FakePinKdf] whose hash, after [hold], waits for [release]: the slow
+/// scrypt of a debug build, where a hash takes seconds and the user taps
+/// again.
+class HeldPinKdf extends FakePinKdf {
+  Completer<void>? _held;
+
+  /// Hashes asked for since [hold], including the ones still held.
+  int started = 0;
+
+  void hold() {
+    _held = Completer<void>();
+    started = 0;
+  }
+
+  void release() => _held?.complete();
+
+  @override
+  Future<String> hash(String pin) async {
+    started++;
+    final held = _held;
+    if (held != null) await held.future;
+    return super.hash(pin);
+  }
 }
 
 /// The secure-storage values of a legacy v1 PIN: SHA-256 of `pin + salt`,

@@ -99,6 +99,32 @@ void main() {
     expect(await validates('111111'), isTrue);
   });
 
+  test('two initial setups at once write one PIN: the one that comes '
+      'second finds it stored and is refused', () async {
+    final kdf = HeldPinKdf()..hold();
+    store = PinService(
+      keyStore: keys,
+      kdf: kdf,
+      clock: clock,
+      redeemChange: gate().redeem,
+    );
+
+    final first = store
+        .create('111111', authorization: const InitialPinSetup())
+        .run();
+    final second = store
+        .create('222222', authorization: const InitialPinSetup())
+        .run();
+    // Both are under way while the first hash still runs.
+    await pumpEventQueue();
+    kdf.release();
+
+    expect((await first).isRight(), isTrue);
+    expect((await second).getLeft().toNullable(), PinService.unauthorized);
+    expect(kdf.started, 1);
+    expect(await validates('111111'), isTrue);
+  });
+
   test('a valid change token replaces the PIN and is spent', () async {
     await givenPin('111111');
     final token = gate().issue();
