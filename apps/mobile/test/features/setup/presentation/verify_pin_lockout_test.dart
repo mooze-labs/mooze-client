@@ -9,6 +9,7 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/authentication/fake_biometrics.dart';
@@ -33,6 +34,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     const salt = 'c2FsdHNhbHRzYWx0c2FsdA==';
     FlutterSecureStorage.setMockInitialValues({
       'pinSalt': salt,
@@ -59,6 +61,7 @@ void main() {
             FakeBiometrics(passcodeDevice),
           ),
           clockProvider.overrideWithValue(clock),
+          sharedPreferencesProvider.overrideWithValue(prefs),
         ],
       ),
     );

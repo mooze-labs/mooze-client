@@ -124,16 +124,17 @@ final sessionLockTimeoutProvider =
       SessionLockTimeoutNotifier.new,
     );
 
-/// "Use the device passcode to unlock Mooze" — whether the PIN screens that
-/// open the app (cold start, session lock) offer the device passcode, for a
-/// user who forgot the PIN.
+/// "Use the device passcode" — whether the PIN screens offer the device
+/// passcode, for a user who forgot the PIN: those that open the app (cold
+/// start, session lock) and those of a sensitive action (seed reveal,
+/// deletion, PIN change, security settings, merchant mode exit).
 ///
 /// Default ON, for new installs and updates alike: a user who forgets the
-/// PIN must not lose the way to the funds. A user who turns it off keeps
-/// it off. Flows that must prove the user knows the app PIN (seed reveal,
-/// deletion, PIN change, security settings, merchant mode exit, the wallet
-/// of an earlier installation) never offer it, whatever this says: they are
-/// a sensitive `PinCheckPurpose`.
+/// PIN must not lose the way to the funds. An owner whose passcode others
+/// know (a family, a shop) turns it off, and keeps it off; then those
+/// screens take the app PIN or the biometric alone. The choice lives in
+/// the preferences, which a reinstall erases, so the wallet of an earlier
+/// installation never offers it (`PinCheckPurpose.earlierInstallation`).
 class DevicePasscodeUnlockNotifier extends Notifier<bool> {
   static const prefsKey = 'devicePasscodeUnlockAllowed';
 

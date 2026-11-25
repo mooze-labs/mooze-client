@@ -75,7 +75,8 @@ void main() {
 
     expect(pinChecks, hasLength(1));
     expect(pinChecks.single.forceAuth, isTrue);
-    // The app PIN alone: never the device passcode.
+    // A sensitive action: the device passcode only while the user allows
+    // it, so turning it on takes the app PIN or the biometric.
     expect(pinChecks.single.purpose, PinCheckPurpose.sensitiveAction);
     expect(find.text('pin check'), findsOneWidget);
     expect(applied(), isFalse);

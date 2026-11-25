@@ -218,12 +218,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Require authentication after a period of inactivity';
 
   @override
-  String get security_device_passcode_title =>
-      'Unlock with the device passcode';
+  String get security_device_passcode_title => 'Use the device passcode';
 
   @override
   String get security_device_passcode_subtitle =>
-      'For when you forget the PIN. Viewing the recovery phrase, deleting the wallet and changing the PIN still ask for the Mooze PIN.';
+      'For when you forget the PIN: it works in place of the PIN, also to view the recovery phrase, change the PIN and leave merchant mode. Turn it off if other people know your phone\'s passcode.';
 
   @override
   String get security_privacy_shield_title => 'Protect App Switcher';

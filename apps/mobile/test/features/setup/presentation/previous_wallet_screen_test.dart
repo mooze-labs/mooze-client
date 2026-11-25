@@ -298,7 +298,8 @@ void main() {
     await tester.tap(find.text(t.previous_wallet_use));
     await app.settle(tester);
     expect(find.byType(VerifyPinScreen), findsOneWidget);
-    // The PIN of that wallet alone, never the device passcode.
+    // The PIN of that wallet, never the device passcode: the reinstall put
+    // its setting back at the default, on, whatever the owner chose.
     expect(devicePasscode(), findsNothing);
 
     await enterPin(tester, _wrong);
@@ -418,7 +419,8 @@ void main() {
     final app = await open(tester);
 
     await confirmRemoval(tester, app);
-    // The word alone deletes nothing: the PIN of that wallet comes first.
+    // The word alone deletes nothing: the PIN of that wallet comes first,
+    // never the device passcode.
     expect(find.byType(VerifyPinScreen), findsOneWidget);
     expect(devicePasscode(), findsNothing);
     expect(find.byType(WalletDeletingScreen), findsNothing);

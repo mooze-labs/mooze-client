@@ -9,6 +9,7 @@ import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/widgets/found_wallet_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -86,6 +87,7 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
           extra: VerifyPinArgs(
             forceAuth: true,
             onPinConfirmed: () => _opened(previous, auth),
+            purpose: PinCheckPurpose.earlierInstallation,
           ),
         );
     }
@@ -144,6 +146,7 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
           extra: VerifyPinArgs(
             forceAuth: true,
             onPinConfirmed: () => _removalConfirmed(auth),
+            purpose: PinCheckPurpose.earlierInstallation,
           ),
         );
     }

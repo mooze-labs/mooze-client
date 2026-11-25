@@ -12,6 +12,7 @@ import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/authentication/services/biometric_service.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../shared/authentication/fake_biometrics.dart';
@@ -74,6 +75,7 @@ void main() {
     BiometricCapabilities capabilities = fingerprintDevice,
   }) async {
     SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     FlutterSecureStorage.setMockInitialValues({
       'hashedPin': 'hash',
       'pinSalt': 'salt',
@@ -94,6 +96,7 @@ void main() {
         overrides: [
           biometricServiceProvider.overrideWithValue(biometrics),
           appAuthStateProvider.overrideWithValue(auth),
+          sharedPreferencesProvider.overrideWithValue(prefs),
         ],
       ),
     );

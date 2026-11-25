@@ -51,7 +51,7 @@ void main() {
   }
 
   Finder toggle() => find.descendant(
-    of: find.widgetWithText(SettingsSwitchRow, 'Abrir com a senha do aparelho'),
+    of: find.widgetWithText(SettingsSwitchRow, 'Usar a senha do aparelho'),
     matching: find.byType(SwitchListTile),
   );
 

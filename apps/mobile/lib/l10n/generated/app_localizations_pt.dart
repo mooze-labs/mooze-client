@@ -220,11 +220,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'Exigir autenticação após um período de inatividade';
 
   @override
-  String get security_device_passcode_title => 'Abrir com a senha do aparelho';
+  String get security_device_passcode_title => 'Usar a senha do aparelho';
 
   @override
   String get security_device_passcode_subtitle =>
-      'Para quem esquecer o PIN. Ver a frase de recuperação, apagar a carteira e trocar o PIN continuam pedindo o PIN da Mooze.';
+      'Para quem esquecer o PIN: ela vale no lugar do PIN, também para ver a frase de recuperação, trocar o PIN e sair do modo comerciante. Desligue se outras pessoas sabem a senha do celular.';
 
   @override
   String get security_privacy_shield_title => 'Proteger o alternador de apps';

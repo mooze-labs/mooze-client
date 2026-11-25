@@ -155,10 +155,11 @@ class SecuritySettingsScreen extends ConsumerWidget {
 
   /// Applies [change]. A change that raises the protection goes through at
   /// once. One that lowers it is refused without an authorization (the
-  /// setting decides which is which), so it takes the app PIN or the
-  /// biometric first: a forced check, which never accepts the device
-  /// passcode. Its success issues the single-use authorization the setting
-  /// redeems. Leaving the check changes nothing.
+  /// setting decides which is which), so it takes a forced check first:
+  /// the app PIN or the biometric, and the device passcode only while it is
+  /// allowed. Allowing it is such a change, made while it is not. The
+  /// success issues the single-use authorization the setting redeems.
+  /// Leaving the check changes nothing.
   Future<void> _change(
     BuildContext context,
     WidgetRef ref,

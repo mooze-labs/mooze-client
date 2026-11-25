@@ -18,6 +18,7 @@ import '../../../support/fake_pin_kdf.dart';
 import 'setup_test_app.dart';
 import 'package:mooze_mobile/shared/key_management/store/key_store_impl.dart';
 import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
@@ -134,6 +135,7 @@ void main() {
       usePhoneSize(tester);
       recordHaptics(tester);
       SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
       FlutterSecureStorage.setMockInitialValues({});
       for (final e in legacyPinValues('111111').entries) {
         await KeyStoreImpl().saveKey(e.key, e.value).run();
@@ -154,6 +156,7 @@ void main() {
               FakeBiometrics(passcodeDevice),
             ),
             pinKdfProvider.overrideWithValue(FakePinKdf()),
+            sharedPreferencesProvider.overrideWithValue(prefs),
           ],
         ),
       );

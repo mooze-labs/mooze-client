@@ -55,9 +55,10 @@ class VerifyPinScreen extends ConsumerStatefulWidget {
   final bool isAppResuming;
   final bool canGoBack;
 
-  /// Why the PIN is asked. Only [PinCheckPurpose.unlockApp] may offer the
-  /// device passcode, so a caller that names no purpose gets the app PIN
-  /// alone.
+  /// Why the PIN is asked. It decides what the biometric and the device
+  /// passcode may do under the hard lock, and keeps the device passcode
+  /// off the wallet of an earlier installation. A caller that names no
+  /// purpose is a sensitive action.
   final PinCheckPurpose purpose;
 
   /// Opens the recovery with the phrase under a hard lock. Without it, the
@@ -381,21 +382,23 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   /// Whether this check may take the device passcode instead of the PIN.
   ///
-  /// Only to open the app, and only while the user allows it; then also
-  /// under a hard lock, which blocks the PIN alone. A sensitive action must
-  /// prove the user knows the app PIN, and the device passcode is often
-  /// known to others.
+  /// Only while the user allows it: an owner whose passcode others know
+  /// turns it off, and then the app PIN or the biometric alone go through.
+  /// Under the hard lock it follows the biometric: it still opens the app,
+  /// and a sensitive action takes the recovery phrase alone. Never for the
+  /// wallet of an earlier installation, whose reinstall erased the choice.
   bool get _deviceCredentialAllowed =>
-      widget.purpose == PinCheckPurpose.unlockApp &&
-      ref.read(devicePasscodeUnlockProvider);
+      widget.purpose != PinCheckPurpose.earlierInstallation &&
+      ref.read(devicePasscodeUnlockProvider) &&
+      _biometricAllowedUnder(_lockout);
 
   /// Test hook: runs the device-passcode fallback as its button would.
   @visibleForTesting
   Future<void> debugAuthWithDeviceCredential() => _authWithDeviceCredential();
 
-  /// Lets a user who forgot the PIN open the app with the device
-  /// credential, where [_deviceCredentialAllowed]. It sits next to the
-  /// biometric, which may be off or fail.
+  /// Lets a user who forgot the PIN go on with the device credential, where
+  /// [_deviceCredentialAllowed]. It sits next to the biometric, which may be
+  /// off or fail.
   Future<void> _authWithDeviceCredential() async {
     if (!_deviceCredentialAllowed) return;
     final t = AppLocalizations.of(context);
@@ -558,7 +561,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   /// Under a hard lock, the recovery phrase, the way back to the PIN. Where
   /// allowed, the device passcode for a user who forgot the PIN, with or
-  /// without the biometric key, and under a hard lock too.
+  /// without the biometric key, and to open the app under a hard lock too.
   Widget? _buildFooter(BuildContext context, AppLocalizations t) {
     final recover = _lockout.hardLocked
         ? TextButton(
