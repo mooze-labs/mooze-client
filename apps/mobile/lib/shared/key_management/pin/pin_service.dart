@@ -86,6 +86,11 @@ class PinService {
   final Clock _clock;
   final bool Function(PinChangeAuthorization) _redeemChange;
 
+  /// The end of the last [create]. Each one waits for it, so no other
+  /// write lands between a create's check of the store and its own write:
+  /// two initial setups at once would both find no PIN, and both write.
+  Future<void> _lastCreate = Future.value();
+
   static bool _refuseChange(PinChangeAuthorization _) => false;
 
   /// Failure of a write without a valid [PinWriteAuthorization].
@@ -133,6 +138,19 @@ class PinService {
     if (pin.length < minLength) {
       return TaskEither.left('PIN deve ter pelo menos 6 caracteres');
     }
+    return TaskEither(() {
+      final result = _lastCreate.then(
+        (_) => _checkAndWrite(pin, authorization).run(),
+      );
+      _lastCreate = result.then<void>((_) {}, onError: (_) {});
+      return result;
+    });
+  }
+
+  TaskEither<String, Unit> _checkAndWrite(
+    String pin,
+    PinWriteAuthorization authorization,
+  ) {
     // A read error counts as "a PIN exists": an unreadable store must not
     // let an initial setup overwrite the current PIN.
     return _pinExists().orElse<String>((_) => TaskEither.right(true)).flatMap((
