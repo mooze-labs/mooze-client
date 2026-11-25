@@ -4057,6 +4057,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get merchant_tutorial_skip => 'Pular';
 
   @override
+  String get guided_tour_skip => 'Pular';
+
+  @override
+  String guided_tour_progress(int step, int total) {
+    return '$step de $total';
+  }
+
+  @override
   String get merchant_total_label => 'Total da venda';
 
   @override

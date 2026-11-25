@@ -1436,6 +1436,8 @@
   "merchant_items_section": "Items",
   "merchant_qty_prefix": "x{qty}",
   "merchant_tutorial_skip": "Skip",
+  "guided_tour_skip": "Skip",
+  "guided_tour_progress": "{step} of {total}",
   "merchant_total_label": "Sale total",
   "merchant_edit_action": "Edit",
   "merchant_clear_cart_confirm_title": "Clear the cart?",

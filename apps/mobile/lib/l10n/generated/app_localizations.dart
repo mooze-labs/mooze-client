@@ -7234,6 +7234,18 @@ abstract class AppLocalizations {
   /// **'Pular'**
   String get merchant_tutorial_skip;
 
+  /// No description provided for @guided_tour_skip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pular'**
+  String get guided_tour_skip;
+
+  /// No description provided for @guided_tour_progress.
+  ///
+  /// In pt, this message translates to:
+  /// **'{step} de {total}'**
+  String guided_tour_progress(int step, int total);
+
   /// No description provided for @merchant_total_label.
   ///
   /// In pt, this message translates to:

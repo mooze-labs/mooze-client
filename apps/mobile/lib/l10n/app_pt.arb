@@ -1774,6 +1774,18 @@
     }
   },
   "merchant_tutorial_skip": "Pular",
+  "guided_tour_skip": "Pular",
+  "guided_tour_progress": "{step} de {total}",
+  "@guided_tour_progress": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "merchant_total_label": "Total da venda",
   "merchant_edit_action": "Editar",
   "merchant_clear_cart_confirm_title": "Limpar carrinho?",
