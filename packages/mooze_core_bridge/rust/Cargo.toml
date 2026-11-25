@@ -38,6 +38,16 @@ lto = true
 codegen-units = 1
 strip = "debuginfo"
 
+# The PIN hash (scrypt ln=14, r=8, p=5) unoptimized takes about 14 s per
+# hash or check, so a Flutter debug build, which cargokit builds with this
+# dev profile, sits on every PIN screen. Optimized it takes about 0.2 s.
+# scrypt's inner loop is salsa20; the rest of the crates stay debuggable.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
 # Standalone crate, not part of another workspace.
 [workspace]
 
