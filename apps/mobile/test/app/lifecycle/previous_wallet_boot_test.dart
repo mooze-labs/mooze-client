@@ -343,8 +343,16 @@ void main() {
 
     await enterPin(tester, _pin);
     await app.settle(tester, frames: 30);
+    // The wallet opens as a new one does: the loading of the wallet shows
+    // while it connects and syncs, then the home.
+    expect(find.byType(WalletImportLoadingScreen), findsOneWidget);
+    expect(app.stubs.locations, isNot(contains('/home')));
+    for (var i = 0; i < 300 && app.stubs.last != '/home'; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(app.stubs.last, '/home');
+    expect(auth.finishingOnboarding, isFalse);
     expect(controller.currentState.phase, AppPhase.ready);
     expect(
       core.callsTo(#liquidConnect).single.arg<String>('mnemonic'),

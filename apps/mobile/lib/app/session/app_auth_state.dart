@@ -46,7 +46,8 @@ class AppAuthState extends ChangeNotifier {
   bool get lockedBehindOverlay =>
       _status == AuthStatus.locked && _unlockedThisProcess;
 
-  /// The first PIN of the wallet was just set: the last steps of the
+  /// The first PIN of the wallet was just set, or the wallet of an earlier
+  /// installation was just opened by its PIN: the last steps of the
   /// onboarding (biometrics, the loading of the wallet) may open.
   bool get finishingOnboarding => _finishingOnboarding;
 
@@ -85,6 +86,15 @@ class AppAuthState extends ChangeNotifier {
   void completeInitialPinSetup() {
     _finishingOnboarding = true;
     authenticate();
+  }
+
+  /// The user chose the wallet an earlier installation left, and its PIN
+  /// was confirmed: it opens as a new wallet does, through the loading of
+  /// the wallet, while it connects and its balances arrive. Before the PIN
+  /// it opens nothing.
+  void openPreviousWallet() {
+    if (_status != AuthStatus.authenticated) return;
+    _finishingOnboarding = true;
   }
 
   /// The onboarding is over: its last steps close.

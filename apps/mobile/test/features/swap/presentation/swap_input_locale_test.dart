@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:mooze_mobile/features/swap/data/services/swap_onboarding_service
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/swap/di/providers/swap_repository_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/screens/swap_screen.dart';
+import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/bitcoin_fee_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fiat_price_provider.dart';
@@ -60,6 +63,7 @@ void main() {
     Locale locale = const Locale('pt'),
     int balance = _balance,
     double price = 1.0,
+    Future<Either<WalletError, BigInt>> Function(Asset asset)? balanceOf,
   }) async {
     tester.view.physicalSize = const Size(900 * 3, 2868);
     tester.view.devicePixelRatio = 3;
@@ -76,12 +80,16 @@ void main() {
             FixedFeeProvider().service,
           ),
           balanceProvider.overrideWith(
-            (ref, asset) async => Right(
-              BigInt.from(switch (asset) {
-                Asset.depix || Asset.usdt => balance,
-                _ => 0,
-              }),
-            ),
+            (ref, asset) =>
+                balanceOf?.call(asset) ??
+                Future.value(
+                  Right(
+                    BigInt.from(switch (asset) {
+                      Asset.depix || Asset.usdt => balance,
+                      _ => 0,
+                    }),
+                  ),
+                ),
           ),
           fiatPriceProvider.overrideWith((ref, asset) async => Right(price)),
           isUsingCacheProvider.overrideWithValue(false),
@@ -274,6 +282,33 @@ void main() {
 
       expect(fieldText(tester), '123456,78');
       expect(swaps.asked.last, BigInt.from(12345678912345));
+    });
+
+    testWidgets('Max takes the balance on screen while the balances refresh: '
+        'it does not wait for the sync of the wallets', (tester) async {
+      // The first read answers; every later one waits, as a balance read
+      // does behind a wallet that is still syncing.
+      var reads = 0;
+      await open(
+        tester,
+        balanceOf: (asset) {
+          if (asset != Asset.depix || reads++ == 0) {
+            return Future.value(
+              Right(BigInt.from(asset == Asset.depix ? _balance : 0)),
+            );
+          }
+          return Completer<Either<WalletError, BigInt>>().future;
+        },
+      );
+      ProviderScope.containerOf(
+        tester.element(find.byType(SwapScreen)),
+      ).invalidate(balanceProvider(Asset.depix));
+      await settle(tester);
+
+      await tapMax(tester);
+
+      expect(fieldText(tester), '10,99');
+      expect(swaps.asked.last, BigInt.from(_balance));
     });
 
     testWidgets('back from the fiat mode, the field cuts the amount down', (

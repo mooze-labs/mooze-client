@@ -17,6 +17,7 @@ import 'package:mooze_mobile/features/settings/presentation/screens/wallet_delet
 import 'package:mooze_mobile/features/setup/di/providers/pin_setup_repository_provider.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/previous_wallet_screen.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/widgets/found_wallet_scene.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -33,6 +34,7 @@ import 'package:mooze_mobile/shared/key_management/store/mnemonic_store_impl.dar
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 
 import '../../../shared/authentication/fake_biometrics.dart';
+import '../../../shared/widgets/motion/motion_test_helpers.dart';
 import '../../../support/fake_pin_kdf.dart';
 import '../../../support/memory_key_store.dart';
 import '../../../support/pump_app.dart';
@@ -143,7 +145,12 @@ void main() {
       tester,
       home: const PreviousWalletScreen(),
       routes: [_verifyRoute, _removingRoute],
-      stubs: const ['/home', '/setup/pin/new', '/setup/onboarding'],
+      stubs: const [
+        '/home',
+        '/setup/wallet-import-loading',
+        '/setup/pin/new',
+        '/setup/onboarding',
+      ],
       preferences: {
         PreviousInstall.installIdKey: 'install-1',
         if (pending) PreviousInstall.walletPendingKey: true,
@@ -164,6 +171,14 @@ void main() {
   }
 
   bool pending(TestApp app) => app.read(previousInstallProvider).walletPending;
+
+  /// The title, with its words in the brand color.
+  Finder title() => find.text(
+    '${t.previous_wallet_title}${t.previous_wallet_title_highlight}',
+  );
+
+  FoundWalletMotion sceneMotion(WidgetTester tester) =>
+      tester.widget<FoundWalletScene>(find.byType(FoundWalletScene)).motion;
 
   Finder devicePasscode() =>
       find.textContaining(t.pin_use_device_password, findRichText: true);
@@ -200,7 +215,7 @@ void main() {
     await givenPin();
     final app = await open(tester);
 
-    expect(find.text(t.previous_wallet_title), findsOneWidget);
+    expect(title(), findsOneWidget);
     expect(find.text(t.previous_wallet_use), findsOneWidget);
     expect(find.text(t.previous_wallet_remove), findsOneWidget);
     expect(app.stubs.locations, isEmpty);
@@ -209,9 +224,74 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('the art plays its entrance once, sways, and comes to rest: '
+      'no frame is left running', (tester) async {
+    FoundWalletStage.debugReset();
+    await givenPin();
+    final app = await open(tester);
+
+    expect(sceneMotion(tester).entrance, lessThan(1));
+    // The entrance, then the sway forward and back: about 6 s.
+    await app.settle(tester, frames: 70);
+    expect(sceneMotion(tester), FoundWalletMotion.rest);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Back from the removal, the art is already at rest.
+    await tester.tap(find.text(t.previous_wallet_remove));
+    await app.settle(tester);
+    await tester.tap(find.text(t.common_cancel));
+    await tester.pump();
+    expect(sceneMotion(tester), FoundWalletMotion.rest);
+    await app.close(tester);
+  });
+
+  testWidgets('with reduced motion, the art is at rest from the start', (
+    tester,
+  ) async {
+    FoundWalletStage.debugReset();
+    reduceMotion(tester);
+    await givenPin();
+    final app = await open(tester);
+
+    expect(sceneMotion(tester), FoundWalletMotion.rest);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await app.close(tester);
+  });
+
+  testWidgets('the art is decorative: screen readers read the title', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await givenPin();
+    final app = await open(tester);
+
+    expect(
+      tester
+          .widget<ExcludeSemantics>(
+            find
+                .descendant(
+                  of: find.byType(FoundWalletScene),
+                  matching: find.byType(ExcludeSemantics),
+                )
+                .first,
+          )
+          .excluding,
+      isTrue,
+    );
+    expect(
+      find.bySemanticsLabel(
+        '${t.previous_wallet_title}${t.previous_wallet_title_highlight}',
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
+    await app.close(tester);
+  });
+
   testWidgets('using it takes the PIN of that wallet: a wrong one opens '
-      'nothing and counts in the lockout, the right one opens it and starts '
-      'its boot', (tester) async {
+      'nothing and counts in the lockout, the right one starts its boot and '
+      'opens the loading of the wallet', (tester) async {
     await givenPin();
     final app = await open(tester);
 
@@ -231,8 +311,11 @@ void main() {
 
     await enterPin(tester, _pin);
     await app.settle(tester, frames: 30);
-    expect(app.stubs.last, '/home');
+    // As a new wallet: the balances arrive on the loading, not on the home.
+    expect(app.stubs.last, '/setup/wallet-import-loading');
+    expect(app.stubs.locations, isNot(contains('/home')));
     expect(auth.isAuthenticated, isTrue);
+    expect(auth.finishingOnboarding, isTrue);
     expect(pending(app), isFalse);
     expect(lifecycle.starts, 1);
     await app.close(tester);
@@ -247,7 +330,7 @@ void main() {
     app.router.pop();
     await app.settle(tester);
 
-    expect(find.text(t.previous_wallet_title), findsOneWidget);
+    expect(title(), findsOneWidget);
     expect(pending(app), isTrue);
     expect(auth.isAuthenticated, isFalse);
     expect(lifecycle.starts, 0);
@@ -324,7 +407,7 @@ void main() {
     // Cancel: back to the question, and the word is gone.
     await tester.tap(find.text(t.common_cancel));
     await app.settle(tester);
-    expect(find.text(t.previous_wallet_title), findsOneWidget);
+    expect(title(), findsOneWidget);
     expect(app.read(deleteAuthorizationProvider), isNull);
     await app.close(tester);
   });

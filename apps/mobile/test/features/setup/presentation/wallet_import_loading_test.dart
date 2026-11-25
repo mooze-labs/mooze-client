@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_lifecycle_controller.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
+import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/features/boot/domain/boot_state.dart';
@@ -102,7 +103,7 @@ void main() {
     await sync.close();
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {AppAuthState? auth}) async {
     usePhoneSize(tester);
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -127,9 +128,11 @@ void main() {
             ),
             opened.stub('/home'),
             opened.stub('/setup/first-access'),
+            opened.stub('/settings/security'),
           ],
         ),
         overrides: [
+          if (auth != null) appAuthStateProvider.overrideWithValue(auth),
           sharedPreferencesProvider.overrideWithValue(prefs),
           appLifecycleControllerProvider.overrideWith((ref) async => lifecycle),
           bootStateProvider.overrideWith((ref) => boot.stream),
@@ -393,5 +396,27 @@ void main() {
     await tester.pump();
     expect(motion(tester).arrivals[Asset.lbtc], 1);
     expect(opened.last, '/home');
+  });
+
+  testWidgets('a location kept before the PIN opens at the end, in place of '
+      'the home, and only once', (tester) async {
+    reduceMotion(tester);
+    // A wallet of an earlier installation: a navigation asked for a page
+    // before its PIN, which was then confirmed.
+    final auth = AppAuthState()
+      ..lock()
+      ..rememberPendingLocation('/settings/security')
+      ..authenticate()
+      ..openPreviousWallet();
+    await open(tester, auth: auth);
+
+    lifecycle.open();
+    await tester.pump();
+    await synced(tester, {ChainId.liquid});
+    await tester.pump();
+
+    expect(opened.last, '/settings/security');
+    expect(auth.takePendingLocation(), isNull);
+    expect(auth.finishingOnboarding, isFalse);
   });
 }

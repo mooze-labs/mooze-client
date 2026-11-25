@@ -1315,25 +1315,31 @@ abstract class AppLocalizations {
   /// No description provided for @previous_wallet_title.
   ///
   /// In pt, this message translates to:
-  /// **'Uma carteira de uma instalação anterior foi encontrada'**
+  /// **'Carteira encontrada '**
   String get previous_wallet_title;
+
+  /// No description provided for @previous_wallet_title_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'neste aparelho'**
+  String get previous_wallet_title_highlight;
 
   /// No description provided for @previous_wallet_body.
   ///
   /// In pt, this message translates to:
-  /// **'Este aparelho ainda guarda a carteira de uma instalação anterior do Mooze. Para usá-la, confirme o PIN dela. Se ela não é sua, ou se você não quer mais usá-la, remova.'**
+  /// **'Ela ficou guardada de uma instalação anterior do Mooze. Confirme o PIN dela para continuar de onde parou, ou remova-a se ela não for sua.'**
   String get previous_wallet_body;
 
   /// No description provided for @previous_wallet_use.
   ///
   /// In pt, this message translates to:
-  /// **'Usar'**
+  /// **'Usar esta carteira'**
   String get previous_wallet_use;
 
   /// No description provided for @previous_wallet_remove.
   ///
   /// In pt, this message translates to:
-  /// **'Remover'**
+  /// **'Remover do aparelho'**
   String get previous_wallet_remove;
 
   /// No description provided for @previous_wallet_remove_title.

@@ -9,6 +9,7 @@ import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/settings/presentation/actions/navigation_action.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/delete_authorization_provider.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/previous_wallet/widgets/found_wallet_scene.dart';
 import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_screen_scaffold.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
@@ -92,11 +93,16 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
 
   /// The PIN screen is done. Only a confirmed PIN authenticated the
   /// process, and only then is the wallet this installation's.
+  ///
+  /// It opens as a new wallet does: the loading of the wallet shows while
+  /// it connects and its balances arrive, then the home, or the location a
+  /// navigation asked for before the PIN.
   Future<void> _opened(PreviousInstall previous, AppAuthState auth) async {
     if (!auth.isAuthenticated) return;
     await _chosen(previous);
     if (!mounted) return;
-    context.go(auth.takePendingLocation() ?? '/home');
+    auth.openPreviousWallet();
+    context.go('/setup/wallet-import-loading');
   }
 
   /// The user chose to use the wallet: it is this installation's now, and
@@ -186,36 +192,26 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
     );
   }
 
+  /// The question: the wallet on its stage, what it is, and the two ways
+  /// out. Using it is the main action; removing it stays quiet below.
   Widget _choice(AppLocalizations t) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 24),
-        Icon(
-          Icons.account_balance_wallet_outlined,
-          size: 40,
-          color: context.colors.textSecondary,
-        ),
+        // The wallet and its words sit a little above the middle of the
+        // room the actions leave.
         const SizedBox(height: 16),
-        Semantics(
-          header: true,
-          child: Text(
-            t.previous_wallet_title,
-            style: context.textTheme.headlineSmall?.copyWith(
-              color: context.colors.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          t.previous_wallet_body,
-          style: context.textTheme.bodyLarge?.copyWith(
-            color: context.colors.textSecondary,
-            height: 1.4,
-          ),
-        ),
         const Spacer(),
+        const FoundWalletStage(),
+        const SizedBox(height: 20),
+        PinHeader(
+          title: t.previous_wallet_title,
+          highlight: t.previous_wallet_title_highlight,
+          subtitle: t.previous_wallet_body,
+          textAlign: TextAlign.center,
+        ),
+        const Spacer(flex: 2),
+        const SizedBox(height: 24),
         PrimaryButton(
           text: t.previous_wallet_use,
           onPressed: _use,
@@ -223,14 +219,7 @@ class _PreviousWalletScreenState extends ConsumerState<PreviousWalletScreen> {
           isLoading: _opening,
         ),
         const SizedBox(height: 4),
-        TextButton(
-          onPressed: _askRemove,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(double.infinity, 48),
-            foregroundColor: context.colors.textPrimary,
-          ),
-          child: Text(t.previous_wallet_remove),
-        ),
+        PinTextAction(label: t.previous_wallet_remove, onPressed: _askRemove),
       ],
     );
   }

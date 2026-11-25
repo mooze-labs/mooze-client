@@ -33,7 +33,7 @@ pub struct ReconnectPolicy {
 impl Default for ReconnectPolicy {
     fn default() -> Self {
         Self {
-            connect_timeout_ms: 10_000,
+            connect_timeout_ms: Self::DEFAULT_CONNECT_TIMEOUT_MS,
             initial_reconnect_delay_ms: 2_000,
             max_reconnect_delay_ms: 30_000,
             max_reconnect_attempts: 8,
@@ -44,6 +44,10 @@ impl Default for ReconnectPolicy {
 }
 
 impl ReconnectPolicy {
+    /// Default [`Self::connect_timeout_ms`], for a platform that needs it in
+    /// a constant.
+    pub const DEFAULT_CONNECT_TIMEOUT_MS: u64 = 10_000;
+
     /// Backoff for 1-based `attempt`: `initial * 2^(attempt-1)`, capped.
     /// The shift is clamped to 0..=20.
     pub fn backoff_delay_ms(&self, attempt: u32) -> u64 {

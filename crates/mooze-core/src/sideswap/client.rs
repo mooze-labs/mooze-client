@@ -30,6 +30,10 @@ pub struct SideSwapClient<C: WsConnector> {
     url: String,
     api_key: String,
     conn: Option<C::Connection>,
+    /// Whether `conn` finished its `login_client`. A login whose future was
+    /// dropped (the event driver yields the session that way) leaves a
+    /// connection without one, which must never carry a request.
+    logged_in: bool,
     ids: RequestIdGen,
     notifications: VecDeque<Notification>,
     disposed: bool,
@@ -42,7 +46,7 @@ impl<C: WsConnector> std::fmt::Debug for SideSwapClient<C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SideSwapClient")
             .field("url", &self.url)
-            .field("connected", &self.conn.is_some())
+            .field("connected", &self.is_connected())
             .field("queued", &self.notifications.len())
             .field("disposed", &self.disposed)
             .finish_non_exhaustive()
@@ -57,6 +61,7 @@ impl<C: WsConnector> SideSwapClient<C> {
             url: SIDESWAP_API_URL.to_owned(),
             api_key: api_key.into(),
             conn: None,
+            logged_in: false,
             ids: RequestIdGen::default(),
             notifications: VecDeque::new(),
             disposed: false,
@@ -78,9 +83,9 @@ impl<C: WsConnector> SideSwapClient<C> {
         self
     }
 
-    /// True while a connection is open.
+    /// True while a connection is open and logged in.
     pub fn is_connected(&self) -> bool {
-        self.conn.is_some()
+        self.conn.is_some() && self.logged_in
     }
 
     /// True after [`Self::dispose`].
@@ -104,15 +109,19 @@ impl<C: WsConnector> SideSwapClient<C> {
         if self.disposed {
             return Err(Error::Protocol(CLOSED_MESSAGE.into()));
         }
-        if self.conn.is_some() {
+        if self.is_connected() {
             return Ok(());
         }
+        // A connection left without its login is not used: a new one logs in.
+        self.close_transport().await;
         let conn = self.connector.connect(&self.url).await?;
         self.conn = Some(conn);
+        self.logged_in = false;
         self.touch();
         let login = Request::login(&self.api_key);
         let result = self.call_connected(&login, Value::is_object).await?;
         self.login_result = Some(result);
+        self.logged_in = true;
         Ok(())
     }
 
@@ -191,7 +200,21 @@ impl<C: WsConnector> SideSwapClient<C> {
         let id = self.ids.allocate();
         self.send_raw(req.encode(id)).await?;
         loop {
-            let Some(frame) = self.read_frame().await? else { continue };
+            let frame = match self.read_frame().await {
+                Ok(frame) => frame,
+                // No frame at all while an answer is due: the server answers
+                // at once, so the connection died without a word, as when the
+                // phone changes networks. It is dropped, or every later call
+                // would wait out the timeout on it again; the next call opens
+                // a new one. A quiet socket without a request (the event
+                // driver's read) is not dropped: see `read_frame`.
+                Err(e @ Error::Timeout(_)) => {
+                    self.close_transport().await;
+                    return Err(e);
+                }
+                Err(e) => return Err(e),
+            };
+            let Some(frame) = frame else { continue };
             if frame.get("id").and_then(Value::as_u64) == Some(id) {
                 if let Some(err) = frame.get("error").filter(|e| !e.is_null()) {
                     // The error also goes out on the market stream.
@@ -376,8 +399,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::ports::MaybeSend;
     use crate::sideswap::protocol::QuoteOutcome;
     use crate::testing::{block_on, FixedClock, MockWs};
+    use std::future::Future;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -657,5 +682,141 @@ mod tests {
         assert_eq!((m[0].base_asset_id(), m[0].market_type.as_str()), ("B", "Stablecoin"));
         let a = block_on(c.assets(true, false)).unwrap();
         assert_eq!(a[0].ticker, "USDt");
+    }
+
+    /// What a connection of [`ScriptedWs`] does when nothing is left to read.
+    #[derive(Clone, Copy)]
+    enum Quiet {
+        /// The platform's receive timeout fires, as after a silent drop.
+        TimesOut,
+        /// Nothing arrives yet: the read stays pending.
+        Waits,
+    }
+
+    /// Frames a connection, by its number, answers to a sent frame.
+    type Respond = Arc<dyn Fn(usize, &str) -> Vec<String> + Send + Sync>;
+
+    /// Connector whose connections answer through `respond(connection,
+    /// frame)`, numbered from 0, and behave as `quiet(connection)` once
+    /// nothing is left to read.
+    #[derive(Clone)]
+    struct ScriptedWs {
+        respond: Respond,
+        quiet: Arc<dyn Fn(usize) -> Quiet + Send + Sync>,
+        opened: Arc<AtomicUsize>,
+        sent: Arc<std::sync::Mutex<Vec<(usize, String)>>>,
+    }
+
+    impl ScriptedWs {
+        fn new(
+            respond: impl Fn(usize, &str) -> Vec<String> + Send + Sync + 'static,
+            quiet: impl Fn(usize) -> Quiet + Send + Sync + 'static,
+        ) -> Self {
+            Self { respond: Arc::new(respond), quiet: Arc::new(quiet), opened: Arc::default(), sent: Arc::default() }
+        }
+
+        fn opened(&self) -> usize {
+            self.opened.load(Ordering::SeqCst)
+        }
+
+        /// The methods sent on `connection`, in order.
+        fn sent_on(&self, connection: usize) -> Vec<String> {
+            let sent = self.sent.lock().unwrap();
+            sent.iter().filter(|(c, _)| *c == connection).map(|(_, f)| method_of(f)).collect()
+        }
+    }
+
+    struct ScriptedConnection {
+        index: usize,
+        ws: ScriptedWs,
+        inbox: VecDeque<String>,
+    }
+
+    impl WsConnector for ScriptedWs {
+        type Connection = ScriptedConnection;
+
+        fn connect(&self, _url: &str) -> impl Future<Output = Result<Self::Connection>> + MaybeSend {
+            let index = self.opened.fetch_add(1, Ordering::SeqCst);
+            futures::future::ready(Ok(ScriptedConnection { index, ws: self.clone(), inbox: VecDeque::new() }))
+        }
+    }
+
+    impl WsConnection for ScriptedConnection {
+        fn send_text(&mut self, text: String) -> impl Future<Output = Result<()>> + MaybeSend {
+            self.inbox.extend((self.ws.respond)(self.index, &text));
+            self.ws.sent.lock().unwrap().push((self.index, text));
+            futures::future::ready(Ok(()))
+        }
+
+        fn recv(&mut self) -> impl Future<Output = Result<WsMessage>> + MaybeSend {
+            use futures::future::Either;
+            match self.inbox.pop_front() {
+                Some(text) => Either::Left(futures::future::ready(Ok(WsMessage::Text(text)))),
+                None => match (self.ws.quiet)(self.index) {
+                    Quiet::TimesOut => {
+                        Either::Left(futures::future::ready(Err(Error::Timeout("ws recv: no frame".into()))))
+                    }
+                    Quiet::Waits => Either::Right(futures::future::pending()),
+                },
+            }
+        }
+
+        fn close(&mut self) -> impl Future<Output = Result<()>> + MaybeSend {
+            futures::future::ready(Ok(()))
+        }
+    }
+
+    fn status_ok(frame: &str) -> Vec<String> {
+        vec![json!({"id": id_of(frame), "method": "server_status", "result": {"ok": true}}).to_string()]
+    }
+
+    // The network dropped the first connection without a word, as when the
+    // phone changes networks: the request gets no answer and the receive
+    // times out. That connection is dead, so the next call opens a new one,
+    // and does not wait out the timeout again on the dead one.
+    #[test]
+    fn a_request_that_times_out_drops_the_connection_and_the_next_call_reconnects() {
+        let ws = ScriptedWs::new(
+            |connection, f| match login_ok(f) {
+                Some(login) => login,
+                None if connection == 0 => vec![],
+                None => status_ok(f),
+            },
+            |_| Quiet::TimesOut,
+        );
+        let mut c = SideSwapClient::new(ws.clone(), "k");
+
+        assert!(matches!(block_on(c.call(&Request::server_status())), Err(Error::Timeout(_))));
+        assert!(!c.is_connected());
+
+        assert_eq!(block_on(c.call(&Request::server_status())), Ok(json!({"ok": true})));
+        assert_eq!(ws.opened(), 2);
+        assert_eq!(ws.sent_on(1), ["login_client", "server_status"]);
+    }
+
+    // A login cut short, its future dropped before the answer came (the
+    // event driver yields the session to a command that way), leaves a
+    // connection without a login. The next call logs in again on a new
+    // connection, never sends a request on that one.
+    #[test]
+    fn a_login_cut_short_is_done_again_before_the_next_request() {
+        let ws = ScriptedWs::new(
+            |connection, f| match (connection, login_ok(f)) {
+                // The answer to the first login has not come yet.
+                (0, Some(_)) => vec![],
+                (_, Some(login)) => login,
+                (0, None) => {
+                    vec![json!({"id": id_of(f), "error": {"code": -1, "message": "login required"}}).to_string()]
+                }
+                (_, None) => status_ok(f),
+            },
+            |_| Quiet::Waits,
+        );
+        let mut c = SideSwapClient::new(ws.clone(), "k");
+        assert!(futures::FutureExt::now_or_never(c.connect()).is_none());
+
+        assert_eq!(block_on(c.call(&Request::server_status())), Ok(json!({"ok": true})));
+        assert_eq!(ws.sent_on(0), ["login_client"]);
+        assert_eq!(ws.sent_on(1), ["login_client", "server_status"]);
     }
 }

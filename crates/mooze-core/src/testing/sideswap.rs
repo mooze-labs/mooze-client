@@ -872,7 +872,7 @@ mod tests {
     }
 
     #[test]
-    fn taker_sign_timeout_is_unknown_and_keeps_the_connection() {
+    fn taker_sign_timeout_is_unknown_and_drops_the_connection() {
         let fake = fake();
         fake.set_taker_sign(TakerSign::Timeout);
         let signed = Arc::default();
@@ -880,8 +880,11 @@ mod tests {
         let id = quoted(&mut svc);
         let err = block_on(svc.execute_swap_authorized(id, &|| Ok(()))).unwrap_err();
         assert!(matches!(err, Error::SubmissionUnknown { chain: ChainId::Liquid, .. }), "{err:?}");
-        assert!(svc.client_mut().is_connected());
-        assert_eq!(fake.taker_sign_psets().len(), 1, "the server got it");
+        // No answer while one was due: the connection is dead, and the next
+        // call opens a new one. The swap is not sent again on it.
+        assert!(!svc.client_mut().is_connected());
+        assert_eq!(fake.taker_sign_psets().len(), 1, "the server got it, once");
+        assert_eq!(fake.connections(), 1);
     }
 
     #[test]

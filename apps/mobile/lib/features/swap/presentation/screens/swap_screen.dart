@@ -1195,7 +1195,14 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     }
   }
 
+  /// The balance of [asset] as the screen shows it: while the balances
+  /// refresh after a sync, the last known one. A refresh reads the wallets
+  /// behind a sync that may still run (up to its timeout on a slow
+  /// network), and Max would do nothing until then. The core checks the
+  /// real UTXOs when the swap or the peg is made.
   Future<BigInt> _getBalanceRaw(core.Asset asset) async {
+    final shown = ref.read(balanceProvider(asset)).valueOrNull;
+    if (shown != null) return shown.match((l) => BigInt.zero, (r) => r);
     final either = await ref.read(balanceProvider(asset).future);
     return either.match((l) => BigInt.zero, (r) => r);
   }

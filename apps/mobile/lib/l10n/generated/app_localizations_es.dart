@@ -682,18 +682,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get pin_save_error => 'No se pudo guardar el PIN. Inténtalo de nuevo.';
 
   @override
-  String get previous_wallet_title =>
-      'Se encontró una billetera de una instalación anterior';
+  String get previous_wallet_title => 'Billetera encontrada ';
+
+  @override
+  String get previous_wallet_title_highlight => 'en este dispositivo';
 
   @override
   String get previous_wallet_body =>
-      'Este dispositivo todavía guarda una billetera de una instalación anterior de Mooze. Para usarla, confirma su PIN. Si no es tuya, o ya no quieres usarla, elimínala.';
+      'Quedó guardada de una instalación anterior de Mooze. Confirma su PIN para seguir donde lo dejaste, o elimínala si no es tuya.';
 
   @override
-  String get previous_wallet_use => 'Usar';
+  String get previous_wallet_use => 'Usar esta billetera';
 
   @override
-  String get previous_wallet_remove => 'Eliminar';
+  String get previous_wallet_remove => 'Eliminar del dispositivo';
 
   @override
   String get previous_wallet_remove_title => 'Eliminar la billetera anterior';

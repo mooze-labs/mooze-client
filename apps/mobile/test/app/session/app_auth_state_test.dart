@@ -71,6 +71,20 @@ void main() {
     expect(auth.finishingOnboarding, isFalse);
   });
 
+  test('the wallet of an earlier installation opens through the loading of '
+      'the wallet once its PIN is confirmed, and not before', () {
+    auth.lock();
+    auth.openPreviousWallet();
+    expect(auth.finishingOnboarding, isFalse);
+
+    auth.authenticate();
+    auth.openPreviousWallet();
+    expect(auth.status, AuthStatus.authenticated);
+    expect(auth.finishingOnboarding, isTrue);
+    auth.endOnboarding();
+    expect(auth.finishingOnboarding, isFalse);
+  });
+
   test('deleting the wallet forgets the unlock and the end of onboarding', () {
     auth.lock();
     auth.authenticate();

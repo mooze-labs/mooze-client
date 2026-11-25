@@ -304,6 +304,26 @@ void main() {
       expect(location(), '/home');
     });
 
+    testWidgets('use the wallet of an earlier installation: its PIN opens '
+        'the loading of the wallet, then the wallet', (tester) async {
+      await pumpApp(tester);
+      auth.lock();
+      await go(tester, '/setup/wallet-import-loading');
+      expect(location(), '/splash', reason: 'not before its PIN');
+
+      auth
+        ..authenticate()
+        ..openPreviousWallet();
+      await go(tester, '/setup/wallet-import-loading');
+      expect(location(), '/setup/wallet-import-loading');
+      auth.endOnboarding();
+      await go(tester, '/home');
+      expect(location(), '/home');
+
+      await go(tester, '/setup/wallet-import-loading');
+      expect(location(), '/splash', reason: 'the loading is over');
+    });
+
     testWidgets('delete the wallet', (tester) async {
       await pumpApp(tester);
       auth

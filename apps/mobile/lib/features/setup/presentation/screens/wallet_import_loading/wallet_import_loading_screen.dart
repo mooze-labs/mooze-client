@@ -369,8 +369,9 @@ class _WalletImportLoadingScreenState
     }
     if (!mounted) return;
     // The onboarding is over: the route guard closes its last steps.
-    ref.read(appAuthStateProvider).endOnboarding();
-    context.go('/home');
+    final auth = ref.read(appAuthStateProvider)..endOnboarding();
+    // A wallet opened by its PIN goes where a navigation asked to before it.
+    context.go(auth.takePendingLocation() ?? '/home');
   }
 
   @override
