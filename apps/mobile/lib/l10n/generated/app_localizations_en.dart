@@ -5308,6 +5308,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_send_error_min_depix => 'Minimum Depix amount is 1.0 Depix';
 
   @override
+  String wallet_send_error_below_dust_limit(String minimum) {
+    return 'The minimum for this address is $minimum sats. The Bitcoin network refuses smaller sends.';
+  }
+
+  @override
   String get wallet_send_error_validate_limits =>
       'Could not validate the send limits. Try again.';
 

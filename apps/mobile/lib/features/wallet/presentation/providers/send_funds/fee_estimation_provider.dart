@@ -67,6 +67,16 @@ class FeeEstimation {
 
 const _tag = 'FeeEstimation';
 
+/// How long the fee estimate waits for the form to stop changing before it
+/// builds the send.
+///
+/// The core builds one send at a time, and a build cannot be called off
+/// once it starts. With a build per key, the estimate of the amount the
+/// user meant waited for the builds of every amount typed on the way.
+final feeEstimateDebounceProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 300),
+);
+
 final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
   final log = AppLoggerService();
   final destination = ref.watch(cleanAddressProvider);
@@ -85,19 +95,33 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
     return FeeEstimation.initial();
   }
 
-  final validationState = ref.watch(sendValidationControllerProvider);
-  if (!validationState.canProceed || validationState.errors.isNotEmpty) {
-    final hasOnlyBalanceErrors = validationState.errors.every(
-      (error) => error.category == SendValidationErrorCategory.balance,
-    );
+  // Only whether the checks block the estimate, not their whole state: the
+  // checks read this estimate and then store their result, and watching
+  // that result rebuilt the send once more after every check.
+  final blocked = ref.watch(
+    sendValidationControllerProvider.select((s) => s.blocksFeeEstimate),
+  );
+  if (blocked) {
+    log.debug(_tag, 'Skipping fee estimation: the form has an input error');
+    return FeeEstimation.initial();
+  }
 
-    if (!hasOnlyBalanceErrors) {
-      log.debug(
-        _tag,
-        'Skipping fee estimation: validation not ready — errors: ${validationState.errors}',
-      );
-      return FeeEstimation.initial();
-    }
+  // Every ref call comes before the first await. An edit during an await
+  // marks this run outdated, and in a debug build a ref call then throws:
+  // the error reached the checks waiting for this estimate, which showed
+  // it as a balance error.
+  final debounce = ref.watch(feeEstimateDebounceProvider);
+  final walletControllerFuture = ref.watch(walletControllerProvider.future);
+  // The same rate as the send, so the balance check counts its fee.
+  final feeRateFuture = ref.watch(bitcoinSendFeeRateProvider.future);
+  var superseded = false;
+  ref.onDispose(() => superseded = true);
+
+  // A newer edit rebuilds this provider and drops this run before it
+  // reaches the core. MAX is one tap, with no typing to wait for.
+  if (debounce > Duration.zero && !isDrainTransaction) {
+    await Future<void>.delayed(debounce);
+    if (superseded) return FeeEstimation.initial();
   }
 
   log.debug(
@@ -106,13 +130,10 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
     'blockchain: ${blockchain.name}, isDrain: $isDrainTransaction',
   );
 
-  final walletControllerResult = await ref.watch(
-    walletControllerProvider.future,
-  );
-  // The same rate as the send, so the balance check counts its fee.
+  final walletControllerResult = await walletControllerFuture;
   final double? feeRateSatPerVByte;
   try {
-    feeRateSatPerVByte = await ref.watch(bitcoinSendFeeRateProvider.future);
+    feeRateSatPerVByte = await feeRateFuture;
   } on BitcoinFeeUnavailable {
     log.warning(_tag, 'Fee estimation skipped: no Bitcoin fee rate');
     return FeeEstimation.error(FeeEstimation.feeUnavailable);

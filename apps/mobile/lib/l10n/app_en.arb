@@ -1801,6 +1801,7 @@
   "wallet_send_error_validate_balance_fees": "Could not validate the balance and fees. Try again.",
   "wallet_send_error_min_usdt": "Minimum USDT amount is 0.5 USDT",
   "wallet_send_error_min_depix": "Minimum Depix amount is 1.0 Depix",
+  "wallet_send_error_below_dust_limit": "The minimum for this address is {minimum} sats. The Bitcoin network refuses smaller sends.",
   "wallet_send_error_validate_limits": "Could not validate the send limits. Try again.",
   "wallet_action_receive": "RECEIVE",
   "wallet_action_send": "SEND",

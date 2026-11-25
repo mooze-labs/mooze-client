@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1532224410;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 486197688;
 
 // Section: executor
 
@@ -4996,6 +4996,31 @@ fn wire__crate__api__core__MoozeCore_wallet_forget_impl(
         },
     )
 }
+fn wire__crate__api__core__bitcoin_min_send_sat_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "bitcoin_min_send_sat",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(crate::api::core::bitcoin_min_send_sat(api_address))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__swap__peg_validate_amount_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -7902,8 +7927,8 @@ fn pde_ffi_dispatcher_primary_impl(
         102 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
         103 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
         104 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7916,18 +7941,19 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        105 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__core__bitcoin_min_send_sat_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

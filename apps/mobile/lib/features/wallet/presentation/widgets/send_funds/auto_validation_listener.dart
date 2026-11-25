@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -31,15 +33,23 @@ class _AutoValidationListenerState
     });
   }
 
-  void _validateTransaction() async {
-    final preparationController = ref.read(
-      transactionPreparationControllerProvider.notifier,
-    );
-    preparationController.reset();
+  bool _checkScheduled = false;
 
-    await ref
-        .read(sendValidationControllerProvider.notifier)
-        .validateTransaction();
+  /// Checks the form once the edit has landed.
+  ///
+  /// The listeners below run while the provider that changed notifies,
+  /// before the providers derived from it (the clean address, the final
+  /// amount, MAX) know of the change: a check started right there read the
+  /// previous address or amount. Edits of one event share one check.
+  void _validateTransaction() {
+    if (_checkScheduled) return;
+    _checkScheduled = true;
+    scheduleMicrotask(() {
+      _checkScheduled = false;
+      if (!mounted) return;
+      ref.read(transactionPreparationControllerProvider.notifier).reset();
+      ref.read(sendValidationControllerProvider.notifier).validateTransaction();
+    });
   }
 
   @override

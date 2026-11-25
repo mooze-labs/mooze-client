@@ -5345,6 +5345,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'Valor mínimo para Depix é 1.0 Depix';
 
   @override
+  String wallet_send_error_below_dust_limit(String minimum) {
+    return 'O valor mínimo para este endereço é $minimum sats. A rede Bitcoin recusa envios menores.';
+  }
+
+  @override
   String get wallet_send_error_validate_limits =>
       'Não foi possível validar os limites de envio. Tente novamente.';
 

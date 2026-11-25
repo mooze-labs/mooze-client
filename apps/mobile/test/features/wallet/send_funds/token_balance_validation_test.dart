@@ -427,20 +427,9 @@ void main() {
     );
     expect((await validate(tester, app)).canProceed, isTrue);
     final builds = wallet.core.count(#liquidPrepareSend);
-    // Review checks the form again, which still finds the L-BTC, then
-    // builds the send, which no longer does: it was spent in between.
-    wallet.core.returns(
-      #liquidPrepareSend,
-      draftDto(
-        id: 'lq-check',
-        destination: _lq,
-        amountSat: 10 * _unit,
-        feeSat: _fee,
-        chain: ChainDto.liquid,
-        assetId: Asset.usdt.id,
-      ),
-      once: true,
-    );
+    // Review checks the form again with the fee it already has, which
+    // still finds the L-BTC, then builds the send, which no longer does:
+    // it was spent in between.
     wallet.core.fails(
       #liquidPrepareSend,
       CoreErrorKind.other,
@@ -451,7 +440,7 @@ void main() {
     await tester.tap(find.text(t.wallet_send_review_transaction));
     await app.settle(tester);
 
-    expect(wallet.core.count(#liquidPrepareSend), builds + 2);
+    expect(wallet.core.count(#liquidPrepareSend), builds + 1);
     expect(app.stubs.locations, isEmpty);
     expect(app.read(preparedPsbtProvider), isNull);
     expect(

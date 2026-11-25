@@ -36,12 +36,7 @@ class FeeEstimationWidget extends ConsumerWidget {
       return none;
     }
 
-    if (validationState.errors.isNotEmpty) {
-      final hasOnlyBalanceErrors = validationState.errors.every(
-        (error) => error.category == SendValidationErrorCategory.balance,
-      );
-      if (!hasOnlyBalanceErrors) return none;
-    }
+    if (validationState.blocksFeeEstimate) return none;
 
     final feeEstimation = ref.watch(feeEstimationProvider);
 

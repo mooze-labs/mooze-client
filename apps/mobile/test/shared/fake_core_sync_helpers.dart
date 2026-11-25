@@ -96,6 +96,23 @@ class FakeCoreSyncHelpers extends CoreSyncHelpers {
     }
     return const DepositValidationDto(isValid: true);
   }
+
+  /// The dust limits of `min_send_sat` in the core, told apart by prefix:
+  /// enough for the mainnet and testnet addresses of the tests. A long
+  /// SegWit v0 address is a script hash (P2WSH).
+  @override
+  BigInt? bitcoinMinSendSat(String address) {
+    final a = address.trim().toLowerCase();
+    final int? minimum = switch (a) {
+      _ when a.startsWith('bc1p') || a.startsWith('tb1p') => 330,
+      _ when a.startsWith('bc1q') || a.startsWith('tb1q') =>
+        a.length > 50 ? 330 : 294,
+      _ when a.startsWith('1') => 546,
+      _ when a.startsWith('3') => 540,
+      _ => null,
+    };
+    return minimum == null ? null : BigInt.from(minimum);
+  }
 }
 
 /// Installs [helpers] for each test of the enclosing group and restores the

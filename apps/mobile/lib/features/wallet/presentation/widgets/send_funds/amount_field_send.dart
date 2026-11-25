@@ -286,12 +286,15 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
           )
         : null;
 
-    _lastPushedSats = sats;
-    ref.read(amountStateProvider.notifier).state = sats;
-
+    // MAX ends before the typed amount lands. The form checks itself as
+    // soon as the amount changes, and a check that still saw MAX took the
+    // typed amount for the whole balance and built a drain for it.
     if (ref.read(maxSendRequestedProvider)) {
       ref.read(maxSendRequestedProvider.notifier).state = false;
     }
+
+    _lastPushedSats = sats;
+    ref.read(amountStateProvider.notifier).state = sats;
   }
 
   void _setMaxAmount(Asset asset, int satsAmount) {

@@ -9430,6 +9430,12 @@ abstract class AppLocalizations {
   /// **'Valor mínimo para Depix é 1.0 Depix'**
   String get wallet_send_error_min_depix;
 
+  /// No description provided for @wallet_send_error_below_dust_limit.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor mínimo para este endereço é {minimum} sats. A rede Bitcoin recusa envios menores.'**
+  String wallet_send_error_below_dust_limit(String minimum);
+
   /// No description provided for @wallet_send_error_validate_limits.
   ///
   /// In pt, this message translates to:

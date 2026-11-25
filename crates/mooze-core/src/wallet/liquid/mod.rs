@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use lwk_common::Signer;
 use lwk_wollet::asyncr::EsploraClient;
+use lwk_wollet::clients::EsploraClientBuilder;
 use lwk_wollet::elements::pset::PartiallySignedTransaction;
 use lwk_wollet::elements::{Address, AssetId, OutPoint, Txid};
 use lwk_wollet::{Chain, Wollet, WolletBuilder, WolletDescriptor};
@@ -149,7 +150,22 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     drafts: DraftBook<LiquidDraft>,
     /// Bounds every [`Self::sync`]. `None` waits as long as the server.
     sync_limit: Option<SyncLimit>,
+    /// When the last [`Self::sync`] began, whatever its outcome. `None`
+    /// until the first one.
+    last_scan_started_ms: Option<u64>,
 }
+
+/// A build scans first only when the last scan began at least this long
+/// ago. The send form builds at each edit for its fee estimate, and the app
+/// syncs on its own every minute: a scan per build made every edit wait on
+/// a full scan of the wallet.
+const PRESYNC_MAX_AGE_MS: u64 = 30_000;
+
+/// Requests one esplora scan keeps in flight. LWK asks one at a time by
+/// default, and a scan asks for each address up to 20 unused ones per
+/// chain, so at least 40 requests: one at a time, a phone's latency adds up
+/// to seconds. Four stays within what public esplora servers allow.
+const ESPLORA_CONCURRENCY: usize = 4;
 
 /// Longest wait of a [`LiquidWallet::sync`], and the timer that measures it.
 #[derive(Clone)]
@@ -207,6 +223,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             state: ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: None },
             drafts: DraftBook::default(),
             sync_limit: None,
+            last_scan_started_ms: None,
         })
     }
 
@@ -411,7 +428,13 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let url = self.endpoints.current(CHAIN)?.to_owned();
         match self.client.take() {
             Some((u, c)) if u == url => Ok((u, c)),
-            _ => Ok((url.clone(), EsploraClient::new(liquid_network(self.network), &url))),
+            _ => {
+                let client = EsploraClientBuilder::new(&url, liquid_network(self.network))
+                    .concurrency(ESPLORA_CONCURRENCY)
+                    .build()
+                    .map_err(|e| svc(format!("lwk esplora client failed: {}", describe(&e))))?;
+                Ok((url, client))
+            }
         }
     }
 
@@ -426,7 +449,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
 
     /// Bounds every [`Self::sync`] at `limit_ms` of `timer`: the ones the
     /// host asks for, and the ones the wallet runs itself before a build
-    /// and after a broadcast. A hung server then holds the wallet, and the
+    /// (see [`Self::presync`]). A hung server then holds the wallet, and the
     /// host's lock on it, for that long at most.
     pub fn set_sync_limit(&mut self, timer: Arc<dyn Timer>, limit_ms: u64) {
         self.sync_limit = Some(SyncLimit { timer, ms: limit_ms });
@@ -450,6 +473,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// Electrum call may still hold, and fails with [`Error::Timeout`].
     pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
+        self.last_scan_started_ms = Some(t0);
         let Some(fetched) = unless_stopped(self.fetch_update(), stop).await else {
             return Err(self.sync_stopped());
         };
@@ -459,15 +483,36 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             self.wollet.apply_update(update).map_err(|e| svc(format!("lwk sync failed: {}", describe(&e))))?;
             self.flush().await?;
         }
+        let changed = self.refresh_views()?;
+        let end = self.clock.now_ms();
+        self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
+        Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+    }
+
+    /// Reads history and balances from the wollet, as it stands, into the
+    /// lists the host reads, and queues the events of what changed. No
+    /// network. Returns how many transactions changed.
+    fn refresh_views(&mut self) -> Result<usize> {
         let now = self.clock.now_ms();
         let mapped = self.history(now)?;
         let balances = self.balances_raw()?;
         let changed = self.tracker.diff(&mapped, now);
         self.last_list = mapped;
         self.last_balance = map_balance(&balances, now);
-        let end = self.clock.now_ms();
-        self.state = ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: Some(end) };
-        Ok(SyncOutcome { chain: CHAIN, fetched: self.last_list.len(), changed, duration_ms: end.saturating_sub(t0) })
+        Ok(changed)
+    }
+
+    /// Scans before a build, best effort, unless a scan began less than
+    /// [`PRESYNC_MAX_AGE_MS`] ago. A scan that failed or was stopped counts
+    /// too: with the server down, each build would otherwise wait up to the
+    /// sync limit again. A failed or skipped scan builds on the last known
+    /// state; a coin spent elsewhere meanwhile is refused at the broadcast.
+    async fn presync(&mut self) {
+        let now = self.clock.now_ms();
+        if self.last_scan_started_ms.is_some_and(|t| now.saturating_sub(t) < PRESYNC_MAX_AGE_MS) {
+            return;
+        }
+        let _ = self.sync().await;
     }
 
     /// The history of the wollet, newest first, with the confirmations
@@ -654,10 +699,11 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     }
 
     /// Builds an unsigned L-BTC send. A drain sends the whole L-BTC balance
-    /// minus the fee. Syncs first (best effort).
+    /// minus the fee. Scans first when the last scan is old (see
+    /// [`Self::presync`]).
     ///
     /// A fee rate outside [`liquid_fee_rate`]'s bounds fails with
-    /// [`Error::InvalidFeeRate`] before the sync.
+    /// [`Error::InvalidFeeRate`] before the scan.
     pub async fn build_lbtc_send(
         &mut self,
         destination: &str,
@@ -672,8 +718,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             return Err(svc("destination is empty"));
         }
         let fee_rate = liquid_fee_rate::from_sat_per_vb(fee_rate_sat_per_vb)?;
-        // Best effort: a failed pre-sync builds on the last known state.
-        let _ = self.sync().await;
+        self.presync().await;
         let spendable = self.spendable_outpoints().await?;
         let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), String> {
             let address = Address::from_str(destination).map_err(|e| e.to_string())?;
@@ -758,7 +803,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             }
         };
         let fee_rate = liquid_fee_rate::from_sat_per_vb(request.fee_rate_override_sat_per_vbyte)?;
-        let _ = self.sync().await;
+        self.presync().await;
         let amount = if request.drain {
             let balance = self.asset_balance(&asset_id).map_err(|e| svc(format!("lwk buildAssetTx failed: {e}")))?;
             if balance == 0 {
@@ -926,8 +971,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// Broadcasts a send signed by [`Self::sign_journaled`]:
     ///
     /// - an accepted broadcast is applied to the wallet at once, so the
-    ///   next build cannot spend the same coins, and the wallet syncs (best
-    ///   effort);
+    ///   next build cannot spend the same coins, and the history and
+    ///   balance show it at once, without a scan: the money already left,
+    ///   and the host's next sync confirms it;
     /// - an explicit refusal is journaled as rejected;
     /// - a broadcast that may have reached the network is journaled as
     ///   unknown, keeps its inputs reserved and fails with
@@ -952,7 +998,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let _ = self.wollet.apply_transaction(tx);
         let _ = self.flush().await;
         let _ = self.ops().record_submitted(&op_id).await;
-        let _ = self.sync().await;
+        let _ = self.refresh_views();
         Ok(txid)
     }
 
@@ -1406,7 +1452,7 @@ mod tests {
             assert!(op.inputs.iter().all(|i| !i.starts_with('[')), "plain txid:vout: {:?}", op.inputs);
         }
 
-        // Refused before the sync that precedes every build: nothing
+        // Refused before the scan that may precede a build: nothing
         // reaches the server, and nothing is journaled.
         #[test]
         fn a_send_at_an_invalid_fee_rate_reaches_no_server() {
@@ -1463,6 +1509,60 @@ mod tests {
             assert!(block_on(s.w.build_send(&req)).is_err());
             block_on(journal(&s.kv).record_outcome(&op.local_id, OperationState::NotSent)).unwrap();
             assert!(block_on(s.w.build_send(&req)).is_ok());
+        }
+
+        /// The history scans the server got so far.
+        fn scans(electrum: &FakeElectrum) -> usize {
+            electrum.methods().iter().filter(|m| m.as_str() == "blockchain.scripthash.get_history").count()
+        }
+
+        // The fee estimate of the send form builds at each edit. A scan
+        // before each build made every edit wait on the server: a build
+        // scans first only when the last scan began long enough ago.
+        #[test]
+        fn a_build_scans_first_only_when_the_last_scan_is_old() {
+            let mut s = setup();
+            let req = request(&s.w);
+            block_on(s.w.build_send(&req)).unwrap();
+            let first = scans(&s.electrum);
+            assert!(first > 0, "a wallet that never scanned scans before its first build");
+
+            block_on(s.w.build_send(&req)).unwrap();
+            s.w.clock.advance(PRESYNC_MAX_AGE_MS - 1);
+            block_on(s.w.build_lbtc_send(&req.destination, 10_000, Some(0.1), false)).unwrap();
+            assert_eq!(scans(&s.electrum), first, "{:?}", s.electrum.methods());
+
+            s.w.clock.advance(1);
+            block_on(s.w.build_send(&req)).unwrap();
+            assert!(scans(&s.electrum) > first, "{:?}", s.electrum.methods());
+        }
+
+        // The form opens on a wallet the app just synced: its first fee
+        // estimate builds without a scan of its own.
+        #[test]
+        fn a_build_right_after_a_host_sync_reaches_no_server() {
+            let mut s = setup();
+            let _ = block_on(s.w.sync());
+            let after_sync = s.electrum.requests().len();
+
+            block_on(s.w.build_send(&request(&s.w))).unwrap();
+
+            assert_eq!(s.electrum.requests().len(), after_sync, "{:?}", s.electrum.methods());
+        }
+
+        // The money left at the broadcast, so the send returns then. The
+        // wallet lists it from the transaction it applied, without a scan;
+        // the app's next sync confirms it.
+        #[test]
+        fn a_send_returns_at_its_broadcast_and_lists_itself_without_a_scan() {
+            let mut s = setup();
+
+            let sent = block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap();
+
+            let methods = s.electrum.methods();
+            let at = methods.iter().rposition(|m| m == "blockchain.transaction.broadcast").unwrap();
+            assert!(!methods[at + 1..].iter().any(|m| m == "blockchain.scripthash.get_history"), "{methods:?}");
+            assert!(s.w.list_transactions().iter().any(|t| t.id == sent.tx_id), "{:?}", s.w.list_transactions());
         }
 
         #[test]
@@ -1533,9 +1633,10 @@ mod tests {
             assert_eq!(s.w.state().last_sync_at_ms, None, "not a sync");
             assert!(s.w.electrum.is_none(), "the held connection is dropped");
             assert_eq!(s.w.endpoints().current(CHAIN).unwrap(), next.url(), "a server that hangs is left");
-            // Free again: the send syncs, signs and goes out, while the held
-            // server still holds the scan. The scans of the fake fail at the
-            // end, so the endpoints keep turning: the send may go to either.
+            // Free again: the send signs and goes out, while the held server
+            // still holds the scan. The stopped scan just began, so the send
+            // builds on what the wallet knew without a scan of its own. The
+            // endpoints keep turning: the send may go to either.
             let req = request(&s.w);
             block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
             assert!(scan.is_held());

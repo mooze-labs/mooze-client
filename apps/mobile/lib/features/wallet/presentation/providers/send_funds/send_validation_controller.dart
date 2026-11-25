@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
+import 'package:mooze_mobile/infra/core/core_sync_helpers.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -53,6 +54,11 @@ enum SendValidationErrorCode {
   validateBalanceFees,
   minUsdt,
   minDepix,
+
+  /// A Bitcoin amount below the dust limit of the destination's address
+  /// type: nodes do not relay such an output. `params['minimum']` holds the
+  /// limit in sats.
+  belowDustLimit,
   validateLimits;
 
   /// The error only says that a field is still empty: nothing the user
@@ -126,6 +132,10 @@ class SendValidationError {
         return t.wallet_send_error_min_usdt;
       case SendValidationErrorCode.minDepix:
         return t.wallet_send_error_min_depix;
+      case SendValidationErrorCode.belowDustLimit:
+        return t.wallet_send_error_below_dust_limit(
+          params['minimum']?.toString() ?? '',
+        );
       case SendValidationErrorCode.validateLimits:
         return t.wallet_send_error_validate_limits;
     }
@@ -142,6 +152,16 @@ class SendValidationController extends StateNotifier<SendValidationState> {
   static const _tag = 'SendValidation';
 
   SendValidationController(this.ref) : super(const SendValidationState());
+
+  /// The latest check. A check waits for the balance and for the fee the
+  /// core builds, seconds on a phone, while the user keeps editing: one
+  /// that a newer check replaced meanwhile drops its verdict, which is
+  /// about inputs that are gone.
+  int _latestRun = 0;
+
+  /// True when check [run] must not write its verdict: a newer check
+  /// replaced it, or the form closed while it waited.
+  bool _superseded(int run) => !mounted || run != _latestRun;
 
   /// The error of a destination the parser refused ([error]). A request
   /// that cannot be paid as asked says why, as a scan or a paste of it does
@@ -208,6 +228,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
   }
 
   Future<void> validateTransaction() async {
+    final run = ++_latestRun;
     final asset = ref.read(selectedAssetProvider);
     final amount = ref.read(finalAmountProvider);
     final address = ref.read(cleanAddressProvider);
@@ -287,9 +308,10 @@ class SendValidationController extends StateNotifier<SendValidationState> {
       );
     }
 
-    await _validateAmountLimits(asset, amount, networkType, errors);
+    await _validateAmountLimits(asset, amount, networkType, address, errors);
 
     if (errors.isNotEmpty) {
+      if (_superseded(run)) return;
       _log.info(
         _tag,
         'Validation completed with ${errors.length} error(s) before balance check: $errors',
@@ -413,6 +435,11 @@ class SendValidationController extends StateNotifier<SendValidationState> {
           ),
         );
       }
+    }
+
+    if (_superseded(run)) {
+      _log.debug(_tag, 'Validation superseded by a newer edit');
+      return;
     }
 
     if (errors.isEmpty) {
@@ -600,6 +627,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
     Asset asset,
     int amount,
     NetworkType networkType,
+    String address,
     List<SendValidationError> errors,
   ) async {
     if (amount <= 0) {
@@ -613,7 +641,7 @@ class SendValidationController extends StateNotifier<SendValidationState> {
 
     try {
       if (asset == Asset.btc) {
-        _log.debug(_tag, 'BTC selected: skipping amount limit validation');
+        _checkBitcoinMinimum(amount, address, errors);
         return;
       }
       if (asset == Asset.lbtc) {
@@ -666,8 +694,44 @@ class SendValidationController extends StateNotifier<SendValidationState> {
     }
   }
 
+  /// Adds the error of a Bitcoin send below the dust limit of [address],
+  /// with that limit, so the form names the minimum before any build.
+  ///
+  /// When the rule of the core cannot be read, the check is left out
+  /// rather than failed: the core still refuses a dust output when it
+  /// builds the send, and a missing hint must not block a valid amount.
+  void _checkBitcoinMinimum(
+    int amount,
+    String address,
+    List<SendValidationError> errors,
+  ) {
+    final BigInt? minimum;
+    try {
+      minimum = CoreSyncHelpers.instance.bitcoinMinSendSat(address);
+    } catch (e, stackTrace) {
+      _log.warning(
+        _tag,
+        'Bitcoin minimum unavailable; the build checks it',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return;
+    }
+    if (minimum == null || BigInt.from(amount) >= minimum) return;
+    _log.warning(_tag, 'BTC amount is below the minimum of its address');
+    errors.add(
+      SendValidationError(
+        code: SendValidationErrorCode.belowDustLimit,
+        category: SendValidationErrorCategory.limits,
+        params: {'minimum': minimum},
+      ),
+    );
+  }
+
   void clearValidation() {
     _log.debug(_tag, 'Clearing validation state');
+    // A check still running belongs to the form that was cleared.
+    _latestRun++;
     state = const SendValidationState();
   }
 }
@@ -689,6 +753,13 @@ class SendValidationState {
     for (final error in errors)
       if (!error.code.isMissingInput) error,
   ];
+
+  /// True when the form has an error that a fee estimate cannot change: no
+  /// estimate is built. A balance error still lets it run, because the fee
+  /// is part of what the balance has to cover.
+  bool get blocksFeeEstimate => errors.any(
+    (error) => error.category != SendValidationErrorCategory.balance,
+  );
 }
 
 final sendValidationControllerProvider =

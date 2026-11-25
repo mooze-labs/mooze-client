@@ -12,6 +12,12 @@ import '../third_party/mooze_app/dto/wallet.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
+/// The smallest amount, in sats, a Bitcoin send to `address` may pay: the
+/// dust limit of its address type (294 for `bc1q…`, 330 for `bc1p…`, 546
+/// for `1…`). Null for text that is not a Bitcoin address.
+BigInt? bitcoinMinSendSat({required String address}) =>
+    MoozeCoreLib.instance.api.crateApiCoreBitcoinMinSendSat(address: address);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>
 abstract class MoozeCore implements RustOpaqueInterface {
   /// Sends one request to the Mooze backend with the session

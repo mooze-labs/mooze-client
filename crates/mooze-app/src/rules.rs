@@ -125,9 +125,24 @@ pub fn sideswap_default_url() -> String {
     SIDESWAP_API_URL.to_owned()
 }
 
+/// The smallest amount, in sats, a Bitcoin send to `address` may pay: the
+/// dust limit of its address type, which BDK enforces when it builds the
+/// send. The form checks it first, to name the minimum. `None` for text
+/// that is not a Bitcoin address.
+pub fn bitcoin_min_send_sat(address: String) -> Option<u64> {
+    mooze_core::wallet::bitcoin::min_send_sat(&address)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bitcoin_minimum_is_the_dust_limit_of_the_address() {
+        assert_eq!(bitcoin_min_send_sat("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq".into()), Some(294));
+        assert_eq!(bitcoin_min_send_sat("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2".into()), Some(546));
+        assert_eq!(bitcoin_min_send_sat("lq1qq".into()), None);
+    }
 
     #[test]
     fn pure_helpers_match_the_dart_rules() {

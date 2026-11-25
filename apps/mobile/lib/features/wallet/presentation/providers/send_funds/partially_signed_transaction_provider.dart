@@ -18,17 +18,20 @@ final psbtProvider =
     FutureProvider<Either<WalletError, PartiallySignedTransaction>>((
       ref,
     ) async {
-      final walletController = await ref.read(walletControllerProvider.future);
+      // Every ref call comes before the first await: an edit during an
+      // await marks this run outdated, and a ref call then throws in a
+      // debug build.
+      final walletControllerFuture = ref.read(walletControllerProvider.future);
       final destination = ref.watch(cleanAddressProvider);
       final asset = ref.watch(selectedAssetProvider);
       final blockchain = ref.watch(selectedNetworkProvider);
       final finalAmount = ref.watch(finalAmountProvider);
       final amount = BigInt.from(finalAmount);
       final isDrainTransaction = ref.watch(isDrainTransactionProvider);
+      final feeRateFuture = ref.watch(bitcoinSendFeeRateProvider.future);
 
-      final feeRateSatPerVByte = await ref.watch(
-        bitcoinSendFeeRateProvider.future,
-      );
+      final walletController = await walletControllerFuture;
+      final feeRateSatPerVByte = await feeRateFuture;
 
       return walletController.match(
         (error) => Either<WalletError, PartiallySignedTransaction>.left(error),

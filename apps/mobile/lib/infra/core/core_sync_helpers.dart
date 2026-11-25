@@ -1,7 +1,7 @@
 import 'package:mooze_core_bridge/mooze_core_bridge.dart' as bridge;
 
 /// Synchronous mooze-core helpers: tax id rules, PIX key detection, PIX fees
-/// and validation, peg amount validation.
+/// and validation, peg amount validation, the Bitcoin send minimum.
 ///
 /// The bridge exposes these as free functions on the native library. This
 /// class wraps them so that code and tests can replace the native calls.
@@ -74,6 +74,12 @@ class CoreSyncHelpers {
         fallbackMinimumSats: fallbackMinimumSats,
         drain: drain,
       );
+
+  /// The smallest amount, in sats, a Bitcoin send to [address] may pay: the
+  /// dust limit of its address type. Null when [address] is not a Bitcoin
+  /// address.
+  BigInt? bitcoinMinSendSat(String address) =>
+      bridge.bitcoinMinSendSat(address: address);
 }
 
 /// Message of a bridge error, for the user-facing `String` failures.

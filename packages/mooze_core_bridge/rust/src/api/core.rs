@@ -21,6 +21,14 @@ use crate::secure_store::{DartSecureStore, LateSecureStore};
 /// Subdirectory of `data_dir` that holds the key-value files.
 const KV_DIR: &str = "core_kv";
 
+/// The smallest amount, in sats, a Bitcoin send to `address` may pay: the
+/// dust limit of its address type (294 for `bc1q…`, 330 for `bc1p…`, 546
+/// for `1…`). Null for text that is not a Bitcoin address.
+#[frb(sync)]
+pub fn bitcoin_min_send_sat(address: String) -> Option<u64> {
+    mooze_app::rules::bitcoin_min_send_sat(address)
+}
+
 /// Handle to one opened core. Dart keeps one for the app's lifetime.
 #[frb(opaque)]
 pub struct MoozeCore {

@@ -136,6 +136,8 @@ const Set<String> notSendFormState = {
   'amountDisplayModeProvider',
   // A service.
   'sendFundsOnboardingServiceProvider',
+  // A fixed setting of the fee estimate, not input.
+  'feeEstimateDebounceProvider',
 };
 
 /// The one place that resets the send form. Every exit from the send flow

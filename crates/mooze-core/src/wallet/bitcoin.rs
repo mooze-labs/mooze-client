@@ -449,6 +449,16 @@ pub fn build_psbt(
     builder.finish().map_err(|e| svc(format!("bdk build PSBT failed: {e}")))
 }
 
+/// The smallest amount, in sats, a send to `address` may pay. Below it the
+/// output is dust: nodes do not relay it, and BDK refuses to build it
+/// (`CreateTxError::OutputBelowDustLimit`). The limit depends only on the
+/// address type, so the network is not checked here. `None` for text that
+/// is not a Bitcoin address.
+pub fn min_send_sat(address: &str) -> Option<u64> {
+    let address = Address::from_str(address.trim()).ok()?.assume_checked();
+    Some(address.script_pubkey().minimal_non_dust().to_sat())
+}
+
 /// The output script of the request's destination, on the wallet's network.
 fn destination_script(wallet: &Wallet, request: &SendRequest) -> Result<ScriptBuf> {
     Address::from_str(request.destination.trim())
@@ -2332,6 +2342,45 @@ mod tests {
         assert_eq!(tx.output.len(), 1);
         assert_eq!(tx.output[0].value.to_sat(), 100_000 - fee);
         assert_eq!(fee, p.network_fee_sat);
+    }
+
+    // The minimum depends on the address type: the output size and the
+    // size of the input that spends it later set the dust limit.
+    #[test]
+    fn the_smallest_send_is_the_dust_limit_of_the_address_type() {
+        for (address, minimum) in [
+            ("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", 294),
+            ("bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3", 330),
+            ("bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297", 330),
+            ("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", 540),
+            ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", 546),
+            (" tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx ", 294),
+        ] {
+            assert_eq!(min_send_sat(address), Some(minimum), "{address}");
+        }
+        assert_eq!(min_send_sat("not an address"), None);
+        assert_eq!(min_send_sat(""), None);
+    }
+
+    // The minimum the form shows is the one BDK enforces: one sat below it
+    // builds nothing, and the minimum itself builds.
+    #[test]
+    fn a_send_below_the_minimum_builds_nothing_and_one_at_it_builds() {
+        let mut w = connect(MemoryKv::new());
+        fund(&mut w, 100_000);
+        for dest in [
+            "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g",
+            "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297",
+            "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+        ] {
+            let minimum = min_send_sat(dest).unwrap();
+            let mut req = SendRequest::new(ChainId::Bitcoin, dest, minimum - 1);
+            req.fee_rate_override_sat_per_vbyte = Some(1.0);
+            let err = block_on(w.estimate_fee(&req)).unwrap_err();
+            assert!(err.to_string().contains("dust"), "{dest}: {err}");
+            req.amount_sat = minimum;
+            assert!(block_on(w.estimate_fee(&req)).is_ok(), "{dest}");
+        }
     }
 
     // Taking the fee out of an amount is refused on every path, before

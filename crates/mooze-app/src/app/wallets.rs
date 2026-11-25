@@ -23,7 +23,7 @@ use crate::{AppError, ErrorCode, Platform, Result};
 /// Longest a sync waits, for the wallet and for its server together, when
 /// the host gives no limit. Dart allows a sync as long
 /// (`defaultSyncTimeout`). It also bounds the syncs the Liquid wallet runs
-/// itself, before a build and after a broadcast.
+/// itself before a build.
 pub const DEFAULT_SYNC_TIMEOUT_MS: u64 = 60_000;
 
 /// Runs `work` unless `stop` resolves first, then returns `None`.
@@ -354,8 +354,8 @@ impl<P: Platform> App<P> {
         if inner.backend.is_electrum() {
             wallet.set_backend(inner.backend.clone(), inner.endpoints.clone())?;
         }
-        // The wallet syncs by itself before a build and after a broadcast,
-        // while a send holds it: a hung server must not hold the send.
+        // The wallet syncs by itself before a build when its last sync is
+        // old, while a send holds it: a hung server must not hold the send.
         wallet.set_sync_limit(inner.platform.timer(), DEFAULT_SYNC_TIMEOUT_MS);
         *inner.liquid.lock().await = Some(wallet);
         Ok(())
