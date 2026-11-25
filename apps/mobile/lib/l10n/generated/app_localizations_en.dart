@@ -4032,6 +4032,65 @@ class AppLocalizationsEn extends AppLocalizations {
   String get merchant_tutorial_skip => 'Skip';
 
   @override
+  String get guided_tour_skip => 'Skip';
+
+  @override
+  String guided_tour_progress(int step, int total) {
+    return '$step of $total';
+  }
+
+  @override
+  String get guided_tour_show_again => 'How it works';
+
+  @override
+  String get swap_tour_send_title => 'Swap one coin for another';
+
+  @override
+  String get swap_tour_send_body =>
+      'Pick the coin you want to send and type how much. Want to use all you have of that coin? Tap MAX.';
+
+  @override
+  String get swap_tour_reverse_title => 'Flip';
+
+  @override
+  String get swap_tour_reverse_body =>
+      'Tap this arrow to flip them: what you send becomes what you get.';
+
+  @override
+  String get swap_tour_receive_title => 'How much you get';
+
+  @override
+  String get swap_tour_receive_body =>
+      'This is how much will reach your wallet. It changes a little, because coin prices change all the time.';
+
+  @override
+  String swap_tour_fiat_title(String currency) {
+    String _temp0 = intl.Intl.selectLogic(currency, {
+      'brl': 'reais',
+      'usd': 'dollars',
+      'other': 'money',
+    });
+    return 'Type in $_temp0';
+  }
+
+  @override
+  String swap_tour_fiat_body(String currency) {
+    String _temp0 = intl.Intl.selectLogic(currency, {
+      'brl': 'reais',
+      'usd': 'dollars',
+      'other': 'money',
+    });
+    return 'Turn this on if it is easier to type the amount in $_temp0.';
+  }
+
+  @override
+  String get swap_tour_review_title => 'Check before you swap';
+
+  @override
+  String get swap_tour_review_body =>
+      'Tap Swap to see a summary with the amount and the fees. Nothing leaves your wallet until you confirm.';
+
+  @override
   String get merchant_total_label => 'Sale total';
 
   @override

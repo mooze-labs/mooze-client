@@ -7234,6 +7234,84 @@ abstract class AppLocalizations {
   /// **'Pular'**
   String get merchant_tutorial_skip;
 
+  /// No description provided for @guided_tour_skip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pular'**
+  String get guided_tour_skip;
+
+  /// No description provided for @guided_tour_progress.
+  ///
+  /// In pt, this message translates to:
+  /// **'{step} de {total}'**
+  String guided_tour_progress(int step, int total);
+
+  /// No description provided for @guided_tour_show_again.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver como funciona'**
+  String get guided_tour_show_again;
+
+  /// No description provided for @swap_tour_send_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troque uma moeda por outra'**
+  String get swap_tour_send_title;
+
+  /// No description provided for @swap_tour_send_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a moeda que você vai enviar e digite quanto. Quer usar tudo o que tem dessa moeda? Toque em MAX.'**
+  String get swap_tour_send_body;
+
+  /// No description provided for @swap_tour_reverse_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inverter'**
+  String get swap_tour_reverse_title;
+
+  /// No description provided for @swap_tour_reverse_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque nesta seta para trocar de lugar: o que você envia vira o que você recebe.'**
+  String get swap_tour_reverse_body;
+
+  /// No description provided for @swap_tour_receive_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Quanto você recebe'**
+  String get swap_tour_receive_title;
+
+  /// No description provided for @swap_tour_receive_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui aparece quanto vai chegar na sua carteira. Esse valor muda um pouco, porque o preço das moedas muda toda hora.'**
+  String get swap_tour_receive_body;
+
+  /// No description provided for @swap_tour_fiat_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digitar em {currency, select, brl{reais} usd{dólares} other{dinheiro}}'**
+  String swap_tour_fiat_title(String currency);
+
+  /// No description provided for @swap_tour_fiat_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ligue este botão se for mais fácil digitar o valor em {currency, select, brl{reais} usd{dólares} other{dinheiro}}.'**
+  String swap_tour_fiat_body(String currency);
+
+  /// No description provided for @swap_tour_review_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confira antes de trocar'**
+  String get swap_tour_review_title;
+
+  /// No description provided for @swap_tour_review_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque em Swap para ver um resumo com o valor e as taxas. Nada sai da sua carteira antes de você confirmar.'**
+  String get swap_tour_review_body;
+
   /// No description provided for @merchant_total_label.
   ///
   /// In pt, this message translates to:

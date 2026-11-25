@@ -26,6 +26,8 @@ import '../../domain/usecases/peg_amount_validation.dart';
 import '../../domain/usecases/peg_orchestrator.dart';
 import '../providers/peg_quote_controller.dart';
 import '../providers/swap_onboarding_provider.dart';
+import '../widgets/swap_tour.dart';
+import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
 import '../utils/swap_amount_units.dart';
 import '../utils/swap_rate_format.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart' as core;
@@ -96,6 +98,15 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
   ValueNotifier<double>? _pageFloatNotifier;
 
+  /// The guided tour of the screen, and the one on screen, if any.
+  final _tour = SwapTour();
+  GuidedTour? _tourShown;
+
+  /// Set from the moment the tour is asked for until it ends. The light
+  /// does not follow a widget that moves, so the statuses that come and go
+  /// (the offline pill, the banners, the rate line) stay hidden meanwhile.
+  bool _touring = false;
+
   /// Conservative fallback floor, used only when SideSwap's `server_status`
   /// is unreachable. The real minimums are per-direction and come from
   /// [pegLimitsProvider] (10 000 peg-in / 25 000 peg-out).
@@ -132,6 +143,69 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
       _pageFloatNotifier?.addListener(_onPageFloatChanged);
       _onPageFloatChanged();
     }
+
+    // A page pushed over the tabs (a payment link, say) hides the screen,
+    // not the tour, which sits above the whole app: it goes.
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) _dismissTour();
+  }
+
+  bool _isSettled(double page) => (page - _swapPageIndex).abs() < 0.001;
+
+  /// Shows the guided tour on the first visit, after the frame that laid
+  /// out its widgets. Only in the main pager: the tour waits for the tab to
+  /// stand still, and a screen without the pager never knows that.
+  void _startTourOnFirstVisit() {
+    if (_touring) return;
+    if (ref.read(guidedTourSeenProvider(SwapTour.id))) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _touring) return;
+      final page = _pageFloatNotifier?.value;
+      if (page == null || !_isSettled(page)) return;
+      if (ref.read(guidedTourSeenProvider(SwapTour.id))) return;
+      // A sheet or a dialog on top: not now, the next visit.
+      if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+      _showTour();
+    });
+    // The tab may come to rest with nothing left to draw, as after a jump
+    // of the pager: without a frame, the callback above would wait.
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Shows the guided tour; the help button shows it again at any time.
+  /// The statuses that come and go leave first, and the light comes in the
+  /// next frame, with every widget in its place. Ending the tour, by its
+  /// last step or by "Skip", marks it seen and brings them back.
+  void _showTour() {
+    _tourShown?.dismiss();
+    _tourShown = null;
+    setState(() => _touring = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_touring || _tourShown != null) return;
+      _tourShown = GuidedTour.show(
+        context,
+        steps: _tour.steps(
+          AppLocalizations.of(context),
+          currency: ref.read(currencyControllerProvider).name,
+        ),
+        onEnd: (_) {
+          _tourShown = null;
+          if (!mounted) return;
+          setState(() => _touring = false);
+          unawaited(
+            ref.read(guidedTourSeenProvider(SwapTour.id).notifier).markSeen(),
+          );
+        },
+      );
+    });
+  }
+
+  /// Closes the tour unseen: the user did not end it. Its callers rebuild
+  /// the screen right after (the tab leaves, a page comes on top), and the
+  /// statuses come back with that build.
+  void _dismissTour() {
+    _tourShown?.dismiss();
+    _tourShown = null;
+    _touring = false;
   }
 
   void _onPageFloatChanged() {
@@ -139,6 +213,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     final notifier = _pageFloatNotifier;
     if (notifier == null) return;
     final overlap = (notifier.value - _swapPageIndex).abs() < 1.0;
+    // The tour points at the widgets of the tab: it starts once the tab
+    // stands still, and goes away with the tab.
+    if (!overlap) _dismissTour();
+    if (_isSettled(notifier.value)) _startTourOnFirstVisit();
     if (overlap == _lifecycleArmed) return;
 
     final wasDisarmed = !_lifecycleArmed;
@@ -219,6 +297,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
   @override
   void dispose() {
+    _dismissTour();
     _debounce?.cancel();
     _pageFloatNotifier?.removeListener(_onPageFloatChanged);
     _pageFloatNotifier = null;
@@ -288,20 +367,33 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         appBar: BackdropAppBar(
           title: Text(t.swap_title),
           actions: [
-            _FiatModeSwitch(
-              isFiatMode: _isFiatMode,
-              currencyIcon: currency.icon,
-              enabled: canToggleFiatMode,
-              onChanged: (value) {
-                if (!canToggleFiatMode) return;
-                if (value == _isFiatMode) return;
-                _toggleFiatMode();
-              },
+            KeyedSubtree(
+              key: _tour.fiat,
+              child: _FiatModeSwitch(
+                isFiatMode: _isFiatMode,
+                currencyIcon: currency.icon,
+                enabled: canToggleFiatMode,
+                onChanged: (value) {
+                  if (!canToggleFiatMode) return;
+                  if (value == _isFiatMode) return;
+                  _toggleFiatMode();
+                },
+              ),
             ),
-            OfflineIndicator(
-              onTap: () => OfflinePriceInfoOverlay.show(context),
+            if (!_touring)
+              OfflineIndicator(
+                onTap: () => OfflinePriceInfoOverlay.show(context),
+              ),
+            IconButton(
+              tooltip: t.guided_tour_show_again,
+              onPressed: _showTour,
+              // Neutral: the brand color stays on the main action.
+              icon: Icon(
+                Icons.help_outline_rounded,
+                size: 22,
+                color: context.colors.textPrimary,
+              ),
             ),
-            const SizedBox(width: 12),
           ],
         ),
         body: Stack(
@@ -319,8 +411,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _from(context),
+                KeyedSubtree(key: _tour.send, child: _from(context)),
                 _SwapDirectionChip(
+                  circleKey: _tour.reverse,
                   onTap: () async {
                     final oldFromAsset = _fromAsset;
                     final oldToAsset = _toAsset;
@@ -354,9 +447,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     if (mounted) setState(() {});
                   },
                 ),
-                _to(context),
+                KeyedSubtree(key: _tour.receive, child: _to(context)),
                 const SizedBox(height: 15),
-                if (isLoading)
+                if (isLoading || _touring)
                   SizedBox.shrink()
                 else if (_isBtcLbtcSwap && _pegQuoteFor(pegQuote) != null)
                   // The fees of the live peg quote, where the other pairs
@@ -388,8 +481,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                             .requestFreshQuote,
                   ),
                 ],
-                if (error != null) const SizedBox(height: 8),
+                if (error != null && !_touring) const SizedBox(height: 8),
                 if (error != null &&
+                    !_touring &&
                     error.code != SwapErrorCode.noLiquidity &&
                     // The pending banner says it, with its check.
                     error.code != SwapErrorCode.outcomeUnknown)
@@ -483,11 +577,12 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
                     return Column(
                       children: [
-                        PendingOperationBanner(
-                          wallet: spendWallet,
-                          kind: spendKind,
-                        ),
-                        if (pegIssue != null)
+                        if (!_touring)
+                          PendingOperationBanner(
+                            wallet: spendWallet,
+                            kind: spendKind,
+                          ),
+                        if (pegIssue != null && !_touring)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _StatusBanner(
@@ -496,7 +591,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                               message: pegIssue,
                             ),
                           ),
-                        PrimaryButton(
+                        KeyedSubtree(
+                          key: _tour.review,
+                          child: PrimaryButton(
                           text: t.swap_title,
                           isEnabled: canSwap,
                           onPressed:
@@ -548,6 +645,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                     );
                                   }
                                   : null,
+                        ),
                         ),
                         SizedBox(height: 120),
                       ],
@@ -1925,7 +2023,11 @@ class _CardDivider extends StatelessWidget {
 /// back, which reinforces the "swap happened" gesture.
 class _SwapDirectionChip extends StatefulWidget {
   final VoidCallback onTap;
-  const _SwapDirectionChip({required this.onTap});
+
+  /// The key of the circle alone, for the guided tour to point at it.
+  final Key? circleKey;
+
+  const _SwapDirectionChip({required this.onTap, this.circleKey});
 
   @override
   State<_SwapDirectionChip> createState() => _SwapDirectionChipState();
@@ -2002,6 +2104,7 @@ class _SwapDirectionChipState extends State<_SwapDirectionChip>
               // A glass circle, like the wallet actions. The brand color
               // stays on the icon.
               child: SizedBox.square(
+                key: widget.circleKey,
                 dimension: 40,
                 child: LiquidGlass(
                   blurBackdrop: false,

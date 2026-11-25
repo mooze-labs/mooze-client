@@ -1774,6 +1774,43 @@
     }
   },
   "merchant_tutorial_skip": "Pular",
+  "guided_tour_skip": "Pular",
+  "guided_tour_progress": "{step} de {total}",
+  "@guided_tour_progress": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "guided_tour_show_again": "Ver como funciona",
+  "swap_tour_send_title": "Troque uma moeda por outra",
+  "swap_tour_send_body": "Escolha a moeda que você vai enviar e digite quanto. Quer usar tudo o que tem dessa moeda? Toque em MAX.",
+  "swap_tour_reverse_title": "Inverter",
+  "swap_tour_reverse_body": "Toque nesta seta para trocar de lugar: o que você envia vira o que você recebe.",
+  "swap_tour_receive_title": "Quanto você recebe",
+  "swap_tour_receive_body": "Aqui aparece quanto vai chegar na sua carteira. Esse valor muda um pouco, porque o preço das moedas muda toda hora.",
+  "swap_tour_fiat_title": "Digitar em {currency, select, brl{reais} usd{dólares} other{dinheiro}}",
+  "swap_tour_fiat_body": "Ligue este botão se for mais fácil digitar o valor em {currency, select, brl{reais} usd{dólares} other{dinheiro}}.",
+  "@swap_tour_fiat_title": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "@swap_tour_fiat_body": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "swap_tour_review_title": "Confira antes de trocar",
+  "swap_tour_review_body": "Toque em Swap para ver um resumo com o valor e as taxas. Nada sai da sua carteira antes de você confirmar.",
   "merchant_total_label": "Total da venda",
   "merchant_edit_action": "Editar",
   "merchant_clear_cart_confirm_title": "Limpar carrinho?",
