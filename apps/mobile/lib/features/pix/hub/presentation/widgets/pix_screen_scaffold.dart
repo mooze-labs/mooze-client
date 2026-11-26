@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
+import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
@@ -87,7 +88,9 @@ class PixScreenScaffold extends StatelessWidget {
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () => FocusScope.of(context).unfocus(),
-            child: SafeArea(
+            child: PlatformSafeArea(
+              iosTop: true,
+              androidTop: true,
               child: _ContentEntrance(
                 child: Column(
                   children: [

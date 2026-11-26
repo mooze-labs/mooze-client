@@ -15,6 +15,7 @@ import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
+import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -158,7 +159,9 @@ class _PixFeesScreenState extends State<PixFeesScreen>
       body: Stack(
         children: [
           const Positioned.fill(child: AppBackdrop()),
-          SafeArea(
+          PlatformSafeArea(
+            iosTop: true,
+            androidTop: true,
             child: FadeSlideIn(
               animation: _entranceAnimation,
               child: ListView(

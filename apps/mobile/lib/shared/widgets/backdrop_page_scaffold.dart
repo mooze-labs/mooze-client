@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
+import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
 
 /// Page shell of a secondary screen, such as a settings or a list screen.
 ///
@@ -49,8 +50,9 @@ class BackdropPageScaffold extends StatelessWidget {
       body: Stack(
         children: [
           const Positioned.fill(child: AppBackdrop()),
-          SafeArea(
-            bottom: bottomAction != null,
+          PlatformSafeArea(
+            iosTop: true,
+            androidTop: true,
             child: Column(
               children: [
                 Expanded(child: body),

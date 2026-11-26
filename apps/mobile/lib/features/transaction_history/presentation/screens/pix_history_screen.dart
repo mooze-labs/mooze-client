@@ -23,24 +23,22 @@ class PixHistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _PixHistoryScreenState extends ConsumerState<PixHistoryScreen> {
-  final ScrollController _scrollController = ScrollController();
   PixFiltersEntity _filters = PixFiltersEntity();
   List<AssetEntity> _allAssets = [];
 
   @override
   void initState() {
     super.initState();
-    _allAssets =
-        Asset.values
-            .where((asset) => asset != Asset.usdt)
-            .map(
-              (asset) => AssetEntity(
-                id: asset.id,
-                name: asset.name,
-                iconPath: asset.iconPath,
-              ),
-            )
-            .toList();
+    _allAssets = Asset.values
+        .where((asset) => asset != Asset.usdt)
+        .map(
+          (asset) => AssetEntity(
+            id: asset.id,
+            name: asset.name,
+            iconPath: asset.iconPath,
+          ),
+        )
+        .toList();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshData();
@@ -51,12 +49,6 @@ class _PixHistoryScreenState extends ConsumerState<PixHistoryScreen> {
     if (mounted) {
       await ref.read(pixHistoryNotifierProvider.notifier).refresh();
     }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
   }
 
   List<PixDeposit> _applyFilters(List<PixDeposit> deposits) {
@@ -113,25 +105,19 @@ class _PixHistoryScreenState extends ConsumerState<PixHistoryScreen> {
       body: RefreshIndicator(
         onRefresh: _refreshData,
         color: context.colors.primaryColor,
-        child: SingleChildScrollView(
+        // The list of the transaction history: a lazy sliver list that
+        // scrolls behind the floating capsule down to the bottom edge.
+        child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          controller: _scrollController,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight:
-                  MediaQuery.of(context).size.height -
-                  MediaQuery.of(context).padding.top -
-                  kToolbarHeight -
-                  32,
-            ),
-            child: Padding(
+          slivers: [
+            SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 BackdropPageScaffold.gutter,
                 8,
                 BackdropPageScaffold.gutter,
                 0,
               ),
-              child: Consumer(
+              sliver: Consumer(
                 builder: (context, ref, _) {
                   final pixHistoryState = ref.watch(pixHistoryNotifierProvider);
                   final isVisible = ref.watch(isVisibleProvider);
@@ -141,52 +127,52 @@ class _PixHistoryScreenState extends ConsumerState<PixHistoryScreen> {
                       final filteredDeposits = _applyFilters(deposits.items);
 
                       if (filteredDeposits.isEmpty) {
-                        return Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (_hasActiveFilters)
-                              ActiveFiltersBar(
-                                text: _getActiveFiltersDescription(context),
-                                clearLabel: 'Limpar',
-                                onClear: _clearFilters,
-                              ),
-                            const EmptyPixDepositList(),
-                            SizedBox(height: _listBottomSpace(context)),
-                          ],
+                        return SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              if (_hasActiveFilters)
+                                ActiveFiltersBar(
+                                  text: _getActiveFiltersDescription(context),
+                                  clearLabel: 'Limpar',
+                                  onClear: _clearFilters,
+                                ),
+                              const EmptyPixDepositList(),
+                              SizedBox(height: _listBottomSpace(context)),
+                            ],
+                          ),
                         );
                       }
 
-                      return Column(
-                        children: [
+                      // One panel per day under a date header.
+                      return SliverPixDepositHistoryList(
+                        deposits: filteredDeposits,
+                        isVisible: isVisible,
+                        leading: [
                           if (_hasActiveFilters)
                             ActiveFiltersBar(
                               text: _getActiveFiltersDescription(context),
                               clearLabel: 'Limpar',
                               onClear: _clearFilters,
                             ),
-                          // The layout of the transaction history: one
-                          // panel per day under a date header.
-                          PixDepositHistoryList(
-                            deposits: filteredDeposits,
-                            isVisible: isVisible,
-                          ),
-                          SizedBox(height: _listBottomSpace(context)),
                         ],
+                        trailing: [SizedBox(height: _listBottomSpace(context))],
                       );
                     },
-                    error: (err, stackTrace) {
-                      return ErrorPixDepositList(
+                    error: (err, stackTrace) => SliverToBoxAdapter(
+                      child: ErrorPixDepositList(
                         onRetry: () {
                           _refreshData();
                         },
-                      );
-                    },
-                    loading: () => const LoadingPixDepositList(),
+                      ),
+                    ),
+                    loading: () => const SliverToBoxAdapter(
+                      child: LoadingPixDepositList(),
+                    ),
                   );
                 },
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

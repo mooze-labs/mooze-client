@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transacti
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
+import 'package:mooze_mobile/shared/widgets/glass/sliver_glass_panel_list.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 class PixDepositList extends ConsumerWidget {
@@ -114,6 +115,115 @@ class PixDepositHistoryList extends StatelessWidget {
     }
     return groups;
   }
+}
+
+/// The Pix deposits as [PixDepositHistoryList] lays them out, as a sliver.
+///
+/// It is the list of the transaction history: it builds only the rows on
+/// screen and paints the glass panel of each day behind its rows, so the
+/// rows scroll behind the floating capsule down to the bottom edge.
+/// [leading] and [trailing] are items above and below the rows, in the
+/// same lazy list.
+class SliverPixDepositHistoryList extends StatelessWidget {
+  const SliverPixDepositHistoryList({
+    super.key,
+    required this.deposits,
+    required this.isVisible,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  final List<PixDeposit> deposits;
+
+  /// True when the balance is hidden.
+  final bool isVisible;
+
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = TransactionDates(context, AppLocalizations.of(context));
+    final items = _items(deposits);
+    final lead = leading.length;
+    return SliverGlassPanelList(
+      itemCount: lead + items.length + trailing.length,
+      panelOf: (index) {
+        final i = index - lead;
+        if (i < 0 || i >= items.length) return null;
+        return switch (items[i]) {
+          _PixRowItem(:final panel) => (
+            first: panel.first + lead,
+            last: panel.last + lead,
+          ),
+          _PixDayItem() => null,
+        };
+      },
+      itemBuilder: (context, index) {
+        final i = index - lead;
+        if (i < 0) return leading[index];
+        if (i >= items.length) return trailing[i - items.length];
+        return switch (items[i]) {
+          _PixDayItem(:final date, :final isFirst) => TransactionDateHeader(
+            label: dates.day(date),
+            isFirst: isFirst,
+          ),
+          _PixRowItem(:final deposit, :final panel) => Column(
+            key: ValueKey(deposit.depositId),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (i > panel.first)
+                const PanelDivider(indent: HomeTransactionItem.textInset),
+              PixDepositListItem(
+                deposit: deposit,
+                isVisible: isVisible,
+                time: dates.time(deposit.createdAt),
+              ),
+            ],
+          ),
+        };
+      },
+    );
+  }
+
+  /// The header of each day, then the rows of that day on one panel.
+  static List<_PixHistoryItem> _items(List<PixDeposit> deposits) {
+    final items = <_PixHistoryItem>[];
+    for (final group in PixDepositHistoryList._groupByDay(deposits)) {
+      items.add(_PixDayItem(group.first.createdAt, isFirst: items.isEmpty));
+      final panel = (
+        first: items.length,
+        last: items.length + group.length - 1,
+      );
+      for (final deposit in group) {
+        items.add(_PixRowItem(deposit, panel));
+      }
+    }
+    return items;
+  }
+}
+
+/// An item of [SliverPixDepositHistoryList]: the header of a day, or a row.
+sealed class _PixHistoryItem {
+  const _PixHistoryItem();
+}
+
+final class _PixDayItem extends _PixHistoryItem {
+  const _PixDayItem(this.date, {required this.isFirst});
+
+  final DateTime date;
+
+  /// The first header needs no space above it.
+  final bool isFirst;
+}
+
+final class _PixRowItem extends _PixHistoryItem {
+  const _PixRowItem(this.deposit, this.panel);
+
+  final PixDeposit deposit;
+
+  /// The items of the panel of the row.
+  final GlassPanelSpan panel;
 }
 
 /// One Pix deposit as a row of the transaction history.
