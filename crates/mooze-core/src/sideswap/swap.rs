@@ -259,7 +259,9 @@ pub struct SwapService<C: WsConnector, S: SwapSigner> {
     markets: Vec<SideswapMarket>,
     gate: QuoteGate,
     active: Option<QuoteIntent>,
-    /// Success quotes of the active intent, newest last.
+    /// Success quotes of the last intent, newest last. They outlive the
+    /// subscription: the hosts stop it when the user confirms, then execute
+    /// the quote on screen. A new intent or an execution forgets them.
     accepted: VecDeque<AcceptedQuote>,
 }
 
@@ -327,6 +329,8 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         now_ms: u64,
     ) -> Result<StartQuoteOutcome> {
         self.stop_quote().await;
+        // The quotes of the last intent are not what the user asks for now.
+        self.accepted.clear();
 
         let params = match self.normalize(send_asset, receive_asset) {
             Some(p) => p,
@@ -445,9 +449,12 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
     }
 
     /// Stops the quote subscription. Best-effort: errors are ignored.
+    ///
+    /// The quotes already received stay acceptable, each within its time to
+    /// live: the mobile app stops the stream when the user confirms, before
+    /// it executes the quote on screen.
     pub async fn stop_quote(&mut self) {
         self.gate.reset();
-        self.accepted.clear();
         let had_active = self.active.take().is_some();
         if had_active || self.client.is_connected() {
             let _ = self.client.stop_quotes().await;
@@ -482,6 +489,8 @@ impl<C: WsConnector, S: SwapSigner> SwapService<C, S> {
         let quote = self.accepted_quote(quote_id).cloned().ok_or(reject(SwapRejectReason::UnknownQuote))?;
         quote.check_binding(quote_id, self.clock.now_ms()).map_err(reject)?;
         self.stop_quote().await;
+        // A quote is executed once.
+        self.accepted.clear();
         let pset = self.get_quote_pset(quote_id).await?;
         let signed = self.signer.sign_swap_pset_authorized(&pset, &quote, authorize).await?;
         authorize()?;

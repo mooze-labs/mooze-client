@@ -568,6 +568,40 @@ pub(crate) mod tests {
             assert_eq!(signed.inputs()[0].partial_sigs.len(), 1);
         }
 
+        // The mobile app stops the quote stream when the user confirms, then
+        // executes the quote on screen: it is still the accepted quote, and
+        // it is executed once.
+        #[test]
+        fn a_quote_confirmed_after_its_stream_stopped_is_signed_once() {
+            let s = sale();
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+            block_on(run.svc.stop_quote());
+
+            let txid = block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap();
+
+            assert_eq!(txid, FAKE_SWAP_TXID);
+            assert_eq!(run.fake.taker_sign_psets().len(), 1);
+            let again = block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+            assert_eq!(again, Error::SwapPsetRejected { reason: SwapRejectReason::UnknownQuote });
+            assert_eq!(run.fake.taker_sign_psets().len(), 1);
+        }
+
+        #[test]
+        fn a_new_quote_forgets_the_quotes_of_the_last_one() {
+            let s = sale();
+            let lbtc = s.lbtc.to_string();
+            let pset = honest(&s);
+            let mut run = quoted(s, &pset);
+            block_on(run.svc.stop_quote());
+            block_on(run.svc.start_quote(&lbtc, &usdt().to_string(), 20_000, 1_000)).unwrap();
+
+            let err = block_on(run.svc.execute_swap_authorized(run.quote_id, &|| Ok(()))).unwrap_err();
+
+            assert_eq!(err, Error::SwapPsetRejected { reason: SwapRejectReason::UnknownQuote });
+            assert!(!run.fake.calls().iter().any(|c| c == "market.get_quote"));
+        }
+
         #[test]
         fn a_submitted_swap_is_journaled_with_its_quote_txid_and_coins() {
             let s = sale();
