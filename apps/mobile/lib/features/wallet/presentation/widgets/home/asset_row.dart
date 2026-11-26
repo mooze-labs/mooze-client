@@ -140,6 +140,9 @@ class AssetRow extends ConsumerWidget {
     final Widget trailing;
     if (cachedPriceHistory == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        // A list, or the pages of the tabs, may drop the row in the layout
+        // of this frame.
+        if (!context.mounted) return;
         ref
             .read(assetPriceHistoryCacheProvider.notifier)
             .fetchAssetPriceHistory(asset);

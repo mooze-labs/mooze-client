@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,6 +155,67 @@ void main() {
     expect(find.text('N/A'), findsOneWidget);
     expect(find.byType(UnavailableChangeChip), findsNothing);
     expect(find.textContaining('R\$'), findsNothing);
+  });
+
+  // A row without its history asks for it after the frame. A list, or the
+  // pages of the tabs, can drop the row in the layout of that same frame;
+  // the request then never comes, and nothing fails.
+  testWidgets('a row dropped in the frame it was built in asks for nothing', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        priceQuotesProvider.overrideWith(
+          (ref) => _FakeQuotes(const {Asset.btc: 500000}),
+        ),
+        currencyControllerProvider.overrideWith((ref) => _FakeCurrency()),
+        // The history never comes: the row keeps asking for it.
+        assetPriceHistoryProvider.overrideWith((ref, asset) {
+          historyRequests++;
+          return Completer<Either<String, List<double>>>().future;
+        }),
+        priceHistoryFetcherProvider.overrideWithValue(
+          (params) async => const Left('offline'),
+        ),
+        isOnlineProvider.overrideWith((ref) => false),
+      ],
+    );
+    addTearDown(container.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final rebuild = ValueNotifier(0);
+    addTearDown(rebuild.dispose);
+    const asset = Asset.btc;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: wrapForTest(
+          Scaffold(
+            body: ListView(
+              controller: scroll,
+              children: [
+                ValueListenableBuilder<int>(
+                  valueListenable: rebuild,
+                  builder: (_, _, _) => AssetRow(asset: asset),
+                ),
+                const SizedBox(height: 5000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final asked = historyRequests;
+
+    // In one frame: the row builds again, and the list scrolls far enough
+    // to drop it.
+    rebuild.value++;
+    scroll.jumpTo(3000);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(historyRequests, asked);
   });
 
   testWidgets('back online, the row loads its history again', (tester) async {
