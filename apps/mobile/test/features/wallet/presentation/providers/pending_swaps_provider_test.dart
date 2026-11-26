@@ -667,6 +667,8 @@ void main() {
         breezTxId: 'aa' * 32,
         errorMessage: null,
         pegOrderId: 'order-1',
+        payoutTxId: 'bb' * 32,
+        completedAt: DateTime.fromMillisecondsSinceEpoch(1717000600000),
       );
 
       final round = PendingSwap.fromJson(original.toJson())!;
@@ -683,6 +685,28 @@ void main() {
       expect(round.breezTxId, original.breezTxId);
       expect(round.errorMessage, original.errorMessage);
       expect(round.pegOrderId, original.pegOrderId);
+      expect(round.payoutTxId, original.payoutTxId);
+      expect(round.completedAt, original.completedAt);
+    });
+
+    test('a row saved before the payout fields reads without them', () {
+      final json = PendingSwap(
+        localId: 'old',
+        fromAsset: Asset.btc,
+        toAsset: Asset.lbtc,
+        sentAmount: BigInt.from(28000),
+        estimatedReceivedAmount: BigInt.from(27400),
+        destination: null,
+        phase: PendingSwapPhase.broadcasted,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(1717000000000),
+      ).toJson()
+        ..remove('payoutTxId')
+        ..remove('completedAt');
+
+      final round = PendingSwap.fromJson(json)!;
+
+      expect(round.payoutTxId, isNull);
+      expect(round.completedAt, isNull);
     });
   });
 
@@ -1044,6 +1068,9 @@ void main() {
       PendingSwapPhase phase = PendingSwapPhase.broadcasted,
       Duration age = const Duration(minutes: 5),
       String? error,
+      String? destination,
+      String? payout,
+      Duration? completedAgo,
     }) =>
         PendingSwap(
           localId: id,
@@ -1051,15 +1078,23 @@ void main() {
           toAsset: Asset.lbtc,
           sentAmount: BigInt.from(30000),
           estimatedReceivedAmount: BigInt.from(29000),
-          destination: null,
+          destination: destination,
           phase: phase,
           createdAt: DateTime.now().subtract(age),
           breezTxId: orderId == null ? null : 'funding-$orderId',
           errorMessage: error,
           pegOrderId: orderId,
+          payoutTxId: payout,
+          completedAt:
+              completedAgo == null ? null : DateTime.now().subtract(completedAgo),
         );
 
-    StoredPeg order(String orderId, StoredPegStatus status, {String? error}) =>
+    StoredPeg order(
+      String orderId,
+      StoredPegStatus status, {
+      String? error,
+      String? payout,
+    }) =>
         StoredPeg(
           orderId: orderId,
           direction: PegDirection.pegIn,
@@ -1067,11 +1102,105 @@ void main() {
           createdAt: DateTime.now(),
           status: status,
           fundingTxId: 'funding-$orderId',
+          payoutTxId: payout,
           errorMessage: error,
         );
 
     Map<String, PendingSwap> rows() =>
         {for (final s in container.read(pendingSwapsProvider)) s.localId: s};
+
+    Transaction funding(String orderId) => _tx(
+          id: 'funding-$orderId',
+          amount: 30000,
+          blockchain: Blockchain.bitcoin,
+          asset: Asset.btc,
+          type: TransactionType.send,
+        );
+
+    // SideSwap completes the order as it sends the payout; the wallet shows
+    // the payout a sync later. Meanwhile the row stays, so the funding never
+    // shows alone as a plain BTC send.
+    test('a completed peg stays until its payout shows in the wallet history',
+        () {
+      notifier.state = [row('peg', orderId: 'o1')];
+
+      notifier.settlePegs([
+        order('o1', StoredPegStatus.completed, payout: 'payout-o1'),
+      ]);
+      notifier.reconcileWith([funding('o1')]);
+
+      expect(rows().keys, ['peg']);
+      expect(rows()['peg']!.payoutTxId, 'payout-o1');
+      expect(rows()['peg']!.completedAt, isNotNull);
+
+      // Settled again: nothing changes.
+      notifier.settlePegs([
+        order('o1', StoredPegStatus.completed, payout: 'payout-o1'),
+      ]);
+      expect(rows().keys, ['peg']);
+
+      // The payout, dated before the row: the txid is proof by itself.
+      notifier.reconcileWith([
+        funding('o1'),
+        _tx(
+          id: 'payout-o1',
+          amount: 20000,
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.receive,
+          createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+        ),
+      ]);
+      expect(rows(), isEmpty);
+    });
+
+    test('a completed peg leaves once the swap row names its payout', () {
+      notifier.state = [row('peg', orderId: 'o1', payout: 'payout-o1')];
+
+      notifier.reconcileWith([
+        _unifiedSwap(
+          id: 'funding-o1_payout-o1_swap',
+          sentAmount: 1,
+          fromAsset: Asset.btc,
+          toAsset: Asset.lbtc,
+          createdAt: DateTime.now().subtract(const Duration(days: 1)),
+          sendTxId: 'funding-o1',
+          receiveTxId: 'payout-o1',
+        ),
+      ]);
+
+      expect(rows(), isEmpty);
+    });
+
+    test('a peg paid outside the wallet leaves when it completes', () {
+      notifier.state = [
+        row('external', orderId: 'o1', destination: 'bc1qexternal'),
+      ];
+
+      notifier.settlePegs([
+        order('o1', StoredPegStatus.completed, payout: 'payout-o1'),
+      ]);
+
+      expect(rows(), isEmpty);
+    });
+
+    test('a payout the wallet history never shows lets the row go after '
+        '30 minutes', () {
+      notifier.state = [
+        row('recent',
+            orderId: 'o1',
+            payout: 'payout-o1',
+            completedAgo: const Duration(minutes: 29)),
+        row('overdue',
+            orderId: 'o2',
+            payout: 'payout-o2',
+            completedAgo: const Duration(minutes: 31)),
+      ];
+
+      notifier.reconcileWith(const []);
+
+      expect(rows().keys, ['recent']);
+    });
 
     test('outlives six hours at a restart, and so does a row that needs '
         'attention', () async {

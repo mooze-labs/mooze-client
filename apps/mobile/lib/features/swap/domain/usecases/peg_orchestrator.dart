@@ -62,6 +62,7 @@ class StoredPeg {
     required this.createdAt,
     required this.status,
     this.fundingTxId,
+    this.payoutTxId,
     this.errorMessage,
   });
 
@@ -71,6 +72,9 @@ class StoredPeg {
   final DateTime createdAt;
   final StoredPegStatus status;
   final String? fundingTxId;
+
+  /// The SideSwap payout, once the order completed.
+  final String? payoutTxId;
   final String? errorMessage;
 }
 

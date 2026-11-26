@@ -9,6 +9,7 @@ import 'package:mooze_mobile/features/transaction_history/presentation/utils/tra
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -124,6 +125,7 @@ void main() {
     WidgetTester tester,
     Transaction tx, {
     Locale locale = const Locale('pt'),
+    Stream<List<Transaction>>? history,
   }) async {
     final wallet = await FakeWallet.connect();
     final app = await pumpApp(
@@ -139,11 +141,124 @@ void main() {
           Asset.depix: 1,
         }),
         currencySymbolProvider.overrideWithValue(r'R$'),
+        if (history != null)
+          v2LegacyTransactionsProvider.overrideWith((ref) => history),
       ],
     );
     await app.settle(tester);
     return app;
   }
+
+  // The screen follows the wallet history while it is open: a peg that
+  // completes, or a send that turns out to be the funding of a peg, shows
+  // without leaving the screen.
+  //
+  // With reduced motion: the status card resizes at once. Its resize
+  // animation squeezes the hero for its length (the page shell sizes itself
+  // by the final height of the card), which these tests are not about.
+  group('the transaction as the history has it now', () {
+    setUp(() {
+      final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    });
+
+    Transaction pegIn(TransactionStatus status) => _tx(
+      type: TransactionType.swap,
+      status: status,
+      blockchain: Blockchain.liquid,
+      asset: Asset.lbtc,
+      amount: 29000,
+      from: Asset.btc,
+      to: Asset.lbtc,
+      sent: 30000,
+      received: 29000,
+      sendTxId: _sendId,
+      receiveTxId: _receiveId,
+      sendBlockchain: Blockchain.bitcoin,
+      receiveBlockchain: Blockchain.liquid,
+    );
+
+    testWidgets('a swap that completes shows completed', (tester) async {
+      final history = StreamController<List<Transaction>>();
+      addTearDown(history.close);
+      final app = await open(
+        tester,
+        pegIn(TransactionStatus.pending),
+        history: history.stream,
+      );
+      expect(find.text('Troca em andamento'), findsOneWidget);
+
+      history.add([pegIn(TransactionStatus.confirmed)]);
+      await app.settle(tester);
+
+      expect(find.text('Troca concluída'), findsOneWidget);
+      expect(find.text('Troca em andamento'), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('a send joined into a swap shows the swap', (tester) async {
+      final history = StreamController<List<Transaction>>();
+      addTearDown(history.close);
+      final app = await open(tester, _tx(), history: history.stream);
+      expect(find.text('Troca concluída'), findsNothing);
+
+      // The swap row takes the id of neither leg.
+      final swap = pegIn(TransactionStatus.confirmed);
+      history.add([
+        Transaction(
+          id: '${_sendId}_${_receiveId}_swap',
+          amount: swap.amount,
+          blockchain: swap.blockchain,
+          asset: swap.asset,
+          type: swap.type,
+          status: swap.status,
+          createdAt: swap.createdAt,
+          fromAsset: swap.fromAsset,
+          toAsset: swap.toAsset,
+          sentAmount: swap.sentAmount,
+          receivedAmount: swap.receivedAmount,
+          sendTxId: swap.sendTxId,
+          receiveTxId: swap.receiveTxId,
+          sendBlockchain: swap.sendBlockchain,
+          receiveBlockchain: swap.receiveBlockchain,
+        ),
+      ]);
+      await app.settle(tester);
+
+      expect(find.text('Troca concluída'), findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('a transaction the history no longer has stays as it was', (
+      tester,
+    ) async {
+      final history = StreamController<List<Transaction>>();
+      addTearDown(history.close);
+      final app = await open(
+        tester,
+        pegIn(TransactionStatus.pending),
+        history: history.stream,
+      );
+
+      history.add([
+        Transaction(
+          id: '3333333333333333333333333333333333333333333333333333333333333333',
+          amount: BigInt.from(1000),
+          blockchain: Blockchain.liquid,
+          asset: Asset.lbtc,
+          type: TransactionType.receive,
+          status: TransactionStatus.confirmed,
+          createdAt: DateTime(2026, 11, 24, 11),
+        ),
+      ]);
+      await app.settle(tester);
+
+      expect(find.text('Troca em andamento'), findsOneWidget);
+      await app.close(tester);
+    });
+  });
 
   group('the fiat value', () {
     testWidgets('reads as the current value in the hero', (tester) async {

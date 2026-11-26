@@ -77,6 +77,7 @@ class PegExecutionNotifier extends Notifier<bool> {
         toAsset: terms.toAsset,
         sentAmount: terms.amountSat,
         estimatedReceivedAmount: terms.estimatedReceiveSat,
+        destination: terms.externalPayoutAddress,
       );
       pendingSwaps.markBroadcasting(localId);
       final result = await _execute(orchestrator, terms);

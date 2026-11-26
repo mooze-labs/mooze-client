@@ -68,6 +68,9 @@ class PendingSwap {
   final Asset toAsset;
   final BigInt sentAmount;
   final BigInt estimatedReceivedAmount;
+
+  /// For a peg, the payout address the user named outside the wallet; null
+  /// when the payout comes to the wallet.
   final String? destination;
   final PendingSwapPhase phase;
   final DateTime createdAt;
@@ -83,6 +86,12 @@ class PendingSwap {
   /// The SideSwap peg order, once known.
   final String? pegOrderId;
 
+  /// The payout of a completed peg that the wallet history does not show
+  /// yet, and when the app saw the order complete. The row stays until the
+  /// payout shows, so the funding never stands alone as a plain send.
+  final String? payoutTxId;
+  final DateTime? completedAt;
+
   const PendingSwap({
     required this.localId,
     required this.fromAsset,
@@ -97,6 +106,8 @@ class PendingSwap {
     this.errorMessage,
     this.swapAddress,
     this.pegOrderId,
+    this.payoutTxId,
+    this.completedAt,
   });
 
   bool get isPegOut => fromAsset == Asset.lbtc && toAsset == Asset.btc;
@@ -109,6 +120,8 @@ class PendingSwap {
     String? errorMessage,
     String? swapAddress,
     String? pegOrderId,
+    String? payoutTxId,
+    DateTime? completedAt,
   }) {
     return PendingSwap(
       localId: localId,
@@ -124,6 +137,8 @@ class PendingSwap {
       errorMessage: errorMessage ?? this.errorMessage,
       swapAddress: swapAddress ?? this.swapAddress,
       pegOrderId: pegOrderId ?? this.pegOrderId,
+      payoutTxId: payoutTxId ?? this.payoutTxId,
+      completedAt: completedAt ?? this.completedAt,
     );
   }
 
@@ -148,6 +163,8 @@ class PendingSwap {
         'errorMessage': errorMessage,
         'swapAddress': swapAddress,
         'pegOrderId': pegOrderId,
+        'payoutTxId': payoutTxId,
+        'completedAt': completedAt?.millisecondsSinceEpoch,
       };
 
   /// The stored swap, or `null` when one of its assets is not one Mooze
@@ -172,6 +189,11 @@ class PendingSwap {
       errorMessage: json['errorMessage'] as String?,
       swapAddress: json['swapAddress'] as String?,
       pegOrderId: json['pegOrderId'] as String?,
+      payoutTxId: json['payoutTxId'] as String?,
+      completedAt: switch (json['completedAt']) {
+        final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+        _ => null,
+      },
     );
   }
 }
@@ -197,6 +219,10 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
   // load (so a stale row from days ago doesn't haunt the home list)
   // and on every `reconcileWith` pass.
   static const _maxAge = Duration(hours: 6);
+
+  /// How long the row of a completed peg waits for its payout to show in
+  /// the wallet history. Past it, the row leaves as the order did.
+  static const _payoutGrace = Duration(minutes: 30);
 
   /// Phases a swap is in only while its funding call runs.
   static const _interrupted = {
@@ -435,10 +461,13 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
   /// Settles the rows of funded pegs against the orders the core stored.
   ///
   /// Such a row outlives [_maxAge] while its order is pending: the core
-  /// follows it until SideSwap ends it. A completed order takes the row
-  /// out. One SideSwap ended without paying out turns it into a row that
-  /// needs the user's attention, with the reason of a failed order. A row
-  /// whose order the core does not have ages out as before.
+  /// follows it until SideSwap ends it. A completed order whose payout
+  /// comes to the wallet keeps the row until the payout shows in the wallet
+  /// history ([reconcileWith]), for at most [_payoutGrace]; one paid outside
+  /// the wallet, or without a payout, takes the row out. One SideSwap ended
+  /// without paying out turns it into a row that needs the user's
+  /// attention, with the reason of a failed order. A row whose order the
+  /// core does not have ages out as before.
   void settlePegs(List<StoredPeg> stored) {
     final now = DateTime.now();
     final next = <PendingSwap>[];
@@ -460,7 +489,16 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
             changed = true;
           }
         case StoredPegStatus.completed:
-          changed = true;
+          final payout = order!.payoutTxId;
+          if (payout == null || row.destination != null) {
+            // Nothing of it will show in the wallet history.
+            changed = true;
+          } else if (row.payoutTxId == null) {
+            next.add(row.copyWith(payoutTxId: payout, completedAt: now));
+            changed = true;
+          } else {
+            next.add(row);
+          }
         case StoredPegStatus.insufficientAmount:
           next.add(row.copyWith(phase: PendingSwapPhase.needsAttention));
           changed = true;
@@ -545,6 +583,11 @@ class PendingSwapsNotifier extends Notifier<List<PendingSwap>> {
         survivors.add(pending);
         continue;
       }
+      final completedAt = pending.completedAt;
+      if (completedAt != null && now.difference(completedAt) > _payoutGrace) {
+        // The wallet history never showed the payout.
+        continue;
+      }
       if (_isReconciled(pending, persisted)) {
         continue;
       }
@@ -617,6 +660,16 @@ bool _isReconciled(PendingSwap pending, List<Transaction> persisted) {
   // receive from a previous test swap with a similar amount falsely
   // retires the brand-new optimistic the instant the home list
   // renders (which is the bug the user just hit).
+  //
+  // The payout of a completed peg is proof by itself, whatever the date
+  // the history gives it.
+  final payout = pending.payoutTxId;
+  if (payout != null &&
+      persisted.any(
+        (t) => t.id == payout || t.sendTxId == payout || t.receiveTxId == payout,
+      )) {
+    return true;
+  }
   final destBlockchain =
       pending.isPegIn ? Blockchain.liquid : Blockchain.bitcoin;
   final destAsset = pending.toAsset;

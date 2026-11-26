@@ -129,6 +129,7 @@ StoredPeg storedPegFromDto(PegRecordDto dto) => StoredPeg(
         _ => StoredPegStatus.pending,
       },
       fundingTxId: dto.fundingTxId,
+      payoutTxId: dto.payoutTxId,
       errorMessage: dto.errorMessage,
     );
 

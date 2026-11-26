@@ -15,6 +15,7 @@ import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/domain/entities/fee_bump.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/fee_bump/speed_up_transaction_screen.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
@@ -26,6 +27,7 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/d
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/info_banner.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/utils/current_transaction.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_fee_x.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
@@ -61,16 +63,26 @@ class _TransactionDetailScreenState
     Blockchain.liquid: 2,
   };
 
+  /// The transaction as the wallet history has it now. The screen follows
+  /// it: a new status, or a send that turns out to be the leg of a swap,
+  /// shows without leaving the screen.
+  late Transaction _tx = widget.transaction;
+
   @override
   Widget build(BuildContext context) {
-    final tx = widget.transaction;
+    final history = ref.watch(
+      v2LegacyTransactionsProvider.select((state) => state.valueOrNull),
+    );
+    if (history != null) _tx = currentVersionOf(_tx, history) ?? _tx;
+    final tx = _tx;
     final isSendOrReceive =
         tx.type == TransactionType.send || tx.type == TransactionType.receive;
     final details = isSendOrReceive ? _sendReceiveDetails() : _swapDetails();
 
     return TxDetailScaffold(
       title: AppLocalizations.of(context).tx_detail_title,
-      entranceKey: 'tx-detail-${tx.id}',
+      // The entrance plays once, as the screen opens.
+      entranceKey: 'tx-detail-${widget.transaction.id}',
       hero: _buildHero(),
       sections: [
         _buildStatus(),
@@ -99,13 +111,13 @@ class _TransactionDetailScreenState
   // ─────────────────────────────────────────────────────────────────────
 
   bool get _isRefundableOrFailed =>
-      widget.transaction.status == TransactionStatus.refundable ||
-      widget.transaction.status == TransactionStatus.failed;
+      _tx.status == TransactionStatus.refundable ||
+      _tx.status == TransactionStatus.failed;
 
   /// Swaps and refunds with both sides known show the two coins and the
   /// conversion strip; every other transaction shows one coin.
   bool get _usesSwapHero {
-    final type = widget.transaction.type;
+    final type = _tx.type;
     final isSwap =
         type == TransactionType.swap || type == TransactionType.submarine;
     return (_isRefundableOrFailed || isSwap) && _hasSwapDetails();
@@ -113,7 +125,7 @@ class _TransactionDetailScreenState
 
   Widget _buildHero() {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     final currencySymbol = ref.watch(currencySymbolProvider);
     // Neither moved money.
     final failed =
@@ -193,7 +205,7 @@ class _TransactionDetailScreenState
 
   Widget _buildStatus() {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     final isSwapLike =
         _usesSwapHero ||
         tx.type == TransactionType.swap ||
@@ -225,7 +237,7 @@ class _TransactionDetailScreenState
   /// the count is unknown, as on a swap joined from two transactions, and
   /// for a transaction that will not reach a block, such as a replaced one.
   String? _confirmationsLine(AppLocalizations t) {
-    final tx = widget.transaction;
+    final tx = _tx;
     final count = tx.confirmations;
     final settled = _settledConfirmations[tx.blockchain];
     if (count == null ||
@@ -242,7 +254,7 @@ class _TransactionDetailScreenState
   /// Three steps: the start, the network or conversion step, and the end.
   /// The middle step carries a failure or a refund.
   List<TxStep> _statusSteps(AppLocalizations t, bool isSwapLike) {
-    final tx = widget.transaction;
+    final tx = _tx;
     final first = isSwapLike
         ? t.tx_detail_sent
         : tx.type == TransactionType.receive
@@ -282,7 +294,7 @@ class _TransactionDetailScreenState
   /// Both sides of the swap and, for a finished swap, the rate it got.
   Widget _buildConversion() {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     final settled = !_isRefundableOrFailed;
     return ConversionStrip(
       from: ConversionLeg(
@@ -305,7 +317,7 @@ class _TransactionDetailScreenState
   /// sent asset. Null when the rate means nothing, such as a peg of one
   /// asset to itself.
   String? _rateLine() {
-    final tx = widget.transaction;
+    final tx = _tx;
     final sent = tx.sentAmount!;
     final received = tx.receivedAmount!;
     if (sent <= BigInt.zero ||
@@ -332,7 +344,7 @@ class _TransactionDetailScreenState
 
   _Details _sendReceiveDetails() {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     final banners = <Widget>[];
     final ids = <Widget>[];
 
@@ -374,7 +386,7 @@ class _TransactionDetailScreenState
 
   _Details _swapDetails() {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     final isSwap = tx.type == TransactionType.swap;
     final isSubmarineSwap = tx.type == TransactionType.submarine;
     final confirmed = tx.status == TransactionStatus.confirmed;
@@ -443,7 +455,7 @@ class _TransactionDetailScreenState
     List<Widget> banners,
     AppLocalizations t,
   ) {
-    final tx = widget.transaction;
+    final tx = _tx;
     if (tx.blockchain != Blockchain.lightning) return;
     if (tx.destination != null) {
       ids.add(
@@ -476,7 +488,7 @@ class _TransactionDetailScreenState
   );
 
   MetaCell? _feeCell(AppLocalizations t) {
-    final feeSat = widget.transaction.totalFeeSat;
+    final feeSat = _tx.totalFeeSat;
     if (feeSat == null) return null;
     return MetaCell(t.tx_detail_fee, _formatFeeSats(feeSat));
   }
@@ -489,7 +501,7 @@ class _TransactionDetailScreenState
 
   List<Widget> _buildSendReceiveActions(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
     return [
       ?_buildSpeedUpAction(t),
       InCardActionButton(
@@ -514,7 +526,7 @@ class _TransactionDetailScreenState
   /// signals replaceability: the core quotes a bump only for those. Off
   /// while a send or a bump of the wallet has an unknown outcome.
   Widget? _buildSpeedUpAction(AppLocalizations t) {
-    final tx = widget.transaction;
+    final tx = _tx;
     if (!mayBumpFee(tx)) return null;
     final FeeBumpQuote? quote = ref
         .watch(feeBumpQuoteProvider(tx.id))
@@ -546,10 +558,10 @@ class _TransactionDetailScreenState
   }
 
   bool _hasSwapDetails() {
-    return widget.transaction.fromAsset != null &&
-        widget.transaction.toAsset != null &&
-        widget.transaction.sentAmount != null &&
-        widget.transaction.receivedAmount != null;
+    return _tx.fromAsset != null &&
+        _tx.toAsset != null &&
+        _tx.sentAmount != null &&
+        _tx.receivedAmount != null;
   }
 
   /// What [amount] of [asset] is worth at today's price, labelled as the
@@ -571,8 +583,8 @@ class _TransactionDetailScreenState
 
   Widget _buildSubmarineSwapExplanation() {
     final t = AppLocalizations.of(context);
-    final fromAsset = widget.transaction.fromAsset;
-    final toAsset = widget.transaction.toAsset;
+    final fromAsset = _tx.fromAsset;
+    final toAsset = _tx.toAsset;
 
     String explanation;
     if (fromAsset != null && toAsset != null) {
@@ -617,7 +629,7 @@ class _TransactionDetailScreenState
   /// send/receive.
   List<Widget> _buildSwapActions(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final tx = widget.transaction;
+    final tx = _tx;
 
     if (_isCrossChainSwap()) {
       final sendEnabled = _isExplorerEnabledFor(
@@ -714,7 +726,7 @@ class _TransactionDetailScreenState
   }
 
   Blockchain _effectiveExplorerBlockchain() {
-    final tx = widget.transaction;
+    final tx = _tx;
     if (tx.type == TransactionType.submarine) {
       return Blockchain.liquid;
     }
@@ -738,7 +750,7 @@ class _TransactionDetailScreenState
 
   String? _resolveExplorerUrl({String? txId, Blockchain? blockchain}) {
     if (blockchain != null && txId == null) return null;
-    final useTxId = txId ?? widget.transaction.id;
+    final useTxId = txId ?? _tx.id;
     if (useTxId.isEmpty) return null;
     final useBlockchain = blockchain ?? _effectiveExplorerBlockchain();
     return useBlockchain.explorerUrl(useTxId);
@@ -786,13 +798,12 @@ class _TransactionDetailScreenState
   }
 
   Future<void> _openValidationUrl() async {
-    if (widget.transaction.destination == null ||
-        widget.transaction.preimage == null) {
+    if (_tx.destination == null || _tx.preimage == null) {
       return;
     }
 
     final validationUrl =
-        'https://validate-payment.com/?invoice=${widget.transaction.destination!}&preimage=${widget.transaction.preimage!}';
+        'https://validate-payment.com/?invoice=${_tx.destination!}&preimage=${_tx.preimage!}';
 
     final Uri url = Uri.parse(validationUrl);
 
@@ -818,7 +829,7 @@ class _TransactionDetailScreenState
   }
 
   bool _isCrossChainSwap() {
-    final tx = widget.transaction;
+    final tx = _tx;
     if (tx.sendBlockchain == null || tx.receiveBlockchain == null) return false;
     if (tx.sendBlockchain == tx.receiveBlockchain) return false;
     return tx.sendTxId != null || tx.receiveTxId != null;
@@ -826,7 +837,7 @@ class _TransactionDetailScreenState
 
   /// Refunded-peg attempt as produced by `swap_unifier.dart`:
   bool _isRefundedSwap() {
-    final tx = widget.transaction;
+    final tx = _tx;
     if (tx.type != TransactionType.swap) return false;
     if (tx.fromAsset == null || tx.fromAsset != tx.toAsset) return false;
     if (tx.fromAsset != Asset.btc) return false;
@@ -843,21 +854,17 @@ class _TransactionDetailScreenState
   List<Widget> _buildCrossChainSwapIds() {
     final t = AppLocalizations.of(context);
 
-    final sendTxId = widget.transaction.sendTxId;
-    final receiveTxId = widget.transaction.receiveTxId;
+    final sendTxId = _tx.sendTxId;
+    final receiveTxId = _tx.receiveTxId;
     return [
       DetailRow(
-        label: t.tx_detail_send_id_label(
-          widget.transaction.sendBlockchain!.shortName,
-        ),
+        label: t.tx_detail_send_id_label(_tx.sendBlockchain!.shortName),
         value: sendTxId == null ? '—' : truncateHashId(sendTxId),
         copyable: sendTxId != null,
         copyValue: sendTxId ?? '',
       ),
       DetailRow(
-        label: t.tx_detail_receive_id_label(
-          widget.transaction.receiveBlockchain!.shortName,
-        ),
+        label: t.tx_detail_receive_id_label(_tx.receiveBlockchain!.shortName),
         value: receiveTxId == null ? '—' : truncateHashId(receiveTxId),
         copyable: receiveTxId != null,
         copyValue: receiveTxId ?? '',
@@ -871,21 +878,21 @@ class _TransactionDetailScreenState
   /// not the swap's destination credit, it's the funds coming back.
   List<Widget> _buildRefundedSwapIds() {
     final t = AppLocalizations.of(context);
-    final chainSuffix = widget.transaction.sendBlockchain == null
+    final chainSuffix = _tx.sendBlockchain == null
         ? ''
-        : ' (${widget.transaction.sendBlockchain!.shortName})';
+        : ' (${_tx.sendBlockchain!.shortName})';
     return [
       DetailRow(
         label: '${t.tx_detail_send_tx_id}$chainSuffix',
-        value: truncateHashId(widget.transaction.sendTxId!),
+        value: truncateHashId(_tx.sendTxId!),
         copyable: true,
-        copyValue: widget.transaction.sendTxId!,
+        copyValue: _tx.sendTxId!,
       ),
       DetailRow(
         label: '${t.tx_detail_refund_tx_id}$chainSuffix',
-        value: truncateHashId(widget.transaction.receiveTxId!),
+        value: truncateHashId(_tx.receiveTxId!),
         copyable: true,
-        copyValue: widget.transaction.receiveTxId!,
+        copyValue: _tx.receiveTxId!,
       ),
     ];
   }
