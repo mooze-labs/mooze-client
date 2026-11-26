@@ -100,6 +100,11 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   bool _isVerifying = false;
   bool _isPinValid = false;
 
+  /// Whether the PIN was accepted. The screen stays on view while the
+  /// wallet comes in (the route moves on, or the lock fades away): the form
+  /// is done, so Continue stays off and the keypad takes no more digits.
+  bool _pinAccepted = false;
+
   /// The PIN lockout as of the last check. While it blocks, the keypad is
   /// off; under a hard lock only the recovery phrase lifts it (see
   /// [_biometricAllowedUnder] for the biometric).
@@ -205,7 +210,10 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   }
 
   void _onContinuePressed() async {
-    if (_isVerifying || _pinController.text.length != 6 || _lockout.blocked) {
+    if (_isVerifying ||
+        _pinAccepted ||
+        _pinController.text.length != 6 ||
+        _lockout.blocked) {
       return;
     }
 
@@ -223,6 +231,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       switch (check) {
         case PinAccepted():
           BootTracer.mark('pin.authenticated.manual');
+          // Set before the spinner goes in `finally`: without it, Continue
+          // turned active again under the route transition.
+          _pinAccepted = true;
           await _authService.markAuthenticated();
           await Future.delayed(const Duration(seconds: 1));
           BootTracer.mark('pin.confirmed.manual');
@@ -247,7 +258,8 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       // Always reset the spinner. Keeping it up across the route transition to
       // /home reads as a UI freeze because the home screen's first build does
       // enough synchronous work to stall it; clearing it lets the transition
-      // handle visual continuity.
+      // handle visual continuity. After an accepted PIN, [_pinAccepted]
+      // keeps the button off without the spinner.
       if (mounted) {
         setState(() {
           _isVerifying = false;
@@ -528,7 +540,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     return PinEntryView(
       controller: _pinController,
       errorCount: _errorCount,
-      enabled: !_isVerifying && !_lockout.blocked,
+      enabled: !_isVerifying && !_pinAccepted && !_lockout.blocked,
       header: PinHeader(
         title: t.pin_validate_action,
         highlight: t.pin_word,
@@ -552,7 +564,8 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       action: PrimaryButton(
         text: t.common_continue,
         onPressed: _onContinuePressed,
-        isEnabled: _isPinValid && !_isVerifying && !_lockout.blocked,
+        isEnabled:
+            _isPinValid && !_isVerifying && !_pinAccepted && !_lockout.blocked,
         isLoading: _isVerifying,
       ),
       footer: _buildFooter(context, t),
