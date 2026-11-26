@@ -152,18 +152,7 @@ void main() {
   // The screen follows the wallet history while it is open: a peg that
   // completes, or a send that turns out to be the funding of a peg, shows
   // without leaving the screen.
-  //
-  // With reduced motion: the status card resizes at once. Its resize
-  // animation squeezes the hero for its length (the page shell sizes itself
-  // by the final height of the card), which these tests are not about.
   group('the transaction as the history has it now', () {
-    setUp(() {
-      final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
-      dispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
-    });
-
     Transaction pegIn(TransactionStatus status) => _tx(
       type: TransactionType.swap,
       status: status,
