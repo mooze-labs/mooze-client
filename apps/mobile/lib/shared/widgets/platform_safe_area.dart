@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class PlatformSafeArea extends StatelessWidget {
@@ -32,7 +32,9 @@ class PlatformSafeArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isIOS = Platform.isIOS;
+    // The platform Flutter draws for, not the host of the process: the same
+    // on a device, and a test or a screenshot can draw for iOS on any host.
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
 
     return SafeArea(
       top: isIOS ? iosTop : androidTop,
