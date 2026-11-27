@@ -11,8 +11,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/domain/services/transaction_notifier.dart';
-import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/selected_words_row.dart';
-import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_selection_item.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_options.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_phrase.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/import_wallet/providers/seed_phrase_provider.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/import_wallet/seed_qr_scan_screen.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
@@ -185,39 +185,34 @@ void main() {
       routes: [route(_confirmPath)],
     );
 
-    SelectedWordsRow slots(WidgetTester tester) =>
-        tester.widget<SelectedWordsRow>(find.byType(SelectedWordsRow));
+    SeedCheckPhrase phrase(WidgetTester tester) =>
+        tester.widget<SeedCheckPhrase>(find.byType(SeedCheckPhrase));
 
-    /// Picks the right word for every asked position.
+    /// Picks the right word at every step. The last one saves the phrase.
     Future<void> answer(WidgetTester tester) async {
-      for (final position in slots(tester).positions) {
+      while (find.byType(SeedCheckOptions).evaluate().isNotEmpty) {
         await tester.tap(
-          find.byWidgetPredicate(
-            (w) => w is WordSelectionItem && w.word == words[position - 1],
+          find.descendant(
+            of: find.byType(SeedCheckOptions),
+            matching: find.text(words[phrase(tester).blank! - 1]),
           ),
         );
         await settle(tester);
       }
     }
 
-    Map<int, String> expectedAnswer(WidgetTester tester) => {
-      for (final p in slots(tester).positions) p: words[p - 1],
-    };
-
-    testWidgets('a save that fails keeps the words chosen, shows the error '
+    testWidgets('a save that fails keeps the check answered, shows the error '
         'with a retry, and opens no PIN', (tester) async {
       storage.failWrite = (key, _) =>
           key == _phraseKey ? keychainError() : null;
       await openCheck(tester);
-      await answer(tester);
-      final answered = expectedAnswer(tester);
 
-      await tapButton(tester);
+      await answer(tester);
 
       expectSaveFailedShown();
       expect(opened.locations, isEmpty);
       expect(storage.valueOf(_phraseKey), isNull);
-      expect(slots(tester).selectedWords, answered);
+      expect(phrase(tester).blank, isNull);
       expect(canTap(tester), isTrue);
       expect(logger.hasTag('wallet.create.save_failed'), isTrue);
     });
@@ -228,9 +223,8 @@ void main() {
       storage.readBack = (key, stored) =>
           key == _phraseKey ? 'abandon' : stored;
       await openCheck(tester);
-      await answer(tester);
 
-      await tapButton(tester);
+      await answer(tester);
 
       expectSaveFailedShown();
       expect(opened.locations, isEmpty);
@@ -243,7 +237,6 @@ void main() {
           key == _phraseKey ? keychainError() : null;
       await openCheck(tester);
       await answer(tester);
-      await tapButton(tester);
       expect(opened.locations, isEmpty);
 
       storage.failWrite = null;
@@ -261,7 +254,6 @@ void main() {
           key == _phraseKey ? keychainError() : null;
       await openCheck(tester);
       await answer(tester);
-      await tapButton(tester);
       expectSaveFailedShown();
 
       // The error lies over the pinned button, and stays until it is used:
@@ -275,15 +267,28 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('a double tap on confirm saves the phrase once', (
-      tester,
-    ) async {
+    testWidgets('the last right word saves the phrase once', (tester) async {
       await openCheck(tester);
+
       await answer(tester);
 
+      expect(storage.writesOf(_phraseKey), 1);
+      expect(storage.valueOf(_phraseKey), _phrase);
+      expect(opened.locations, ['/setup/pin/new']);
+    });
+
+    testWidgets('a double tap on confirm after a failed save saves the '
+        'phrase once', (tester) async {
+      storage.failWrite = (key, _) =>
+          key == _phraseKey ? keychainError() : null;
+      await openCheck(tester);
+      await answer(tester);
+      final writes = storage.writesOf(_phraseKey);
+
+      storage.failWrite = null;
       await tapButton(tester, times: 2);
 
-      expect(storage.writesOf(_phraseKey), 1);
+      expect(storage.writesOf(_phraseKey), writes + 1);
       expect(storage.valueOf(_phraseKey), _phrase);
       expect(opened.locations, ['/setup/pin/new']);
     });
@@ -293,9 +298,8 @@ void main() {
       storage.failWrite = (key, value) =>
           key == _phraseKey ? keychainError('could not store $value') : null;
       await openCheck(tester);
-      await answer(tester);
 
-      await tapButton(tester);
+      await answer(tester);
 
       expect(logger.hasTag('wallet.create.save_failed'), isTrue);
       expectNoPhraseLogged();

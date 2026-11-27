@@ -1366,6 +1366,12 @@ abstract class AppLocalizations {
   /// **'Remover carteira'**
   String get previous_wallet_remove_confirm;
 
+  /// No description provided for @pin_checking.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verificando o PIN'**
+  String get pin_checking;
+
   /// No description provided for @pin_digits_entered.
   ///
   /// In pt, this message translates to:
@@ -5404,29 +5410,65 @@ abstract class AppLocalizations {
   /// **'Confirme sua frase'**
   String get setup_confirm_seed_appbar;
 
-  /// No description provided for @setup_confirm_seed_title.
+  /// No description provided for @setup_confirm_seed_step.
   ///
   /// In pt, this message translates to:
-  /// **'Confirmação de '**
-  String get setup_confirm_seed_title;
+  /// **'Etapa {step} de {total}'**
+  String setup_confirm_seed_step(int step, int total);
 
-  /// No description provided for @setup_confirm_seed_highlight.
+  /// No description provided for @setup_confirm_seed_question.
   ///
   /// In pt, this message translates to:
-  /// **'Segurança'**
-  String get setup_confirm_seed_highlight;
+  /// **'Qual é a palavra '**
+  String get setup_confirm_seed_question;
 
-  /// No description provided for @setup_confirm_seed_subtitle.
+  /// No description provided for @setup_confirm_seed_question_position.
   ///
   /// In pt, this message translates to:
-  /// **'Selecione as palavras na ordem correta para confirmar sua frase de recuperação.'**
-  String get setup_confirm_seed_subtitle;
+  /// **'nº {position}?'**
+  String setup_confirm_seed_question_position(int position);
 
-  /// No description provided for @setup_confirm_seed_error.
+  /// No description provided for @setup_confirm_seed_question_subtitle.
   ///
   /// In pt, this message translates to:
-  /// **'Uma ou mais palavras estão incorretas. Tente novamente.'**
-  String get setup_confirm_seed_error;
+  /// **'Confira na sua anotação e toque na palavra que falta.'**
+  String get setup_confirm_seed_question_subtitle;
+
+  /// No description provided for @setup_confirm_seed_blank.
+  ///
+  /// In pt, this message translates to:
+  /// **'Palavra {position}, em branco'**
+  String setup_confirm_seed_blank(int position);
+
+  /// No description provided for @setup_confirm_seed_right.
+  ///
+  /// In pt, this message translates to:
+  /// **'Palavra certa'**
+  String get setup_confirm_seed_right;
+
+  /// No description provided for @setup_confirm_seed_done_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Frase '**
+  String get setup_confirm_seed_done_title;
+
+  /// No description provided for @setup_confirm_seed_done_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'confirmada'**
+  String get setup_confirm_seed_done_highlight;
+
+  /// No description provided for @setup_confirm_seed_done_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Agora crie o PIN que protege sua carteira neste aparelho.'**
+  String get setup_confirm_seed_done_subtitle;
+
+  /// No description provided for @setup_confirm_seed_missed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A palavra nº {position} não confere. Compare sua anotação com a frase abaixo e tente de novo.'**
+  String setup_confirm_seed_missed(int position);
 
   /// No description provided for @setup_phrase_save_error.
   ///

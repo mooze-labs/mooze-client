@@ -4,7 +4,8 @@ import 'package:mooze_mobile/features/setup/presentation/widgets/pin/pin_keypad.
 
 /// The body of a PIN entry screen: the header at the top, the PIN dots in
 /// the middle of the free space, and the keypad and the main button at the
-/// bottom, near the thumb.
+/// bottom, near the thumb. A screen that checks the PIN on its last digit
+/// has no main button.
 ///
 /// The keypad writes to [controller], so the screen keeps its own
 /// validation and actions. The controller never holds more than [length]
@@ -17,10 +18,12 @@ class PinEntryView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.header,
-    required this.action,
+    this.action,
     this.length = 6,
     this.errorCount = 0,
     this.enabled = true,
+    this.busy = false,
+    this.accepted = false,
     this.leadingKey,
     this.footer,
   });
@@ -28,8 +31,8 @@ class PinEntryView extends StatefulWidget {
   final TextEditingController controller;
   final Widget header;
 
-  /// Main button below the keypad.
-  final Widget action;
+  /// Main button below the keypad, or none.
+  final Widget? action;
 
   final int length;
 
@@ -38,6 +41,13 @@ class PinEntryView extends StatefulWidget {
 
   /// Turns the keypad off, for example while the PIN is checked.
   final bool enabled;
+
+  /// The PIN is being checked: the dots show the wait (see
+  /// [PinDots.busy]).
+  final bool busy;
+
+  /// The PIN was accepted: the dots turn to the positive color.
+  final bool accepted;
 
   /// Optional key at the bottom left of the keypad.
   final Widget? leadingKey;
@@ -89,6 +99,8 @@ class _PinEntryViewState extends State<PinEntryView> {
               filled: value.text.length,
               errorCount: widget.errorCount,
               hasError: _showError,
+              busy: widget.busy,
+              accepted: widget.accepted,
             ),
           ),
         ),
@@ -101,8 +113,10 @@ class _PinEntryViewState extends State<PinEntryView> {
           onBackspace: _removeDigit,
           onClear: _clear,
         ),
-        const SizedBox(height: 20),
-        widget.action,
+        if (widget.action case final action?) ...[
+          const SizedBox(height: 20),
+          action,
+        ],
         if (widget.footer != null) ...[
           const SizedBox(height: 4),
           widget.footer!,

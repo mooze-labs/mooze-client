@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/verify_pin_screen.dart';
-import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/biometric_service_provider.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,7 +18,6 @@ import 'setup_test_app.dart';
 /// Brute force of the PIN screen. Only APIs older than the lockout, so the
 /// same test runs on the code before it.
 void main() {
-  final t = lookupAppLocalizations(const Locale('pt'));
 
   Future<void> type(WidgetTester tester, String pin) async {
     for (final digit in pin.split('')) {
@@ -69,7 +67,6 @@ void main() {
 
     for (var i = 0; i < 11; i++) {
       await type(tester, '222222');
-      await tester.tap(find.text(t.common_continue));
       await tester.pump(const Duration(seconds: 1));
       // Whatever wait the screen imposes, it is over before the next try.
       clock.advance(const Duration(hours: 1, seconds: 1));
@@ -77,7 +74,6 @@ void main() {
     }
 
     await type(tester, '111111');
-    await tester.tap(find.text(t.common_continue));
     await tester.pump(const Duration(seconds: 2));
 
     expect(confirmed, isFalse);

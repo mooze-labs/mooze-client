@@ -211,6 +211,7 @@
   "previous_wallet_remove_word": "ELIMINAR",
   "previous_wallet_remove_prompt": "Para confirmar, escribe {word}",
   "previous_wallet_remove_confirm": "Eliminar billetera",
+  "pin_checking": "Verificando el PIN",
   "pin_digits_entered": "{count} de {total} dígitos ingresados",
   "theme_system": "Sistema",
   "theme_light": "Claro",
@@ -1031,10 +1032,47 @@
   "setup_seed_24_desc": "Brinda más seguridad. Recomendada para quienes desean proteger valores mayores o buscan la máxima seguridad.",
   "setup_generate_seed_button": "Generar frase de recuperación",
   "setup_confirm_seed_appbar": "Confirma tu frase",
-  "setup_confirm_seed_title": "Confirmación de ",
-  "setup_confirm_seed_highlight": "Seguridad",
-  "setup_confirm_seed_subtitle": "Selecciona las palabras en el orden correcto para confirmar tu frase de recuperación.",
-  "setup_confirm_seed_error": "Una o más palabras son incorrectas. Intenta de nuevo.",
+  "setup_confirm_seed_step": "Paso {step} de {total}",
+  "@setup_confirm_seed_step": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question": "¿Cuál es la palabra ",
+  "setup_confirm_seed_question_position": "n.º {position}?",
+  "@setup_confirm_seed_question_position": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question_subtitle": "Revisa tu anotación y toca la palabra que falta.",
+  "setup_confirm_seed_blank": "Palabra {position}, en blanco",
+  "@setup_confirm_seed_blank": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_right": "Palabra correcta",
+  "setup_confirm_seed_done_title": "Frase ",
+  "setup_confirm_seed_done_highlight": "confirmada",
+  "setup_confirm_seed_done_subtitle": "Ahora crea el PIN que protege tu billetera en este dispositivo.",
+  "setup_confirm_seed_missed": "La palabra n.º {position} no coincide. Compara tu anotación con la frase de abajo e inténtalo de nuevo.",
+  "@setup_confirm_seed_missed": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "setup_phrase_save_error": "No se pudo guardar la frase de recuperación en este dispositivo.",
   "setup_seed_word_label": "Palabra #{position}: ",
   "@setup_seed_word_label": {

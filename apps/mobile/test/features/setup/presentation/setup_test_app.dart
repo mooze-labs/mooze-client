@@ -24,11 +24,13 @@ class OpenedRoutes {
 }
 
 /// The app around a setup screen: the dark theme, Portuguese texts and a
-/// router.
+/// router. [reduceMotion] stands for the system setting that asks for less
+/// motion.
 Widget setupTestApp({
   required GoRouter router,
   List<Override> overrides = const [],
   double textScale = 1,
+  bool reduceMotion = false,
 }) {
   return ProviderScope(
     overrides: overrides,
@@ -38,9 +40,12 @@ Widget setupTestApp({
       supportedLocales: AppLocalizations.supportedLocales,
       locale: const Locale('pt'),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          // Adds to the platform setting that a test may set itself.
+          disableAnimations:
+              reduceMotion || MediaQuery.of(context).disableAnimations,
+        ),
         child: Theme(data: AppTheme.darkTheme(context), child: child!),
       ),
     ),

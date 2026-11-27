@@ -98,11 +98,14 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
   _AuthMode _mode = _AuthMode.loading;
   bool _isVerifying = false;
-  bool _isPinValid = false;
+
+  /// Number of digits of the PIN. The last one checks it: there is no
+  /// button to press.
+  static const int _pinLength = 6;
 
   /// Whether the PIN was accepted. The screen stays on view while the
   /// wallet comes in (the route moves on, or the lock fades away): the form
-  /// is done, so Continue stays off and the keypad takes no more digits.
+  /// is done, so the keypad takes no more digits.
   bool _pinAccepted = false;
 
   /// The PIN lockout as of the last check. While it blocks, the keypad is
@@ -135,9 +138,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   void initState() {
     super.initState();
     _pinController.addListener(() {
-      setState(() {
-        _isPinValid = _pinController.text.length == 6;
-      });
+      if (_pinController.text.length == _pinLength) _verifyPin();
     });
     _checkSession();
   }
@@ -209,10 +210,11 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     }
   }
 
-  void _onContinuePressed() async {
+  /// Checks the PIN once its last digit is typed.
+  void _verifyPin() async {
     if (_isVerifying ||
         _pinAccepted ||
-        _pinController.text.length != 6 ||
+        _pinController.text.length != _pinLength ||
         _lockout.blocked) {
       return;
     }
@@ -231,9 +233,12 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       switch (check) {
         case PinAccepted():
           BootTracer.mark('pin.authenticated.manual');
-          // Set before the spinner goes in `finally`: without it, Continue
-          // turned active again under the route transition.
+          // Set before the spinner goes in `finally`: without it, the
+          // keypad turned active again under the route transition. The
+          // dots turn to the positive color at once, while the wallet
+          // comes in.
           _pinAccepted = true;
+          if (mounted) setState(() {});
           await _authService.markAuthenticated();
           await Future.delayed(const Duration(seconds: 1));
           BootTracer.mark('pin.confirmed.manual');
@@ -259,7 +264,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
       // /home reads as a UI freeze because the home screen's first build does
       // enough synchronous work to stall it; clearing it lets the transition
       // handle visual continuity. After an accepted PIN, [_pinAccepted]
-      // keeps the button off without the spinner.
+      // keeps the keypad off without the wave of the dots.
       if (mounted) {
         setState(() {
           _isVerifying = false;
@@ -531,6 +536,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     return t.pin_validate_body;
   }
 
+  /// The PIN is checked or accepted: no other way in may start meanwhile.
+  bool get _checking => _isVerifying || _pinAccepted;
+
   Widget _buildPinView(BuildContext context, AppLocalizations t) {
     final canUseBiometric =
         _biometricEnabled &&
@@ -539,8 +547,11 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
     return PinEntryView(
       controller: _pinController,
+      length: _pinLength,
       errorCount: _errorCount,
-      enabled: !_isVerifying && !_pinAccepted && !_lockout.blocked,
+      enabled: !_checking && !_lockout.blocked,
+      busy: _isVerifying && !_pinAccepted,
+      accepted: _pinAccepted,
       header: PinHeader(
         title: t.pin_validate_action,
         highlight: t.pin_word,
@@ -552,7 +563,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
           ? PinKeypadKey.icon(
               icon: Icons.fingerprint_rounded,
               semanticLabel: t.pin_use_biometric,
-              onPressed: _isBiometricLoading
+              onPressed: _isBiometricLoading || _checking
                   ? null
                   : () {
                       setState(() => _mode = _AuthMode.biometric);
@@ -561,13 +572,6 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
                     },
             )
           : null,
-      action: PrimaryButton(
-        text: t.common_continue,
-        onPressed: _onContinuePressed,
-        isEnabled:
-            _isPinValid && !_isVerifying && !_pinAccepted && !_lockout.blocked,
-        isLoading: _isVerifying,
-      ),
       footer: _buildFooter(context, t),
     );
   }
@@ -578,7 +582,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   Widget? _buildFooter(BuildContext context, AppLocalizations t) {
     final recover = _lockout.hardLocked
         ? TextButton(
-            onPressed: _recoverWithPhrase,
+            onPressed: _checking ? null : _recoverWithPhrase,
             style: TextButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
             ),
@@ -594,7 +598,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
         : null;
     final devicePasscode = _deviceCredentialAllowed
         ? TextButton(
-            onPressed: _authWithDeviceCredential,
+            onPressed: _checking ? null : _authWithDeviceCredential,
             style: TextButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
             ),
@@ -619,12 +623,17 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
             ),
           )
         : null;
-    if (recover == null) return devicePasscode;
-    if (devicePasscode == null) return recover;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [recover, devicePasscode],
+    if (recover == null && devicePasscode == null) return null;
+    // The texts carry their own colors, so the off state dims them here.
+    return AnimatedOpacity(
+      opacity: _checking ? 0.4 : 1,
+      duration: Motion.of(context, Motion.durationFast),
+      curve: Motion.curveMove,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [?recover, ?devicePasscode],
+      ),
     );
   }
 }

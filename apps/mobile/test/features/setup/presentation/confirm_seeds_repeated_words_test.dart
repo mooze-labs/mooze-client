@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/selected_words_row.dart';
-import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_selection_item.dart';
+import 'package:mooze_mobile/features/setup/domain/seed_check.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_options.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_phrase.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_word_cell.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/authentication/providers/session_manager_service_provider.dart';
@@ -13,7 +15,6 @@ import 'package:mooze_mobile/shared/authentication/services/session_manager_serv
 import 'package:mooze_mobile/shared/key_management/providers/key_store_provider.dart';
 import 'package:mooze_mobile/shared/key_management/store/mnemonic_store_impl.dart';
 import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
-import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../support/memory_key_store.dart';
@@ -66,8 +67,6 @@ const _phrases = {
       'cereal salon goddess expire',
 };
 
-final _abandon = _phrases['12 words, "abandon" eleven times']!;
-
 void main() {
   final t = lookupAppLocalizations(const Locale('pt'));
   late OpenedRoutes opened;
@@ -103,6 +102,7 @@ void main() {
       routes: [
         setupRoutes.whereType<GoRoute>().singleWhere((r) => r.path == _path),
         opened.stub('/setup/pin/new'),
+        opened.stub('/setup/create-wallet/display-seeds'),
       ],
     );
     addTearDown(router.dispose);
@@ -118,144 +118,88 @@ void main() {
     await settle(tester);
   }
 
-  /// The positions that the screen asks for, from 1.
-  List<int> asked(WidgetTester tester) =>
-      tester.widget<SelectedWordsRow>(find.byType(SelectedWordsRow)).positions;
+  SeedCheckPhrase phrase(WidgetTester tester) =>
+      tester.widget<SeedCheckPhrase>(find.byType(SeedCheckPhrase));
 
-  /// The words of the grid, in order.
-  List<WordSelectionItem> grid(WidgetTester tester) => tester
-      .widgetList<WordSelectionItem>(find.byType(WordSelectionItem))
-      .toList();
+  /// The words the step on screen offers.
+  List<String> offers(WidgetTester tester) =>
+      tester.widget<SeedCheckOptions>(find.byType(SeedCheckOptions)).words;
 
-  Finder free(String word) => find.byWidgetPredicate(
-    (w) => w is WordSelectionItem && w.word == word && !w.isSelected,
-  );
+  String rightWord(WidgetTester tester) =>
+      phrase(tester).words[phrase(tester).blank! - 1];
 
-  bool confirmEnabled(WidgetTester tester) =>
-      tester.widget<PrimaryButton>(find.byType(PrimaryButton)).isEnabled;
-
-  /// Taps a word of the grid that holds [word] and is not chosen yet.
-  Future<void> choose(WidgetTester tester, String word) async {
-    expect(free(word), findsWidgets, reason: 'no free "$word" to choose');
-    await tester.tap(free(word).first);
-    await settle(tester);
-  }
-
-  Future<void> confirm(WidgetTester tester) async {
-    await tester.tap(find.byType(PrimaryButton));
+  Future<void> pick(WidgetTester tester, String word) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SeedCheckOptions),
+        matching: find.text(word),
+      ),
+    );
     await settle(tester);
   }
 
   for (final MapEntry(key: label, value: phrase) in _phrases.entries) {
-    testWidgets('the check of a phrase with $label can be completed', (
-      tester,
-    ) async {
+    testWidgets('the check of a phrase with $label can be completed, each '
+        'word offered once, with no other word on screen', (tester) async {
       final words = phrase.split(' ');
       await open(tester, phrase);
-      expect(grid(tester), hasLength(12));
+      var steps = 0;
 
-      for (final position in asked(tester)) {
-        await choose(tester, words[position - 1]);
+      while (find.byType(SeedCheckOptions).evaluate().isNotEmpty) {
+        final right = rightWord(tester);
+        final offered = offers(tester);
+        final onScreen = {
+          for (final cell in tester.widgetList<SeedWordCell>(
+            find.byType(SeedWordCell),
+          ))
+            if (cell.word != null) cell.word!,
+        };
+        expect(offered, hasLength(SeedCheck.offered));
+        expect(offered.toSet(), hasLength(SeedCheck.offered));
+        expect(offered.where((w) => w == right), hasLength(1));
+        expect(
+          offered.where((w) => w != right && onScreen.contains(w)),
+          isEmpty,
+        );
+        await pick(tester, right);
+        steps++;
       }
-      expect(confirmEnabled(tester), isTrue);
-      await confirm(tester);
 
-      expect(find.text(t.setup_confirm_seed_error), findsNothing);
+      expect(steps, words.length ~/ SeedCheck.group);
       expect(storage.keys[mnemonicKey], phrase);
       expect(opened.last, '/setup/pin/new');
     });
   }
 
-  testWidgets('a 12-word phrase without repeats offers its own twelve words, '
-      'as before', (tester) async {
-    final phrase = _phrases['12 words without repeats']!;
-    await open(tester, phrase);
-
-    expect(
-      grid(tester).map((item) => item.word),
-      unorderedEquals(phrase.split(' ')),
-    );
-  });
-
-  testWidgets('a word asked in several slots shows once for each of them', (
+  testWidgets('a wrong word in a slot of a repeated word saves nothing', (
     tester,
   ) async {
-    await open(tester, _abandon);
-    // "about" is the twelfth word, so at least two slots ask "abandon".
-    final abandons = asked(tester).where((p) => p != 12).length;
-    expect(abandons, greaterThanOrEqualTo(2));
+    await open(tester, _phrases['12 words, "abandon" eleven times']!);
+    final right = rightWord(tester);
 
-    expect(
-      grid(tester).where((item) => item.word == 'abandon'),
-      hasLength(abandons),
-    );
-  });
-
-  testWidgets('a word fills one slot: a second tap frees it', (tester) async {
-    await open(tester, _abandon);
-    final slots = find.descendant(
-      of: find.byType(SelectedWordsRow),
-      matching: find.text('abandon'),
-    );
-
-    await tester.tap(free('abandon').first);
+    await pick(tester, offers(tester).firstWhere((w) => w != right));
     await settle(tester);
-    expect(slots, findsOneWidget);
 
-    final chosen = find.byWidgetPredicate(
-      (w) => w is WordSelectionItem && w.word == 'abandon' && w.isSelected,
-    );
-    await tester.tap(chosen);
-    await settle(tester);
-    expect(slots, findsNothing);
-    expect(confirmEnabled(tester), isFalse);
-  });
-
-  testWidgets('a wrong word in a slot of a repeated word is refused', (
-    tester,
-  ) async {
-    final words = _abandon.split(' ');
-    await open(tester, _abandon);
-    final positions = asked(tester);
-    final wrong = grid(
-      tester,
-    ).map((item) => item.word).firstWhere((w) => !words.contains(w));
-
-    await choose(tester, wrong);
-    for (final position in positions.skip(1)) {
-      await choose(tester, words[position - 1]);
-    }
-    expect(confirmEnabled(tester), isTrue);
-    await confirm(tester);
-
-    expect(find.text(t.setup_confirm_seed_error), findsOneWidget);
     expect(storage.keys[mnemonicKey], isNull);
-    expect(opened.last, isNull);
+    // Opened on its own, the check opens the phrase instead of the PIN.
+    expect(opened.locations, ['/setup/create-wallet/display-seeds']);
   });
 
   testWidgets('the check stays the same while a route opens over it', (
     tester,
   ) async {
-    final phrase = _phrases['24 words without repeats']!;
-    final words = phrase.split(' ');
-    await open(tester, phrase);
-    final positions = asked(tester);
-    final order = grid(tester).map((item) => item.word).toList();
-    await choose(tester, words[positions.first - 1]);
+    await open(tester, _phrases['24 words without repeats']!);
+    await pick(tester, rightWord(tester));
+    final blank = phrase(tester).blank;
+    final order = offers(tester);
 
     router.push('/setup/pin/new');
     await settle(tester);
     router.pop();
     await settle(tester);
 
-    expect(asked(tester), positions);
-    expect(grid(tester).map((item) => item.word), order);
-    expect(
-      find.descendant(
-        of: find.byType(SelectedWordsRow),
-        matching: find.text(words[positions.first - 1]),
-      ),
-      findsOneWidget,
-    );
+    expect(phrase(tester).blank, blank);
+    expect(offers(tester), order);
+    expect(find.text(t.setup_confirm_seed_step(2, 6)), findsOneWidget);
   });
 }

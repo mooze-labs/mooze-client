@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/view_mnemonic.dart';
 import 'package:mooze_mobile/features/settings/routes.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens.dart';
-import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/word_grid_selector.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_options.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/recover_pin_screen.dart';
 import 'package:mooze_mobile/features/setup/routes.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -134,13 +134,13 @@ void main() {
     await frames(tester);
 
     expect(controller.isProtected, isTrue);
-    expect(find.byType(WordSelectionGrid), findsNothing);
+    expect(find.byType(SeedCheckOptions), findsNothing);
     expectNoWord();
 
     answer.complete(true);
     await frames(tester);
 
-    expect(find.byType(WordSelectionGrid), findsOneWidget);
+    expect(find.byType(SeedCheckOptions), findsOneWidget);
     expect(find.textContaining('fragile', findRichText: true), findsWidgets);
   });
 
@@ -151,7 +151,7 @@ void main() {
     answer.complete(false);
     await frames(tester);
 
-    expect(find.byType(WordSelectionGrid), findsNothing);
+    expect(find.byType(SeedCheckOptions), findsNothing);
     expectNoWord();
     expect(find.text(t.screen_protection_failed_title), findsOneWidget);
   });

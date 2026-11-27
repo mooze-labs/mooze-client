@@ -170,13 +170,11 @@ void main() {
       await settle(tester);
 
       await type(tester, '222222');
-      await tester.tap(find.text(t.common_continue));
       await settle(tester);
       expect(heavies(), 1);
       expect(confirmed, isFalse);
 
       await type(tester, '111111');
-      await tester.tap(find.text(t.common_continue));
       await tester.pump(const Duration(seconds: 2));
       expect(confirmed, isTrue);
       expect(heavies(), 1);

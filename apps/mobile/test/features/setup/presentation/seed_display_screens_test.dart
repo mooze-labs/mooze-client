@@ -6,8 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_qr_panel.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/view_mnemonic.dart';
 import 'package:mooze_mobile/features/setup/domain/seed_qr.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/confirm_seeds.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/display_seeds.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_display.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_word_cell.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 
@@ -274,5 +277,104 @@ void main() {
     await reveal(tester);
 
     expect(tester.takeException(), isNull);
+  });
+
+  group('back from a confirmation', () {
+    final t = lookupAppLocalizations(const Locale('pt'));
+
+    /// Opens the new phrase over a confirmation that pops with what the
+    /// test taps: a miss of word 7, or nothing.
+    Future<void> openOverCheck(
+      WidgetTester tester, {
+      double textScale = 1,
+    }) async {
+      usePhoneSize(tester);
+      final router = GoRouter(
+        initialLocation: '/setup/create-wallet/display-seeds',
+        routes: [
+          GoRoute(
+            path: '/setup/create-wallet/display-seeds',
+            builder: (_, _) => const DisplaySeedsScreen(mnemonic: _mnemonic),
+          ),
+          GoRoute(
+            path: '/setup/create-wallet/confirm-seeds',
+            builder: (context, _) => Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    onPressed: () => context.pop(const SeedCheckMiss(7)),
+                    child: const Text('miss'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.pop(),
+                    child: const Text('back'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        setupTestApp(router: router, textScale: textScale),
+      );
+      await settle(tester);
+    }
+
+    Future<void> check(WidgetTester tester, String outcome) async {
+      await tester.tap(find.text('Confirmar frase'));
+      await settle(tester);
+      await tester.tap(find.text(outcome));
+      await settle(tester);
+    }
+
+    /// The numbers of the words marked to look at.
+    List<int> marked(WidgetTester tester) => [
+      for (final cell in tester.widgetList<SeedWordCell>(
+        find.byType(SeedWordCell),
+      ))
+        if (cell.tone == SeedWordTone.focus) cell.number,
+    ];
+
+    testWidgets('a wrong word names its position, and the phrase marks it', (
+      tester,
+    ) async {
+      await openOverCheck(tester);
+
+      await check(tester, 'miss');
+
+      expect(find.text(t.setup_confirm_seed_missed(7)), findsOneWidget);
+      // Marked while hidden too, so the user knows where to look.
+      expect(marked(tester), [7]);
+      await reveal(tester);
+      expect(marked(tester), [7]);
+      expect(
+        find.textContaining('7. jaca', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a way back without a miss clears the last one', (
+      tester,
+    ) async {
+      await openOverCheck(tester);
+      await check(tester, 'miss');
+
+      await check(tester, 'back');
+
+      expect(find.text(t.setup_confirm_seed_missed(7)), findsNothing);
+      expect(marked(tester), isEmpty);
+    });
+
+    testWidgets('the note fits a phone at 200% text', (tester) async {
+      await openOverCheck(tester, textScale: 2);
+
+      await check(tester, 'miss');
+      await reveal(tester);
+
+      expect(find.text(t.setup_confirm_seed_missed(7)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

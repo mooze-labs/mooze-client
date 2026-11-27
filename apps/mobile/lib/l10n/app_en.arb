@@ -211,6 +211,7 @@
   "previous_wallet_remove_word": "REMOVE",
   "previous_wallet_remove_prompt": "To confirm, type {word}",
   "previous_wallet_remove_confirm": "Remove wallet",
+  "pin_checking": "Checking the PIN",
   "pin_digits_entered": "{count} of {total} digits entered",
   "theme_system": "System",
   "theme_light": "Light",
@@ -1031,10 +1032,47 @@
   "setup_seed_24_desc": "Provides more security. Recommended for those who want to protect larger amounts or seek maximum security.",
   "setup_generate_seed_button": "Generate recovery phrase",
   "setup_confirm_seed_appbar": "Confirm your phrase",
-  "setup_confirm_seed_title": "Security ",
-  "setup_confirm_seed_highlight": "Confirmation",
-  "setup_confirm_seed_subtitle": "Select the words in the correct order to confirm your recovery phrase.",
-  "setup_confirm_seed_error": "One or more words are incorrect. Try again.",
+  "setup_confirm_seed_step": "Step {step} of {total}",
+  "@setup_confirm_seed_step": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question": "What is word ",
+  "setup_confirm_seed_question_position": "#{position}?",
+  "@setup_confirm_seed_question_position": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question_subtitle": "Check your written copy and tap the missing word.",
+  "setup_confirm_seed_blank": "Word {position}, blank",
+  "@setup_confirm_seed_blank": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_right": "Correct word",
+  "setup_confirm_seed_done_title": "Phrase ",
+  "setup_confirm_seed_done_highlight": "confirmed",
+  "setup_confirm_seed_done_subtitle": "Now create the PIN that protects your wallet on this device.",
+  "setup_confirm_seed_missed": "Word #{position} doesn't match. Compare your written copy with the phrase below and try again.",
+  "@setup_confirm_seed_missed": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "setup_phrase_save_error": "The recovery phrase could not be saved on this device.",
   "setup_seed_word_label": "Word #{position}: ",
   "@setup_seed_word_label": {

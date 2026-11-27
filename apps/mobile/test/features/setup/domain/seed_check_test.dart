@@ -62,17 +62,6 @@ const _repeated = [
   ),
 ];
 
-/// A 24-word phrase made for these tests: "abandon" twelve times, then
-/// twelve other words. With thirteen different words it fills the grid
-/// from the phrase alone, and half of its checks ask "abandon" twice.
-const _halfAbandon = (
-  entropy: '0000000000000000000000000000000007f7f7f7f7f7f7f7f7f7f7f808080808',
-  phrase:
-      'abandon abandon abandon abandon abandon abandon abandon abandon '
-      'abandon abandon abandon abandon legal winner thank year wave sausage '
-      'worth useful letter advice cage blue',
-);
-
 /// A 24-word phrase without repeats (SeedQR specification).
 const _distinct24 =
     'attack pizza motion avocado network gather crop fresh patrol unusual '
@@ -90,71 +79,58 @@ List<int> _bytes(String hex) => [
     int.parse(hex.substring(i, i + 2), radix: 16),
 ];
 
-Map<String, int> _counts(Iterable<String> words) {
-  final counts = <String, int>{};
-  for (final word in words) {
-    counts[word] = (counts[word] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/// The right answer: for each asked position, a word of the grid not used
-/// yet that holds the word of the phrase there.
-Map<int, int>? _solve(SeedCheck check, List<String> words) {
-  final chosen = <int, int>{};
-  for (final position in check.positions) {
-    final index = check.choices.indexed
-        .where((choice) => !chosen.containsValue(choice.$1))
-        .where((choice) => choice.$2 == words[position - 1])
-        .firstOrNull
-        ?.$1;
-    if (index == null) return null;
-    chosen[position] = index;
-  }
-  return chosen;
-}
-
 /// Why [check] of [words] breaks the rules of the check, or null.
 String? _violation(SeedCheck check, List<String> words) {
-  final positions = check.positions;
-  if (positions.length != SeedCheck.asked) return 'asks ${positions.length}';
-  if (positions.toSet().length != positions.length) return 'repeats a slot';
-  for (var i = 0; i < positions.length; i++) {
-    if (positions[i] < 1 || positions[i] > words.length) return 'off range';
-    if (i > 0 && positions[i] <= positions[i - 1]) return 'not in order';
-  }
-  if (check.choices.length != SeedCheck.offered) {
-    return 'offers ${check.choices.length}';
-  }
+  final steps = (words.length / SeedCheck.group).ceil();
+  if (check.steps != steps) return '${check.steps} steps';
+  if (check.choices.length != steps) return '${check.choices.length} sets';
 
-  // Each asked word shows once per asked position that needs it, any other
-  // word once.
-  final asked = _counts([for (final p in positions) words[p - 1]]);
-  for (final MapEntry(key: word, value: count) in _counts(
-    check.choices,
-  ).entries) {
-    if (count != (asked[word] ?? 1)) return '$count × an offered word';
-  }
-
-  // Words outside the phrase come only when the phrase has too few
-  // different words, from the wordlist.
   final inPhrase = words.toSet();
-  final outside = check.choices.where((w) => !inPhrase.contains(w)).length;
-  final fromPhrase = min(
-    SeedCheck.offered,
-    asked.values.fold(0, (a, b) => a + b) +
-        inPhrase.difference(asked.keys.toSet()).length,
-  );
-  if (outside != SeedCheck.offered - fromPhrase) return '$outside outside';
-  if (!check.choices.every(_wordlist.contains)) return 'not a BIP39 word';
+  for (var step = 0; step < steps; step++) {
+    // Each step shows its own group of words, in order, and asks for one.
+    final first = step * SeedCheck.group + 1;
+    final shown = check.shown(step);
+    final expected = [
+      for (var p = first; p < first + SeedCheck.group; p++)
+        if (p <= words.length) p,
+    ];
+    if (shown.join(',') != expected.join(',')) return 'step $step shows $shown';
+    final position = check.positions[step];
+    if (!shown.contains(position)) return 'step $step asks outside its group';
 
-  // The right words pass; one wrong word fails.
-  final right = _solve(check, words);
-  if (right == null) return 'cannot be answered';
-  if (!check.accepts(right)) return 'refuses the right words';
-  final first = positions.first;
-  final wrong = check.choices.indexWhere((w) => w != words[first - 1]);
-  if (check.accepts({...right, first: wrong})) return 'accepts a wrong word';
+    final choices = check.choices[step];
+    final word = words[position - 1];
+    if (choices.length != SeedCheck.offered) {
+      return 'step $step offers ${choices.length}';
+    }
+    if (choices.toSet().length != choices.length) {
+      return 'step $step repeats a word';
+    }
+    if (choices.where((w) => w == word).length != 1) {
+      return 'step $step lacks its word';
+    }
+    // A word on screen, offered for the blank, is ruled out at a glance.
+    final onScreen = {for (final p in shown) words[p - 1]};
+    if (choices.any((w) => w != word && onScreen.contains(w))) {
+      return 'step $step offers a word on screen';
+    }
+    if (!choices.every(_wordlist.contains)) return 'not a BIP39 word';
+
+    // Words of the phrase come first: words from the wordlist fill in
+    // only when the phrase has too few other words.
+    final fromPhrase = inPhrase.difference(onScreen).length;
+    final outside = choices.where((w) => !inPhrase.contains(w)).length;
+    final expectedOutside = max(0, SeedCheck.offered - 1 - fromPhrase);
+    if (outside != expectedOutside) {
+      return 'step $step offers $outside words outside the phrase';
+    }
+
+    // The right word passes; every other offer fails.
+    if (!check.accepts(step, word)) return 'step $step refuses its word';
+    for (final other in choices.where((w) => w != word)) {
+      if (check.accepts(step, other)) return 'step $step accepts "$other"';
+    }
+  }
   return null;
 }
 
@@ -205,7 +181,7 @@ Future<List<String>> _verifyWithin(
 
 void main() {
   test('the vectors are valid BIP39 phrases', () {
-    for (final vector in [..._repeated, _halfAbandon]) {
+    for (final vector in _repeated) {
       expect(
         Mnemonic(_bytes(vector.entropy), Language.english).sentence,
         vector.phrase,
@@ -215,141 +191,88 @@ void main() {
     Mnemonic.fromSentence(_distinct24, Language.english);
   });
 
-  test('every vector with repeated words can be answered, and only with '
-      'the right words', () async {
+  test('every vector can be answered, and only with the right words', () async {
     final failures = await _verifyWithin(const Duration(seconds: 30), [
-      for (final vector in [..._repeated, _halfAbandon]) vector.phrase,
+      for (final vector in _repeated) vector.phrase,
+      _distinct12,
+      _distinct24,
     ], 300);
     expect(failures, isEmpty);
   });
 
-  test('a repeated word asked twice shows twice in the grid', () {
-    final words = _repeated[1].phrase.split(' ');
-    var both = 0;
-    for (var seed = 0; seed < 400; seed++) {
-      final check = SeedCheck.create(words, Random(seed));
-      final asked = [for (final p in check.positions) words[p - 1]];
-      for (final word in asked.toSet()) {
-        final times = asked.where((w) => w == word).length;
-        if (times < 2) continue;
-        both++;
-        expect(check.choices.where((w) => w == word), hasLength(times));
-      }
-    }
-    // Three pairs: about one check in seven asks both words of a pair.
-    expect(both, greaterThan(20));
+  test('a 12-word phrase takes three steps, a 24-word phrase six', () {
+    expect(SeedCheck.create(_distinct12.split(' '), Random(0)).steps, 3);
+    expect(SeedCheck.create(_distinct24.split(' '), Random(0)).steps, 6);
   });
 
-  test('a phrase made of one word is answered with that word in each '
-      'slot, among words outside the phrase', () {
-    final words = _repeated[0].phrase.split(' ');
-    final outside = <String>{};
-    for (var seed = 0; seed < 50; seed++) {
-      final check = SeedCheck.create(words, Random(seed));
-      final abandons = check.positions.where((p) => p != 12).length;
-      expect(check.choices.where((w) => w == 'abandon'), hasLength(abandons));
-      // "about" once, asked or not; nine or eight words outside the phrase.
-      expect(check.choices.where((w) => w == 'about'), hasLength(1));
-      final others = check.choices.where((w) => w != 'abandon' && w != 'about');
-      expect(others, hasLength(SeedCheck.offered - abandons - 1));
-      outside.addAll(others);
-    }
-    // Drawn from the whole wordlist, not from the words next to the
-    // phrase's own: some 400 draws give hundreds of different words.
-    expect(outside.length, greaterThan(200));
-  });
-
-  test('a 12-word phrase without repeats offers its own twelve words, '
-      'shuffled', () {
+  test('the right word takes any place among the offers', () {
     final words = _distinct12.split(' ');
-    var askedFirst = 0;
-    for (var seed = 0; seed < 50; seed++) {
+    final places = <int>{};
+    for (var seed = 0; seed < 100; seed++) {
       final check = SeedCheck.create(words, Random(seed));
-      expect(check.choices, unorderedEquals(words));
-      final asked = [for (final p in check.positions) words[p - 1]];
-      if (check.choices.take(SeedCheck.asked).join() == asked.join()) {
-        askedFirst++;
+      for (final (step, position) in check.positions.indexed) {
+        places.add(check.choices[step].indexOf(words[position - 1]));
       }
     }
-    // The grid must not tell the asked words by their place.
-    expect(askedFirst, lessThan(5));
+    // The offers must not tell the right word by its place.
+    expect(places, unorderedEquals(List.generate(SeedCheck.offered, (i) => i)));
   });
 
-  test('a 24-word phrase without repeats offers twelve of its words, the '
-      'asked ones among them', () {
-    final words = _distinct24.split(' ');
+  test('a phrase without repeats offers its own words from outside the '
+      'group on screen', () {
+    final words = _distinct12.split(' ');
     for (var seed = 0; seed < 50; seed++) {
       final check = SeedCheck.create(words, Random(seed));
-      expect(check.choices.toSet(), hasLength(SeedCheck.offered));
-      expect(words, containsAll(check.choices));
-      expect(
-        check.choices,
-        containsAll([for (final p in check.positions) words[p - 1]]),
-      );
+      for (var step = 0; step < check.steps; step++) {
+        final shown = check.shown(step).map((p) => words[p - 1]).toSet();
+        final asked = words[check.positions[step] - 1];
+        final others = check.choices[step].where((w) => w != asked);
+        expect(words, containsAll(others));
+        expect(others.where(shown.contains), isEmpty);
+      }
     }
   });
 
-  test('any position can be asked and any word of a 24-word phrase '
-      'offered', () {
+  test('a word repeated in the phrase is offered once, and is right', () {
+    final words = _repeated[0].phrase.split(' ');
+    for (var seed = 0; seed < 50; seed++) {
+      final check = SeedCheck.create(words, Random(seed));
+      for (final (step, position) in check.positions.indexed) {
+        final word = words[position - 1];
+        expect(check.choices[step].where((w) => w == word), hasLength(1));
+        expect(check.accepts(step, word), isTrue);
+      }
+    }
+  });
+
+  test('any position of a 24-word phrase can be asked', () {
     final words = _distinct24.split(' ');
     final asked = <int>{};
-    final offered = <String>{};
     for (var seed = 0; seed < 300; seed++) {
-      final check = SeedCheck.create(words, Random(seed));
-      asked.addAll(check.positions);
-      offered.addAll(check.choices);
+      asked.addAll(SeedCheck.create(words, Random(seed)).positions);
     }
     expect(asked, hasLength(words.length));
-    expect(offered, unorderedEquals(words));
   });
 
   group('refuses', () {
-    final words = _repeated[0].phrase.split(' ');
-    // Positions 1, 2 and 12: abandon, abandon, about.
-    late SeedCheck check;
-    late Map<int, int> right;
+    final words = _distinct12.split(' ');
+    final check = SeedCheck.create(words, Random(7));
 
-    setUp(() {
-      check = [
-        for (var seed = 0; seed < 100; seed++)
-          SeedCheck.create(words, Random(seed)),
-      ].firstWhere((check) => check.positions.contains(12));
-      right = _solve(check, words)!;
-    });
-
-    test('a missing slot', () {
-      expect(check.accepts(right), isTrue);
-      expect(check.accepts({...right}..remove(check.positions.first)), isFalse);
-    });
-
-    test('one word of the grid in two slots that need it', () {
+    test('the word of another position', () {
       final [first, second, _] = check.positions;
-      expect(words[first - 1], 'abandon');
-      expect(words[second - 1], 'abandon');
-      expect(check.accepts({...right, second: right[first]!}), isFalse);
+      expect(check.accepts(0, words[second - 1]), isFalse);
+      expect(check.accepts(0, words[first - 1]), isTrue);
     });
 
-    test('an index outside the grid', () {
-      expect(
-        check.accepts({...right, check.positions.first: SeedCheck.offered}),
-        isFalse,
-      );
-      expect(check.accepts({...right, check.positions.first: -1}), isFalse);
-    });
-
-    test('a word outside the phrase', () {
-      final outside = check.choices.indexWhere(
-        (w) => w != 'abandon' && w != 'about',
-      );
-      expect(
-        check.accepts({...right, check.positions.first: outside}),
-        isFalse,
-      );
+    test('a step outside the check', () {
+      final word = words[check.positions.first - 1];
+      expect(check.accepts(-1, word), isFalse);
+      expect(check.accepts(check.steps, word), isFalse);
     });
   });
 
-  test('a phrase too short to ask three words is refused, without its '
-      'words in the error', () {
+  test('a phrase shorter than a group is refused, without its words in '
+      'the error', () {
     expect(
       () => SeedCheck.create(['secret', 'seed'], Random(0)),
       throwsA(
@@ -382,7 +305,6 @@ void main() {
     expect(repeating(short), greaterThan(20));
     expect(repeating(long), greaterThan(30));
 
-    // 7,800 checks: about a second in a debug test run.
     final failures = await _verifyWithin(const Duration(seconds: 30), [
       ...short,
       ...long,

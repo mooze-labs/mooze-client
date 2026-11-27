@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mooze_mobile/themes/app_surfaces.dart';
-import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_word_cell.dart';
 
 /// The words of a recovery phrase, three per row, numbered.
 ///
@@ -8,10 +7,18 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 class MnemonicGridDisplay extends StatelessWidget {
   final String mnemonic;
 
-  const MnemonicGridDisplay({required this.mnemonic, super.key});
+  /// The position of a word to look at, from 1, such as the word that the
+  /// check of the phrase got wrong.
+  final int? highlight;
+
+  const MnemonicGridDisplay({
+    required this.mnemonic,
+    this.highlight,
+    super.key,
+  });
 
   /// The grid of [mnemonic] with every word masked, for a hidden phrase.
-  MnemonicGridDisplay.masked(String mnemonic, {super.key})
+  MnemonicGridDisplay.masked(String mnemonic, {this.highlight, super.key})
     : mnemonic = List.filled(mnemonic.split(' ').length, '•••••').join(' ');
 
   @override
@@ -46,7 +53,13 @@ class MnemonicGridDisplay extends StatelessWidget {
           ),
           itemCount: words.length,
           itemBuilder: (context, index) {
-            return _buildWordCard(index + 1, words[index], context);
+            return SeedWordCell(
+              number: index + 1,
+              word: words[index],
+              tone: index + 1 == highlight
+                  ? SeedWordTone.focus
+                  : SeedWordTone.plain,
+            );
           },
         );
       },
@@ -73,45 +86,5 @@ class MnemonicGridDisplay extends StatelessWidget {
     final itemHeight = (constraints.maxWidth / crossAxisCount) / aspectRatio;
     final totalHeight = rowCount * itemHeight + (rowCount - 1) * 12;
     return totalHeight > constraints.maxHeight;
-  }
-
-  /// One word of the phrase on a glass lens: its number, muted, and the
-  /// word. A long word or large text scales the line down instead of
-  /// wrapping.
-  Widget _buildWordCard(int number, String word, BuildContext context) {
-    final style = context.textTheme.labelLarge;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: GlassStyle.of(context).lensFill,
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: AppSurfaces.hairline(context)),
-      ),
-      alignment: Alignment.center,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: '$number. ',
-                style: style?.copyWith(
-                  color: context.colors.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              TextSpan(
-                text: word,
-                style: style?.copyWith(
-                  color: context.colors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          maxLines: 1,
-        ),
-      ),
-    );
   }
 }

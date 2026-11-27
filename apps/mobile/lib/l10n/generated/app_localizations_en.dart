@@ -704,6 +704,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get previous_wallet_remove_confirm => 'Remove wallet';
 
   @override
+  String get pin_checking => 'Checking the PIN';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count of $total digits entered';
   }
@@ -2994,18 +2997,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setup_confirm_seed_appbar => 'Confirm your phrase';
 
   @override
-  String get setup_confirm_seed_title => 'Security ';
+  String setup_confirm_seed_step(int step, int total) {
+    return 'Step $step of $total';
+  }
 
   @override
-  String get setup_confirm_seed_highlight => 'Confirmation';
+  String get setup_confirm_seed_question => 'What is word ';
 
   @override
-  String get setup_confirm_seed_subtitle =>
-      'Select the words in the correct order to confirm your recovery phrase.';
+  String setup_confirm_seed_question_position(int position) {
+    return '#$position?';
+  }
 
   @override
-  String get setup_confirm_seed_error =>
-      'One or more words are incorrect. Try again.';
+  String get setup_confirm_seed_question_subtitle =>
+      'Check your written copy and tap the missing word.';
+
+  @override
+  String setup_confirm_seed_blank(int position) {
+    return 'Word $position, blank';
+  }
+
+  @override
+  String get setup_confirm_seed_right => 'Correct word';
+
+  @override
+  String get setup_confirm_seed_done_title => 'Phrase ';
+
+  @override
+  String get setup_confirm_seed_done_highlight => 'confirmed';
+
+  @override
+  String get setup_confirm_seed_done_subtitle =>
+      'Now create the PIN that protects your wallet on this device.';
+
+  @override
+  String setup_confirm_seed_missed(int position) {
+    return 'Word #$position doesn\'t match. Compare your written copy with the phrase below and try again.';
+  }
 
   @override
   String get setup_phrase_save_error =>

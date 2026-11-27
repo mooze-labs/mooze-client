@@ -188,7 +188,6 @@ void main() {
       await tester.tap(find.text(digit).last);
       await tester.pump();
     }
-    await tester.tap(find.text(t.common_continue));
     await tester.pump(const Duration(milliseconds: 300));
   }
 

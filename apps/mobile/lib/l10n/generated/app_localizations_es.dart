@@ -712,6 +712,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get previous_wallet_remove_confirm => 'Eliminar billetera';
 
   @override
+  String get pin_checking => 'Verificando el PIN';
+
+  @override
   String pin_digits_entered(int count, int total) {
     return '$count de $total dígitos ingresados';
   }
@@ -3019,18 +3022,44 @@ class AppLocalizationsEs extends AppLocalizations {
   String get setup_confirm_seed_appbar => 'Confirma tu frase';
 
   @override
-  String get setup_confirm_seed_title => 'Confirmación de ';
+  String setup_confirm_seed_step(int step, int total) {
+    return 'Paso $step de $total';
+  }
 
   @override
-  String get setup_confirm_seed_highlight => 'Seguridad';
+  String get setup_confirm_seed_question => '¿Cuál es la palabra ';
 
   @override
-  String get setup_confirm_seed_subtitle =>
-      'Selecciona las palabras en el orden correcto para confirmar tu frase de recuperación.';
+  String setup_confirm_seed_question_position(int position) {
+    return 'n.º $position?';
+  }
 
   @override
-  String get setup_confirm_seed_error =>
-      'Una o más palabras son incorrectas. Intenta de nuevo.';
+  String get setup_confirm_seed_question_subtitle =>
+      'Revisa tu anotación y toca la palabra que falta.';
+
+  @override
+  String setup_confirm_seed_blank(int position) {
+    return 'Palabra $position, en blanco';
+  }
+
+  @override
+  String get setup_confirm_seed_right => 'Palabra correcta';
+
+  @override
+  String get setup_confirm_seed_done_title => 'Frase ';
+
+  @override
+  String get setup_confirm_seed_done_highlight => 'confirmada';
+
+  @override
+  String get setup_confirm_seed_done_subtitle =>
+      'Ahora crea el PIN que protege tu billetera en este dispositivo.';
+
+  @override
+  String setup_confirm_seed_missed(int position) {
+    return 'La palabra n.º $position no coincide. Compara tu anotación con la frase de abajo e inténtalo de nuevo.';
+  }
 
   @override
   String get setup_phrase_save_error =>

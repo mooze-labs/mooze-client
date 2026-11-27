@@ -288,6 +288,7 @@
     }
   },
   "previous_wallet_remove_confirm": "Remover carteira",
+  "pin_checking": "Verificando o PIN",
   "pin_digits_entered": "{count} de {total} dígitos digitados",
   "@pin_digits_entered": {
     "placeholders": {
@@ -1301,10 +1302,47 @@
   "setup_seed_24_desc": "Proporciona mais segurança. Recomendada para quem deseja proteger valores maiores ou busca o máximo de segurança.",
   "setup_generate_seed_button": "Gerar frase de recuperação",
   "setup_confirm_seed_appbar": "Confirme sua frase",
-  "setup_confirm_seed_title": "Confirmação de ",
-  "setup_confirm_seed_highlight": "Segurança",
-  "setup_confirm_seed_subtitle": "Selecione as palavras na ordem correta para confirmar sua frase de recuperação.",
-  "setup_confirm_seed_error": "Uma ou mais palavras estão incorretas. Tente novamente.",
+  "setup_confirm_seed_step": "Etapa {step} de {total}",
+  "@setup_confirm_seed_step": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question": "Qual é a palavra ",
+  "setup_confirm_seed_question_position": "nº {position}?",
+  "@setup_confirm_seed_question_position": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_question_subtitle": "Confira na sua anotação e toque na palavra que falta.",
+  "setup_confirm_seed_blank": "Palavra {position}, em branco",
+  "@setup_confirm_seed_blank": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "setup_confirm_seed_right": "Palavra certa",
+  "setup_confirm_seed_done_title": "Frase ",
+  "setup_confirm_seed_done_highlight": "confirmada",
+  "setup_confirm_seed_done_subtitle": "Agora crie o PIN que protege sua carteira neste aparelho.",
+  "setup_confirm_seed_missed": "A palavra nº {position} não confere. Compare sua anotação com a frase abaixo e tente de novo.",
+  "@setup_confirm_seed_missed": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "setup_phrase_save_error": "Não foi possível salvar a frase de recuperação neste aparelho.",
   "setup_seed_word_label": "Palavra #{position}: ",
   "@setup_seed_word_label": {

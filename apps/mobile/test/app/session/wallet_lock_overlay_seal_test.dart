@@ -326,7 +326,6 @@ void main() {
       await tester.tap(find.text('1').last);
       await tester.pump();
     }
-    await tester.tap(find.text(t.common_continue));
 
     Duration? goneAt;
     while (goneAt == null && clock < const Duration(seconds: 4)) {

@@ -99,7 +99,6 @@ void main() {
 
   Future<void> enter(WidgetTester tester, String pin) async {
     await type(tester, pin);
-    await tester.tap(find.text(t.common_continue));
     await tester.pump(const Duration(milliseconds: 300));
   }
 
