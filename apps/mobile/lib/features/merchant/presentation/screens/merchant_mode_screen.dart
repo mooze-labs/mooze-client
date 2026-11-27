@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mooze_mobile/shared/utils/error_message.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -520,118 +521,124 @@ class MerchantModeScreenState extends ConsumerState<MerchantModeScreen>
             const Positioned.fill(child: AppBackdrop()),
             SafeArea(
               bottom: false,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Consumer(
-                      builder: (context, ref, child) {
-                        final valorReais = ref.watch(cartTotalProvider);
-                        return Container(
-                          key: _headerKey,
-                          child: MerchantHeaderWidget(
-                            totalAmountInBRL: valorReais,
-                            onClearCart: _confirmClearCart,
-                            onBack: _handleWillPop,
-                            clearButtonKey: _limparKey,
-                            totalAmountKey: _valorTotalKey,
-                            onHelp: _touring ? null : _showTutorial,
+              // A tablet keeps the till at the width of a form, centred: the
+              // keypad does not stretch across the screen.
+              child: AdaptiveWidth(
+                maxWidth:
+                    AdaptiveLayout.formWidth + AdaptiveLayout.phoneGutter * 2,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Consumer(
+                        builder: (context, ref, child) {
+                          final valorReais = ref.watch(cartTotalProvider);
+                          return Container(
+                            key: _headerKey,
+                            child: MerchantHeaderWidget(
+                              totalAmountInBRL: valorReais,
+                              onClearCart: _confirmClearCart,
+                              onBack: _handleWillPop,
+                              clearButtonKey: _limparKey,
+                              totalAmountKey: _valorTotalKey,
+                              onHelp: _touring ? null : _showTutorial,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: MerchantSegmentedTabs(
+                        controller: _tabController,
+                        segments: [
+                          MerchantSegment(
+                            icon: Icons.dialpad_rounded,
+                            label: t.merchant_tab_keypad,
                           ),
+                          MerchantSegment(
+                            key: _itemsTabKey,
+                            icon: Icons.inventory_2_outlined,
+                            label: t.merchant_tab_items,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [
+                          KeypadWidget(
+                            typedValue: valorDigitado,
+                            onAddDigit: _adicionarNumero,
+                            onDeleteDigit: _apagarNumero,
+                            onAddToTotal: _adicionarAoTotal,
+                            valueInputKey: _valorInputKey,
+                            addButtonKey: _addButtonKey,
+                          ),
+                          Consumer(
+                            builder: (context, ref, child) {
+                              final productsAsync = ref.watch(
+                                productControllerProvider,
+                              );
+
+                              return productsAsync.when(
+                                data: (products) {
+                                  return Consumer(
+                                    builder: (context, ref, child) {
+                                      final cart = ref.watch(
+                                        cartControllerProvider,
+                                      );
+
+                                      return ItemsListWidget(
+                                        products: products,
+                                        cart: cart,
+                                        onEditItem: _editarItem,
+                                        onRemoveItem: _removerItem,
+                                        onUpdateQuantity: _atualizarQuantidade,
+                                        onAddItem: _mostrarBottomSheetAdicionar,
+                                        addButtonKey: _addProductButtonKey,
+                                        firstItemKey: _firstProductKey,
+                                      );
+                                    },
+                                  );
+                                },
+                                loading: () => const ItemsListSkeleton(),
+                                error: (error, stackTrace) => ItemsListError(
+                                  details: humanizeError(context, error),
+                                  onRetry: () {
+                                    ref.invalidate(productControllerProvider);
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    Consumer(
+                      builder: (context, ref, child) {
+                        final cart = ref.watch(cartControllerProvider);
+                        final saleCents =
+                            merchantSaleCents(cart.values) +
+                            merchantTypedCents(valorDigitado);
+                        return FinalizarVendaButton(
+                          onPressed: _finalizarVenda,
+                          totalOrderAmount: saleCents / 100,
+                          buttonKey: _finalizarVendaKey,
+                          // The limit per transaction, as every Pix that the
+                          // user receives.
+                          maxSaleAmount: ref
+                              .watch(levelsProvider)
+                              .valueOrNull
+                              ?.allowedSpending,
                         );
                       },
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: MerchantSegmentedTabs(
-                      controller: _tabController,
-                      segments: [
-                        MerchantSegment(
-                          icon: Icons.dialpad_rounded,
-                          label: t.merchant_tab_keypad,
-                        ),
-                        MerchantSegment(
-                          key: _itemsTabKey,
-                          icon: Icons.inventory_2_outlined,
-                          label: t.merchant_tab_items,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: TabBarView(
-                      controller: _tabController,
-                      children: [
-                        KeypadWidget(
-                          typedValue: valorDigitado,
-                          onAddDigit: _adicionarNumero,
-                          onDeleteDigit: _apagarNumero,
-                          onAddToTotal: _adicionarAoTotal,
-                          valueInputKey: _valorInputKey,
-                          addButtonKey: _addButtonKey,
-                        ),
-                        Consumer(
-                          builder: (context, ref, child) {
-                            final productsAsync = ref.watch(
-                              productControllerProvider,
-                            );
-
-                            return productsAsync.when(
-                              data: (products) {
-                                return Consumer(
-                                  builder: (context, ref, child) {
-                                    final cart = ref.watch(
-                                      cartControllerProvider,
-                                    );
-
-                                    return ItemsListWidget(
-                                      products: products,
-                                      cart: cart,
-                                      onEditItem: _editarItem,
-                                      onRemoveItem: _removerItem,
-                                      onUpdateQuantity: _atualizarQuantidade,
-                                      onAddItem: _mostrarBottomSheetAdicionar,
-                                      addButtonKey: _addProductButtonKey,
-                                      firstItemKey: _firstProductKey,
-                                    );
-                                  },
-                                );
-                              },
-                              loading: () => const ItemsListSkeleton(),
-                              error: (error, stackTrace) => ItemsListError(
-                                details: humanizeError(context, error),
-                                onRetry: () {
-                                  ref.invalidate(productControllerProvider);
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  Consumer(
-                    builder: (context, ref, child) {
-                      final cart = ref.watch(cartControllerProvider);
-                      final saleCents =
-                          merchantSaleCents(cart.values) +
-                          merchantTypedCents(valorDigitado);
-                      return FinalizarVendaButton(
-                        onPressed: _finalizarVenda,
-                        totalOrderAmount: saleCents / 100,
-                        buttonKey: _finalizarVendaKey,
-                        // The limit per transaction, as every Pix that the
-                        // user receives.
-                        maxSaleAmount: ref
-                            .watch(levelsProvider)
-                            .valueOrNull
-                            ?.allowedSpending,
-                      );
-                    },
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

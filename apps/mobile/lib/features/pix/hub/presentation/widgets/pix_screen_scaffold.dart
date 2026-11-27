@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
 import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
@@ -56,13 +57,19 @@ class PixScreenScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A tablet keeps the form at the width of a form, centred.
+    final side = AdaptiveLayout.gutterFor(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: AdaptiveLayout.formWidth,
+      gutter: gutter,
+    );
     final list = ListView(
       // A pull-to-refresh needs a list that always scrolls.
       physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
-        gutter,
+        side,
         8,
-        gutter,
+        side,
         bottomAction == null ? 32 : 16,
       ),
       children: [
@@ -78,7 +85,10 @@ class PixScreenScaffold extends StatelessWidget {
       extendBodyBehindAppBar: true,
       appBar: BackdropAppBar(
         title: appBarTitle == null ? null : Text(appBarTitle!),
-        actions: appBarActions,
+        // On a tablet the actions end where the form ends.
+        actions: appBarActions == null || side <= gutter
+            ? appBarActions
+            : [...appBarActions!, SizedBox(width: side - gutter)],
       ),
       body: Stack(
         children: [
@@ -104,12 +114,7 @@ class PixScreenScaffold extends StatelessWidget {
                     ),
                     if (bottomAction != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          gutter,
-                          8,
-                          gutter,
-                          12,
-                        ),
+                        padding: EdgeInsets.fromLTRB(side, 8, side, 12),
                         child: bottomAction!,
                       ),
                   ],

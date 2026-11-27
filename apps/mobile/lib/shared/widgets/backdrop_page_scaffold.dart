@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
@@ -11,6 +12,10 @@ import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
 ///
 /// [body] starts below the app bar and the status bar. It reaches the
 /// bottom edge, so a scrolling list ends with its own bottom padding.
+///
+/// On a tablet the body and the bottom action stay [maxContentWidth] wide,
+/// centred, instead of stretching across the screen. A phone is narrower
+/// and keeps the whole width.
 class BackdropPageScaffold extends StatelessWidget {
   const BackdropPageScaffold({
     super.key,
@@ -20,6 +25,7 @@ class BackdropPageScaffold extends StatelessWidget {
     this.leading,
     this.bottomAction,
     this.floatingActionButton,
+    this.maxContentWidth = AdaptiveLayout.singleColumnWidth,
   });
 
   final String title;
@@ -33,6 +39,10 @@ class BackdropPageScaffold extends StatelessWidget {
   final Widget? bottomAction;
 
   final Widget? floatingActionButton;
+
+  /// Widest the body gets, on a tablet. A screen of two columns asks for
+  /// [AdaptiveLayout.twoColumnWidth].
+  final double maxContentWidth;
 
   /// Side margin of the content.
   static const double gutter = 20;
@@ -53,15 +63,18 @@ class BackdropPageScaffold extends StatelessWidget {
           PlatformSafeArea(
             iosTop: true,
             androidTop: true,
-            child: Column(
-              children: [
-                Expanded(child: body),
-                if (bottomAction != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 12),
-                    child: bottomAction,
-                  ),
-              ],
+            child: AdaptiveWidth(
+              maxWidth: maxContentWidth,
+              child: Column(
+                children: [
+                  Expanded(child: body),
+                  if (bottomAction != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 8, gutter, 12),
+                      child: bottomAction,
+                    ),
+                ],
+              ),
             ),
           ),
         ],

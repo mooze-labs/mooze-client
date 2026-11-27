@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/portfolio_history_sheet.dart';
@@ -47,6 +49,9 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/unreadable_ope
 
 /// Side margin of the home content.
 const double _homeMargin = 20;
+
+/// Transactions of the preview of a wide tablet, beside the wallet.
+const int _wideTransactionPreview = 15;
 
 /// Index of the home in the tab pager.
 const int _homePageIndex = 0;
@@ -279,6 +284,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // A failed boot ends the pill: the supervisor retries it by itself.
     final isLoadingData = ref.watch(walletLoadingProvider);
 
+    // A tablet keeps the content at a readable width, centred; a wide one
+    // splits it into two columns. A phone keeps its margin.
+    final twoColumns = AdaptiveLayout.twoColumns(context);
+    final gutter = AdaptiveLayout.gutterFor(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: twoColumns
+          ? AdaptiveLayout.twoColumnWidth
+          : AdaptiveLayout.singleColumnWidth,
+      gutter: _homeMargin,
+    );
+    final balance = Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: KeyedSubtree(
+        key: _tour.balance,
+        child: BalanceHero(
+          onVariationTap: showPortfolioHistorySheet,
+          variationKey: _tour.change,
+        ),
+      ),
+    );
+    final actions = Padding(
+      padding: const EdgeInsets.only(bottom: 32),
+      child: KeyedSubtree(
+        key: _tour.actions,
+        child: _buildActionButtons(context, onMore: _openMoreSheet),
+      ),
+    );
+    final assets = AssetSection(firstRowKey: _tour.asset, wide: twoColumns);
+    // A wide tablet has room beside the wallet for more of its activity.
+    final transactions = TransactionSection(
+      headerKey: _tour.transactions,
+      previewLimit: twoColumns
+          ? _wideTransactionPreview
+          : TransactionList.defaultPreviewLimit,
+    );
+
     // Payment links opened from outside open the send flow from here.
     return PendingPaymentLinkConsumer(
       child: AuthInitializerWidget(
@@ -312,9 +353,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: RefreshScrollView(
                     controller: _pull,
                     onRefresh: _refreshData,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _homeMargin,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
                     child: StaggeredEntrance(
                       sessionKey: HomeScreen,
                       sections: [
@@ -350,33 +389,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             const SizedBox(height: 8),
                           ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 24),
-                          child: KeyedSubtree(
-                            key: _tour.balance,
-                            child: BalanceHero(
-                              onVariationTap: showPortfolioHistorySheet,
-                              variationKey: _tour.change,
+                        if (twoColumns)
+                          // A wide tablet: the wallet on the left, its
+                          // activity beside it.
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 120),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [balance, actions, assets],
+                                  ),
+                                ),
+                                const SizedBox(width: AdaptiveLayout.columnGap),
+                                Expanded(child: transactions),
+                              ],
                             ),
+                          )
+                        else ...[
+                          balance,
+                          actions,
+                          assets,
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 120),
+                            child: transactions,
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 32),
-                          child: KeyedSubtree(
-                            key: _tour.actions,
-                            child: _buildActionButtons(
-                              context,
-                              onMore: _openMoreSheet,
-                            ),
-                          ),
-                        ),
-                        AssetSection(firstRowKey: _tour.asset),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 120),
-                          child: TransactionSection(
-                            headerKey: _tour.transactions,
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

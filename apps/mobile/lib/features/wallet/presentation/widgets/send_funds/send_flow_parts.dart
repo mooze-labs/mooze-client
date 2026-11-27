@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -56,10 +57,19 @@ class SendFlowScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A tablet keeps the form at the width of a form, centred.
+    final side = AdaptiveLayout.gutterFor(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: AdaptiveLayout.formWidth,
+      gutter: gutter,
+    );
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: BackdropAppBar(
-        actions: appBarActions,
+        // On a tablet the actions end where the form ends.
+        actions: appBarActions == null || side <= gutter
+            ? appBarActions
+            : [...appBarActions!, SizedBox(width: side - gutter)],
         automaticallyImplyLeading: canLeave,
       ),
       body: Stack(
@@ -76,9 +86,9 @@ class SendFlowScaffold extends StatelessWidget {
                     Expanded(
                       child: SingleChildScrollView(
                         padding: EdgeInsets.fromLTRB(
-                          gutter,
+                          side,
                           8,
-                          gutter,
+                          side,
                           bottomAction == null ? 32 : 16,
                         ),
                         child: Column(
@@ -93,12 +103,7 @@ class SendFlowScaffold extends StatelessWidget {
                     ),
                     if (bottomAction != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          gutter,
-                          8,
-                          gutter,
-                          12,
-                        ),
+                        padding: EdgeInsets.fromLTRB(side, 8, side, 12),
                         child: bottomAction!,
                       ),
                   ],
@@ -129,6 +134,17 @@ class SendStatusScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A tablet keeps the status and its action at the width of a form.
+    final width = MediaQuery.sizeOf(context).width;
+    final statusSide = AdaptiveLayout.gutterFor(
+      width,
+      maxWidth: AdaptiveLayout.formWidth,
+      gutter: 24,
+    );
+    final actionSide = AdaptiveLayout.gutterFor(
+      width,
+      maxWidth: AdaptiveLayout.formWidth,
+    );
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: const BackdropAppBar(),
@@ -142,8 +158,8 @@ class SendStatusScaffold extends StatelessWidget {
                   Expanded(
                     child: Center(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: statusSide,
                           vertical: 24,
                         ),
                         child: status,
@@ -152,7 +168,12 @@ class SendStatusScaffold extends StatelessWidget {
                   ),
                   if (bottomAction != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                      padding: EdgeInsets.fromLTRB(
+                        actionSide,
+                        8,
+                        actionSide,
+                        12,
+                      ),
                       child: bottomAction!,
                     ),
                 ],

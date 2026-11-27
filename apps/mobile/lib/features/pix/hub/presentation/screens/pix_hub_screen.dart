@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/pix/hub/domain/entities/pix_withdrawal_record.dart';
@@ -57,9 +57,6 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
 
   /// Below this width the page gutter drops from 20 to 16.
   static const double _compactWidth = 360;
-
-  /// Maximum content width on tablets and in landscape.
-  static const double _maxContentWidth = 560;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -265,11 +262,32 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
     // the bar height as bottom padding. The list ends above the bar.
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    // On wide screens the content keeps a readable width and stays centered.
+    // On a tablet the content keeps a readable width and stays centered; a
+    // wide one splits it into two columns. A phone keeps its margin.
     final width = MediaQuery.sizeOf(context).width;
-    final gutter = math.max(
-      width < _compactWidth ? 16.0 : 20.0,
-      (width - _maxContentWidth) / 2,
+    final twoColumns = AdaptiveLayout.twoColumns(context);
+    final gutter = AdaptiveLayout.gutterFor(
+      width,
+      maxWidth: twoColumns
+          ? AdaptiveLayout.twoColumnWidth
+          : AdaptiveLayout.singleColumnWidth,
+      gutter: width < _compactWidth ? 16.0 : 20.0,
+    );
+    final actions = [
+      _PrimaryActions(onDeposit: _openDeposit, onSend: _startSend, tour: _tour),
+      _PendingWithdrawals(listKey: _tour.pending),
+    ];
+    Widget operations({double top = _sectionGap}) => _HubSection(
+      title: t.pix_hub_other_operations,
+      top: top,
+      child: KeyedSubtree(
+        key: _tour.operations,
+        child: _OtherOperations(onSend: _startSend),
+      ),
+    );
+    final preferences = _HubSection(
+      title: t.pix_hub_preferences,
+      child: KeyedSubtree(key: _tour.preferences, child: const _Preferences()),
     );
 
     // The safe area starts below the status bar. The header paints the
@@ -311,26 +329,35 @@ class _PixHubScreenState extends ConsumerState<PixHubScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         sections: [
                           const _HubTitle(),
-                          _PrimaryActions(
-                            onDeposit: _openDeposit,
-                            onSend: _startSend,
-                            tour: _tour,
-                          ),
-                          _PendingWithdrawals(listKey: _tour.pending),
-                          _HubSection(
-                            title: t.pix_hub_other_operations,
-                            child: KeyedSubtree(
-                              key: _tour.operations,
-                              child: _OtherOperations(onSend: _startSend),
-                            ),
-                          ),
-                          _HubSection(
-                            title: t.pix_hub_preferences,
-                            child: KeyedSubtree(
-                              key: _tour.preferences,
-                              child: const _Preferences(),
-                            ),
-                          ),
+                          if (twoColumns)
+                            // A wide tablet: the main actions on the left,
+                            // the other ways to pay and the settings beside
+                            // them, from the same height.
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: actions,
+                                  ),
+                                ),
+                                const SizedBox(width: AdaptiveLayout.columnGap),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [operations(top: 0), preferences],
+                                  ),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            ...actions,
+                            operations(),
+                            preferences,
+                          ],
                         ],
                       ),
                     ],
@@ -417,12 +444,19 @@ class _HubSection extends StatelessWidget {
   final String title;
   final Widget child;
 
-  const _HubSection({required this.title, required this.child});
+  /// Space above the section: none at the top of a column.
+  final double top;
+
+  const _HubSection({
+    required this.title,
+    required this.child,
+    this.top = _sectionGap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: _sectionGap),
+      padding: EdgeInsets.only(top: top),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

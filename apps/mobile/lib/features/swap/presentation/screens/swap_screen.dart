@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -315,6 +316,12 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
       return const SizedBox.shrink();
     }
 
+    // A phone keeps its margin; a tablet centres the form at its width.
+    final gutter = AdaptiveLayout.gutterFor(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: AdaptiveLayout.formWidth,
+    );
+
     final swapState = ref.watch(swapControllerProvider);
     final pegQuote = ref.watch(pegQuoteControllerProvider);
 
@@ -394,6 +401,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                 color: context.colors.textPrimary,
               ),
             ),
+            // On a tablet the actions end where the form ends.
+            if (gutter > AdaptiveLayout.phoneGutter)
+              SizedBox(width: gutter - AdaptiveLayout.phoneGutter),
           ],
         ),
         body: Stack(
@@ -405,7 +415,8 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
           // No outer card surface — the From/To cards already carry
           // their own elevated surfaces. A third wrapper just stacked
           // surfaces and muddied the contrast in both themes.
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          // On a tablet the form keeps the width of a form, centred.
+          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

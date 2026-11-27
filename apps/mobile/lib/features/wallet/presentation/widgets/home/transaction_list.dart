@@ -31,24 +31,32 @@ const int _homePreviewLimit = 5;
 /// Mask that replaces a hidden transaction amount.
 const String _amountMask = '•••••••';
 
-/// The persisted rows of the home preview: the newest ones, without the
-/// legs of the swaps in flight.
+/// The persisted rows of the home preview: the newest ones, at most the
+/// limit of the argument, without the legs of the swaps in flight.
 ///
 /// It runs once per transaction list and pending swap change, not on every
 /// build of the home list, such as a toggle of the balance eye.
-final _homePreviewProvider = Provider.autoDispose<List<Transaction>>((ref) {
-  final transactions = ref.watch(
-    v2LegacyTransactionsProvider.select((state) => state.valueOrNull),
-  );
-  final pendingSwaps = ref.watch(pendingSwapsProvider);
-  return _hideInFlightLegs(
-    transactions ?? const [],
-    pendingSwaps,
-  ).take(_homePreviewLimit).toList(growable: false);
-});
+final _homePreviewProvider = Provider.autoDispose
+    .family<List<Transaction>, int>((ref, limit) {
+      final transactions = ref.watch(
+        v2LegacyTransactionsProvider.select((state) => state.valueOrNull),
+      );
+      final pendingSwaps = ref.watch(pendingSwapsProvider);
+      return _hideInFlightLegs(
+        transactions ?? const [],
+        pendingSwaps,
+      ).take(limit).toList(growable: false);
+    });
 
 class TransactionList extends ConsumerStatefulWidget {
-  const TransactionList({super.key});
+  const TransactionList({super.key, this.previewLimit = defaultPreviewLimit});
+
+  /// Rows of the preview on a phone.
+  static const int defaultPreviewLimit = _homePreviewLimit;
+
+  /// Most rows of the preview: a wide tablet shows more of them beside the
+  /// wallet.
+  final int previewLimit;
 
   @override
   ConsumerState<TransactionList> createState() => _TransactionListState();
@@ -158,6 +166,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
+          limit: widget.previewLimit,
         );
       },
       error: (err, _) {
@@ -170,17 +179,19 @@ class _TransactionListState extends ConsumerState<TransactionList> {
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
+          limit: widget.previewLimit,
         );
       },
       data: (transactions) {
         _onPaint(transactions.length + pendingSwaps.length, source: 'data');
-        final preview = ref.watch(_homePreviewProvider);
+        final preview = ref.watch(_homePreviewProvider(widget.previewLimit));
         _trackInserts(preview);
         return _TransactionListBody(
           preview: preview,
           pendingSwaps: pendingSwaps,
           isVisible: isVisible,
           insertedIds: _insertedIds,
+          limit: widget.previewLimit,
         );
       },
     );
@@ -199,7 +210,11 @@ class _TransactionListBody extends StatelessWidget {
     required this.pendingSwaps,
     required this.isVisible,
     required this.insertedIds,
+    required this.limit,
   });
+
+  /// Most rows of the preview, see [TransactionList.previewLimit].
+  final int limit;
 
   @override
   Widget build(BuildContext context) {
@@ -211,11 +226,11 @@ class _TransactionListBody extends StatelessWidget {
       transactions: preview,
       isVisible: isVisible,
       glass: true,
-      // Home preview: cap at 5 most-recent rows. The full list
-      // lives on `/transactions-history`. Without this cap a
+      // Home preview: cap at the most-recent rows (5 on a phone). The
+      // full list lives on `/transactions-history`. Without this cap a
       // 218-tx wallet builds ~545ms of off-screen rows on every
       // first paint of /home — a measured UI-thread block.
-      limit: _homePreviewLimit,
+      limit: limit,
       animateInIds: insertedIds,
       // One panel: the preview is short, so each row shows its day.
       groupByDate: false,

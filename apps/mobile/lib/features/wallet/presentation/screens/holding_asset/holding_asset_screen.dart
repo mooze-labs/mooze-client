@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/asset_activity/asset_activity_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/expanding_glass_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/allocation_bar.dart';
+import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/allocation_donut.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/asset_loading.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/asset_transaction_item.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/portfolio_history_sheet.dart';
@@ -57,6 +59,37 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
     final t = AppLocalizations.of(context);
     // The app bar and the body share the backdrop of the main screens. The
     // body starts at the top of the screen, below the transparent bar.
+    // A tablet keeps the content at a readable width, centred; a wide one
+    // splits it into two columns. A phone keeps its margin.
+    final twoColumns = AdaptiveLayout.twoColumns(context);
+    final gutter = AdaptiveLayout.gutterFor(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: twoColumns
+          ? AdaptiveLayout.twoColumnWidth
+          : AdaptiveLayout.singleColumnWidth,
+      gutter: _holdingsMargin,
+    );
+    final summary = <Widget>[
+      // A tap on the change chip opens the history of the portfolio.
+      const BalanceHero(onVariationTap: showPortfolioHistorySheet),
+      const SizedBox(height: 24),
+      _buildActionButtons(context),
+      const SizedBox(height: 24),
+      ValuesToReceiveCard(),
+      // A wide tablet has room below the balance for the allocation as a
+      // ring, with the value of each holding.
+      if (twoColumns) ...[
+        const SizedBox(height: 24),
+        const AllocationDonutCard(),
+      ],
+    ];
+    final allocation = <Widget>[
+      // The app bar already says "Assets". The section shows how the total
+      // splits between the assets.
+      SectionHeader(title: t.wallet_holding_allocation_title),
+      _buildAssetsList(),
+    ];
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: _buildAppBar(loading: isLoadingData),
@@ -73,30 +106,32 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
                     onRefresh: _refreshData,
                     // The bottom space keeps the last row above the
                     // navigation bar.
-                    padding: const EdgeInsets.fromLTRB(
-                      _holdingsMargin,
-                      8,
-                      _holdingsMargin,
-                      120,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // A tap on the change chip opens the history of the
-                        // portfolio.
-                        const BalanceHero(
-                          onVariationTap: showPortfolioHistorySheet,
-                        ),
-                        const SizedBox(height: 24),
-                        _buildActionButtons(context),
-                        const SizedBox(height: 24),
-                        ValuesToReceiveCard(),
-                        // The app bar already says "Assets". The section
-                        // shows how the total splits between the assets.
-                        SectionHeader(title: t.wallet_holding_allocation_title),
-                        _buildAssetsList(),
-                      ],
-                    ),
+                    padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 120),
+                    child: twoColumns
+                        // A wide tablet: the balance and its actions on the
+                        // left, the allocation beside them.
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: summary,
+                                ),
+                              ),
+                              const SizedBox(width: AdaptiveLayout.columnGap),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: allocation,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [...summary, ...allocation],
+                          ),
                   ),
                 ),
               ],

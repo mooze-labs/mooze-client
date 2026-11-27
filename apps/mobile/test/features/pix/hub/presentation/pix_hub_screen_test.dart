@@ -13,6 +13,7 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/first_time
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_limits_info_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
@@ -104,8 +105,10 @@ void main() {
     expect(lastRow.bottom, lessThan(667 - _navBarHeight));
   });
 
-  testWidgets('the content keeps a readable width on tablets', (tester) async {
-    tester.view.physicalSize = const Size(1024, 1366);
+  testWidgets('a narrow tablet keeps one column at a readable width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(768, 1024);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -113,8 +116,27 @@ void main() {
     await tester.pump();
 
     final card = tester.getRect(find.byType(PixHighlightActionCard));
-    expect(card.width, 560);
-    expect(card.center.dx, 512);
+    expect(card.width, AdaptiveLayout.singleColumnWidth);
+    expect(card.center.dx, 384);
+    final operations = tester.getRect(find.text('Outras operações'));
+    expect(operations.top, greaterThan(card.bottom));
+  });
+
+  testWidgets('a wide tablet puts the other operations beside the main '
+      'actions', (tester) async {
+    tester.view.physicalSize = const Size(1376, 1032);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(host());
+    await tester.pump();
+
+    final card = tester.getRect(find.byType(PixHighlightActionCard));
+    final operations = tester.getRect(find.text('Outras operações'));
+    expect(operations.left, greaterThan(card.right));
+    // The two columns start at the same height.
+    expect(operations.top, lessThan(card.center.dy));
+    expect(card.left, (1376 - AdaptiveLayout.twoColumnWidth) / 2);
   });
 
   testWidgets('lists the Pix sends that wait for a final status', (

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter/physics.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/motion.dart';
@@ -403,7 +404,11 @@ class _ExpandingSheetLayout extends MultiChildLayoutDelegate {
 
   @override
   void performLayout(Size size) {
-    final width = size.width - GlassSheet.sideMargin * 2;
+    // On a tablet the sheet keeps the width of the other sheets, centred.
+    final width = math.min(
+      size.width - GlassSheet.sideMargin * 2,
+      AdaptiveLayout.sheetWidth,
+    );
     final maxHeight = math.min(
       size.height * 0.9,
       size.height - topInset - _topGap - bottomGap,
@@ -413,7 +418,7 @@ class _ExpandingSheetLayout extends MultiChildLayoutDelegate {
       BoxConstraints(minWidth: width, maxWidth: width, maxHeight: maxHeight),
     );
     final sheet = Rect.fromLTWH(
-      GlassSheet.sideMargin,
+      (size.width - width) / 2,
       size.height - bottomGap - sheetSize.height + drag.value,
       width,
       sheetSize.height,
