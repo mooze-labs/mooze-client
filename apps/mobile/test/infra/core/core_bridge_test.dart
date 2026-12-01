@@ -34,6 +34,7 @@ void main() {
       },
       dataDirResolver: () async => '/support/mooze_core',
     );
+    when(() => core.favoritePayersList()).thenAnswer((_) async => []);
   });
 
   test('builds the config from the stored node URLs', () async {
@@ -107,6 +108,80 @@ void main() {
     expect(done.fields['copied'], {'transactions': 3});
     expect(done.fields['skipped_count'], 1);
     expect(logger.hasTag('core.import.skipped_row'), isTrue);
+  });
+
+  group('the documents of the favorite payers', () {
+    late SharedPreferences prefs;
+    late int drops;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      drops = 0;
+    });
+
+    Future<MoozeCore> openWithLegacyPayers() => bridge.open(
+          network: AppNetwork.mainnet,
+          preferences: prefs,
+          snapshotJson: () async => '{"version":1}',
+          dropLegacyPayers: () async {
+            drops++;
+            return 2;
+          },
+        );
+
+    test('once the core holds them, the legacy rows go and the payers are '
+        'read, which moves them to the secure store', () async {
+      when(() => core.isMigrated()).thenAnswer((_) async => true);
+
+      await openWithLegacyPayers();
+
+      expect(drops, 1);
+      verify(() => core.favoritePayersList()).called(1);
+      final dropped = logger.logs
+          .singleWhere((r) => r.tag == 'core.payers.legacy_dropped');
+      expect(dropped.fields['count'], 2);
+    });
+
+    test('right after the import, the same', () async {
+      when(() => core.isMigrated()).thenAnswer((_) async => false);
+      when(() => core.importFlutterSnapshot(
+              snapshotJson: any(named: 'snapshotJson')))
+          .thenAnswer((_) async => const MigrationReportDto(
+                alreadyDone: false,
+                copied: [TableCountDto(table: 'favorite_payers', count: 2)],
+                skipped: [],
+              ));
+
+      await openWithLegacyPayers();
+
+      expect(drops, 1);
+      verify(() => core.favoritePayersList()).called(1);
+    });
+
+    test('while the import has not run, the legacy rows stay', () async {
+      when(() => core.isMigrated()).thenAnswer((_) async => false);
+      when(() => core.importFlutterSnapshot(
+              snapshotJson: any(named: 'snapshotJson')))
+          .thenThrow(Exception('import failed'));
+
+      await openWithLegacyPayers();
+
+      expect(drops, 0);
+      verifyNever(() => core.favoritePayersList());
+    });
+
+    test('a failed move is logged and does not block the core', () async {
+      when(() => core.isMigrated()).thenAnswer((_) async => true);
+      when(() => core.favoritePayersList()).thenThrow(Exception('locked'));
+
+      final opened = await openWithLegacyPayers();
+
+      expect(opened, same(core));
+      final failed = logger.logs
+          .singleWhere((r) => r.tag == 'core.payers.secure_failed');
+      expect(failed.fields['will_retry'], isTrue);
+    });
   });
 
   test('a failed import is logged and does not block the core', () async {

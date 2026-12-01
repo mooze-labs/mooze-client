@@ -12,6 +12,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use crate::domain::Asset;
 use crate::ports::KvStore;
 use crate::store::json::list_json;
+use crate::store::quarantine::quarantine_key;
 use crate::{Error, Result};
 
 use super::entities::{DepositStatus, FavoritePayer, PixDeposit};
@@ -343,9 +344,48 @@ impl<K: KvStore> FavoritePayerStore<K> {
         Ok(None)
     }
 
-    /// Deletes every payer (wallet delete or import). Keeps the id sequence.
+    /// Deletes every payer (wallet delete or import), and the quarantined
+    /// copies of unreadable ones, which hold documents too. Keeps the id
+    /// sequence.
     pub async fn clear_all(&self) -> Result<()> {
-        delete_prefix(&self.kv, PAYER_PREFIX).await
+        delete_prefix(&self.kv, PAYER_PREFIX).await?;
+        delete_prefix(&self.kv, &quarantine_key(PAYER_PREFIX)).await
+    }
+
+    /// Moves the payers kept in `from` into this store, and deletes them
+    /// from `from`. Returns how many moved.
+    ///
+    /// The app keeps a payer's CPF or CNPJ with the secrets of the wallet,
+    /// in the secure store; builds before kept it in the key-value store.
+    /// The quarantined copies of unreadable payers move too, since they
+    /// hold the same documents.
+    ///
+    /// Safe to run again and after a crash: each payer is written here
+    /// before it is deleted there, and a payer already here stays as it
+    /// is, since it is the newer one. The id sequence becomes the higher of
+    /// the two: the "my user" mark names a payer by id, so an id must never
+    /// come back for another payer.
+    pub async fn take_from<F: KvStore>(&self, from: &F) -> Result<u32> {
+        let mut moved = 0;
+        for prefix in [PAYER_PREFIX.to_owned(), quarantine_key(PAYER_PREFIX)] {
+            for key in from.list_keys(&prefix).await? {
+                if let Some(value) = from.get(&key).await? {
+                    if self.kv.get(&key).await?.is_none() {
+                        self.kv.put(&key, value).await?;
+                        moved += 1;
+                    }
+                }
+                from.delete(&key).await?;
+            }
+        }
+        if let Some(theirs) = get_json::<F, u64>(from, PAYER_SEQ_KEY).await? {
+            let ours: u64 = get_json(&self.kv, PAYER_SEQ_KEY).await?.unwrap_or(0);
+            if theirs > ours {
+                put_json(&self.kv, PAYER_SEQ_KEY, &theirs).await?;
+            }
+            from.delete(PAYER_SEQ_KEY).await?;
+        }
+        Ok(moved)
     }
 }
 
@@ -502,6 +542,110 @@ mod tests {
             assert!(s.get_all().await.unwrap().is_empty());
             // Ids are never reused after a clear.
             assert_eq!(s.insert("y", "52998224725", 6).await.unwrap(), 3);
+        });
+    }
+
+    /// A store whose writes fail, as a secure storage that is locked.
+    #[derive(Clone)]
+    struct ReadOnlyKv(MemoryKv);
+
+    impl KvStore for ReadOnlyKv {
+        fn get(
+            &self,
+            key: &str,
+        ) -> impl std::future::Future<Output = Result<Option<Vec<u8>>>> + crate::ports::MaybeSend {
+            self.0.get(key)
+        }
+        fn put(&self, _: &str, _: Vec<u8>) -> impl std::future::Future<Output = Result<()>> + crate::ports::MaybeSend {
+            std::future::ready(Err(Error::storage("locked")))
+        }
+        fn delete(&self, _: &str) -> impl std::future::Future<Output = Result<()>> + crate::ports::MaybeSend {
+            std::future::ready(Err(Error::storage("locked")))
+        }
+        fn list_keys(
+            &self,
+            prefix: &str,
+        ) -> impl std::future::Future<Output = Result<Vec<String>>> + crate::ports::MaybeSend {
+            self.0.list_keys(prefix)
+        }
+    }
+
+    #[test]
+    fn payers_move_to_another_store_with_their_ids_and_leave_none_behind() {
+        let old = MemoryKv::new();
+        let secure = MemoryKv::new();
+        let before = FavoritePayerStore::new(old.clone());
+        let after = FavoritePayerStore::new(secure.clone());
+        block_on(async {
+            before.insert("Ana", "52998224725", 10).await.unwrap();
+            let bruno = before.insert("Bruno", "11144477735", 20).await.unwrap();
+            before.delete(bruno).await.unwrap();
+            let carla = before.insert("Carla", "11222333000181", 30).await.unwrap();
+            // An unreadable payer, set aside by a list.
+            old.put("pix/favorite_payer/00000000000000000009", br#"{"cpf":"39053344705""#.to_vec()).await.unwrap();
+            before.get_all().await.unwrap();
+            old.put("pix/deposit/dep-1", b"{}".to_vec()).await.unwrap();
+
+            assert_eq!(after.take_from(&old).await.unwrap(), 4);
+
+            let labels: Vec<_> = after.get_all().await.unwrap().into_iter().map(|p| p.label).collect();
+            assert_eq!(labels, ["Carla", "Ana"]);
+            assert_eq!(after.get_all().await.unwrap()[0].id, Some(carla));
+            // No document stays behind; other PIX data does.
+            let left = old.list_keys("").await.unwrap();
+            assert_eq!(left, ["pix/deposit/dep-1"]);
+            assert!(secure.get("quarantine/pix/favorite_payer/00000000000000000009").await.unwrap().is_some());
+            // The ids of deleted payers never come back.
+            assert_eq!(after.insert("Dani", "52998224725", 40).await.unwrap(), carla + 1);
+
+            // Once moved, nothing is left to move.
+            assert_eq!(after.take_from(&old).await.unwrap(), 0);
+            assert_eq!(after.get_all().await.unwrap().len(), 3);
+
+            // A clear leaves no document, the set-aside copies included.
+            after.clear_all().await.unwrap();
+            assert_eq!(secure.list_keys("").await.unwrap(), [PAYER_SEQ_KEY]);
+        });
+    }
+
+    #[test]
+    fn a_payer_already_moved_stays_as_it_is_and_the_higher_sequence_wins() {
+        let old = MemoryKv::new();
+        let secure = MemoryKv::new();
+        let before = FavoritePayerStore::new(old.clone());
+        let after = FavoritePayerStore::new(secure.clone());
+        block_on(async {
+            // A move cut short: Ana was copied, then edited where she is now.
+            let ana = before.insert("Ana", "52998224725", 10).await.unwrap();
+            after.import(ana, "Ana Souza", "52998224725", 10).await.unwrap();
+            for _ in 0..4 {
+                after.insert("x", "11144477735", 20).await.unwrap();
+            }
+            let high = after.insert("Bia", "11222333000181", 30).await.unwrap();
+            for id in 2..=high {
+                after.delete(id).await.unwrap();
+            }
+
+            assert_eq!(after.take_from(&old).await.unwrap(), 0);
+
+            let all = after.get_all().await.unwrap();
+            assert_eq!((all.len(), all[0].label.as_str()), (1, "Ana Souza"));
+            assert_eq!(after.insert("Caio", "11144477735", 40).await.unwrap(), high + 1);
+        });
+    }
+
+    #[test]
+    fn a_move_that_cannot_write_keeps_every_payer_where_it_was() {
+        let old = MemoryKv::new();
+        let before = FavoritePayerStore::new(old.clone());
+        let after = FavoritePayerStore::new(ReadOnlyKv(MemoryKv::new()));
+        block_on(async {
+            before.insert("Ana", "52998224725", 10).await.unwrap();
+
+            assert!(after.take_from(&old).await.is_err());
+
+            assert_eq!(before.get_all().await.unwrap().len(), 1);
+            assert!(old.get(PAYER_SEQ_KEY).await.unwrap().is_some());
         });
     }
 

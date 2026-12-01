@@ -214,9 +214,20 @@ impl<P: Platform> App<P> {
 
     // ───────────────────────────── favorite payers
 
+    /// The favorite payers. A payer's CPF or CNPJ is personal data, so it
+    /// is kept in the secure store, with the mnemonic (Keychain on iOS,
+    /// Keystore on Android). Payers that builds before kept in the
+    /// key-value store move over first; once moved, the check is one empty
+    /// list of keys.
+    async fn payers(&self) -> Result<FavoritePayerStore<P::Secure>> {
+        let store = FavoritePayerStore::new(self.inner.platform.secure());
+        store.take_from(&self.inner.platform.kv()).await?;
+        Ok(store)
+    }
+
     /// Every favorite payer, newest first.
     pub async fn favorite_payers_list(&self) -> Result<Vec<FavoritePayerDto>> {
-        let list = FavoritePayerStore::new(self.inner.platform.kv()).get_all().await?;
+        let list = self.payers().await?.get_all().await?;
         Ok(list.into_iter().map(Into::into).collect())
     }
 
@@ -229,25 +240,23 @@ impl<P: Platform> App<P> {
         label: String,
         cpf: String,
     ) -> Result<Option<FavoritePayerSaveErrorDto>> {
-        let refused = FavoritePayerStore::new(self.inner.platform.kv())
-            .save_checked(id, &label, &cpf, self.inner.platform.clock().now_ms())
-            .await?;
+        let refused = self.payers().await?.save_checked(id, &label, &cpf, self.inner.platform.clock().now_ms()).await?;
         Ok(refused.map(|FavoritePayerSaveError::DuplicateCpf| FavoritePayerSaveErrorDto::DuplicateCpf))
     }
 
     /// Deletes one payer.
     pub async fn favorite_payer_delete(&self, id: u64) -> Result<()> {
-        Ok(FavoritePayerStore::new(self.inner.platform.kv()).delete(id).await?)
+        Ok(self.payers().await?.delete(id).await?)
     }
 
     /// True if a payer other than `excluding_id` has `cpf` (digits, or masked).
     pub async fn favorite_payer_cpf_exists(&self, cpf: String, excluding_id: Option<u64>) -> Result<bool> {
-        Ok(FavoritePayerStore::new(self.inner.platform.kv()).cpf_exists(&tax_id::strip(&cpf), excluding_id).await?)
+        Ok(self.payers().await?.cpf_exists(&tax_id::strip(&cpf), excluding_id).await?)
     }
 
-    /// Deletes every payer (wallet delete or import).
+    /// Deletes every payer (wallet delete or import), wherever it is kept.
     pub async fn favorite_payers_clear(&self) -> Result<()> {
-        Ok(FavoritePayerStore::new(self.inner.platform.kv()).clear_all().await?)
+        Ok(self.payers().await?.clear_all().await?)
     }
 
     // ───────────────────────────── flags
@@ -274,7 +283,7 @@ mod tests {
     use crate::testing::{open_test_app, ABANDON, JWT_1};
     use crate::ErrorCode;
     use mooze_core::domain::DEPIX_ASSET_ID;
-    use mooze_core::ports::HttpMethod;
+    use mooze_core::ports::{HttpMethod, KvStore};
     use mooze_core::testing::block_on;
     use serde_json::json;
 
@@ -517,6 +526,33 @@ mod tests {
         assert_eq!(block_on(app.pix_resume_polls()).unwrap(), 1);
         app.pix_restore_polls(&["dep-3".into()], polls, generation);
         assert_eq!(block_on(app.pix_active_polls()).unwrap(), 1);
+    }
+
+    #[test]
+    fn favorite_payers_live_in_the_secure_store_and_old_ones_move_there() {
+        let (app, plat) = open_test_app();
+        // A payer of a build that kept payers in the key-value store.
+        let old = FavoritePayerStore::new(plat.kv());
+        let ana = block_on(old.insert("Ana", "52998224725", 10)).unwrap();
+
+        let list = block_on(app.favorite_payers_list()).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, Some(ana));
+        block_on(app.favorite_payer_save(None, "Bia".into(), "111.444.777-35".into())).unwrap();
+
+        // No document is left in the key-value store; both are secure.
+        assert!(block_on(plat.kv().list_keys("pix/favorite_payer")).unwrap().is_empty());
+        let secure: Vec<String> = block_on(plat.secure().list_keys("pix/favorite_payer/"))
+            .unwrap()
+            .into_iter()
+            .map(|k| plat.secure_get(&k).unwrap())
+            .collect();
+        assert_eq!(secure.len(), 2);
+        assert!(secure.iter().any(|v| v.contains("11144477735")), "{secure:?}");
+
+        block_on(app.favorite_payers_clear()).unwrap();
+        assert!(block_on(app.favorite_payers_list()).unwrap().is_empty());
+        assert!(block_on(plat.secure().list_keys("pix/favorite_payer/")).unwrap().is_empty());
     }
 
     #[test]

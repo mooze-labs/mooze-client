@@ -1279,6 +1279,8 @@
   "cpf_favorites_delete_title": "Remove payer?",
   "cpf_favorites_delete_body": "Remove {label} from favorite payers?",
   "cpf_payment_warning": "Use a Pix account linked to the provided CPF. Payments made from an account with a different account holder will be declined.",
+  "cpf_privacy_notice": "The CPF/CNPJ is stored securely on this device and speeds up Pix deposits in the holder's name.",
+  "cpf_payer_privacy_notice": "The payer's CPF/CNPJ is only used to generate this QR code. If you save the payer, it is stored securely on this device.",
   "@cpf_favorites_delete_body": {
     "placeholders": {
       "label": {

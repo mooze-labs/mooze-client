@@ -7,7 +7,9 @@ import 'package:mooze_mobile/features/favorite_payers/presentation/controllers/f
 import 'package:mooze_mobile/features/favorite_payers/presentation/providers/favorite_payers_providers.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/pix_charge_payer.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_input_screen.dart';
+import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_privacy_tip.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/pix_cpf_gate.dart';
+import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
@@ -121,6 +123,35 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(result?.cancelled, isTrue);
       expect(result?.taxIdNumber, isNull);
+    });
+
+    testWidgets('the request to register tells, below its steps, that the '
+        'document stays on the device and what Eulen uses it for', (
+      tester,
+    ) async {
+      final t = lookupAppLocalizations(const Locale('en'));
+      await run(tester, PixChargePayer.self);
+
+      final notice = find.text(t.cpf_privacy_notice);
+      expect(notice, findsOneWidget);
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(
+          tester
+              .getTopLeft(find.text(t.pix_deposit_own_payer_step_mark_title))
+              .dy,
+        ),
+      );
+      // The lock of the same note on the screens where a CPF is typed.
+      final icon = find.ancestor(of: notice, matching: find.byType(Row));
+      expect(
+        tester
+            .widgetList<PixIcon>(
+              find.descendant(of: icon.first, matching: find.byType(PixIcon)),
+            )
+            .map((i) => i.icon),
+        [cpfPrivacyIcon],
+      );
     });
 
     testWidgets('a mark of a removed payer reads as no mark', (tester) async {

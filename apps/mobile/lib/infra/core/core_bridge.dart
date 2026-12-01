@@ -89,11 +89,13 @@ class MoozeCoreBridge {
   /// Opens the core and runs the one-time import.
   ///
   /// [snapshotJson] builds the import snapshot. It runs only when the core
-  /// is not migrated yet.
+  /// is not migrated yet. [dropLegacyPayers] deletes the payers of the
+  /// legacy app database once the core holds them (see [securePayers]).
   Future<MoozeCore> open({
     required AppNetwork network,
     required SharedPreferences preferences,
     required Future<String> Function() snapshotJson,
+    Future<int> Function()? dropLegacyPayers,
   }) async {
     final t0 = DateTime.now();
     await _initLib();
@@ -106,7 +108,9 @@ class MoozeCoreBridge {
       'dur_ms': DateTime.now().difference(t0).inMilliseconds,
     });
     await runConfigure(core);
-    await runImport(core, snapshotJson);
+    if (await runImport(core, snapshotJson)) {
+      await securePayers(core, dropLegacyPayers);
+    }
     return core;
   }
 
@@ -126,14 +130,15 @@ class MoozeCoreBridge {
 
   /// Runs the one-time Flutter data import if the core needs it. Never
   /// throws: every failure is logged, and the next launch tries again.
-  Future<void> runImport(
+  /// Returns whether the core holds the Flutter data.
+  Future<bool> runImport(
     MoozeCore core,
     Future<String> Function() snapshotJson,
   ) async {
     try {
       if (await core.isMigrated()) {
         logger.debug('core.import.skip', {'reason': 'already_migrated'});
-        return;
+        return true;
       }
       final t0 = DateTime.now();
       final json = await snapshotJson();
@@ -148,9 +153,38 @@ class MoozeCoreBridge {
         logger.warn('core.import.skipped_row',
             {'table': s.table, 'key': s.key, 'reason': s.reason});
       }
+      return true;
     } catch (e, st) {
       final detail = e is CoreError ? coreErrorMessage(e) : '$e';
       logger.error('core.import.failed', {'error': detail, 'will_retry': true},
+          error: e, stackTrace: st);
+      return false;
+    }
+  }
+
+  /// Keeps the documents of the favorite payers in the secure store only.
+  /// Call it once the core holds the Flutter data.
+  ///
+  /// It deletes the payers of the legacy app database, which kept their
+  /// CPF and CNPJ in plain SQLite. Then it reads the payers once: the core
+  /// moves the ones it kept in its key-value store to the secure store on
+  /// the first read, so they move at launch, not when the user next opens
+  /// them. Never throws: a failure is logged, and the next launch tries
+  /// again.
+  Future<void> securePayers(
+    MoozeCore core,
+    Future<int> Function()? dropLegacyPayers,
+  ) async {
+    try {
+      final dropped = await dropLegacyPayers?.call() ?? 0;
+      await core.favoritePayersList();
+      if (dropped > 0) {
+        logger.info('core.payers.legacy_dropped', {'count': dropped});
+      }
+    } catch (e, st) {
+      final detail = e is CoreError ? coreErrorMessage(e) : '$e';
+      logger.error(
+          'core.payers.secure_failed', {'error': detail, 'will_retry': true},
           error: e, stackTrace: st);
     }
   }
@@ -172,6 +206,7 @@ class MoozeCoreBridge {
         transactionDatabase: transactionDatabase,
         preferences: prefs,
       ).exportJson(),
+      dropLegacyPayers: appDatabase.deleteAllFavoritePayers,
     );
   }
 }

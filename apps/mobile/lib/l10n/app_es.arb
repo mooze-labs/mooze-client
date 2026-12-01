@@ -1279,6 +1279,8 @@
   "cpf_favorites_delete_title": "¿Eliminar pagador?",
   "cpf_favorites_delete_body": "¿Eliminar a {label} de los pagadores favoritos?",
   "cpf_payment_warning": "Utilice una cuenta Pix vinculada al CPF informado. Los pagos realizados desde una cuenta con una titularidad diferente serán rechazados.",
+  "cpf_privacy_notice": "El CPF/CNPJ se guarda de forma protegida en este dispositivo y agiliza la generación de depósitos Pix a nombre del titular.",
+  "cpf_payer_privacy_notice": "El CPF/CNPJ del pagador solo se usa para generar este código QR. Si guardas al pagador, queda guardado de forma protegida en este dispositivo.",
   "@cpf_favorites_delete_body": {
     "placeholders": {
       "label": {

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/favorite_payers/domain/entities/favorite_payer.dart';
 import 'package:mooze_mobile/features/favorite_payers/presentation/controllers/own_payer_controller.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/domain/cpf_validator.dart';
+import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_privacy_tip.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -39,7 +40,8 @@ Future<FavoritePayer?> readOwnDepositPayer(WidgetRef ref) async {
 }
 
 /// Asks the user to register their document and mark it as "my user"
-/// before a deposit. The action opens the favorite payers.
+/// before a deposit. The action opens the favorite payers. A note below the
+/// steps tells where the document stays and what it is for.
 Future<void> showOwnPayerRequiredSheet(BuildContext context) {
   final t = AppLocalizations.of(context);
   return showGlassInfoSheet(
@@ -55,6 +57,8 @@ Future<void> showOwnPayerRequiredSheet(BuildContext context) {
         t.pix_deposit_own_payer_step_mark_body,
       ),
     ],
+    hint: t.cpf_privacy_notice,
+    hintIcon: cpfPrivacyIcon,
     actionLabel: t.pix_deposit_own_payer_required_action,
     onAction: () => context.push('/favorite-payers'),
   );

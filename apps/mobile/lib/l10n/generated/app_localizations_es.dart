@@ -3532,6 +3532,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Utilice una cuenta Pix vinculada al CPF informado. Los pagos realizados desde una cuenta con una titularidad diferente serán rechazados.';
 
   @override
+  String get cpf_privacy_notice =>
+      'El CPF/CNPJ se guarda de forma protegida en este dispositivo y agiliza la generación de depósitos Pix a nombre del titular.';
+
+  @override
+  String get cpf_payer_privacy_notice =>
+      'El CPF/CNPJ del pagador solo se usa para generar este código QR. Si guardas al pagador, queda guardado de forma protegida en este dispositivo.';
+
+  @override
   String get send_pix_type_random => 'Clave aleatoria';
 
   @override

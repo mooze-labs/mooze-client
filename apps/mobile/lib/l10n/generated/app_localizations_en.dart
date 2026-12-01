@@ -3501,6 +3501,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use a Pix account linked to the provided CPF. Payments made from an account with a different account holder will be declined.';
 
   @override
+  String get cpf_privacy_notice =>
+      'The CPF/CNPJ is stored securely on this device and speeds up Pix deposits in the holder\'s name.';
+
+  @override
+  String get cpf_payer_privacy_notice =>
+      'The payer\'s CPF/CNPJ is only used to generate this QR code. If you save the payer, it is stored securely on this device.';
+
+  @override
   String get send_pix_type_random => 'Random key';
 
   @override

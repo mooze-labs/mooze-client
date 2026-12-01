@@ -130,6 +130,24 @@ void main() {
     expect(left('Payer 0'), lessThan(left('Payer 2')));
   });
 
+  testWidgets('tells, under the payment rule, what the payer document is '
+      'for and that it is kept, protected, only when saved', (tester) async {
+    final t = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(_app(const []));
+    await _settle(tester);
+
+    final rule = find.text(t.cpf_payment_warning);
+    final notice = find.text(t.cpf_payer_privacy_notice);
+    expect(rule, findsOneWidget);
+    expect(notice, findsOneWidget);
+    expect(
+      tester.getTopLeft(notice).dy,
+      greaterThan(tester.getTopLeft(rule).dy),
+    );
+    // The note of the user's own deposits is not this one.
+    expect(find.text(t.cpf_privacy_notice), findsNothing);
+  });
+
   testWidgets('renders saved payers as selectable chips', (tester) async {
     await tester.pumpWidget(_app(const [cristian]));
     await _settle(tester);

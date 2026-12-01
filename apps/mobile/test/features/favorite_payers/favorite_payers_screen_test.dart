@@ -167,6 +167,40 @@ void main() {
       expect(find.text('This payer is me'), findsOneWidget);
     });
 
+    testWidgets('the editor tells, under the form, that the document stays '
+        'on the device and what Eulen uses it for', (tester) async {
+      final t = lookupAppLocalizations(const Locale('en'));
+      await tester.pumpWidget(_app(_FakeRepo(items: const [])));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add payer'));
+      await tester.pumpAndSettle();
+
+      final notice = find.text(t.cpf_privacy_notice);
+      expect(notice, findsOneWidget);
+      final field = find.text(t.cpf_field_label);
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(tester.getTopLeft(field).dy),
+      );
+    });
+
+    testWidgets('the editor fits a 320 pt screen at 200% text', (tester) async {
+      tester.view.physicalSize = const Size(320, 640) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(_app(_FakeRepo(items: const [])));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add payer'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FavoritePayerEditScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('fits a 320 pt screen at 200% text', (tester) async {
       tester.view.physicalSize = const Size(320, 640) * 3;
       tester.view.devicePixelRatio = 3;

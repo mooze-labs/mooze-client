@@ -1,5 +1,6 @@
 //! Forgetting a deleted wallet.
 
+use mooze_core::pix::FavoritePayerStore;
 use mooze_core::ports::KvStore;
 use mooze_core::store::{wipe_wallet_data, MNEMONIC_KEY};
 
@@ -10,8 +11,9 @@ impl<P: Platform> App<P> {
     /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
     /// and the peg tracking, drops the session manager, and deletes the
     /// wallet's data from the key-value store, its whole journal of
-    /// outgoing operations included (see `mooze_core::store::wallet_data`).
-    /// Returns the count of keys deleted.
+    /// outgoing operations included (see `mooze_core::store::wallet_data`),
+    /// and the favorite payers from the secure store. Returns the count of
+    /// keys deleted from the key-value store.
     ///
     /// Refuses while the secure store holds a mnemonic: the wallet could
     /// still spend, and its journal of outgoing operations must stay.
@@ -36,8 +38,13 @@ impl<P: Platform> App<P> {
         self.inner.reset_auth().await;
 
         let wipe = wipe_wallet_data(&self.inner.platform.kv()).await;
-        if !wipe.is_complete() {
-            return Err(AppError::new(ErrorCode::Storage, format!("could not delete {}", wipe.failed.join(", "))));
+        let mut failed = wipe.failed.clone();
+        // The documents of the favorite payers are kept with the secrets.
+        if FavoritePayerStore::new(self.inner.platform.secure()).clear_all().await.is_err() {
+            failed.push("secure favorite payers".to_owned());
+        }
+        if !failed.is_empty() {
+            return Err(AppError::new(ErrorCode::Storage, format!("could not delete {}", failed.join(", "))));
         }
         Ok(u32::try_from(wipe.deleted).unwrap_or(u32::MAX))
     }
@@ -111,6 +118,7 @@ mod tests {
     #[test]
     fn forgets_the_wallet_once_its_mnemonic_is_gone() {
         let (app, plat) = wallet_in_use();
+        block_on(app.favorite_payer_save(None, "Ana".into(), "52998224725".into())).unwrap();
         assert!(keys(&plat).iter().any(|k| k == STATE_KEY));
         block_on(app.secure_delete(super::MNEMONIC_KEY.into())).unwrap();
 
@@ -127,6 +135,8 @@ mod tests {
         assert_eq!(block_on(app.liquid_balance()).unwrap_err().code, ErrorCode::InvalidState);
         assert!(block_on(app.peg_tracked()).unwrap().is_empty());
         assert_eq!(block_on(app.pix_active_polls()).unwrap(), 0);
+        // The documents of the payers go too.
+        assert!(block_on(plat.secure.list_keys("pix/favorite_payer/")).unwrap().is_empty());
 
         // Nothing is left to forget.
         assert_eq!(block_on(app.wallet_forget()).unwrap(), 0);

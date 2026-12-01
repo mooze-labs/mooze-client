@@ -151,6 +151,7 @@ Future<void> showGlassInfoSheet(
   required String title,
   required List<GlassInfoStep> steps,
   String? hint,
+  PixIconData hintIcon = PixIcons.info,
   String? actionLabel,
   VoidCallback? onAction,
   String? secondaryActionLabel,
@@ -164,6 +165,7 @@ Future<void> showGlassInfoSheet(
       title: title,
       steps: steps,
       hint: hint,
+      hintIcon: hintIcon,
       actionLabel: actionLabel,
       onAction: onAction,
       secondaryActionLabel: secondaryActionLabel,
@@ -185,6 +187,7 @@ class GlassInfoSheet extends StatelessWidget {
     required this.title,
     required this.steps,
     this.hint,
+    this.hintIcon = PixIcons.info,
     this.actionLabel,
     this.onAction,
     this.secondaryActionLabel,
@@ -207,8 +210,11 @@ class GlassInfoSheet extends StatelessWidget {
   final String title;
   final List<GlassInfoStep> steps;
 
-  /// Short note below the steps, with an info icon.
+  /// Short note below the steps, with [hintIcon].
   final String? hint;
+
+  /// Icon of [hint]: info by default, a lock for a note on privacy.
+  final PixIconData hintIcon;
 
   /// Label of the action button. Null hides the button.
   final String? actionLabel;
@@ -258,7 +264,7 @@ class GlassInfoSheet extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 1),
                           child: PixIcon(
-                            PixIcons.info,
+                            hintIcon,
                             size: 16,
                             color: context.colors.textSecondary,
                           ),

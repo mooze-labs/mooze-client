@@ -10,6 +10,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_section_h
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/info_tips_section.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/domain/cpf_validator.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_cnpj_input_formatter.dart';
+import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_privacy_tip.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -291,8 +292,9 @@ class _CpfInputScreenState extends ConsumerState<CpfInputScreen> {
                 iconColor: context.appColors.warning,
                 text: t.cpf_payment_warning,
               ),
+              cpfPayerPrivacyTip(t),
             ],
-            maxTips: 1,
+            maxTips: 2,
           ),
         ),
       ],

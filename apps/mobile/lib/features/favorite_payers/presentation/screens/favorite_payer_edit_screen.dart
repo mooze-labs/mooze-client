@@ -5,7 +5,9 @@ import 'package:mooze_mobile/features/favorite_payers/domain/entities/favorite_p
 import 'package:mooze_mobile/features/favorite_payers/presentation/controllers/favorite_payers_controller.dart';
 import 'package:mooze_mobile/features/favorite_payers/presentation/controllers/own_payer_controller.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/domain/cpf_validator.dart';
+import 'package:mooze_mobile/features/pix/receive_pix/presentation/widgets/info_tips_section.dart';
 import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_cnpj_input_formatter.dart';
+import 'package:mooze_mobile/features/pix/shared/cpf/presentation/cpf_privacy_tip.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/settings/settings_glass_section.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -142,47 +144,65 @@ class _FavoritePayerEditScreenState
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 24),
-        child: SettingsGlassSection(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _GlassField(
-                autofocus: true,
-                controller: _labelController,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.words,
-                label: t.cpf_favorite_label,
-                hintText: t.cpf_favorite_label_hint,
-                errorText: _labelError,
-                onChanged: (_) {
-                  if (_labelError != null) setState(() => _labelError = null);
-                },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsGlassSection(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _GlassField(
+                    autofocus: true,
+                    controller: _labelController,
+                    textInputAction: TextInputAction.next,
+                    textCapitalization: TextCapitalization.words,
+                    label: t.cpf_favorite_label,
+                    hintText: t.cpf_favorite_label_hint,
+                    errorText: _labelError,
+                    onChanged: (_) {
+                      if (_labelError != null) {
+                        setState(() => _labelError = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  _GlassField(
+                    controller: _cpfController,
+                    inputFormatters: [_formatter],
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    label: t.cpf_field_label,
+                    hintText: t.cpf_field_hint,
+                    errorText: _cpfError,
+                    tabularFigures: true,
+                    onChanged: (_) {
+                      if (_cpfError != null) setState(() => _cpfError = null);
+                    },
+                    onSubmitted: (_) => _save(),
+                  ),
+                  if (_offersOwnMark) ...[
+                    const SizedBox(height: 12),
+                    _OwnPayerCheck(
+                      value: _isOwn,
+                      onChanged: (value) => setState(() => _isOwn = value),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 20),
-              _GlassField(
-                controller: _cpfController,
-                inputFormatters: [_formatter],
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                label: t.cpf_field_label,
-                hintText: t.cpf_field_hint,
-                errorText: _cpfError,
-                tabularFigures: true,
-                onChanged: (_) {
-                  if (_cpfError != null) setState(() => _cpfError = null);
-                },
-                onSubmitted: (_) => _save(),
+            ),
+            // Under the form, where the document is typed: the fine print
+            // of the Pix screens, on the page.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                BackdropPageScaffold.gutter,
+                16,
+                BackdropPageScaffold.gutter,
+                0,
               ),
-              if (_offersOwnMark) ...[
-                const SizedBox(height: 12),
-                _OwnPayerCheck(
-                  value: _isOwn,
-                  onChanged: (value) => setState(() => _isOwn = value),
-                ),
-              ],
-            ],
-          ),
+              child: InfoTipsSection(tips: [cpfPrivacyTip(t)], maxTips: 1),
+            ),
+          ],
         ),
       ),
     );
