@@ -567,6 +567,32 @@
   "developer_liquid_balances": "Saldos Liquid",
   "developer_section_synchronisation": "Sincronização",
   "developer_section_diagnostics": "Diagnósticos",
+  "developer_section_cross_chain_demo": "Demonstração entre redes",
+  "developer_action_cross_chain_demo_receive": "Receber de outra rede",
+  "developer_action_cross_chain_demo_receive_subtitle": "Até o QR code, com dados falsos",
+  "developer_action_cross_chain_demo_send": "Enviar para outra rede",
+  "developer_action_cross_chain_demo_send_subtitle": "Até o envio, sem tirar saldo",
+  "developer_action_cross_chain_demo_stop": "Sair da demonstração",
+  "developer_action_cross_chain_demo_stop_subtitle": "Volta ao backend e à carteira",
+  "developer_action_cross_chain_demo_tooltip": "Dados falsos da prévia: nada sai do aparelho e a carteira não muda",
+  "developer_section_cross_chain": "Entre redes",
+  "developer_action_cross_chain_sends": "Criar envios de exemplo",
+  "developer_action_cross_chain_sends_subtitle": "USDT e USDC em 7 redes, em etapas diferentes",
+  "developer_action_cross_chain_receives": "Criar recebimentos de exemplo",
+  "developer_action_cross_chain_receives_subtitle": "USDT e USDC de 8 redes, em etapas diferentes",
+  "developer_action_cross_chain_clear": "Remover exemplos",
+  "developer_action_cross_chain_clear_subtitle": "{count, plural, =0{Nenhum no histórico} =1{1 no histórico} other{{count} no histórico}}",
+  "@developer_action_cross_chain_clear_subtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "developer_action_cross_chain_tooltip": "Só nesta sessão: nada é enviado e a carteira não muda",
+  "developer_cross_chain_samples_added": "Exemplos criados no histórico",
+  "developer_cross_chain_open_history": "Ver",
+  "developer_cross_chain_samples_cleared": "Exemplos removidos",
   "developer_time_just_now": "agora mesmo",
   "developer_time_seconds_ago": "há {seconds}s",
   "@developer_time_seconds_ago": {
@@ -745,6 +771,8 @@
   "ops_check_status": "Verificar status",
   "ops_pix_unknown_title": "Pix sem confirmação",
   "ops_pix_unknown_body": "Não conseguimos confirmar se o DePix de um Pix saiu da carteira. Não pague de novo: estamos verificando a rede.",
+  "ops_cross_chain_unknown_title": "Transferência sem confirmação",
+  "ops_cross_chain_unknown_body": "Não conseguimos confirmar se o USDT de uma transferência para outra rede saiu da carteira. Não envie de novo: estamos verificando a rede.",
   "ops_unreadable_title": "Não conseguimos ler uma operação",
   "ops_unreadable_body": "Encontramos o registro de uma operação que não conseguimos ler. Se algum pagamento parecer estar faltando, fale com o suporte.",
   "send_unknown_rebroadcast": "Reenviar a mesma transação",
@@ -3657,5 +3685,721 @@
   "speed_up_extra_from_change": "A taxa extra sai do troco desta transação. Nenhuma outra moeda é usada.",
   "speed_up_sent_title": "Transação acelerada",
   "speed_up_sent_body": "A nova taxa está na rede. No histórico, a transação anterior aparece como substituída.",
-  "speed_up_failed": "Não foi possível acelerar esta transação. Tente novamente."
+  "speed_up_failed": "Não foi possível acelerar esta transação. Tente novamente.",
+  "cross_chain_common_entry_send_liquid": "Enviar pela Liquid",
+  "cross_chain_common_usdt_amount": "{amount} USDT",
+  "@cross_chain_common_usdt_amount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_common_minutes_range": "{min} a {max} min",
+  "@cross_chain_common_minutes_range": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_common_home": "Voltar ao início",
+  "cross_chain_common_retry": "Tentar de novo",
+  "cross_chain_common_provider_note": "A conversão é feita pela SideShift.",
+  "cross_chain_common_powered_by": "Powered by {provider}",
+  "@cross_chain_common_powered_by": {"placeholders": {"provider": {"type": "String"}}},
+  "cross_chain_common_coins_or": "{first} ou {second}",
+  "@cross_chain_common_coins_or": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_common_networks_more": "{networks} e mais {count} redes",
+  "@cross_chain_common_networks_more": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_common_coin_amount": "{amount} {coin}",
+  "@cross_chain_common_coin_amount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_title": "Enviar para outra rede",
+  "cross_chain_send_network_label": "Rede de destino",
+  "cross_chain_send_address_label": "Endereço de destino",
+  "cross_chain_send_address_hint": "Cole ou escaneie o endereço",
+  "cross_chain_send_address_whitespace": "O endereço tem espaços ou quebras de linha. Copie de novo, sem eles.",
+  "cross_chain_send_address_malformed": "Este não é um endereço válido na rede {network}.",
+  "@cross_chain_send_address_malformed": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_address_other_network": "Este endereço não é da rede {network}.",
+  "@cross_chain_send_address_other_network": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_address_unsupported_network": "Este endereço é de uma rede que ainda não está disponível aqui.",
+  "cross_chain_send_address_no_match": "Este endereço não é de nenhuma rede disponível aqui.",
+  "cross_chain_send_address_liquid": "Este é um endereço Liquid. Para ele, use Enviar pela Liquid.",
+  "cross_chain_send_switch_title": "Este endereço é da rede {network}",
+  "@cross_chain_send_switch_title": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_switch_body": "Confira se a carteira ou o cartão que vai receber usa essa rede.",
+  "cross_chain_send_switch_action": "Usar {network}",
+  "@cross_chain_send_switch_action": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_several_title": "Este endereço existe em mais de uma rede",
+  "cross_chain_send_several_body": "Escolha a rede da carteira ou do cartão que vai receber. Na rede errada, o valor pode se perder.",
+  "cross_chain_send_memo_label": "Memo ou tag (opcional)",
+  "cross_chain_send_memo_hint": "Só se o destino mostrou um",
+  "cross_chain_send_amount_label": "Valor",
+  "cross_chain_send_amount_max_tooltip": "Usar o maior valor possível",
+  "cross_chain_send_amount_limits": "Mínimo {min} · máximo {max}",
+  "@cross_chain_send_amount_limits": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_amount_limits_loading": "Consultando os limites da rede…",
+  "cross_chain_send_amount_limits_failed": "Não foi possível consultar os limites desta rede.",
+  "cross_chain_send_amount_choose_network": "Escolha a rede para ver o mínimo e o máximo.",
+  "cross_chain_send_amount_invalid": "Digite um valor válido.",
+  "cross_chain_send_amount_below_min": "O mínimo para esta rede é {amount}.",
+  "@cross_chain_send_amount_below_min": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_amount_above_max": "O máximo para esta rede é {amount}.",
+  "@cross_chain_send_amount_above_max": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_amount_above_balance": "Você não tem USDT suficiente.",
+  "cross_chain_send_continue": "Ver cotação",
+  "cross_chain_send_unavailable_title": "Envio para outras redes indisponível",
+  "cross_chain_send_unavailable_body": "Agora não é possível enviar USDT para outras redes. Você ainda pode enviar pela Liquid.",
+  "cross_chain_send_scan_title": "Escanear endereço",
+  "cross_chain_send_scan_detail": "Endereços de {networks}",
+  "@cross_chain_send_scan_detail": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_title": "Revise o envio",
+  "cross_chain_send_review_destination": "Destino",
+  "cross_chain_send_review_amount_sent": "Valor enviado",
+  "cross_chain_send_review_liquid_fee": "Taxa da rede Liquid",
+  "cross_chain_send_review_liquid_fee_value": "~{sats} sats de L-BTC",
+  "@cross_chain_send_review_liquid_fee_value": {
+    "placeholders": {
+      "sats": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_liquid_fee_max": "No máximo {sats} sats",
+  "@cross_chain_send_review_liquid_fee_max": {
+    "placeholders": {
+      "sats": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_rate": "Taxa de conversão",
+  "cross_chain_send_review_rate_value": "1 USDT ≈ {rate} {coin}",
+  "@cross_chain_send_review_rate_value": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_time": "Tempo estimado",
+  "cross_chain_send_review_fee_note": "A taxa de rede da SideShift já está incluída na taxa de conversão e no valor estimado recebido.",
+  "cross_chain_send_review_notes_title": "Confira a rede e o endereço",
+  "cross_chain_send_review_notes_irreversible": "Um envio para o endereço ou a rede errada não pode ser desfeito.",
+  "cross_chain_send_review_memo_label": "Memo ou tag",
+  "cross_chain_send_review_expires_in": "Cotação válida por {time}",
+  "@cross_chain_send_review_expires_in": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_expired": "A cotação expirou. Atualize para ver os valores de agora.",
+  "cross_chain_send_review_refresh": "Atualizar cotação",
+  "cross_chain_send_review_confirm": "Deslize para enviar",
+  "cross_chain_send_review_edit": "Editar",
+  "cross_chain_send_review_not_sent": "Este envio não foi feito. Atualize a cotação para tentar de novo.",
+  "cross_chain_send_sent_title": "Enviado para conversão",
+  "cross_chain_send_sent_body": "O USDT saiu da sua carteira e foi para a SideShift, que envia {coin} na rede {network}. A transferência só termina quando o valor for confirmado no destino.",
+  "@cross_chain_send_sent_body": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_sent_memo": "Memo ou tag",
+  "cross_chain_send_sent_track": "Acompanhar transferência",
+  "cross_chain_send_unknown_title": "Resultado desconhecido",
+  "cross_chain_send_unknown_broadcast_body": "Não sabemos se o pagamento chegou à rede Liquid. Não envie de novo: o app confere sozinho e mostra o resultado no acompanhamento.",
+  "cross_chain_send_unknown_generic_body": "Não sabemos se o envio foi feito. Não tente de novo agora: espere alguns minutos e confira o histórico.",
+  "cross_chain_send_coin_same": "Mesma moeda, outra rede",
+  "cross_chain_send_coin_converted": "Convertido de USDT",
+  "cross_chain_send_route_note": "Você envia USDT da Liquid; chega {coin} na {network}.",
+  "@cross_chain_send_route_note": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_route_note_any": "Você envia USDT da Liquid; chega {coin} na rede que você escolher.",
+  "@cross_chain_send_route_note_any": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_address_other_coin": "Este endereço é de uma rede disponível só para {coin}. Para usá-la, escolha {coin} acima.",
+  "@cross_chain_send_address_other_coin": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_address_choose_coin": "Este endereço existe em mais de uma rede. Escolha acima a moeda que ele vai receber.",
+  "cross_chain_send_memo_help": "Corretoras e cartões costumam pedir um memo ou tag junto com o endereço. Carteiras pessoais não pedem. Se o destino mostrou um, copie exatamente igual.",
+  "cross_chain_send_review_approx": "~{amount}",
+  "@cross_chain_send_review_approx": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_send_review_destination_route": "{coin} na {network}",
+  "@cross_chain_send_review_destination_route": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_error_invalid_address": "O endereço não é válido nesta rede.",
+  "cross_chain_error_pair_not_allowed": "Esta conversão não está disponível agora.",
+  "cross_chain_error_invalid_input": "Algum dado do pedido não foi aceito. Confira e tente de novo.",
+  "cross_chain_error_account_blocked": "Sua conta não pode usar transferências entre redes.",
+  "cross_chain_error_region_blocked": "A SideShift não atende a sua região.",
+  "cross_chain_error_not_found": "Transferência não encontrada.",
+  "cross_chain_error_provider_rejected": "A SideShift recusou o pedido. Tente outro valor ou mais tarde.",
+  "cross_chain_error_too_many_open_shifts": "Você tem muitas transferências aguardando depósito. Conclua ou cancele uma antes de criar outra.",
+  "cross_chain_error_rate_limited": "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
+  "cross_chain_error_not_configured": "Transferências entre redes não estão disponíveis agora.",
+  "cross_chain_error_unavailable": "A SideShift está indisponível agora. Nada foi criado. Tente mais tarde.",
+  "cross_chain_error_outcome_unknown": "Não sabemos se a transferência foi criada. Nada foi pago. Não tente de novo agora: espere alguns minutos e confira o histórico.",
+  "cross_chain_error_session": "Não foi possível confirmar sua sessão. Tente de novo em instantes.",
+  "cross_chain_error_network": "Sem conexão. Verifique a internet e tente de novo.",
+  "cross_chain_error_timeout": "A resposta demorou demais. Tente de novo.",
+  "cross_chain_error_shift_mismatch": "A SideShift devolveu dados diferentes do pedido. Nada foi pago. Tente de novo.",
+  "cross_chain_error_quote_expired": "A cotação expirou. Atualize para ver os valores de agora.",
+  "cross_chain_error_fee_limit_exceeded": "A taxa da rede Liquid subiu acima do máximo aceito. Nada foi enviado.",
+  "cross_chain_error_insufficient_funds": "Saldo insuficiente de USDT, ou de L-BTC para a taxa. Nada foi enviado.",
+  "cross_chain_error_operation_pending": "Uma transferência anterior ainda está sem resultado confirmado. Espere ela ser verificada para fazer outra.",
+  "cross_chain_error_not_available": "Transferências entre redes não estão disponíveis nesta rede ou para este destino.",
+  "cross_chain_error_not_connected": "A carteira Liquid ainda não está conectada. Espere a sincronização e tente de novo.",
+  "cross_chain_error_unexpected": "Algo deu errado. Tente de novo em instantes.",
+  "cross_chain_phase_awaiting_deposit": "Aguardando depósito",
+  "cross_chain_phase_deposit_detected": "Depósito detectado",
+  "cross_chain_phase_processing": "Processando conversão",
+  "cross_chain_phase_sending": "Enviando para o destino",
+  "cross_chain_phase_completed": "Concluído",
+  "cross_chain_phase_refunding": "Reembolso em andamento",
+  "cross_chain_phase_refunded": "Reembolsado",
+  "cross_chain_phase_expired": "Expirado",
+  "cross_chain_phase_needs_attention": "Requer atenção",
+  "cross_chain_phase_failed": "Falhou",
+  "cross_chain_history_title": "Transferência entre redes",
+  "cross_chain_history_to": "Para {network}",
+  "@cross_chain_history_to": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_history_from": "De {network}",
+  "@cross_chain_history_from": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_history_open": "Ver detalhes",
+  "cross_chain_transfer_title": "Transferência entre redes",
+  "cross_chain_transfer_direction_send": "Envio para {network} ({coin})",
+  "@cross_chain_transfer_direction_send": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_direction_receive": "Recebimento de {network} ({coin})",
+  "@cross_chain_transfer_direction_receive": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_hero_sent": "Você enviou",
+  "cross_chain_transfer_hero_received": "Você recebeu",
+  "cross_chain_transfer_hero_expected": "Previsto",
+  "cross_chain_transfer_hero_destination_expected": "O destino recebe ~{amount} na rede {network}",
+  "@cross_chain_transfer_hero_destination_expected": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_hero_destination_received": "O destino recebeu {amount} na rede {network}",
+  "@cross_chain_transfer_hero_destination_received": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_amount_unknown": "O valor aparece quando o depósito chegar.",
+  "cross_chain_transfer_created_at": "Criada em {datetime}",
+  "@cross_chain_transfer_created_at": {
+    "placeholders": {
+      "datetime": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_expires_in": "Expira em {time}",
+  "@cross_chain_transfer_expires_in": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_type": "Tipo",
+  "cross_chain_transfer_type_send": "Envio",
+  "cross_chain_transfer_type_receive": "Recebimento",
+  "cross_chain_transfer_network": "Rede",
+  "cross_chain_transfer_amount_sent": "Valor enviado",
+  "cross_chain_transfer_amount_received": "Valor recebido",
+  "cross_chain_transfer_amount_expected": "Valor previsto",
+  "cross_chain_transfer_network_fee": "Taxa da rede",
+  "cross_chain_transfer_destination": "Endereço de destino",
+  "cross_chain_transfer_own_address": "Seu endereço Liquid",
+  "cross_chain_transfer_deposit_address": "Endereço de depósito",
+  "cross_chain_transfer_deposit_memo": "Memo do depósito",
+  "cross_chain_transfer_refund_address": "Endereço de reembolso",
+  "cross_chain_transfer_funding_tx": "Transação Liquid do envio",
+  "cross_chain_transfer_deposit_tx": "Transação do depósito",
+  "cross_chain_transfer_settle_tx": "Transação de liquidação",
+  "cross_chain_transfer_refund_tx": "Transação do reembolso",
+  "cross_chain_transfer_note_awaiting_send": "A SideShift espera a transação Liquid do envio. Isso costuma levar poucos minutos.",
+  "cross_chain_transfer_note_deposit_detected": "A SideShift viu o depósito e espera as confirmações da rede.",
+  "cross_chain_transfer_note_processing": "A SideShift está fazendo a conversão.",
+  "cross_chain_transfer_note_sending_send": "O {coin} saiu da SideShift para o destino. Falta a confirmação na rede {network}.",
+  "@cross_chain_transfer_note_sending_send": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_note_sending_receive": "O USDT está a caminho da sua carteira pela Liquid. Falta a confirmação.",
+  "cross_chain_transfer_note_completed_send": "O {coin} chegou ao destino na rede {network}.",
+  "@cross_chain_transfer_note_completed_send": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_note_completed_receive": "O USDT chegou na sua carteira pela Liquid.",
+  "cross_chain_transfer_note_refunding": "A SideShift está devolvendo o depósito para o endereço de reembolso.",
+  "cross_chain_transfer_note_refunded_send": "O USDT voltou para a sua carteira pela Liquid.",
+  "cross_chain_transfer_note_refunded_receive": "O depósito voltou para o endereço de reembolso na rede {network}.",
+  "@cross_chain_transfer_note_refunded_receive": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_note_expired": "Nenhum depósito chegou a tempo, e nada foi convertido. Não envie nada para o endereço de depósito.",
+  "cross_chain_transfer_note_failed": "A transferência não foi criada. Nenhum valor saiu da sua carteira.",
+  "cross_chain_transfer_attention_title": "Esta transferência requer atenção",
+  "cross_chain_transfer_issue_over_max": "O depósito passou do máximo. A SideShift vai analisar e converter ou devolver o valor.",
+  "cross_chain_transfer_issue_under_min": "O depósito ficou abaixo do mínimo. A SideShift vai analisar e converter ou devolver o valor.",
+  "cross_chain_transfer_issue_incorrect_amount": "O valor depositado é diferente do combinado. A SideShift vai analisar e converter ou devolver o valor.",
+  "cross_chain_transfer_issue_late_deposit": "O depósito chegou depois do prazo. A SideShift vai analisar e converter ou devolver o valor.",
+  "cross_chain_transfer_issue_multiple_deposits": "Chegou mais de um depósito. A SideShift vai analisar cada um.",
+  "cross_chain_transfer_issue_coin_unavailable": "A moeda ficou indisponível na SideShift por um tempo. A conversão continua quando ela voltar.",
+  "cross_chain_transfer_issue_rate_drift": "A cotação mudou demais durante a conversão. A SideShift vai analisar e converter ou devolver o valor.",
+  "cross_chain_transfer_issue_refund_required": "A SideShift precisa de um endereço seu para devolver o depósito.",
+  "cross_chain_transfer_issue_review": "A SideShift está analisando esta transferência. Se precisar, fale com o suporte.",
+  "cross_chain_transfer_refund_title": "Informe um endereço para reembolso",
+  "cross_chain_transfer_refund_message": "A SideShift só devolve o depósito depois que você informar um endereço seu na rede {network}.",
+  "@cross_chain_transfer_refund_message": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_refund_hint": "Seu endereço na rede {network}",
+  "@cross_chain_transfer_refund_hint": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_refund_memo_hint": "Memo (opcional)",
+  "cross_chain_transfer_refund_memo_help": "Se o endereço for de uma corretora, informe o memo dela. Sem ele, o reembolso pode ser perdido.",
+  "cross_chain_transfer_refund_submit": "Enviar endereço de reembolso",
+  "cross_chain_transfer_refund_saved": "Endereço de reembolso enviado.",
+  "cross_chain_transfer_refund_issue_empty": "Informe o endereço.",
+  "cross_chain_transfer_refund_issue_whitespace": "O endereço tem espaços ou quebras de linha. Copie de novo.",
+  "cross_chain_transfer_refund_issue_other_network": "Este endereço é de outra rede. Informe um endereço da rede {network}.",
+  "@cross_chain_transfer_refund_issue_other_network": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_refund_issue_malformed": "Este endereço não é válido na rede {network}.",
+  "@cross_chain_transfer_refund_issue_malformed": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_refund_issue_liquid": "Este é um endereço Liquid. Informe um endereço da rede {network}.",
+  "@cross_chain_transfer_refund_issue_liquid": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_transfer_paste": "Colar",
+  "cross_chain_transfer_cancel": "Cancelar transferência",
+  "cross_chain_transfer_cancel_title": "Cancelar esta transferência?",
+  "cross_chain_transfer_cancel_message": "O endereço de depósito deixa de valer. Não envie nada para ele depois de cancelar.",
+  "cross_chain_transfer_cancel_confirm": "Sim, cancelar",
+  "cross_chain_transfer_cancel_keep": "Manter",
+  "cross_chain_transfer_cancel_done": "Transferência cancelada.",
+  "cross_chain_transfer_cancel_too_early": "A SideShift só permite cancelar 5 minutos depois da criação. Tente de novo daqui a pouco.",
+  "cross_chain_transfer_not_found_title": "Transferência não encontrada",
+  "cross_chain_transfer_not_found_message": "Esta transferência não está nesta carteira.",
+  "cross_chain_transfer_back_home": "Voltar ao início",
+  "cross_chain_receive_title": "Receber de outra rede",
+  "cross_chain_receive_continue": "Continuar",
+  "cross_chain_receive_step_coin_title": "Qual moeda ",
+  "cross_chain_receive_step_coin_highlight": "você vai receber?",
+  "cross_chain_receive_step_coin_subtitle": "Ela chega na sua carteira como USDT (Liquid), pronta para usar.",
+  "cross_chain_receive_step_network_title": "De qual rede ",
+  "cross_chain_receive_step_network_highlight": "vem o {coin}?",
+  "@cross_chain_receive_step_network_highlight": {"placeholders": {"coin": {"type": "String"}}},
+  "cross_chain_receive_step_network_subtitle": "Escolha a mesma rede que a carteira ou a corretora vai usar para enviar. Na rede errada, o dinheiro pode se perder.",
+  "cross_chain_receive_step_refund_title": "Se algo der errado, ",
+  "cross_chain_receive_step_refund_highlight": "para onde devolver?",
+  "cross_chain_receive_step_refund_subtitle": "Opcional: um endereço seu na rede {network}. Sem ele, a devolução espera você informar depois.",
+  "@cross_chain_receive_step_refund_subtitle": {"placeholders": {"network": {"type": "String"}}},
+  "cross_chain_receive_making": "Criando seu endereço de depósito…",
+  "cross_chain_receive_making_done": "Endereço pronto!",
+  "cross_chain_receive_making_body": "O {coin} que chegar pela rede {network} vira USDT na sua carteira.",
+  "@cross_chain_receive_making_body": {"placeholders": {"coin": {"type": "String"}, "network": {"type": "String"}}},
+  "cross_chain_receive_other_card_title": "Receber de outra rede",
+  "cross_chain_receive_other_card_networks": "{networks} e mais",
+  "@cross_chain_receive_other_card_networks": {"placeholders": {"networks": {"type": "String"}}},
+  "cross_chain_receive_liquid_hint": "Pela Liquid, o USDT chega direto na sua carteira. Vindo de outra rede, escolha abaixo.",
+  "cross_chain_send_other_card_title": "Enviar para outra rede",
+  "cross_chain_send_detected": "Este endereço é de outra rede: {networks}. Escolha a moeda que vai chegar nele. Da sua carteira sai USDT.",
+  "@cross_chain_send_detected": {"placeholders": {"networks": {"type": "String"}}},
+  "cross_chain_send_step_coin_title": "Qual moeda ",
+  "cross_chain_send_step_coin_highlight": "vai chegar no destino?",
+  "cross_chain_send_step_coin_subtitle": "Sai USDT da sua carteira. Se o destino pede USDC, a conversão é feita no caminho.",
+  "cross_chain_send_step_network_title": "Em qual rede ",
+  "cross_chain_send_step_network_highlight": "o {coin} vai chegar?",
+  "@cross_chain_send_step_network_highlight": {"placeholders": {"coin": {"type": "String"}}},
+  "cross_chain_send_step_network_subtitle": "Escolha a mesma rede da carteira ou da corretora que vai receber. Na rede errada, o dinheiro pode se perder.",
+  "cross_chain_send_step_address_title": "Para qual ",
+  "cross_chain_send_step_address_highlight": "endereço enviar?",
+  "cross_chain_send_step_address_subtitle": "Um endereço de {coin} na rede {network}. Cole, digite ou leia o QR code.",
+  "@cross_chain_send_step_address_subtitle": {"placeholders": {"coin": {"type": "String"}, "network": {"type": "String"}}},
+  "cross_chain_send_step_amount_title": "Quanto ",
+  "cross_chain_send_step_amount_highlight": "você quer enviar?",
+  "cross_chain_send_step_amount_subtitle": "O valor sai em USDT da sua carteira. Na próxima tela você vê quanto chega no destino.",
+  "cross_chain_send_review_leaving": "Enviando da sua carteira",
+  "cross_chain_send_review_fee_missing": "Esta é só a cotação. Para enviar, sua carteira precisa de L-BTC para a taxa da rede Liquid: faltam pelo menos {sats} sats.",
+  "@cross_chain_send_review_fee_missing": {"placeholders": {"sats": {"type": "String"}}},
+  "cross_chain_send_review_liquid_fee_missing": "Falta L-BTC",
+  "cross_chain_send_review_liquid_fee_missing_detail": "Faltam pelo menos {sats} sats",
+  "@cross_chain_send_review_liquid_fee_missing_detail": {"placeholders": {"sats": {"type": "String"}}},
+  "cross_chain_send_review_arriving": "Recebimento estimado no destino, na rede {network}",
+  "@cross_chain_send_review_arriving": {"placeholders": {"network": {"type": "String"}}},
+  "cross_chain_receive_coin_networks": "{count, plural, =1{1 rede} other{{count} redes}}",
+  "@cross_chain_receive_coin_networks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cross_chain_receive_networks_unavailable": "Receber de outra rede não está disponível agora.",
+  "cross_chain_receive_retry": "Tentar de novo",
+  "cross_chain_receive_refund_label": "Endereço para reembolso (opcional)",
+  "cross_chain_receive_refund_help": "Se a conversão não puder ser feita, o depósito volta para este endereço. Sem ele, o reembolso espera até você informar um.",
+  "cross_chain_receive_refund_memo_note": "Nesta rede, use um endereço que não precise de memo, como o da sua própria carteira.",
+  "cross_chain_receive_generate": "Gerar endereço de depósito",
+  "cross_chain_receive_instructions_title": "Envie {coin} pela rede {network}",
+  "@cross_chain_receive_instructions_title": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_warning_title": "Atenção",
+  "cross_chain_receive_warning": "Envie apenas {coin} pela rede {network}; outro ativo ou outra rede pode ser perdido.",
+  "@cross_chain_receive_warning": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_refund_scope": "Envie apenas {coin} pela rede {network}. O reembolso não cobre outro ativo nem outra rede.",
+  "@cross_chain_receive_refund_scope": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_single_use_title": "Endereço de uso único",
+  "cross_chain_receive_single_use": "Faça um só envio para este endereço. Um segundo envio pode ficar retido para análise. Para receber de novo, gere um novo endereço.",
+  "cross_chain_receive_single_use_rule": "Endereço de uso único: faça um só envio. Um segundo envio pode ficar retido para análise.",
+  "cross_chain_receive_address_label": "Endereço",
+  "cross_chain_receive_limits_label": "Limites",
+  "cross_chain_receive_refund_row": "Reembolso",
+  "cross_chain_receive_share_subtitle": "Envie para quem vai pagar em {coin}",
+  "@cross_chain_receive_share_subtitle": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_refund_add": "Adicionar",
+  "cross_chain_common_notes_show": "Mostrar avisos",
+  "cross_chain_common_notes_hide": "Ocultar avisos",
+  "cross_chain_receive_notes_title": "Envie só {coin} pela rede {network}",
+  "@cross_chain_receive_notes_title": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_notes_title_memo": "Envie só {coin} pela rede {network}, com o memo",
+  "@cross_chain_receive_notes_title_memo": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_arrives_as": "Chega na sua carteira como USDT (Liquid).",
+  "cross_chain_receive_memo": "Memo",
+  "cross_chain_receive_memo_warning": "Inclua este memo no envio. O QR code tem só o endereço. Sem o memo, o depósito pode ser perdido.",
+  "cross_chain_receive_memo_missing": "Este endereço veio sem o memo que a rede exige. Não envie nada para ele. Gere um novo endereço.",
+  "cross_chain_receive_min": "Mínimo",
+  "cross_chain_receive_max": "Máximo",
+  "cross_chain_receive_valid_for": "Válido por",
+  "cross_chain_receive_expired_title": "Este endereço expirou",
+  "cross_chain_receive_expired_message": "Não envie nada para ele. Gere um novo endereço para receber.",
+  "cross_chain_receive_new_address": "Gerar novo endereço",
+  "cross_chain_receive_share": "Compartilhar endereço",
+  "cross_chain_receive_share_text": "Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nEndereço de uso único: faça um só envio.",
+  "@cross_chain_receive_share_text": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_share_text_memo": "Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nMemo (obrigatório): {memo}\nEndereço de uso único: faça um só envio.",
+  "@cross_chain_receive_share_text_memo": {
+    "placeholders": {
+      "coin": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      },
+      "memo": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_receive_address_copied": "Endereço de depósito copiado",
+  "cross_chain_receive_qr_label": "QR code do endereço de depósito",
+  "cross_chain_receive_countdown_days": "{days} d {hours} h",
+  "@cross_chain_receive_countdown_days": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "cross_chain_receive_countdown_hours": "{hours} h {minutes} min",
+  "@cross_chain_receive_countdown_hours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "cross_chain_receive_countdown_minutes": "{minutes} min {seconds} s",
+  "@cross_chain_receive_countdown_minutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  }
 }

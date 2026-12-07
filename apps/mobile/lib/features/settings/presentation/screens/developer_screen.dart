@@ -13,6 +13,8 @@ import 'package:flutter_email_sender/flutter_email_sender.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/debug_header.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_dev_samples.dart';
+import 'package:mooze_mobile/features/settings/presentation/widgets/developer/cross_chain_samples_section.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/developer/developer_info_card.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/developer/sdk_versions.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/developer/developer_action_grid.dart';
@@ -615,6 +617,10 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
                   onClearLogs: _clearLogs,
                   onForceCrash: kDebugMode ? _forceCrash : null,
                 ),
+                if (crossChainDevSamplesEnabled) ...const [
+                  CrossChainDemoSection(),
+                  CrossChainSamplesSection(),
+                ],
               ],
             ),
           ),

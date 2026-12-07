@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_providers.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/network_detection_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/asset_selector_receive.dart';
@@ -57,7 +59,18 @@ class NetworkSelector extends ConsumerWidget {
       );
     }
 
-    final hint = _assetHint(t, selectedAsset);
+    // USDT can also come from other networks (cross-chain, under this
+    // block): the "Liquid only" hint would say otherwise.
+    final usdtElsewhere =
+        selectedAsset == Asset.usdt &&
+        (ref
+                .watch(crossChainNetworksProvider)
+                .valueOrNull
+                ?.any((route) => route.coin == CrossChainCoin.usdt) ??
+            false);
+    final hint = usdtElsewhere
+        ? t.cross_chain_receive_liquid_hint
+        : _assetHint(t, selectedAsset);
 
     return SizeFadeSwitcher(
       alignment: AlignmentDirectional.topStart,

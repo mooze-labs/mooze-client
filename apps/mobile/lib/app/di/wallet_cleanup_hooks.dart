@@ -3,6 +3,8 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart' show PixFlagDto;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/cross_chain/di/cross_chain_dev_samples.dart';
+import '../../features/cross_chain/di/cross_chain_providers.dart';
 import '../../features/favorite_payers/data/datasources/own_payer_store.dart';
 import '../../features/favorite_payers/presentation/controllers/favorite_payers_controller.dart';
 import '../../features/favorite_payers/presentation/controllers/own_payer_controller.dart';
@@ -148,6 +150,19 @@ Future<void> Function() buildPendingSwapsCleanupHook(Ref ref) {
   return () => ref.read(pendingSwapsProvider.notifier).clearAll();
 }
 
+/// Drops the cross-chain tracker, its timers and the transfers it holds in
+/// memory, and the examples and the demo of the developer screen. The core
+/// deletes the stored transfers with the wallet (`core_data`); the next
+/// wallet starts a new tracker.
+Future<void> Function() buildCrossChainCleanupHook(Ref ref) {
+  return () async {
+    ref.invalidate(crossChainDemoProvider);
+    ref.invalidate(crossChainDemoStoreProvider);
+    ref.invalidate(crossChainTrackerProvider);
+    ref.invalidate(crossChainDevSamplesProvider);
+  };
+}
+
 /// Turns off the biometric unlock: the next wallet chooses it again in
 /// its setup, where "No thanks" leaves the flag as it finds it.
 Future<void> Function() buildBiometricResetHook(Ref ref) {
@@ -184,6 +199,7 @@ List<WalletCleanupStep> buildWalletDataCleanupSteps(Ref ref) {
     WalletCleanupStep('core_data', buildCoreWalletCleanupHook(ref)),
     WalletCleanupStep('app_database', buildAppDatabaseCleanupHook(ref)),
     WalletCleanupStep('pending_swaps', buildPendingSwapsCleanupHook(ref)),
+    WalletCleanupStep('cross_chain', buildCrossChainCleanupHook(ref)),
     WalletCleanupStep('biometric_unlock', buildBiometricResetHook(ref)),
     WalletCleanupStep('guided_tours', buildGuidedTourResetHook(ref)),
   ];

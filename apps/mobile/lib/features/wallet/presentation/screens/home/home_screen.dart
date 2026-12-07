@@ -6,6 +6,8 @@ import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/transaction_list.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_providers.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_entry_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/portfolio_history_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/all_assets/all_assets_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/home/asset_section.dart';
@@ -543,16 +545,25 @@ Widget _buildActionButtons(
   BuildContext context, {
   required VoidCallback onMore,
 }) {
-  return HomeActionRow(
-    onSend: () {
-      context.push('/send-asset');
+  // Send and Receive offer the cross-chain flows only where they are on;
+  // elsewhere they open the Liquid flows, as before. Only the row rebuilds
+  // when the networks load.
+  return Consumer(
+    builder: (context, ref, _) {
+      final networks =
+          ref.watch(crossChainNetworksProvider).valueOrNull ?? const [];
+      return HomeActionRow(
+        onSend: () {
+          openSendEntry(context, networks);
+        },
+        onReceive: () {
+          openReceiveEntry(context, networks);
+        },
+        onSwap: () {
+          context.go('/swap');
+        },
+        onMore: onMore,
+      );
     },
-    onReceive: () {
-      context.push('/receive-asset');
-    },
-    onSwap: () {
-      context.go('/swap');
-    },
-    onMore: onMore,
   );
 }

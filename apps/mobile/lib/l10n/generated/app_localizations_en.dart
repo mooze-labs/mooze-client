@@ -1441,6 +1441,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get developer_section_diagnostics => 'Diagnostics';
 
   @override
+  String get developer_section_cross_chain_demo => 'Cross-chain demo';
+
+  @override
+  String get developer_action_cross_chain_demo_receive =>
+      'Receive from another network';
+
+  @override
+  String get developer_action_cross_chain_demo_receive_subtitle =>
+      'Up to the QR code, on fake data';
+
+  @override
+  String get developer_action_cross_chain_demo_send =>
+      'Send to another network';
+
+  @override
+  String get developer_action_cross_chain_demo_send_subtitle =>
+      'Up to the send, without spending';
+
+  @override
+  String get developer_action_cross_chain_demo_stop => 'Leave the demo';
+
+  @override
+  String get developer_action_cross_chain_demo_stop_subtitle =>
+      'Back to the backend and the wallet';
+
+  @override
+  String get developer_action_cross_chain_demo_tooltip =>
+      'Fake preview data: nothing leaves the phone and the wallet does not change';
+
+  @override
+  String get developer_section_cross_chain => 'Cross-chain';
+
+  @override
+  String get developer_action_cross_chain_sends => 'Create example sends';
+
+  @override
+  String get developer_action_cross_chain_sends_subtitle =>
+      'USDT and USDC on 7 networks, at different steps';
+
+  @override
+  String get developer_action_cross_chain_receives => 'Create example receives';
+
+  @override
+  String get developer_action_cross_chain_receives_subtitle =>
+      'USDT and USDC from 8 networks, at different steps';
+
+  @override
+  String get developer_action_cross_chain_clear => 'Remove examples';
+
+  @override
+  String developer_action_cross_chain_clear_subtitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count in the history',
+      one: '1 in the history',
+      zero: 'None in the history',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get developer_action_cross_chain_tooltip =>
+      'This session only: nothing is sent and the wallet does not change';
+
+  @override
+  String get developer_cross_chain_samples_added =>
+      'Examples added to the history';
+
+  @override
+  String get developer_cross_chain_open_history => 'View';
+
+  @override
+  String get developer_cross_chain_samples_cleared => 'Examples removed';
+
+  @override
   String get developer_time_just_now => 'just now';
 
   @override
@@ -1798,6 +1874,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ops_pix_unknown_body =>
       'We couldn\'t confirm whether the DePix of a Pix payment left the wallet. Don\'t pay again: we\'re checking the network.';
+
+  @override
+  String get ops_cross_chain_unknown_title => 'Transfer not confirmed yet';
+
+  @override
+  String get ops_cross_chain_unknown_body =>
+      'We couldn\'t confirm whether the USDT of a transfer to another network left the wallet. Don\'t send it again: we\'re checking the network.';
 
   @override
   String get ops_unreadable_title => 'We couldn\'t read an operation';
@@ -7748,4 +7831,1034 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get speed_up_failed =>
       'Couldn\'t speed up this transaction. Try again.';
+
+  @override
+  String get cross_chain_common_entry_send_liquid => 'Send on Liquid';
+
+  @override
+  String cross_chain_common_usdt_amount(String amount) {
+    return '$amount USDT';
+  }
+
+  @override
+  String cross_chain_common_minutes_range(String min, String max) {
+    return '$min to $max min';
+  }
+
+  @override
+  String get cross_chain_common_home => 'Back to home';
+
+  @override
+  String get cross_chain_common_retry => 'Try again';
+
+  @override
+  String get cross_chain_common_provider_note =>
+      'SideShift does the conversion.';
+
+  @override
+  String cross_chain_common_powered_by(String provider) {
+    return 'Powered by $provider';
+  }
+
+  @override
+  String cross_chain_common_coins_or(String first, String second) {
+    return '$first or $second';
+  }
+
+  @override
+  String cross_chain_common_networks_more(String networks, String count) {
+    return '$networks and $count more networks';
+  }
+
+  @override
+  String cross_chain_common_coin_amount(String amount, String coin) {
+    return '$amount $coin';
+  }
+
+  @override
+  String get cross_chain_send_title => 'Send to another network';
+
+  @override
+  String get cross_chain_send_network_label => 'Destination network';
+
+  @override
+  String get cross_chain_send_address_label => 'Destination address';
+
+  @override
+  String get cross_chain_send_address_hint => 'Paste or scan the address';
+
+  @override
+  String get cross_chain_send_address_whitespace =>
+      'The address has spaces or line breaks. Copy it again without them.';
+
+  @override
+  String cross_chain_send_address_malformed(String network) {
+    return 'This is not a valid address on $network.';
+  }
+
+  @override
+  String cross_chain_send_address_other_network(String network) {
+    return 'This address is not on $network.';
+  }
+
+  @override
+  String get cross_chain_send_address_unsupported_network =>
+      'This address is on a network that is not available here yet.';
+
+  @override
+  String get cross_chain_send_address_no_match =>
+      'This address is not on any network available here.';
+
+  @override
+  String get cross_chain_send_address_liquid =>
+      'This is a Liquid address. For it, use Send on Liquid.';
+
+  @override
+  String cross_chain_send_switch_title(String network) {
+    return 'This address is on $network';
+  }
+
+  @override
+  String get cross_chain_send_switch_body =>
+      'Check that the wallet or card that will receive uses this network.';
+
+  @override
+  String cross_chain_send_switch_action(String network) {
+    return 'Use $network';
+  }
+
+  @override
+  String get cross_chain_send_several_title =>
+      'This address exists on more than one network';
+
+  @override
+  String get cross_chain_send_several_body =>
+      'Choose the network of the wallet or card that will receive. On the wrong network, the funds can be lost.';
+
+  @override
+  String get cross_chain_send_memo_label => 'Memo or tag (optional)';
+
+  @override
+  String get cross_chain_send_memo_hint => 'Only if the destination shows one';
+
+  @override
+  String get cross_chain_send_amount_label => 'Amount';
+
+  @override
+  String get cross_chain_send_amount_max_tooltip =>
+      'Use the largest possible amount';
+
+  @override
+  String cross_chain_send_amount_limits(String min, String max) {
+    return 'Minimum $min · maximum $max';
+  }
+
+  @override
+  String get cross_chain_send_amount_limits_loading =>
+      'Checking the network limits…';
+
+  @override
+  String get cross_chain_send_amount_limits_failed =>
+      'Couldn\'t check the limits of this network.';
+
+  @override
+  String get cross_chain_send_amount_choose_network =>
+      'Choose the network to see the minimum and maximum.';
+
+  @override
+  String get cross_chain_send_amount_invalid => 'Enter a valid amount.';
+
+  @override
+  String cross_chain_send_amount_below_min(String amount) {
+    return 'The minimum for this network is $amount.';
+  }
+
+  @override
+  String cross_chain_send_amount_above_max(String amount) {
+    return 'The maximum for this network is $amount.';
+  }
+
+  @override
+  String get cross_chain_send_amount_above_balance =>
+      'You don\'t have enough USDT.';
+
+  @override
+  String get cross_chain_send_continue => 'See quote';
+
+  @override
+  String get cross_chain_send_unavailable_title =>
+      'Sending to other networks is unavailable';
+
+  @override
+  String get cross_chain_send_unavailable_body =>
+      'You can\'t send USDT to other networks right now. You can still send on Liquid.';
+
+  @override
+  String get cross_chain_send_scan_title => 'Scan address';
+
+  @override
+  String cross_chain_send_scan_detail(String networks) {
+    return 'Addresses on $networks';
+  }
+
+  @override
+  String get cross_chain_send_review_title => 'Review the send';
+
+  @override
+  String get cross_chain_send_review_destination => 'Destination';
+
+  @override
+  String get cross_chain_send_review_amount_sent => 'Amount sent';
+
+  @override
+  String get cross_chain_send_review_liquid_fee => 'Liquid network fee';
+
+  @override
+  String cross_chain_send_review_liquid_fee_value(String sats) {
+    return '~$sats sats of L-BTC';
+  }
+
+  @override
+  String cross_chain_send_review_liquid_fee_max(String sats) {
+    return 'At most $sats sats';
+  }
+
+  @override
+  String get cross_chain_send_review_rate => 'Conversion rate';
+
+  @override
+  String cross_chain_send_review_rate_value(String rate, String coin) {
+    return '1 USDT ≈ $rate $coin';
+  }
+
+  @override
+  String get cross_chain_send_review_time => 'Estimated time';
+
+  @override
+  String get cross_chain_send_review_fee_note =>
+      'SideShift\'s network fee is already included in the conversion rate and the estimated amount received.';
+
+  @override
+  String get cross_chain_send_review_notes_title =>
+      'Check the network and the address';
+
+  @override
+  String get cross_chain_send_review_notes_irreversible =>
+      'A send to the wrong address or network can\'t be undone.';
+
+  @override
+  String get cross_chain_send_review_memo_label => 'Memo or tag';
+
+  @override
+  String cross_chain_send_review_expires_in(String time) {
+    return 'Quote valid for $time';
+  }
+
+  @override
+  String get cross_chain_send_review_expired =>
+      'The quote expired. Refresh it to see the current amounts.';
+
+  @override
+  String get cross_chain_send_review_refresh => 'Refresh quote';
+
+  @override
+  String get cross_chain_send_review_confirm => 'Slide to send';
+
+  @override
+  String get cross_chain_send_review_edit => 'Edit';
+
+  @override
+  String get cross_chain_send_review_not_sent =>
+      'This send was not made. Refresh the quote to try again.';
+
+  @override
+  String get cross_chain_send_sent_title => 'Sent for conversion';
+
+  @override
+  String cross_chain_send_sent_body(String network, String coin) {
+    return 'The USDT left your wallet and went to SideShift, which sends $coin on $network. The transfer ends only when the funds are confirmed at the destination.';
+  }
+
+  @override
+  String get cross_chain_send_sent_memo => 'Memo or tag';
+
+  @override
+  String get cross_chain_send_sent_track => 'Track transfer';
+
+  @override
+  String get cross_chain_send_unknown_title => 'Unknown result';
+
+  @override
+  String get cross_chain_send_unknown_broadcast_body =>
+      'We don\'t know whether the payment reached the Liquid network. Don\'t send again: the app checks on its own and shows the result in the tracking.';
+
+  @override
+  String get cross_chain_send_unknown_generic_body =>
+      'We don\'t know whether the send was made. Don\'t try again now: wait a few minutes and check the history.';
+
+  @override
+  String get cross_chain_send_coin_same => 'Same coin, another network';
+
+  @override
+  String get cross_chain_send_coin_converted => 'Converted from USDT';
+
+  @override
+  String cross_chain_send_route_note(String coin, String network) {
+    return 'You send USDT from Liquid; $coin arrives on $network.';
+  }
+
+  @override
+  String cross_chain_send_route_note_any(String coin) {
+    return 'You send USDT from Liquid; $coin arrives on the network you choose.';
+  }
+
+  @override
+  String cross_chain_send_address_other_coin(String coin) {
+    return 'This address is on a network available only for $coin. To use it, choose $coin above.';
+  }
+
+  @override
+  String get cross_chain_send_address_choose_coin =>
+      'This address exists on more than one network. Choose above the coin it will receive.';
+
+  @override
+  String get cross_chain_send_memo_help =>
+      'Exchanges and cards usually ask for a memo or tag along with the address. Personal wallets do not. If the destination shows one, copy it exactly.';
+
+  @override
+  String cross_chain_send_review_approx(String amount) {
+    return '~$amount';
+  }
+
+  @override
+  String cross_chain_send_review_destination_route(
+    String coin,
+    String network,
+  ) {
+    return '$coin on $network';
+  }
+
+  @override
+  String get cross_chain_error_invalid_address =>
+      'The address is not valid on this network.';
+
+  @override
+  String get cross_chain_error_pair_not_allowed =>
+      'This conversion is not available right now.';
+
+  @override
+  String get cross_chain_error_invalid_input =>
+      'Some detail of the request was not accepted. Check it and try again.';
+
+  @override
+  String get cross_chain_error_account_blocked =>
+      'Your account can\'t use cross-network transfers.';
+
+  @override
+  String get cross_chain_error_region_blocked =>
+      'SideShift doesn\'t serve your region.';
+
+  @override
+  String get cross_chain_error_not_found => 'Transfer not found.';
+
+  @override
+  String get cross_chain_error_provider_rejected =>
+      'SideShift refused the request. Try another amount or try later.';
+
+  @override
+  String get cross_chain_error_too_many_open_shifts =>
+      'You have too many transfers waiting for a deposit. Finish or cancel one before creating another.';
+
+  @override
+  String get cross_chain_error_rate_limited =>
+      'Too many attempts in a short time. Wait a minute and try again.';
+
+  @override
+  String get cross_chain_error_not_configured =>
+      'Cross-network transfers are not available right now.';
+
+  @override
+  String get cross_chain_error_unavailable =>
+      'SideShift is unavailable right now. Nothing was created. Try later.';
+
+  @override
+  String get cross_chain_error_outcome_unknown =>
+      'We don\'t know whether the transfer was created. Nothing was paid. Don\'t try again now: wait a few minutes and check the history.';
+
+  @override
+  String get cross_chain_error_session =>
+      'Couldn\'t confirm your session. Try again in a moment.';
+
+  @override
+  String get cross_chain_error_network =>
+      'No connection. Check the internet and try again.';
+
+  @override
+  String get cross_chain_error_timeout =>
+      'The answer took too long. Try again.';
+
+  @override
+  String get cross_chain_error_shift_mismatch =>
+      'SideShift returned details that differ from the request. Nothing was paid. Try again.';
+
+  @override
+  String get cross_chain_error_quote_expired =>
+      'The quote expired. Refresh it to see the current amounts.';
+
+  @override
+  String get cross_chain_error_fee_limit_exceeded =>
+      'The Liquid network fee rose above the accepted maximum. Nothing was sent.';
+
+  @override
+  String get cross_chain_error_insufficient_funds =>
+      'Not enough USDT, or not enough L-BTC for the fee. Nothing was sent.';
+
+  @override
+  String get cross_chain_error_operation_pending =>
+      'An earlier transfer still has no confirmed result. Wait until it is checked to make another.';
+
+  @override
+  String get cross_chain_error_not_available =>
+      'Cross-network transfers are not available on this network or for this destination.';
+
+  @override
+  String get cross_chain_error_not_connected =>
+      'The Liquid wallet is not connected yet. Wait for the sync and try again.';
+
+  @override
+  String get cross_chain_error_unexpected =>
+      'Something went wrong. Try again in a moment.';
+
+  @override
+  String get cross_chain_phase_awaiting_deposit => 'Waiting for deposit';
+
+  @override
+  String get cross_chain_phase_deposit_detected => 'Deposit detected';
+
+  @override
+  String get cross_chain_phase_processing => 'Processing conversion';
+
+  @override
+  String get cross_chain_phase_sending => 'Sending to the destination';
+
+  @override
+  String get cross_chain_phase_completed => 'Completed';
+
+  @override
+  String get cross_chain_phase_refunding => 'Refund in progress';
+
+  @override
+  String get cross_chain_phase_refunded => 'Refunded';
+
+  @override
+  String get cross_chain_phase_expired => 'Expired';
+
+  @override
+  String get cross_chain_phase_needs_attention => 'Needs attention';
+
+  @override
+  String get cross_chain_phase_failed => 'Failed';
+
+  @override
+  String get cross_chain_history_title => 'Cross-network transfer';
+
+  @override
+  String cross_chain_history_to(String network) {
+    return 'To $network';
+  }
+
+  @override
+  String cross_chain_history_from(String network) {
+    return 'From $network';
+  }
+
+  @override
+  String get cross_chain_history_open => 'View details';
+
+  @override
+  String get cross_chain_transfer_title => 'Cross-network transfer';
+
+  @override
+  String cross_chain_transfer_direction_send(String network, String coin) {
+    return 'Send to $network ($coin)';
+  }
+
+  @override
+  String cross_chain_transfer_direction_receive(String network, String coin) {
+    return 'Receive from $network ($coin)';
+  }
+
+  @override
+  String get cross_chain_transfer_hero_sent => 'You sent';
+
+  @override
+  String get cross_chain_transfer_hero_received => 'You received';
+
+  @override
+  String get cross_chain_transfer_hero_expected => 'Expected';
+
+  @override
+  String cross_chain_transfer_hero_destination_expected(
+    String amount,
+    String network,
+  ) {
+    return 'The destination gets ~$amount on $network';
+  }
+
+  @override
+  String cross_chain_transfer_hero_destination_received(
+    String amount,
+    String network,
+  ) {
+    return 'The destination got $amount on $network';
+  }
+
+  @override
+  String get cross_chain_transfer_amount_unknown =>
+      'The amount shows once the deposit arrives.';
+
+  @override
+  String cross_chain_transfer_created_at(String datetime) {
+    return 'Created $datetime';
+  }
+
+  @override
+  String cross_chain_transfer_expires_in(String time) {
+    return 'Expires in $time';
+  }
+
+  @override
+  String get cross_chain_transfer_type => 'Type';
+
+  @override
+  String get cross_chain_transfer_type_send => 'Send';
+
+  @override
+  String get cross_chain_transfer_type_receive => 'Receive';
+
+  @override
+  String get cross_chain_transfer_network => 'Network';
+
+  @override
+  String get cross_chain_transfer_amount_sent => 'Amount sent';
+
+  @override
+  String get cross_chain_transfer_amount_received => 'Amount received';
+
+  @override
+  String get cross_chain_transfer_amount_expected => 'Expected amount';
+
+  @override
+  String get cross_chain_transfer_network_fee => 'Network fee';
+
+  @override
+  String get cross_chain_transfer_destination => 'Destination address';
+
+  @override
+  String get cross_chain_transfer_own_address => 'Your Liquid address';
+
+  @override
+  String get cross_chain_transfer_deposit_address => 'Deposit address';
+
+  @override
+  String get cross_chain_transfer_deposit_memo => 'Deposit memo';
+
+  @override
+  String get cross_chain_transfer_refund_address => 'Refund address';
+
+  @override
+  String get cross_chain_transfer_funding_tx => 'Liquid send transaction';
+
+  @override
+  String get cross_chain_transfer_deposit_tx => 'Deposit transaction';
+
+  @override
+  String get cross_chain_transfer_settle_tx => 'Settlement transaction';
+
+  @override
+  String get cross_chain_transfer_refund_tx => 'Refund transaction';
+
+  @override
+  String get cross_chain_transfer_note_awaiting_send =>
+      'SideShift is waiting for the Liquid transaction of the send. This usually takes a few minutes.';
+
+  @override
+  String get cross_chain_transfer_note_deposit_detected =>
+      'SideShift saw the deposit and is waiting for the network confirmations.';
+
+  @override
+  String get cross_chain_transfer_note_processing =>
+      'SideShift is doing the conversion.';
+
+  @override
+  String cross_chain_transfer_note_sending_send(String coin, String network) {
+    return 'The $coin left SideShift for the destination. It still needs a confirmation on $network.';
+  }
+
+  @override
+  String get cross_chain_transfer_note_sending_receive =>
+      'The USDT is on its way to your wallet on Liquid. It still needs a confirmation.';
+
+  @override
+  String cross_chain_transfer_note_completed_send(String coin, String network) {
+    return 'The $coin arrived at the destination on $network.';
+  }
+
+  @override
+  String get cross_chain_transfer_note_completed_receive =>
+      'The USDT arrived in your wallet on Liquid.';
+
+  @override
+  String get cross_chain_transfer_note_refunding =>
+      'SideShift is returning the deposit to the refund address.';
+
+  @override
+  String get cross_chain_transfer_note_refunded_send =>
+      'The USDT came back to your wallet on Liquid.';
+
+  @override
+  String cross_chain_transfer_note_refunded_receive(String network) {
+    return 'The deposit went back to the refund address on $network.';
+  }
+
+  @override
+  String get cross_chain_transfer_note_expired =>
+      'No deposit arrived in time, and nothing was converted. Do not send anything to the deposit address.';
+
+  @override
+  String get cross_chain_transfer_note_failed =>
+      'The transfer was not created. Nothing left your wallet.';
+
+  @override
+  String get cross_chain_transfer_attention_title =>
+      'This transfer needs attention';
+
+  @override
+  String get cross_chain_transfer_issue_over_max =>
+      'The deposit was above the maximum. SideShift will review it and convert or return it.';
+
+  @override
+  String get cross_chain_transfer_issue_under_min =>
+      'The deposit was below the minimum. SideShift will review it and convert or return it.';
+
+  @override
+  String get cross_chain_transfer_issue_incorrect_amount =>
+      'The deposited amount differs from the agreed one. SideShift will review it and convert or return it.';
+
+  @override
+  String get cross_chain_transfer_issue_late_deposit =>
+      'The deposit arrived after the deadline. SideShift will review it and convert or return it.';
+
+  @override
+  String get cross_chain_transfer_issue_multiple_deposits =>
+      'More than one deposit arrived. SideShift will review each one.';
+
+  @override
+  String get cross_chain_transfer_issue_coin_unavailable =>
+      'The coin is unavailable on SideShift for a while. The conversion goes on once it is back.';
+
+  @override
+  String get cross_chain_transfer_issue_rate_drift =>
+      'The rate moved too much during the conversion. SideShift will review it and convert or return it.';
+
+  @override
+  String get cross_chain_transfer_issue_refund_required =>
+      'SideShift needs an address of yours to return the deposit.';
+
+  @override
+  String get cross_chain_transfer_issue_review =>
+      'SideShift is reviewing this transfer. If you need help, contact support.';
+
+  @override
+  String get cross_chain_transfer_refund_title => 'Give a refund address';
+
+  @override
+  String cross_chain_transfer_refund_message(String network) {
+    return 'SideShift returns the deposit only after you give an address of yours on $network.';
+  }
+
+  @override
+  String cross_chain_transfer_refund_hint(String network) {
+    return 'Your address on $network';
+  }
+
+  @override
+  String get cross_chain_transfer_refund_memo_hint => 'Memo (optional)';
+
+  @override
+  String get cross_chain_transfer_refund_memo_help =>
+      'If the address belongs to an exchange, give its memo. Without it, the refund may be lost.';
+
+  @override
+  String get cross_chain_transfer_refund_submit => 'Send refund address';
+
+  @override
+  String get cross_chain_transfer_refund_saved => 'Refund address sent.';
+
+  @override
+  String get cross_chain_transfer_refund_issue_empty => 'Enter the address.';
+
+  @override
+  String get cross_chain_transfer_refund_issue_whitespace =>
+      'The address has spaces or line breaks. Copy it again.';
+
+  @override
+  String cross_chain_transfer_refund_issue_other_network(String network) {
+    return 'This address is from another network. Enter an address on $network.';
+  }
+
+  @override
+  String cross_chain_transfer_refund_issue_malformed(String network) {
+    return 'This address is not valid on $network.';
+  }
+
+  @override
+  String cross_chain_transfer_refund_issue_liquid(String network) {
+    return 'This is a Liquid address. Enter an address on $network.';
+  }
+
+  @override
+  String get cross_chain_transfer_paste => 'Paste';
+
+  @override
+  String get cross_chain_transfer_cancel => 'Cancel transfer';
+
+  @override
+  String get cross_chain_transfer_cancel_title => 'Cancel this transfer?';
+
+  @override
+  String get cross_chain_transfer_cancel_message =>
+      'The deposit address stops working. Do not send anything to it after you cancel.';
+
+  @override
+  String get cross_chain_transfer_cancel_confirm => 'Yes, cancel';
+
+  @override
+  String get cross_chain_transfer_cancel_keep => 'Keep it';
+
+  @override
+  String get cross_chain_transfer_cancel_done => 'Transfer canceled.';
+
+  @override
+  String get cross_chain_transfer_cancel_too_early =>
+      'SideShift allows canceling only 5 minutes after creation. Try again shortly.';
+
+  @override
+  String get cross_chain_transfer_not_found_title => 'Transfer not found';
+
+  @override
+  String get cross_chain_transfer_not_found_message =>
+      'This transfer is not in this wallet.';
+
+  @override
+  String get cross_chain_transfer_back_home => 'Back to home';
+
+  @override
+  String get cross_chain_receive_title => 'Receive from another network';
+
+  @override
+  String get cross_chain_receive_continue => 'Continue';
+
+  @override
+  String get cross_chain_receive_step_coin_title => 'Which coin ';
+
+  @override
+  String get cross_chain_receive_step_coin_highlight => 'will you receive?';
+
+  @override
+  String get cross_chain_receive_step_coin_subtitle =>
+      'It arrives in your wallet as USDT (Liquid), ready to use.';
+
+  @override
+  String get cross_chain_receive_step_network_title => 'Which network ';
+
+  @override
+  String cross_chain_receive_step_network_highlight(String coin) {
+    return 'does the $coin come from?';
+  }
+
+  @override
+  String get cross_chain_receive_step_network_subtitle =>
+      'Pick the same network the sending wallet or exchange will use. On the wrong network, the money can be lost.';
+
+  @override
+  String get cross_chain_receive_step_refund_title =>
+      'If something goes wrong, ';
+
+  @override
+  String get cross_chain_receive_step_refund_highlight =>
+      'where should it go back?';
+
+  @override
+  String cross_chain_receive_step_refund_subtitle(String network) {
+    return 'Optional: an address of yours on $network. Without it, the refund waits until you give one.';
+  }
+
+  @override
+  String get cross_chain_receive_making => 'Creating your deposit address…';
+
+  @override
+  String get cross_chain_receive_making_done => 'Address ready!';
+
+  @override
+  String cross_chain_receive_making_body(String coin, String network) {
+    return 'The $coin that arrives on $network becomes USDT in your wallet.';
+  }
+
+  @override
+  String get cross_chain_receive_other_card_title =>
+      'Receive from another network';
+
+  @override
+  String cross_chain_receive_other_card_networks(String networks) {
+    return '$networks and more';
+  }
+
+  @override
+  String get cross_chain_receive_liquid_hint =>
+      'On Liquid, USDT arrives straight in your wallet. From another network, choose below.';
+
+  @override
+  String get cross_chain_send_other_card_title => 'Send to another network';
+
+  @override
+  String cross_chain_send_detected(String networks) {
+    return 'This address is on another network: $networks. Choose the coin that will arrive there. USDT leaves your wallet.';
+  }
+
+  @override
+  String get cross_chain_send_step_coin_title => 'Which coin ';
+
+  @override
+  String get cross_chain_send_step_coin_highlight =>
+      'arrives at the destination?';
+
+  @override
+  String get cross_chain_send_step_coin_subtitle =>
+      'USDT leaves your wallet. If the destination needs USDC, it is converted on the way.';
+
+  @override
+  String get cross_chain_send_step_network_title => 'On which network ';
+
+  @override
+  String cross_chain_send_step_network_highlight(String coin) {
+    return 'will the $coin arrive?';
+  }
+
+  @override
+  String get cross_chain_send_step_network_subtitle =>
+      'Choose the same network as the wallet or exchange that receives. On the wrong network, the money can be lost.';
+
+  @override
+  String get cross_chain_send_step_address_title => 'To which ';
+
+  @override
+  String get cross_chain_send_step_address_highlight => 'address?';
+
+  @override
+  String cross_chain_send_step_address_subtitle(String coin, String network) {
+    return 'A $coin address on the $network network. Paste, type or scan the QR code.';
+  }
+
+  @override
+  String get cross_chain_send_step_amount_title => 'How much ';
+
+  @override
+  String get cross_chain_send_step_amount_highlight => 'do you want to send?';
+
+  @override
+  String get cross_chain_send_step_amount_subtitle =>
+      'The amount leaves your wallet in USDT. On the next screen you see how much arrives.';
+
+  @override
+  String get cross_chain_send_review_leaving => 'Sending from your wallet';
+
+  @override
+  String cross_chain_send_review_fee_missing(String sats) {
+    return 'This is only the quote. To send, your wallet needs L-BTC for the Liquid network fee: at least $sats sats are missing.';
+  }
+
+  @override
+  String get cross_chain_send_review_liquid_fee_missing => 'L-BTC missing';
+
+  @override
+  String cross_chain_send_review_liquid_fee_missing_detail(String sats) {
+    return 'At least $sats sats missing';
+  }
+
+  @override
+  String cross_chain_send_review_arriving(String network) {
+    return 'Estimated to arrive at the destination, on $network';
+  }
+
+  @override
+  String cross_chain_receive_coin_networks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count networks',
+      one: '1 network',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cross_chain_receive_networks_unavailable =>
+      'Receiving from another network is not available right now.';
+
+  @override
+  String get cross_chain_receive_retry => 'Try again';
+
+  @override
+  String get cross_chain_receive_refund_label => 'Refund address (optional)';
+
+  @override
+  String get cross_chain_receive_refund_help =>
+      'If the conversion cannot be done, the deposit goes back to this address. Without one, the refund waits until you give one.';
+
+  @override
+  String get cross_chain_receive_refund_memo_note =>
+      'On this network, use an address that needs no memo, such as your own wallet\'s.';
+
+  @override
+  String get cross_chain_receive_generate => 'Create deposit address';
+
+  @override
+  String cross_chain_receive_instructions_title(String coin, String network) {
+    return 'Send $coin on $network';
+  }
+
+  @override
+  String get cross_chain_receive_warning_title => 'Important';
+
+  @override
+  String cross_chain_receive_warning(String coin, String network) {
+    return 'Send only $coin on the $network network; another asset or another network may be lost.';
+  }
+
+  @override
+  String cross_chain_receive_refund_scope(String coin, String network) {
+    return 'Send only $coin on the $network network. The refund does not cover another asset or another network.';
+  }
+
+  @override
+  String get cross_chain_receive_single_use_title => 'Single-use address';
+
+  @override
+  String get cross_chain_receive_single_use =>
+      'Send to this address only once. A second payment may be held for review. To receive again, generate a new address.';
+
+  @override
+  String get cross_chain_receive_single_use_rule =>
+      'Single-use address: send only once. A second payment may be held for review.';
+
+  @override
+  String get cross_chain_receive_address_label => 'Address';
+
+  @override
+  String get cross_chain_receive_limits_label => 'Limits';
+
+  @override
+  String get cross_chain_receive_refund_row => 'Refund';
+
+  @override
+  String cross_chain_receive_share_subtitle(String coin) {
+    return 'Send it to whoever pays in $coin';
+  }
+
+  @override
+  String get cross_chain_receive_refund_add => 'Add';
+
+  @override
+  String get cross_chain_common_notes_show => 'Show notes';
+
+  @override
+  String get cross_chain_common_notes_hide => 'Hide notes';
+
+  @override
+  String cross_chain_receive_notes_title(String coin, String network) {
+    return 'Send only $coin on the $network network';
+  }
+
+  @override
+  String cross_chain_receive_notes_title_memo(String coin, String network) {
+    return 'Send only $coin on the $network network, with the memo';
+  }
+
+  @override
+  String get cross_chain_receive_arrives_as =>
+      'Arrives in your wallet as USDT (Liquid).';
+
+  @override
+  String get cross_chain_receive_memo => 'Memo';
+
+  @override
+  String get cross_chain_receive_memo_warning =>
+      'Include this memo in the send. The QR code has only the address. Without the memo, the deposit may be lost.';
+
+  @override
+  String get cross_chain_receive_memo_missing =>
+      'This address came without the memo the network needs. Do not send anything to it. Create a new address.';
+
+  @override
+  String get cross_chain_receive_min => 'Minimum';
+
+  @override
+  String get cross_chain_receive_max => 'Maximum';
+
+  @override
+  String get cross_chain_receive_valid_for => 'Valid for';
+
+  @override
+  String get cross_chain_receive_expired_title => 'This address expired';
+
+  @override
+  String get cross_chain_receive_expired_message =>
+      'Do not send anything to it. Create a new address to receive.';
+
+  @override
+  String get cross_chain_receive_new_address => 'Create a new address';
+
+  @override
+  String get cross_chain_receive_share => 'Share address';
+
+  @override
+  String cross_chain_receive_share_text(
+    String coin,
+    String network,
+    String address,
+  ) {
+    return 'Send only $coin on the $network network to this address:\n$address\nSingle-use address: send only once.';
+  }
+
+  @override
+  String cross_chain_receive_share_text_memo(
+    String coin,
+    String network,
+    String address,
+    String memo,
+  ) {
+    return 'Send only $coin on the $network network to this address:\n$address\nMemo (required): $memo\nSingle-use address: send only once.';
+  }
+
+  @override
+  String get cross_chain_receive_address_copied => 'Deposit address copied';
+
+  @override
+  String get cross_chain_receive_qr_label => 'QR code of the deposit address';
+
+  @override
+  String cross_chain_receive_countdown_days(int days, int hours) {
+    return '$days d $hours h';
+  }
+
+  @override
+  String cross_chain_receive_countdown_hours(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String cross_chain_receive_countdown_minutes(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
 }

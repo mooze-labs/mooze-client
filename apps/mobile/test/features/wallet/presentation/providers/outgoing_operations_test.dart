@@ -101,6 +101,7 @@ void main() {
       final cases = {
         SpendKindDto.send: SpendKind.send,
         SpendKindDto.pixWithdrawal: SpendKind.pixWithdrawal,
+        SpendKindDto.crossChain: SpendKind.crossChain,
         SpendKindDto.swap: SpendKind.swap,
         SpendKindDto.pegIn: SpendKind.pegIn,
         SpendKindDto.pegOut: SpendKind.pegOut,
@@ -320,6 +321,8 @@ void main() {
         (OperationKindDto.btcSend, SpendKindDto.send): t.ops_unknown_title,
         (OperationKindDto.liquidSend, SpendKindDto.pixWithdrawal):
             t.ops_pix_unknown_title,
+        (OperationKindDto.liquidSend, SpendKindDto.crossChain):
+            t.ops_cross_chain_unknown_title,
         (OperationKindDto.assetSwap, SpendKindDto.swap): t.swap_unknown_title,
         (OperationKindDto.pegOut, SpendKindDto.pegOut): t.peg_unknown_title,
       };

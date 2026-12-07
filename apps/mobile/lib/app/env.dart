@@ -115,6 +115,7 @@ class Env {
   static const List<String> _buildDebugDefines = [
     if (bootTraceRequested) 'MOOZE_BOOT_TRACE',
     if (mockRequests) 'MOCK_REQUESTS',
+    if (crossChainPreview) 'CROSS_CHAIN_PREVIEW',
   ];
 
   /// `MOOZE_BOOT_TRACE`: trace the boot (`BootTracer`, never in release).
@@ -125,6 +126,12 @@ class Env {
 
   /// `MOCK_REQUESTS`: the phone verification answers with mocks.
   static const bool mockRequests = bool.fromEnvironment('MOCK_REQUESTS');
+
+  /// `CROSS_CHAIN_PREVIEW`: the cross-chain screens run on fake data, on
+  /// any network and without the backend (`crossChainPreviewOverrides`).
+  static const bool crossChainPreview = bool.fromEnvironment(
+    'CROSS_CHAIN_PREVIEW',
+  );
 
   /// The Mooze backend. The core has the same default.
   static const defaultBackendApiUrl = 'https://api.mooze.app';

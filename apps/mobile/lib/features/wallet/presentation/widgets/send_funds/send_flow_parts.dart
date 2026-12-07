@@ -14,6 +14,7 @@ import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_slide_in.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
+import 'package:mooze_mobile/shared/widgets/platform_safe_area.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -79,35 +80,57 @@ class SendFlowScaffold extends StatelessWidget {
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTap: () => FocusScope.of(context).unfocus(),
-            child: SafeArea(
-              child: SendEntrance(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          side,
-                          8,
-                          side,
-                          bottomAction == null ? 32 : 16,
+            // As the other page shells: Android keeps the content off both
+            // system bars; iOS only off the top one, so the content runs
+            // to the bottom edge, under the home indicator.
+            child: PlatformSafeArea(
+              iosTop: true,
+              androidTop: true,
+              child: Builder(
+                builder: (context) {
+                  // What the safe area left at the bottom: the home
+                  // indicator on iOS, nothing on Android. The last content
+                  // can still scroll above it, and the pinned action stays
+                  // clear of it.
+                  final inset = MediaQuery.paddingOf(context).bottom;
+                  return SendEntrance(
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              8,
+                              side,
+                              bottomAction == null ? 32 + inset : 16,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                PixScreenTitle(
+                                  title: title,
+                                  subtitle: subtitle,
+                                ),
+                                const SizedBox(height: 28),
+                                ...children,
+                              ],
+                            ),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            PixScreenTitle(title: title, subtitle: subtitle),
-                            const SizedBox(height: 28),
-                            ...children,
-                          ],
-                        ),
-                      ),
+                        if (bottomAction != null)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              8,
+                              side,
+                              12 + inset,
+                            ),
+                            child: bottomAction!,
+                          ),
+                      ],
                     ),
-                    if (bottomAction != null)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(side, 8, side, 12),
-                        child: bottomAction!,
-                      ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -500,9 +523,13 @@ class SendSummaryRow {
 /// Glass panel with the details of a send: label on the left, value on the
 /// right, and a hairline between the rows.
 class SendSummaryPanel extends StatelessWidget {
-  const SendSummaryPanel({super.key, required this.rows});
+  const SendSummaryPanel({super.key, required this.rows, this.footer});
 
   final List<SendSummaryRow> rows;
+
+  /// Optional content under the rows, after a hairline, for example the
+  /// notes of the send.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -520,6 +547,14 @@ class SendSummaryPanel extends StatelessWidget {
                   color: AppSurfaces.hairline(context),
                 ),
               _SummaryLine(row: rows[index]),
+            ],
+            if (footer case final footer?) ...[
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: AppSurfaces.hairline(context),
+              ),
+              footer,
             ],
           ],
         ),
@@ -661,11 +696,17 @@ class SendRecipient extends StatefulWidget {
     required this.label,
     required this.address,
     this.network,
+    this.badge,
   });
 
   final String label;
   final String address;
   final NetworkType? network;
+
+  /// Shown under the address in place of the badge of [network], for a
+  /// network the wallet does not hold, such as the one of a cross-chain
+  /// send.
+  final Widget? badge;
 
   @override
   State<SendRecipient> createState() => _SendRecipientState();
@@ -721,7 +762,10 @@ class _SendRecipientState extends State<SendRecipient> {
             SendCopyButton(value: address),
           ],
         ),
-        if (widget.network != null) ...[
+        if (widget.badge case final badge?) ...[
+          const SizedBox(height: 4),
+          badge,
+        ] else if (widget.network != null) ...[
           const SizedBox(height: 4),
           SendNetworkBadge(network: widget.network!),
         ],

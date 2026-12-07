@@ -34,6 +34,14 @@ final _base58Address = RegExp(
   r'[123mnGHQV][1-9A-HJ-NP-Za-km-z]{25,}\b',
 );
 
+/// Base58 addresses of the networks of cross-chain transfers: TRON (`T…`,
+/// 34 characters) and Solana (32 to 44). Like [_base58Address], a run
+/// without a digit, or of hex only, is left alone.
+final _otherChainAddress = RegExp(
+  r'\b(?![0-9a-fA-F]+\b)(?=[1-9A-HJ-NP-Za-km-z]*[1-9])'
+  r'[1-9A-HJ-NP-Za-km-z]{32,44}\b',
+);
+
 /// A number of sats, or a number labelled as an amount, balance or total.
 final _satsAmount = RegExp(
   r'\b\d+(?:[.,_]\d+)*\s*sats?\b',
@@ -49,7 +57,8 @@ final _labelledAmount = RegExp(
 String redactLogText(String text, {required bool includeAmounts}) {
   var out = text
       .replaceAllMapped(_segwitAddress, (m) => redactAddress(m[0]!))
-      .replaceAllMapped(_base58Address, (m) => redactAddress(m[0]!));
+      .replaceAllMapped(_base58Address, (m) => redactAddress(m[0]!))
+      .replaceAllMapped(_otherChainAddress, (m) => redactAddress(m[0]!));
   if (!includeAmounts) {
     out = out
         .replaceAllMapped(_satsAmount, (_) => '[amount hidden]')

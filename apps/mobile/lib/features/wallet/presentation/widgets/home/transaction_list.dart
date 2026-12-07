@@ -3,6 +3,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_transfer.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/providers/history/cross_chain_history_provider.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/history/cross_chain_history_item.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/peg_execution_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
@@ -154,29 +157,36 @@ class _TransactionListState extends ConsumerState<TransactionList> {
     // Settles the conversions whose deposit may be on the network, also
     // the ones a restart left unknown.
     ref.watch(unknownPegReconcilerProvider);
+    // The cross-chain transfers, above the rows as the swaps in flight.
+    final crossChain = crossChainPreviewRows(
+      ref.watch(crossChainHistoryProvider),
+      widget.previewLimit,
+    );
 
     return transactionsAsync.when(
       loading: () {
-        if (pendingSwaps.isEmpty) {
+        if (pendingSwaps.isEmpty && crossChain.isEmpty) {
           return const LoadingTransactionList(glass: true);
         }
         _onPaint(pendingSwaps.length, source: 'loading+pending');
         return _TransactionListBody(
           preview: const [],
           pendingSwaps: pendingSwaps,
+          crossChain: crossChain,
           isVisible: isVisible,
           insertedIds: _insertedIds,
           limit: widget.previewLimit,
         );
       },
       error: (err, _) {
-        if (pendingSwaps.isEmpty) {
+        if (pendingSwaps.isEmpty && crossChain.isEmpty) {
           return const ErrorTransactionList();
         }
         _onPaint(pendingSwaps.length, source: 'error+pending');
         return _TransactionListBody(
           preview: const [],
           pendingSwaps: pendingSwaps,
+          crossChain: crossChain,
           isVisible: isVisible,
           insertedIds: _insertedIds,
           limit: widget.previewLimit,
@@ -189,6 +199,7 @@ class _TransactionListState extends ConsumerState<TransactionList> {
         return _TransactionListBody(
           preview: preview,
           pendingSwaps: pendingSwaps,
+          crossChain: crossChain,
           isVisible: isVisible,
           insertedIds: _insertedIds,
           limit: widget.previewLimit,
@@ -202,12 +213,16 @@ class _TransactionListBody extends StatelessWidget {
   /// The persisted rows of the preview, see [_homePreviewProvider].
   final List<Transaction> preview;
   final List<PendingSwap> pendingSwaps;
+
+  /// The cross-chain transfers, see [crossChainPreviewRows].
+  final List<CrossChainTransfer> crossChain;
   final bool isVisible;
   final Set<String> insertedIds;
 
   const _TransactionListBody({
     required this.preview,
     required this.pendingSwaps,
+    required this.crossChain,
     required this.isVisible,
     required this.insertedIds,
     required this.limit,
@@ -218,7 +233,7 @@ class _TransactionListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (pendingSwaps.isEmpty && preview.isEmpty) {
+    if (pendingSwaps.isEmpty && crossChain.isEmpty && preview.isEmpty) {
       return const EmptyTransactionList(glass: true);
     }
 
@@ -236,6 +251,8 @@ class _TransactionListBody extends StatelessWidget {
       groupByDate: false,
       leadingRows: [
         for (final swap in pendingSwaps) PendingSwapItem(swap: swap),
+        for (final transfer in crossChain)
+          CrossChainHistoryItem(transfer: transfer),
       ],
     );
   }

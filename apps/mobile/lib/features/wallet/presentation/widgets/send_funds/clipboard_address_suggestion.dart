@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_address_entry.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
@@ -42,7 +43,12 @@ class _ClipboardAddressSuggestionState
     if (!mounted) return;
     final text = data?.trim();
     if (text == null || text.isEmpty || text.length > 2048) return;
-    if (!QrValidationService.validateQrData(text).isValid) return;
+    // An address of another network is offered too: "Use" opens the send
+    // to another network with it.
+    if (!QrValidationService.validateQrData(text).isValid) {
+      await crossChainNetworksSettled(ref);
+      if (!mounted || crossChainRoutesForAddress(ref, text).isEmpty) return;
+    }
     if (ref.read(addressStateProvider).isNotEmpty) return;
     setState(() => _candidate = text);
   }
@@ -51,8 +57,9 @@ class _ClipboardAddressSuggestionState
     final text = _candidate;
     if (text == null) return;
     HapticFeedback.selectionClick();
-    PaymentRequestApplier.apply(ref, text);
     setState(() => _dismissed = true);
+    if (openCrossChainSendFor(context, ref, text)) return;
+    PaymentRequestApplier.apply(ref, text);
   }
 
   @override

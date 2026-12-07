@@ -41,7 +41,7 @@ class DeveloperActionGrid extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final colors = context.colors;
     final tt = context.textTheme;
-    const divider = PanelDivider(indent: _ActionRow.textInset);
+    const divider = PanelDivider(indent: DeveloperActionRow.textInset);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,7 +73,7 @@ class DeveloperActionGrid extends StatelessWidget {
           title: t.developer_section_synchronisation,
           child: Column(
             children: [
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.sync_rounded,
                 label: t.developer_action_light_sync,
                 subtitle: 'Balances · transactions',
@@ -83,7 +83,7 @@ class DeveloperActionGrid extends StatelessWidget {
                 loading: activeOperation == DeveloperOperation.lightSync,
               ),
               divider,
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.sync_alt_rounded,
                 label: t.developer_action_full_sync,
                 subtitle: 'Light + rescan',
@@ -94,7 +94,7 @@ class DeveloperActionGrid extends StatelessWidget {
                 iconColor: context.appColors.warning,
               ),
               divider,
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.radar_rounded,
                 label: t.developer_action_rescan,
                 subtitle: 'Onchain swaps',
@@ -110,7 +110,7 @@ class DeveloperActionGrid extends StatelessWidget {
           title: t.developer_section_diagnostics,
           child: Column(
             children: [
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.article_outlined,
                 label: t.developer_action_view_logs,
                 subtitle: 'Live viewer',
@@ -120,7 +120,7 @@ class DeveloperActionGrid extends StatelessWidget {
                 showChevron: true,
               ),
               divider,
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.ios_share_rounded,
                 label: t.developer_action_export,
                 subtitle: 'Share / email ZIP',
@@ -130,7 +130,7 @@ class DeveloperActionGrid extends StatelessWidget {
                 loading: activeOperation == DeveloperOperation.exportLogs,
               ),
               divider,
-              _ActionRow(
+              DeveloperActionRow(
                 icon: Icons.delete_sweep_outlined,
                 label: t.developer_action_clear_logs,
                 subtitle: 'Memory · DB · files',
@@ -142,7 +142,7 @@ class DeveloperActionGrid extends StatelessWidget {
               ),
               if (onForceCrash case final onForceCrash?) ...[
                 divider,
-                _ActionRow(
+                DeveloperActionRow(
                   icon: Icons.bug_report_outlined,
                   label: t.developer_action_force_crash,
                   subtitle: t.developer_action_force_crash_subtitle,
@@ -160,10 +160,11 @@ class DeveloperActionGrid extends StatelessWidget {
   }
 }
 
-/// One action row: icon, label and subtitle, and a spinner while the
-/// action runs.
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
+/// One action row of the developer screen: icon, label and subtitle, and a
+/// spinner while the action runs.
+class DeveloperActionRow extends StatelessWidget {
+  const DeveloperActionRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.subtitle,

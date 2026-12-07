@@ -86,6 +86,7 @@ OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
       switch (k) {
         SpendKindDto.send => SpendKind.send,
         SpendKindDto.pixWithdrawal => SpendKind.pixWithdrawal,
+        SpendKindDto.crossChain => SpendKind.crossChain,
         SpendKindDto.swap => SpendKind.swap,
         SpendKindDto.pegIn => SpendKind.pegIn,
         SpendKindDto.pegOut => SpendKind.pegOut,

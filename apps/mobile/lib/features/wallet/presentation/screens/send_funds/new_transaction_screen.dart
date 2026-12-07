@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_send_options.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/connectivity/widgets/offline_indicator.dart';
@@ -93,6 +94,8 @@ class _NewTransactionScreenState extends ConsumerState<NewTransactionScreen> {
             PendingOperationBanner(kind: SpendKind.send),
             LbtcZeroBalanceBanner(),
             AssetSelectorWidget(),
+            // USDT to another network: only for USDT, where available.
+            CrossChainSendOptions(),
             SizedBox(height: 28),
             ClipboardAddressSuggestion(),
             AddressField(),

@@ -13,6 +13,11 @@ import 'package:mooze_mobile/shared/widgets/stage/stage_token.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
+/// Builds the face of a coin of [ConversionScene.faces]: [size] is the
+/// width of the face, [tint] and [palette] those of the stage.
+typedef StageFaceBuilder =
+    Widget Function(double size, Color tint, StagePalette palette);
+
 /// The end of a conversion between chains, on the stage of the
 /// celebrations, in the language of the swap page of the onboarding: two
 /// coins trade places on one orbit, inside two crossing rings.
@@ -32,13 +37,35 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 class ConversionScene extends StatefulWidget {
   const ConversionScene({
     super.key,
-    required this.fromAsset,
-    required this.toAsset,
+    required Asset this.fromAsset,
+    required Asset this.toAsset,
     required this.animation,
-  });
+  }) : fromFace = null,
+       toFace = null;
 
-  final Asset fromAsset;
-  final Asset toAsset;
+  /// The same scene with coin faces of its own, for coins that are not an
+  /// [Asset] of the wallet, such as a coin of another network.
+  const ConversionScene.faces({
+    super.key,
+    required StageFaceBuilder this.fromFace,
+    required StageFaceBuilder this.toFace,
+    required this.animation,
+  }) : fromAsset = null,
+       toAsset = null;
+
+  /// The coin that leaves, when it is an [Asset]; else [fromFace].
+  final Asset? fromAsset;
+
+  /// The coin that arrives, when it is an [Asset]; else [toFace].
+  final Asset? toAsset;
+
+  /// Builds the face of the coin that leaves, at a size, in the tint and
+  /// palette of the stage.
+  final StageFaceBuilder? fromFace;
+
+  /// Builds the face of the coin that arrives.
+  final StageFaceBuilder? toFace;
+
   final Animation<double> animation;
 
   /// Height of the stage. The shockwave reaches past it.
@@ -74,16 +101,18 @@ class _ConversionSceneState extends State<ConversionScene> with StageHaptics {
     const coinSize = ConversionScene.coinSize;
     // The faces are the same on every frame, so each paints once and only
     // its transform changes.
-    Widget face(Asset asset) => RepaintBoundary(
-      child: StageFace.asset(
-        asset,
-        size: coinSize,
-        tint: brand,
-        palette: palette,
-      ),
+    Widget face(Asset? asset, StageFaceBuilder? build) => RepaintBoundary(
+      child: build != null
+          ? build(coinSize, brand, palette)
+          : StageFace.asset(
+              asset!,
+              size: coinSize,
+              tint: brand,
+              palette: palette,
+            ),
     );
-    final fromFace = face(widget.fromAsset);
-    final toFace = face(widget.toAsset);
+    final fromFace = face(widget.fromAsset, widget.fromFace);
+    final toFace = face(widget.toAsset, widget.toFace);
 
     return ExcludeSemantics(
       child: SizedBox(

@@ -2644,6 +2644,120 @@ abstract class AppLocalizations {
   /// **'Diagnósticos'**
   String get developer_section_diagnostics;
 
+  /// No description provided for @developer_section_cross_chain_demo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Demonstração entre redes'**
+  String get developer_section_cross_chain_demo;
+
+  /// No description provided for @developer_action_cross_chain_demo_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber de outra rede'**
+  String get developer_action_cross_chain_demo_receive;
+
+  /// No description provided for @developer_action_cross_chain_demo_receive_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Até o QR code, com dados falsos'**
+  String get developer_action_cross_chain_demo_receive_subtitle;
+
+  /// No description provided for @developer_action_cross_chain_demo_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar para outra rede'**
+  String get developer_action_cross_chain_demo_send;
+
+  /// No description provided for @developer_action_cross_chain_demo_send_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Até o envio, sem tirar saldo'**
+  String get developer_action_cross_chain_demo_send_subtitle;
+
+  /// No description provided for @developer_action_cross_chain_demo_stop.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sair da demonstração'**
+  String get developer_action_cross_chain_demo_stop;
+
+  /// No description provided for @developer_action_cross_chain_demo_stop_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Volta ao backend e à carteira'**
+  String get developer_action_cross_chain_demo_stop_subtitle;
+
+  /// No description provided for @developer_action_cross_chain_demo_tooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dados falsos da prévia: nada sai do aparelho e a carteira não muda'**
+  String get developer_action_cross_chain_demo_tooltip;
+
+  /// No description provided for @developer_section_cross_chain.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entre redes'**
+  String get developer_section_cross_chain;
+
+  /// No description provided for @developer_action_cross_chain_sends.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar envios de exemplo'**
+  String get developer_action_cross_chain_sends;
+
+  /// No description provided for @developer_action_cross_chain_sends_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'USDT e USDC em 7 redes, em etapas diferentes'**
+  String get developer_action_cross_chain_sends_subtitle;
+
+  /// No description provided for @developer_action_cross_chain_receives.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar recebimentos de exemplo'**
+  String get developer_action_cross_chain_receives;
+
+  /// No description provided for @developer_action_cross_chain_receives_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'USDT e USDC de 8 redes, em etapas diferentes'**
+  String get developer_action_cross_chain_receives_subtitle;
+
+  /// No description provided for @developer_action_cross_chain_clear.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover exemplos'**
+  String get developer_action_cross_chain_clear;
+
+  /// No description provided for @developer_action_cross_chain_clear_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =0{Nenhum no histórico} =1{1 no histórico} other{{count} no histórico}}'**
+  String developer_action_cross_chain_clear_subtitle(int count);
+
+  /// No description provided for @developer_action_cross_chain_tooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Só nesta sessão: nada é enviado e a carteira não muda'**
+  String get developer_action_cross_chain_tooltip;
+
+  /// No description provided for @developer_cross_chain_samples_added.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exemplos criados no histórico'**
+  String get developer_cross_chain_samples_added;
+
+  /// No description provided for @developer_cross_chain_open_history.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver'**
+  String get developer_cross_chain_open_history;
+
+  /// No description provided for @developer_cross_chain_samples_cleared.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exemplos removidos'**
+  String get developer_cross_chain_samples_cleared;
+
   /// No description provided for @developer_time_just_now.
   ///
   /// In pt, this message translates to:
@@ -3297,6 +3411,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Não conseguimos confirmar se o DePix de um Pix saiu da carteira. Não pague de novo: estamos verificando a rede.'**
   String get ops_pix_unknown_body;
+
+  /// No description provided for @ops_cross_chain_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência sem confirmação'**
+  String get ops_cross_chain_unknown_title;
+
+  /// No description provided for @ops_cross_chain_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se o USDT de uma transferência para outra rede saiu da carteira. Não envie de novo: estamos verificando a rede.'**
+  String get ops_cross_chain_unknown_body;
 
   /// No description provided for @ops_unreadable_title.
   ///
@@ -13641,6 +13767,1605 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Não foi possível acelerar esta transação. Tente novamente.'**
   String get speed_up_failed;
+
+  /// No description provided for @cross_chain_common_entry_send_liquid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar pela Liquid'**
+  String get cross_chain_common_entry_send_liquid;
+
+  /// No description provided for @cross_chain_common_usdt_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{amount} USDT'**
+  String cross_chain_common_usdt_amount(String amount);
+
+  /// No description provided for @cross_chain_common_minutes_range.
+  ///
+  /// In pt, this message translates to:
+  /// **'{min} a {max} min'**
+  String cross_chain_common_minutes_range(String min, String max);
+
+  /// No description provided for @cross_chain_common_home.
+  ///
+  /// In pt, this message translates to:
+  /// **'Voltar ao início'**
+  String get cross_chain_common_home;
+
+  /// No description provided for @cross_chain_common_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get cross_chain_common_retry;
+
+  /// No description provided for @cross_chain_common_provider_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'A conversão é feita pela SideShift.'**
+  String get cross_chain_common_provider_note;
+
+  /// No description provided for @cross_chain_common_powered_by.
+  ///
+  /// In pt, this message translates to:
+  /// **'Powered by {provider}'**
+  String cross_chain_common_powered_by(String provider);
+
+  /// No description provided for @cross_chain_common_coins_or.
+  ///
+  /// In pt, this message translates to:
+  /// **'{first} ou {second}'**
+  String cross_chain_common_coins_or(String first, String second);
+
+  /// No description provided for @cross_chain_common_networks_more.
+  ///
+  /// In pt, this message translates to:
+  /// **'{networks} e mais {count} redes'**
+  String cross_chain_common_networks_more(String networks, String count);
+
+  /// No description provided for @cross_chain_common_coin_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{amount} {coin}'**
+  String cross_chain_common_coin_amount(String amount, String coin);
+
+  /// No description provided for @cross_chain_send_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar para outra rede'**
+  String get cross_chain_send_title;
+
+  /// No description provided for @cross_chain_send_network_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rede de destino'**
+  String get cross_chain_send_network_label;
+
+  /// No description provided for @cross_chain_send_address_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de destino'**
+  String get cross_chain_send_address_label;
+
+  /// No description provided for @cross_chain_send_address_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cole ou escaneie o endereço'**
+  String get cross_chain_send_address_hint;
+
+  /// No description provided for @cross_chain_send_address_whitespace.
+  ///
+  /// In pt, this message translates to:
+  /// **'O endereço tem espaços ou quebras de linha. Copie de novo, sem eles.'**
+  String get cross_chain_send_address_whitespace;
+
+  /// No description provided for @cross_chain_send_address_malformed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este não é um endereço válido na rede {network}.'**
+  String cross_chain_send_address_malformed(String network);
+
+  /// No description provided for @cross_chain_send_address_other_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço não é da rede {network}.'**
+  String cross_chain_send_address_other_network(String network);
+
+  /// No description provided for @cross_chain_send_address_unsupported_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço é de uma rede que ainda não está disponível aqui.'**
+  String get cross_chain_send_address_unsupported_network;
+
+  /// No description provided for @cross_chain_send_address_no_match.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço não é de nenhuma rede disponível aqui.'**
+  String get cross_chain_send_address_no_match;
+
+  /// No description provided for @cross_chain_send_address_liquid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este é um endereço Liquid. Para ele, use Enviar pela Liquid.'**
+  String get cross_chain_send_address_liquid;
+
+  /// No description provided for @cross_chain_send_switch_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço é da rede {network}'**
+  String cross_chain_send_switch_title(String network);
+
+  /// No description provided for @cross_chain_send_switch_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confira se a carteira ou o cartão que vai receber usa essa rede.'**
+  String get cross_chain_send_switch_body;
+
+  /// No description provided for @cross_chain_send_switch_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar {network}'**
+  String cross_chain_send_switch_action(String network);
+
+  /// No description provided for @cross_chain_send_several_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço existe em mais de uma rede'**
+  String get cross_chain_send_several_title;
+
+  /// No description provided for @cross_chain_send_several_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a rede da carteira ou do cartão que vai receber. Na rede errada, o valor pode se perder.'**
+  String get cross_chain_send_several_body;
+
+  /// No description provided for @cross_chain_send_memo_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo ou tag (opcional)'**
+  String get cross_chain_send_memo_label;
+
+  /// No description provided for @cross_chain_send_memo_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Só se o destino mostrou um'**
+  String get cross_chain_send_memo_hint;
+
+  /// No description provided for @cross_chain_send_amount_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor'**
+  String get cross_chain_send_amount_label;
+
+  /// No description provided for @cross_chain_send_amount_max_tooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar o maior valor possível'**
+  String get cross_chain_send_amount_max_tooltip;
+
+  /// No description provided for @cross_chain_send_amount_limits.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mínimo {min} · máximo {max}'**
+  String cross_chain_send_amount_limits(String min, String max);
+
+  /// No description provided for @cross_chain_send_amount_limits_loading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Consultando os limites da rede…'**
+  String get cross_chain_send_amount_limits_loading;
+
+  /// No description provided for @cross_chain_send_amount_limits_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível consultar os limites desta rede.'**
+  String get cross_chain_send_amount_limits_failed;
+
+  /// No description provided for @cross_chain_send_amount_choose_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a rede para ver o mínimo e o máximo.'**
+  String get cross_chain_send_amount_choose_network;
+
+  /// No description provided for @cross_chain_send_amount_invalid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite um valor válido.'**
+  String get cross_chain_send_amount_invalid;
+
+  /// No description provided for @cross_chain_send_amount_below_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'O mínimo para esta rede é {amount}.'**
+  String cross_chain_send_amount_below_min(String amount);
+
+  /// No description provided for @cross_chain_send_amount_above_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'O máximo para esta rede é {amount}.'**
+  String cross_chain_send_amount_above_max(String amount);
+
+  /// No description provided for @cross_chain_send_amount_above_balance.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você não tem USDT suficiente.'**
+  String get cross_chain_send_amount_above_balance;
+
+  /// No description provided for @cross_chain_send_continue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver cotação'**
+  String get cross_chain_send_continue;
+
+  /// No description provided for @cross_chain_send_unavailable_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envio para outras redes indisponível'**
+  String get cross_chain_send_unavailable_title;
+
+  /// No description provided for @cross_chain_send_unavailable_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Agora não é possível enviar USDT para outras redes. Você ainda pode enviar pela Liquid.'**
+  String get cross_chain_send_unavailable_body;
+
+  /// No description provided for @cross_chain_send_scan_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escanear endereço'**
+  String get cross_chain_send_scan_title;
+
+  /// No description provided for @cross_chain_send_scan_detail.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereços de {networks}'**
+  String cross_chain_send_scan_detail(String networks);
+
+  /// No description provided for @cross_chain_send_review_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revise o envio'**
+  String get cross_chain_send_review_title;
+
+  /// No description provided for @cross_chain_send_review_destination.
+  ///
+  /// In pt, this message translates to:
+  /// **'Destino'**
+  String get cross_chain_send_review_destination;
+
+  /// No description provided for @cross_chain_send_review_amount_sent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor enviado'**
+  String get cross_chain_send_review_amount_sent;
+
+  /// No description provided for @cross_chain_send_review_liquid_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa da rede Liquid'**
+  String get cross_chain_send_review_liquid_fee;
+
+  /// No description provided for @cross_chain_send_review_liquid_fee_value.
+  ///
+  /// In pt, this message translates to:
+  /// **'~{sats} sats de L-BTC'**
+  String cross_chain_send_review_liquid_fee_value(String sats);
+
+  /// No description provided for @cross_chain_send_review_liquid_fee_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'No máximo {sats} sats'**
+  String cross_chain_send_review_liquid_fee_max(String sats);
+
+  /// No description provided for @cross_chain_send_review_rate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa de conversão'**
+  String get cross_chain_send_review_rate;
+
+  /// No description provided for @cross_chain_send_review_rate_value.
+  ///
+  /// In pt, this message translates to:
+  /// **'1 USDT ≈ {rate} {coin}'**
+  String cross_chain_send_review_rate_value(String rate, String coin);
+
+  /// No description provided for @cross_chain_send_review_time.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tempo estimado'**
+  String get cross_chain_send_review_time;
+
+  /// No description provided for @cross_chain_send_review_fee_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa de rede da SideShift já está incluída na taxa de conversão e no valor estimado recebido.'**
+  String get cross_chain_send_review_fee_note;
+
+  /// No description provided for @cross_chain_send_review_notes_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confira a rede e o endereço'**
+  String get cross_chain_send_review_notes_title;
+
+  /// No description provided for @cross_chain_send_review_notes_irreversible.
+  ///
+  /// In pt, this message translates to:
+  /// **'Um envio para o endereço ou a rede errada não pode ser desfeito.'**
+  String get cross_chain_send_review_notes_irreversible;
+
+  /// No description provided for @cross_chain_send_review_memo_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo ou tag'**
+  String get cross_chain_send_review_memo_label;
+
+  /// No description provided for @cross_chain_send_review_expires_in.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cotação válida por {time}'**
+  String cross_chain_send_review_expires_in(String time);
+
+  /// No description provided for @cross_chain_send_review_expired.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cotação expirou. Atualize para ver os valores de agora.'**
+  String get cross_chain_send_review_expired;
+
+  /// No description provided for @cross_chain_send_review_refresh.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualizar cotação'**
+  String get cross_chain_send_review_refresh;
+
+  /// No description provided for @cross_chain_send_review_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Deslize para enviar'**
+  String get cross_chain_send_review_confirm;
+
+  /// No description provided for @cross_chain_send_review_edit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar'**
+  String get cross_chain_send_review_edit;
+
+  /// No description provided for @cross_chain_send_review_not_sent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este envio não foi feito. Atualize a cotação para tentar de novo.'**
+  String get cross_chain_send_review_not_sent;
+
+  /// No description provided for @cross_chain_send_sent_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviado para conversão'**
+  String get cross_chain_send_sent_title;
+
+  /// No description provided for @cross_chain_send_sent_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'O USDT saiu da sua carteira e foi para a SideShift, que envia {coin} na rede {network}. A transferência só termina quando o valor for confirmado no destino.'**
+  String cross_chain_send_sent_body(String network, String coin);
+
+  /// No description provided for @cross_chain_send_sent_memo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo ou tag'**
+  String get cross_chain_send_sent_memo;
+
+  /// No description provided for @cross_chain_send_sent_track.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acompanhar transferência'**
+  String get cross_chain_send_sent_track;
+
+  /// No description provided for @cross_chain_send_unknown_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Resultado desconhecido'**
+  String get cross_chain_send_unknown_title;
+
+  /// No description provided for @cross_chain_send_unknown_broadcast_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não sabemos se o pagamento chegou à rede Liquid. Não envie de novo: o app confere sozinho e mostra o resultado no acompanhamento.'**
+  String get cross_chain_send_unknown_broadcast_body;
+
+  /// No description provided for @cross_chain_send_unknown_generic_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não sabemos se o envio foi feito. Não tente de novo agora: espere alguns minutos e confira o histórico.'**
+  String get cross_chain_send_unknown_generic_body;
+
+  /// No description provided for @cross_chain_send_coin_same.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mesma moeda, outra rede'**
+  String get cross_chain_send_coin_same;
+
+  /// No description provided for @cross_chain_send_coin_converted.
+  ///
+  /// In pt, this message translates to:
+  /// **'Convertido de USDT'**
+  String get cross_chain_send_coin_converted;
+
+  /// No description provided for @cross_chain_send_route_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você envia USDT da Liquid; chega {coin} na {network}.'**
+  String cross_chain_send_route_note(String coin, String network);
+
+  /// No description provided for @cross_chain_send_route_note_any.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você envia USDT da Liquid; chega {coin} na rede que você escolher.'**
+  String cross_chain_send_route_note_any(String coin);
+
+  /// No description provided for @cross_chain_send_address_other_coin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço é de uma rede disponível só para {coin}. Para usá-la, escolha {coin} acima.'**
+  String cross_chain_send_address_other_coin(String coin);
+
+  /// No description provided for @cross_chain_send_address_choose_coin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço existe em mais de uma rede. Escolha acima a moeda que ele vai receber.'**
+  String get cross_chain_send_address_choose_coin;
+
+  /// No description provided for @cross_chain_send_memo_help.
+  ///
+  /// In pt, this message translates to:
+  /// **'Corretoras e cartões costumam pedir um memo ou tag junto com o endereço. Carteiras pessoais não pedem. Se o destino mostrou um, copie exatamente igual.'**
+  String get cross_chain_send_memo_help;
+
+  /// No description provided for @cross_chain_send_review_approx.
+  ///
+  /// In pt, this message translates to:
+  /// **'~{amount}'**
+  String cross_chain_send_review_approx(String amount);
+
+  /// No description provided for @cross_chain_send_review_destination_route.
+  ///
+  /// In pt, this message translates to:
+  /// **'{coin} na {network}'**
+  String cross_chain_send_review_destination_route(String coin, String network);
+
+  /// No description provided for @cross_chain_error_invalid_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'O endereço não é válido nesta rede.'**
+  String get cross_chain_error_invalid_address;
+
+  /// No description provided for @cross_chain_error_pair_not_allowed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta conversão não está disponível agora.'**
+  String get cross_chain_error_pair_not_allowed;
+
+  /// No description provided for @cross_chain_error_invalid_input.
+  ///
+  /// In pt, this message translates to:
+  /// **'Algum dado do pedido não foi aceito. Confira e tente de novo.'**
+  String get cross_chain_error_invalid_input;
+
+  /// No description provided for @cross_chain_error_account_blocked.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua conta não pode usar transferências entre redes.'**
+  String get cross_chain_error_account_blocked;
+
+  /// No description provided for @cross_chain_error_region_blocked.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift não atende a sua região.'**
+  String get cross_chain_error_region_blocked;
+
+  /// No description provided for @cross_chain_error_not_found.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência não encontrada.'**
+  String get cross_chain_error_not_found;
+
+  /// No description provided for @cross_chain_error_provider_rejected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift recusou o pedido. Tente outro valor ou mais tarde.'**
+  String get cross_chain_error_provider_rejected;
+
+  /// No description provided for @cross_chain_error_too_many_open_shifts.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você tem muitas transferências aguardando depósito. Conclua ou cancele uma antes de criar outra.'**
+  String get cross_chain_error_too_many_open_shifts;
+
+  /// No description provided for @cross_chain_error_rate_limited.
+  ///
+  /// In pt, this message translates to:
+  /// **'Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.'**
+  String get cross_chain_error_rate_limited;
+
+  /// No description provided for @cross_chain_error_not_configured.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferências entre redes não estão disponíveis agora.'**
+  String get cross_chain_error_not_configured;
+
+  /// No description provided for @cross_chain_error_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está indisponível agora. Nada foi criado. Tente mais tarde.'**
+  String get cross_chain_error_unavailable;
+
+  /// No description provided for @cross_chain_error_outcome_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não sabemos se a transferência foi criada. Nada foi pago. Não tente de novo agora: espere alguns minutos e confira o histórico.'**
+  String get cross_chain_error_outcome_unknown;
+
+  /// No description provided for @cross_chain_error_session.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível confirmar sua sessão. Tente de novo em instantes.'**
+  String get cross_chain_error_session;
+
+  /// No description provided for @cross_chain_error_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem conexão. Verifique a internet e tente de novo.'**
+  String get cross_chain_error_network;
+
+  /// No description provided for @cross_chain_error_timeout.
+  ///
+  /// In pt, this message translates to:
+  /// **'A resposta demorou demais. Tente de novo.'**
+  String get cross_chain_error_timeout;
+
+  /// No description provided for @cross_chain_error_shift_mismatch.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift devolveu dados diferentes do pedido. Nada foi pago. Tente de novo.'**
+  String get cross_chain_error_shift_mismatch;
+
+  /// No description provided for @cross_chain_error_quote_expired.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cotação expirou. Atualize para ver os valores de agora.'**
+  String get cross_chain_error_quote_expired;
+
+  /// No description provided for @cross_chain_error_fee_limit_exceeded.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa da rede Liquid subiu acima do máximo aceito. Nada foi enviado.'**
+  String get cross_chain_error_fee_limit_exceeded;
+
+  /// No description provided for @cross_chain_error_insufficient_funds.
+  ///
+  /// In pt, this message translates to:
+  /// **'Saldo insuficiente de USDT, ou de L-BTC para a taxa. Nada foi enviado.'**
+  String get cross_chain_error_insufficient_funds;
+
+  /// No description provided for @cross_chain_error_operation_pending.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma transferência anterior ainda está sem resultado confirmado. Espere ela ser verificada para fazer outra.'**
+  String get cross_chain_error_operation_pending;
+
+  /// No description provided for @cross_chain_error_not_available.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferências entre redes não estão disponíveis nesta rede ou para este destino.'**
+  String get cross_chain_error_not_available;
+
+  /// No description provided for @cross_chain_error_not_connected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A carteira Liquid ainda não está conectada. Espere a sincronização e tente de novo.'**
+  String get cross_chain_error_not_connected;
+
+  /// No description provided for @cross_chain_error_unexpected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Algo deu errado. Tente de novo em instantes.'**
+  String get cross_chain_error_unexpected;
+
+  /// No description provided for @cross_chain_phase_awaiting_deposit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aguardando depósito'**
+  String get cross_chain_phase_awaiting_deposit;
+
+  /// No description provided for @cross_chain_phase_deposit_detected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Depósito detectado'**
+  String get cross_chain_phase_deposit_detected;
+
+  /// No description provided for @cross_chain_phase_processing.
+  ///
+  /// In pt, this message translates to:
+  /// **'Processando conversão'**
+  String get cross_chain_phase_processing;
+
+  /// No description provided for @cross_chain_phase_sending.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviando para o destino'**
+  String get cross_chain_phase_sending;
+
+  /// No description provided for @cross_chain_phase_completed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Concluído'**
+  String get cross_chain_phase_completed;
+
+  /// No description provided for @cross_chain_phase_refunding.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reembolso em andamento'**
+  String get cross_chain_phase_refunding;
+
+  /// No description provided for @cross_chain_phase_refunded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reembolsado'**
+  String get cross_chain_phase_refunded;
+
+  /// No description provided for @cross_chain_phase_expired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Expirado'**
+  String get cross_chain_phase_expired;
+
+  /// No description provided for @cross_chain_phase_needs_attention.
+  ///
+  /// In pt, this message translates to:
+  /// **'Requer atenção'**
+  String get cross_chain_phase_needs_attention;
+
+  /// No description provided for @cross_chain_phase_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falhou'**
+  String get cross_chain_phase_failed;
+
+  /// No description provided for @cross_chain_history_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência entre redes'**
+  String get cross_chain_history_title;
+
+  /// No description provided for @cross_chain_history_to.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para {network}'**
+  String cross_chain_history_to(String network);
+
+  /// No description provided for @cross_chain_history_from.
+  ///
+  /// In pt, this message translates to:
+  /// **'De {network}'**
+  String cross_chain_history_from(String network);
+
+  /// No description provided for @cross_chain_history_open.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver detalhes'**
+  String get cross_chain_history_open;
+
+  /// No description provided for @cross_chain_transfer_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência entre redes'**
+  String get cross_chain_transfer_title;
+
+  /// No description provided for @cross_chain_transfer_direction_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envio para {network} ({coin})'**
+  String cross_chain_transfer_direction_send(String network, String coin);
+
+  /// No description provided for @cross_chain_transfer_direction_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recebimento de {network} ({coin})'**
+  String cross_chain_transfer_direction_receive(String network, String coin);
+
+  /// No description provided for @cross_chain_transfer_hero_sent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você enviou'**
+  String get cross_chain_transfer_hero_sent;
+
+  /// No description provided for @cross_chain_transfer_hero_received.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você recebeu'**
+  String get cross_chain_transfer_hero_received;
+
+  /// No description provided for @cross_chain_transfer_hero_expected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Previsto'**
+  String get cross_chain_transfer_hero_expected;
+
+  /// No description provided for @cross_chain_transfer_hero_destination_expected.
+  ///
+  /// In pt, this message translates to:
+  /// **'O destino recebe ~{amount} na rede {network}'**
+  String cross_chain_transfer_hero_destination_expected(
+    String amount,
+    String network,
+  );
+
+  /// No description provided for @cross_chain_transfer_hero_destination_received.
+  ///
+  /// In pt, this message translates to:
+  /// **'O destino recebeu {amount} na rede {network}'**
+  String cross_chain_transfer_hero_destination_received(
+    String amount,
+    String network,
+  );
+
+  /// No description provided for @cross_chain_transfer_amount_unknown.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor aparece quando o depósito chegar.'**
+  String get cross_chain_transfer_amount_unknown;
+
+  /// No description provided for @cross_chain_transfer_created_at.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criada em {datetime}'**
+  String cross_chain_transfer_created_at(String datetime);
+
+  /// No description provided for @cross_chain_transfer_expires_in.
+  ///
+  /// In pt, this message translates to:
+  /// **'Expira em {time}'**
+  String cross_chain_transfer_expires_in(String time);
+
+  /// No description provided for @cross_chain_transfer_type.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tipo'**
+  String get cross_chain_transfer_type;
+
+  /// No description provided for @cross_chain_transfer_type_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envio'**
+  String get cross_chain_transfer_type_send;
+
+  /// No description provided for @cross_chain_transfer_type_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recebimento'**
+  String get cross_chain_transfer_type_receive;
+
+  /// No description provided for @cross_chain_transfer_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rede'**
+  String get cross_chain_transfer_network;
+
+  /// No description provided for @cross_chain_transfer_amount_sent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor enviado'**
+  String get cross_chain_transfer_amount_sent;
+
+  /// No description provided for @cross_chain_transfer_amount_received.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor recebido'**
+  String get cross_chain_transfer_amount_received;
+
+  /// No description provided for @cross_chain_transfer_amount_expected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor previsto'**
+  String get cross_chain_transfer_amount_expected;
+
+  /// No description provided for @cross_chain_transfer_network_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa da rede'**
+  String get cross_chain_transfer_network_fee;
+
+  /// No description provided for @cross_chain_transfer_destination.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de destino'**
+  String get cross_chain_transfer_destination;
+
+  /// No description provided for @cross_chain_transfer_own_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu endereço Liquid'**
+  String get cross_chain_transfer_own_address;
+
+  /// No description provided for @cross_chain_transfer_deposit_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de depósito'**
+  String get cross_chain_transfer_deposit_address;
+
+  /// No description provided for @cross_chain_transfer_deposit_memo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo do depósito'**
+  String get cross_chain_transfer_deposit_memo;
+
+  /// No description provided for @cross_chain_transfer_refund_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de reembolso'**
+  String get cross_chain_transfer_refund_address;
+
+  /// No description provided for @cross_chain_transfer_funding_tx.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transação Liquid do envio'**
+  String get cross_chain_transfer_funding_tx;
+
+  /// No description provided for @cross_chain_transfer_deposit_tx.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transação do depósito'**
+  String get cross_chain_transfer_deposit_tx;
+
+  /// No description provided for @cross_chain_transfer_settle_tx.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transação de liquidação'**
+  String get cross_chain_transfer_settle_tx;
+
+  /// No description provided for @cross_chain_transfer_refund_tx.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transação do reembolso'**
+  String get cross_chain_transfer_refund_tx;
+
+  /// No description provided for @cross_chain_transfer_note_awaiting_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift espera a transação Liquid do envio. Isso costuma levar poucos minutos.'**
+  String get cross_chain_transfer_note_awaiting_send;
+
+  /// No description provided for @cross_chain_transfer_note_deposit_detected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift viu o depósito e espera as confirmações da rede.'**
+  String get cross_chain_transfer_note_deposit_detected;
+
+  /// No description provided for @cross_chain_transfer_note_processing.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está fazendo a conversão.'**
+  String get cross_chain_transfer_note_processing;
+
+  /// No description provided for @cross_chain_transfer_note_sending_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'O {coin} saiu da SideShift para o destino. Falta a confirmação na rede {network}.'**
+  String cross_chain_transfer_note_sending_send(String coin, String network);
+
+  /// No description provided for @cross_chain_transfer_note_sending_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'O USDT está a caminho da sua carteira pela Liquid. Falta a confirmação.'**
+  String get cross_chain_transfer_note_sending_receive;
+
+  /// No description provided for @cross_chain_transfer_note_completed_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'O {coin} chegou ao destino na rede {network}.'**
+  String cross_chain_transfer_note_completed_send(String coin, String network);
+
+  /// No description provided for @cross_chain_transfer_note_completed_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'O USDT chegou na sua carteira pela Liquid.'**
+  String get cross_chain_transfer_note_completed_receive;
+
+  /// No description provided for @cross_chain_transfer_note_refunding.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está devolvendo o depósito para o endereço de reembolso.'**
+  String get cross_chain_transfer_note_refunding;
+
+  /// No description provided for @cross_chain_transfer_note_refunded_send.
+  ///
+  /// In pt, this message translates to:
+  /// **'O USDT voltou para a sua carteira pela Liquid.'**
+  String get cross_chain_transfer_note_refunded_send;
+
+  /// No description provided for @cross_chain_transfer_note_refunded_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito voltou para o endereço de reembolso na rede {network}.'**
+  String cross_chain_transfer_note_refunded_receive(String network);
+
+  /// No description provided for @cross_chain_transfer_note_expired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum depósito chegou a tempo, e nada foi convertido. Não envie nada para o endereço de depósito.'**
+  String get cross_chain_transfer_note_expired;
+
+  /// No description provided for @cross_chain_transfer_note_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A transferência não foi criada. Nenhum valor saiu da sua carteira.'**
+  String get cross_chain_transfer_note_failed;
+
+  /// No description provided for @cross_chain_transfer_attention_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta transferência requer atenção'**
+  String get cross_chain_transfer_attention_title;
+
+  /// No description provided for @cross_chain_transfer_issue_over_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito passou do máximo. A SideShift vai analisar e converter ou devolver o valor.'**
+  String get cross_chain_transfer_issue_over_max;
+
+  /// No description provided for @cross_chain_transfer_issue_under_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito ficou abaixo do mínimo. A SideShift vai analisar e converter ou devolver o valor.'**
+  String get cross_chain_transfer_issue_under_min;
+
+  /// No description provided for @cross_chain_transfer_issue_incorrect_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor depositado é diferente do combinado. A SideShift vai analisar e converter ou devolver o valor.'**
+  String get cross_chain_transfer_issue_incorrect_amount;
+
+  /// No description provided for @cross_chain_transfer_issue_late_deposit.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito chegou depois do prazo. A SideShift vai analisar e converter ou devolver o valor.'**
+  String get cross_chain_transfer_issue_late_deposit;
+
+  /// No description provided for @cross_chain_transfer_issue_multiple_deposits.
+  ///
+  /// In pt, this message translates to:
+  /// **'Chegou mais de um depósito. A SideShift vai analisar cada um.'**
+  String get cross_chain_transfer_issue_multiple_deposits;
+
+  /// No description provided for @cross_chain_transfer_issue_coin_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'A moeda ficou indisponível na SideShift por um tempo. A conversão continua quando ela voltar.'**
+  String get cross_chain_transfer_issue_coin_unavailable;
+
+  /// No description provided for @cross_chain_transfer_issue_rate_drift.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cotação mudou demais durante a conversão. A SideShift vai analisar e converter ou devolver o valor.'**
+  String get cross_chain_transfer_issue_rate_drift;
+
+  /// No description provided for @cross_chain_transfer_issue_refund_required.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift precisa de um endereço seu para devolver o depósito.'**
+  String get cross_chain_transfer_issue_refund_required;
+
+  /// No description provided for @cross_chain_transfer_issue_review.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está analisando esta transferência. Se precisar, fale com o suporte.'**
+  String get cross_chain_transfer_issue_review;
+
+  /// No description provided for @cross_chain_transfer_refund_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe um endereço para reembolso'**
+  String get cross_chain_transfer_refund_title;
+
+  /// No description provided for @cross_chain_transfer_refund_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift só devolve o depósito depois que você informar um endereço seu na rede {network}.'**
+  String cross_chain_transfer_refund_message(String network);
+
+  /// No description provided for @cross_chain_transfer_refund_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu endereço na rede {network}'**
+  String cross_chain_transfer_refund_hint(String network);
+
+  /// No description provided for @cross_chain_transfer_refund_memo_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo (opcional)'**
+  String get cross_chain_transfer_refund_memo_hint;
+
+  /// No description provided for @cross_chain_transfer_refund_memo_help.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se o endereço for de uma corretora, informe o memo dela. Sem ele, o reembolso pode ser perdido.'**
+  String get cross_chain_transfer_refund_memo_help;
+
+  /// No description provided for @cross_chain_transfer_refund_submit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar endereço de reembolso'**
+  String get cross_chain_transfer_refund_submit;
+
+  /// No description provided for @cross_chain_transfer_refund_saved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de reembolso enviado.'**
+  String get cross_chain_transfer_refund_saved;
+
+  /// No description provided for @cross_chain_transfer_refund_issue_empty.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe o endereço.'**
+  String get cross_chain_transfer_refund_issue_empty;
+
+  /// No description provided for @cross_chain_transfer_refund_issue_whitespace.
+  ///
+  /// In pt, this message translates to:
+  /// **'O endereço tem espaços ou quebras de linha. Copie de novo.'**
+  String get cross_chain_transfer_refund_issue_whitespace;
+
+  /// No description provided for @cross_chain_transfer_refund_issue_other_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço é de outra rede. Informe um endereço da rede {network}.'**
+  String cross_chain_transfer_refund_issue_other_network(String network);
+
+  /// No description provided for @cross_chain_transfer_refund_issue_malformed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço não é válido na rede {network}.'**
+  String cross_chain_transfer_refund_issue_malformed(String network);
+
+  /// No description provided for @cross_chain_transfer_refund_issue_liquid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este é um endereço Liquid. Informe um endereço da rede {network}.'**
+  String cross_chain_transfer_refund_issue_liquid(String network);
+
+  /// No description provided for @cross_chain_transfer_paste.
+  ///
+  /// In pt, this message translates to:
+  /// **'Colar'**
+  String get cross_chain_transfer_paste;
+
+  /// No description provided for @cross_chain_transfer_cancel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cancelar transferência'**
+  String get cross_chain_transfer_cancel;
+
+  /// No description provided for @cross_chain_transfer_cancel_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cancelar esta transferência?'**
+  String get cross_chain_transfer_cancel_title;
+
+  /// No description provided for @cross_chain_transfer_cancel_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'O endereço de depósito deixa de valer. Não envie nada para ele depois de cancelar.'**
+  String get cross_chain_transfer_cancel_message;
+
+  /// No description provided for @cross_chain_transfer_cancel_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sim, cancelar'**
+  String get cross_chain_transfer_cancel_confirm;
+
+  /// No description provided for @cross_chain_transfer_cancel_keep.
+  ///
+  /// In pt, this message translates to:
+  /// **'Manter'**
+  String get cross_chain_transfer_cancel_keep;
+
+  /// No description provided for @cross_chain_transfer_cancel_done.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência cancelada.'**
+  String get cross_chain_transfer_cancel_done;
+
+  /// No description provided for @cross_chain_transfer_cancel_too_early.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift só permite cancelar 5 minutos depois da criação. Tente de novo daqui a pouco.'**
+  String get cross_chain_transfer_cancel_too_early;
+
+  /// No description provided for @cross_chain_transfer_not_found_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Transferência não encontrada'**
+  String get cross_chain_transfer_not_found_title;
+
+  /// No description provided for @cross_chain_transfer_not_found_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta transferência não está nesta carteira.'**
+  String get cross_chain_transfer_not_found_message;
+
+  /// No description provided for @cross_chain_transfer_back_home.
+  ///
+  /// In pt, this message translates to:
+  /// **'Voltar ao início'**
+  String get cross_chain_transfer_back_home;
+
+  /// No description provided for @cross_chain_receive_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber de outra rede'**
+  String get cross_chain_receive_title;
+
+  /// No description provided for @cross_chain_receive_continue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Continuar'**
+  String get cross_chain_receive_continue;
+
+  /// No description provided for @cross_chain_receive_step_coin_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Qual moeda '**
+  String get cross_chain_receive_step_coin_title;
+
+  /// No description provided for @cross_chain_receive_step_coin_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'você vai receber?'**
+  String get cross_chain_receive_step_coin_highlight;
+
+  /// No description provided for @cross_chain_receive_step_coin_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ela chega na sua carteira como USDT (Liquid), pronta para usar.'**
+  String get cross_chain_receive_step_coin_subtitle;
+
+  /// No description provided for @cross_chain_receive_step_network_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'De qual rede '**
+  String get cross_chain_receive_step_network_title;
+
+  /// No description provided for @cross_chain_receive_step_network_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'vem o {coin}?'**
+  String cross_chain_receive_step_network_highlight(String coin);
+
+  /// No description provided for @cross_chain_receive_step_network_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a mesma rede que a carteira ou a corretora vai usar para enviar. Na rede errada, o dinheiro pode se perder.'**
+  String get cross_chain_receive_step_network_subtitle;
+
+  /// No description provided for @cross_chain_receive_step_refund_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se algo der errado, '**
+  String get cross_chain_receive_step_refund_title;
+
+  /// No description provided for @cross_chain_receive_step_refund_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'para onde devolver?'**
+  String get cross_chain_receive_step_refund_highlight;
+
+  /// No description provided for @cross_chain_receive_step_refund_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Opcional: um endereço seu na rede {network}. Sem ele, a devolução espera você informar depois.'**
+  String cross_chain_receive_step_refund_subtitle(String network);
+
+  /// No description provided for @cross_chain_receive_making.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criando seu endereço de depósito…'**
+  String get cross_chain_receive_making;
+
+  /// No description provided for @cross_chain_receive_making_done.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço pronto!'**
+  String get cross_chain_receive_making_done;
+
+  /// No description provided for @cross_chain_receive_making_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'O {coin} que chegar pela rede {network} vira USDT na sua carteira.'**
+  String cross_chain_receive_making_body(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_other_card_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber de outra rede'**
+  String get cross_chain_receive_other_card_title;
+
+  /// No description provided for @cross_chain_receive_other_card_networks.
+  ///
+  /// In pt, this message translates to:
+  /// **'{networks} e mais'**
+  String cross_chain_receive_other_card_networks(String networks);
+
+  /// No description provided for @cross_chain_receive_liquid_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pela Liquid, o USDT chega direto na sua carteira. Vindo de outra rede, escolha abaixo.'**
+  String get cross_chain_receive_liquid_hint;
+
+  /// No description provided for @cross_chain_send_other_card_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar para outra rede'**
+  String get cross_chain_send_other_card_title;
+
+  /// No description provided for @cross_chain_send_detected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço é de outra rede: {networks}. Escolha a moeda que vai chegar nele. Da sua carteira sai USDT.'**
+  String cross_chain_send_detected(String networks);
+
+  /// No description provided for @cross_chain_send_step_coin_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Qual moeda '**
+  String get cross_chain_send_step_coin_title;
+
+  /// No description provided for @cross_chain_send_step_coin_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'vai chegar no destino?'**
+  String get cross_chain_send_step_coin_highlight;
+
+  /// No description provided for @cross_chain_send_step_coin_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sai USDT da sua carteira. Se o destino pede USDC, a conversão é feita no caminho.'**
+  String get cross_chain_send_step_coin_subtitle;
+
+  /// No description provided for @cross_chain_send_step_network_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Em qual rede '**
+  String get cross_chain_send_step_network_title;
+
+  /// No description provided for @cross_chain_send_step_network_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'o {coin} vai chegar?'**
+  String cross_chain_send_step_network_highlight(String coin);
+
+  /// No description provided for @cross_chain_send_step_network_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a mesma rede da carteira ou da corretora que vai receber. Na rede errada, o dinheiro pode se perder.'**
+  String get cross_chain_send_step_network_subtitle;
+
+  /// No description provided for @cross_chain_send_step_address_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para qual '**
+  String get cross_chain_send_step_address_title;
+
+  /// No description provided for @cross_chain_send_step_address_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'endereço enviar?'**
+  String get cross_chain_send_step_address_highlight;
+
+  /// No description provided for @cross_chain_send_step_address_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Um endereço de {coin} na rede {network}. Cole, digite ou leia o QR code.'**
+  String cross_chain_send_step_address_subtitle(String coin, String network);
+
+  /// No description provided for @cross_chain_send_step_amount_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Quanto '**
+  String get cross_chain_send_step_amount_title;
+
+  /// No description provided for @cross_chain_send_step_amount_highlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'você quer enviar?'**
+  String get cross_chain_send_step_amount_highlight;
+
+  /// No description provided for @cross_chain_send_step_amount_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor sai em USDT da sua carteira. Na próxima tela você vê quanto chega no destino.'**
+  String get cross_chain_send_step_amount_subtitle;
+
+  /// No description provided for @cross_chain_send_review_leaving.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviando da sua carteira'**
+  String get cross_chain_send_review_leaving;
+
+  /// No description provided for @cross_chain_send_review_fee_missing.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta é só a cotação. Para enviar, sua carteira precisa de L-BTC para a taxa da rede Liquid: faltam pelo menos {sats} sats.'**
+  String cross_chain_send_review_fee_missing(String sats);
+
+  /// No description provided for @cross_chain_send_review_liquid_fee_missing.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falta L-BTC'**
+  String get cross_chain_send_review_liquid_fee_missing;
+
+  /// No description provided for @cross_chain_send_review_liquid_fee_missing_detail.
+  ///
+  /// In pt, this message translates to:
+  /// **'Faltam pelo menos {sats} sats'**
+  String cross_chain_send_review_liquid_fee_missing_detail(String sats);
+
+  /// No description provided for @cross_chain_send_review_arriving.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recebimento estimado no destino, na rede {network}'**
+  String cross_chain_send_review_arriving(String network);
+
+  /// No description provided for @cross_chain_receive_coin_networks.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =1{1 rede} other{{count} redes}}'**
+  String cross_chain_receive_coin_networks(int count);
+
+  /// No description provided for @cross_chain_receive_networks_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Receber de outra rede não está disponível agora.'**
+  String get cross_chain_receive_networks_unavailable;
+
+  /// No description provided for @cross_chain_receive_retry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar de novo'**
+  String get cross_chain_receive_retry;
+
+  /// No description provided for @cross_chain_receive_refund_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço para reembolso (opcional)'**
+  String get cross_chain_receive_refund_label;
+
+  /// No description provided for @cross_chain_receive_refund_help.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se a conversão não puder ser feita, o depósito volta para este endereço. Sem ele, o reembolso espera até você informar um.'**
+  String get cross_chain_receive_refund_help;
+
+  /// No description provided for @cross_chain_receive_refund_memo_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nesta rede, use um endereço que não precise de memo, como o da sua própria carteira.'**
+  String get cross_chain_receive_refund_memo_note;
+
+  /// No description provided for @cross_chain_receive_generate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gerar endereço de depósito'**
+  String get cross_chain_receive_generate;
+
+  /// No description provided for @cross_chain_receive_instructions_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie {coin} pela rede {network}'**
+  String cross_chain_receive_instructions_title(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_warning_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atenção'**
+  String get cross_chain_receive_warning_title;
+
+  /// No description provided for @cross_chain_receive_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie apenas {coin} pela rede {network}; outro ativo ou outra rede pode ser perdido.'**
+  String cross_chain_receive_warning(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_refund_scope.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie apenas {coin} pela rede {network}. O reembolso não cobre outro ativo nem outra rede.'**
+  String cross_chain_receive_refund_scope(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_single_use_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de uso único'**
+  String get cross_chain_receive_single_use_title;
+
+  /// No description provided for @cross_chain_receive_single_use.
+  ///
+  /// In pt, this message translates to:
+  /// **'Faça um só envio para este endereço. Um segundo envio pode ficar retido para análise. Para receber de novo, gere um novo endereço.'**
+  String get cross_chain_receive_single_use;
+
+  /// No description provided for @cross_chain_receive_single_use_rule.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de uso único: faça um só envio. Um segundo envio pode ficar retido para análise.'**
+  String get cross_chain_receive_single_use_rule;
+
+  /// No description provided for @cross_chain_receive_address_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço'**
+  String get cross_chain_receive_address_label;
+
+  /// No description provided for @cross_chain_receive_limits_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limites'**
+  String get cross_chain_receive_limits_label;
+
+  /// No description provided for @cross_chain_receive_refund_row.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reembolso'**
+  String get cross_chain_receive_refund_row;
+
+  /// No description provided for @cross_chain_receive_share_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie para quem vai pagar em {coin}'**
+  String cross_chain_receive_share_subtitle(String coin);
+
+  /// No description provided for @cross_chain_receive_refund_add.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar'**
+  String get cross_chain_receive_refund_add;
+
+  /// No description provided for @cross_chain_common_notes_show.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mostrar avisos'**
+  String get cross_chain_common_notes_show;
+
+  /// No description provided for @cross_chain_common_notes_hide.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ocultar avisos'**
+  String get cross_chain_common_notes_hide;
+
+  /// No description provided for @cross_chain_receive_notes_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie só {coin} pela rede {network}'**
+  String cross_chain_receive_notes_title(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_notes_title_memo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie só {coin} pela rede {network}, com o memo'**
+  String cross_chain_receive_notes_title_memo(String coin, String network);
+
+  /// No description provided for @cross_chain_receive_arrives_as.
+  ///
+  /// In pt, this message translates to:
+  /// **'Chega na sua carteira como USDT (Liquid).'**
+  String get cross_chain_receive_arrives_as;
+
+  /// No description provided for @cross_chain_receive_memo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Memo'**
+  String get cross_chain_receive_memo;
+
+  /// No description provided for @cross_chain_receive_memo_warning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inclua este memo no envio. O QR code tem só o endereço. Sem o memo, o depósito pode ser perdido.'**
+  String get cross_chain_receive_memo_warning;
+
+  /// No description provided for @cross_chain_receive_memo_missing.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço veio sem o memo que a rede exige. Não envie nada para ele. Gere um novo endereço.'**
+  String get cross_chain_receive_memo_missing;
+
+  /// No description provided for @cross_chain_receive_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mínimo'**
+  String get cross_chain_receive_min;
+
+  /// No description provided for @cross_chain_receive_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'Máximo'**
+  String get cross_chain_receive_max;
+
+  /// No description provided for @cross_chain_receive_valid_for.
+  ///
+  /// In pt, this message translates to:
+  /// **'Válido por'**
+  String get cross_chain_receive_valid_for;
+
+  /// No description provided for @cross_chain_receive_expired_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este endereço expirou'**
+  String get cross_chain_receive_expired_title;
+
+  /// No description provided for @cross_chain_receive_expired_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não envie nada para ele. Gere um novo endereço para receber.'**
+  String get cross_chain_receive_expired_message;
+
+  /// No description provided for @cross_chain_receive_new_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gerar novo endereço'**
+  String get cross_chain_receive_new_address;
+
+  /// No description provided for @cross_chain_receive_share.
+  ///
+  /// In pt, this message translates to:
+  /// **'Compartilhar endereço'**
+  String get cross_chain_receive_share;
+
+  /// No description provided for @cross_chain_receive_share_text.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nEndereço de uso único: faça um só envio.'**
+  String cross_chain_receive_share_text(
+    String coin,
+    String network,
+    String address,
+  );
+
+  /// No description provided for @cross_chain_receive_share_text_memo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nMemo (obrigatório): {memo}\nEndereço de uso único: faça um só envio.'**
+  String cross_chain_receive_share_text_memo(
+    String coin,
+    String network,
+    String address,
+    String memo,
+  );
+
+  /// No description provided for @cross_chain_receive_address_copied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço de depósito copiado'**
+  String get cross_chain_receive_address_copied;
+
+  /// No description provided for @cross_chain_receive_qr_label.
+  ///
+  /// In pt, this message translates to:
+  /// **'QR code do endereço de depósito'**
+  String get cross_chain_receive_qr_label;
+
+  /// No description provided for @cross_chain_receive_countdown_days.
+  ///
+  /// In pt, this message translates to:
+  /// **'{days} d {hours} h'**
+  String cross_chain_receive_countdown_days(int days, int hours);
+
+  /// No description provided for @cross_chain_receive_countdown_hours.
+  ///
+  /// In pt, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String cross_chain_receive_countdown_hours(int hours, int minutes);
+
+  /// No description provided for @cross_chain_receive_countdown_minutes.
+  ///
+  /// In pt, this message translates to:
+  /// **'{minutes} min {seconds} s'**
+  String cross_chain_receive_countdown_minutes(int minutes, int seconds);
 }
 
 class _AppLocalizationsDelegate

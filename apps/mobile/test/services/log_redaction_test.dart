@@ -56,6 +56,32 @@ void main() {
     });
   });
 
+  group('redactLogText for cross-chain networks', () {
+    test('shortens TRON and Solana addresses', () {
+      expect(
+        redactLogText(
+          'refund to TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t refused',
+          includeAmounts: true,
+        ),
+        'refund to TR7NHq…Lj6t refused',
+      );
+      expect(
+        redactLogText(
+          'settle Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+          includeAmounts: true,
+        ),
+        'settle Es9vMF…wNYB',
+      );
+    });
+
+    test('leaves names without digits and txids alone', () {
+      const text = 'CrossChainTransferScreenStateTracker failed';
+      expect(redactLogText(text, includeAmounts: true), text);
+      final txid = 'ab' * 32;
+      expect(redactLogText('tx $txid', includeAmounts: true), 'tx $txid');
+    });
+  });
+
   group('redactUntrustedText', () {
     const phrase =
         'abandon ability able about above absent absorb abstract absurd abuse '

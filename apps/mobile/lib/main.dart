@@ -41,6 +41,9 @@ import 'package:mooze_mobile/shared/security/screen_security_controller.dart';
 
 import 'routes.dart';
 import 'package:mooze_mobile/features/swap/presentation/providers/peg_follow_up_provider.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_dev_samples.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_preview.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/providers/follow_up/cross_chain_follow_up_provider.dart';
 import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
@@ -118,8 +121,19 @@ void main() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+        // Debug and profile only; see `crossChainPreviewEnabled`.
+        if (crossChainPreviewEnabled) ...crossChainPreviewOverrides(),
       ],
-      child: const AnalyticsNavigation(child: MyApp()),
+      child: crossChainPreviewEnabled
+          ? const CrossChainPreviewRibbon(
+              child: AnalyticsNavigation(child: MyApp()),
+            )
+          // Debug and profile only; see `crossChainDemoProvider`.
+          : crossChainDevSamplesEnabled
+          ? const CrossChainDemoRibbon(
+              child: AnalyticsNavigation(child: MyApp()),
+            )
+          : const AnalyticsNavigation(child: MyApp()),
     ),
   );
   BootTracer.mark('main.runApp_returned');
@@ -201,6 +215,9 @@ class _MyAppState extends ConsumerState<MyApp> {
     ref.watch(sessionRecoveryProvider);
     // Resumes the stored pegs once the wallet is open.
     ref.watch(pegFollowUpProvider);
+    // Resumes the cross-chain transfers once the wallet is open, and again
+    // back from the background.
+    ref.watch(crossChainFollowUpProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     return LevelChangeListener(

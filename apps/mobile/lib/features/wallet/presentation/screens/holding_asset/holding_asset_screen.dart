@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_providers.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_entry_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/asset_activity/asset_activity_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/expanding_glass_sheet.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/holding_asset/allocation_bar.dart';
@@ -184,12 +186,15 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
   }
 
   Widget _buildActionButtons(BuildContext context) {
+    // As on the home screen: the cross-chain choice only where it is on.
+    final networks =
+        ref.watch(crossChainNetworksProvider).valueOrNull ?? const [];
     return HomeActionRow(
       onSend: () {
-        context.push('/send-asset');
+        openSendEntry(context, networks);
       },
       onReceive: () {
-        context.push('/receive-asset');
+        openReceiveEntry(context, networks);
       },
       onSwap: () {
         context.go('/swap');

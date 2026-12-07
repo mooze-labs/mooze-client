@@ -15,6 +15,7 @@ const _moneyRoots = [
   'lib/features/pix/shared/presentation',
   'lib/features/pix/human_verification/presentation',
   'lib/features/merchant/presentation',
+  'lib/features/cross_chain',
   'lib/features/setup/presentation/screens/pin_setup',
   'lib/app/session/widgets',
 ];

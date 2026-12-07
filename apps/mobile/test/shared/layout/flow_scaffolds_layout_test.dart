@@ -88,6 +88,78 @@ void main() {
     });
   }
 
+  group('SendFlowScaffold: the safe area', () {
+    const height = 844.0;
+    const statusBar = 47.0;
+    const homeIndicator = 34.0;
+    const noAction = SendFlowScaffold(title: 'Send', children: [block]);
+    const withAction = SendFlowScaffold(
+      title: 'Send',
+      bottomAction: button,
+      children: [block],
+    );
+    final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+    final android = TargetPlatformVariant.only(TargetPlatform.android);
+
+    /// A phone with a status bar on top and a home indicator at the bottom.
+    Future<void> pumpPhone(WidgetTester tester, Widget page) async {
+      const insets = FakeViewPadding(top: statusBar, bottom: homeIndicator);
+      tester.view.padding = insets;
+      tester.view.viewPadding = insets;
+      await pump(tester, const Size(390, height), page);
+    }
+
+    final scroll = find.byType(SingleChildScrollView);
+
+    /// The room the scroll view leaves after its last content.
+    double scrollEnd(WidgetTester tester) => tester
+        .widget<SingleChildScrollView>(scroll)
+        .padding!
+        .resolve(TextDirection.ltr)
+        .bottom;
+
+    testWidgets('on iOS, the content runs to the bottom edge and its end '
+        'scrolls above the home indicator', (tester) async {
+      await pumpPhone(tester, noAction);
+
+      expect(tester.getRect(scroll).bottom, height);
+      expect(scrollEnd(tester), 32 + homeIndicator);
+      // The top still keeps off the status bar.
+      expect(tester.getRect(scroll).top, greaterThanOrEqualTo(statusBar));
+    }, variant: ios);
+
+    testWidgets('on iOS, the pinned action stays clear of the home '
+        'indicator', (tester) async {
+      await pumpPhone(tester, withAction);
+
+      expect(
+        tester.getRect(find.byKey(action)).bottom,
+        height - homeIndicator - 12,
+      );
+      expect(scrollEnd(tester), 16);
+    }, variant: ios);
+
+    testWidgets('on Android, the content keeps off the bottom system bar', (
+      tester,
+    ) async {
+      await pumpPhone(tester, noAction);
+
+      expect(tester.getRect(scroll).bottom, height - homeIndicator);
+      expect(scrollEnd(tester), 32);
+      expect(tester.getRect(scroll).top, greaterThanOrEqualTo(statusBar));
+    }, variant: android);
+
+    testWidgets('on Android, the pinned action sits above the bottom system '
+        'bar', (tester) async {
+      await pumpPhone(tester, withAction);
+
+      expect(
+        tester.getRect(find.byKey(action)).bottom,
+        height - homeIndicator - 12,
+      );
+    }, variant: android);
+  });
+
   testWidgets('SendStatusScaffold: a tablet keeps the action at the width '
       'of a form', (tester) async {
     await pump(

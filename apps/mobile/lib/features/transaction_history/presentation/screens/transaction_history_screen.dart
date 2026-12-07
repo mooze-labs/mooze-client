@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/providers/history/cross_chain_history_provider.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/history/cross_chain_history_section.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/providers/transaction_history_view_provider.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/unknown_asset_activity_tile.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
@@ -115,6 +117,12 @@ class _TransactionHistoryScreenState
                     v2LegacyTransactionsProvider,
                   );
                   final isVisible = ref.watch(isVisibleProvider);
+                  // The cross-chain transfers above the rows, as on the
+                  // home list. The filters are about the wallet's own
+                  // transactions, so a filtered list leaves them out.
+                  final crossChain = _hasActiveFilters
+                      ? const <Never>[]
+                      : ref.watch(crossChainHistoryProvider);
                   return transactionHistory.when(
                     data: (transactions) {
                           // Filtered and sorted once per filter state, not
@@ -137,7 +145,12 @@ class _TransactionHistoryScreenState
                                         clearLabel: t.tx_history_clear,
                                         onClear: _clearFilters,
                                       ),
-                                    const EmptyTransactionList(glass: true),
+                                    if (crossChain.isEmpty)
+                                      const EmptyTransactionList(glass: true)
+                                    else
+                                      CrossChainHistorySection(
+                                        transfers: crossChain,
+                                      ),
                                     // Transfers of assets Mooze does not
                                     // know: never money rows, shown apart.
                                     const UnknownAssetActivitySection(),
@@ -151,6 +164,7 @@ class _TransactionHistoryScreenState
                               items: view.items,
                               isVisible: isVisible,
                               leading: [
+                                CrossChainHistorySection(transfers: crossChain),
                                 if (_hasActiveFilters)
                                   ActiveFiltersBar(
                                     text: t.tx_history_filter_count(

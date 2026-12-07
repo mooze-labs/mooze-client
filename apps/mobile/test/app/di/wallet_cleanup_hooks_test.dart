@@ -12,6 +12,7 @@ import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/di/wallet_cleanup_hooks.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/database/database.dart';
+import 'package:mooze_mobile/features/cross_chain/di/cross_chain_dev_samples.dart';
 import 'package:mooze_mobile/features/merchant/presentation/services/merchant_tutorial_service.dart';
 import 'package:mooze_mobile/features/setup/presentation/providers/onboarding_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_tour.dart';
@@ -229,6 +230,23 @@ void main() {
         expect(container.read(pendingSwapsProvider), isEmpty);
       },
     );
+
+    test('the cross-chain step forgets the examples and stops the demo of '
+        'the developer screen', () async {
+      container.read(crossChainDevSamplesProvider.notifier).addSends();
+      container.read(crossChainDemoProvider.notifier).state = true;
+      final demoStore = container.read(crossChainDemoStoreProvider);
+      expect(container.read(crossChainDevSamplesProvider), isNotEmpty);
+
+      await buildCrossChainCleanupHook(ref)();
+
+      expect(container.read(crossChainDevSamplesProvider), isEmpty);
+      expect(container.read(crossChainDemoProvider), isFalse);
+      expect(
+        container.read(crossChainDemoStoreProvider),
+        isNot(same(demoStore)),
+      );
+    });
 
     test('the session step reports a session it could not delete', () async {
       when(() => session.deleteSession()).thenReturn(TaskEither.left('locked'));

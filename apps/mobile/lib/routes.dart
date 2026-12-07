@@ -7,6 +7,7 @@ import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/merchant/external/datasources/merchant_mode_local_datasource.dart';
 import 'package:mooze_mobile/features/address_explorer/routes.dart';
+import 'package:mooze_mobile/features/cross_chain/routes.dart';
 import 'package:mooze_mobile/features/favorite_payers/routes.dart';
 import 'package:mooze_mobile/features/merchant/routes.dart';
 import 'package:mooze_mobile/features/pix/routes.dart';
@@ -49,6 +50,7 @@ final router = createAppRouter(
     ...merchantRoutes,
     ...addressExplorerRoutes,
     ...favoritePayersRoutes,
+    ...crossChainRoutes,
   ],
 );
 

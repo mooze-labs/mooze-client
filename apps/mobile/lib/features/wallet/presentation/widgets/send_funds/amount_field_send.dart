@@ -384,7 +384,7 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
               : const SizedBox(key: ValueKey('fresh'), width: double.infinity),
         ),
         const SizedBox(height: 14),
-        _AmountRow(
+        SendAmountRow(
           unit: unitText,
           unitFirst: conversionType == SendConversionType.fiat,
           controller: _textController,
@@ -399,8 +399,8 @@ class _AmountFieldSendState extends ConsumerState<AmountFieldSend> {
           onChanged: _onUserInput,
         ),
         const SizedBox(height: 10),
-        _FocusLine(focused: _isFocused, isError: amountError != null),
-        _InlineError(message: amountError?.localize(context)),
+        SendFocusLine(focused: _isFocused, isError: amountError != null),
+        SendInlineError(message: amountError?.localize(context)),
         const SizedBox(height: 6),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -462,7 +462,7 @@ class _MaxButton extends ConsumerWidget {
         if (amount <= BigInt.zero || state == null) {
           return const SizedBox.shrink();
         }
-        return _MaxAction(
+        return SendMaxAction(
           label: AppLocalizations.of(context).common_max,
           isActive: isActive,
           onTap: () => state._setMaxAmount(selectedAsset, amount.toInt()),
@@ -474,12 +474,16 @@ class _MaxButton extends ConsumerWidget {
   }
 }
 
-class _MaxAction extends StatelessWidget {
+/// "MAX" as a small text action, shared by the send forms. While the
+/// whole balance is chosen, [isActive] turns it brand pink with a check.
+/// A null [onTap] shows it off.
+class SendMaxAction extends StatelessWidget {
   final String label;
   final bool isActive;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
-  const _MaxAction({
+  const SendMaxAction({
+    super.key,
     required this.label,
     required this.isActive,
     required this.onTap,
@@ -519,11 +523,12 @@ class _MaxAction extends StatelessWidget {
   }
 }
 
-/// The digits and the muted unit, on one baseline.
+/// The digits and the muted unit, on one baseline, shared by the send
+/// forms.
 ///
 /// The digits shrink as the text grows, so a long amount stays on one line.
 /// A fiat unit comes before the digits, a crypto unit after them.
-class _AmountRow extends StatelessWidget {
+class SendAmountRow extends StatelessWidget {
   final String unit;
   final bool unitFirst;
   final TextEditingController controller;
@@ -532,7 +537,12 @@ class _AmountRow extends StatelessWidget {
   final List<TextInputFormatter> inputFormatters;
   final ValueChanged<String> onChanged;
 
-  const _AmountRow({
+  /// Key of the text field, for tests.
+  final Key? fieldKey;
+  final bool enabled;
+
+  const SendAmountRow({
+    super.key,
     required this.unit,
     required this.unitFirst,
     required this.controller,
@@ -540,6 +550,8 @@ class _AmountRow extends StatelessWidget {
     required this.isError,
     required this.inputFormatters,
     required this.onChanged,
+    this.fieldKey,
+    this.enabled = true,
   });
 
   @override
@@ -593,7 +605,7 @@ class _AmountRow extends StatelessWidget {
         // A tap on the unit also opens the keyboard.
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: focusNode.requestFocus,
+          onTap: enabled ? focusNode.requestFocus : null,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -604,8 +616,10 @@ class _AmountRow extends StatelessWidget {
                 // right after the digits.
                 child: IntrinsicWidth(
                   child: TextField(
+                    key: fieldKey,
                     controller: controller,
                     focusNode: focusNode,
+                    enabled: enabled,
                     maxLines: 1,
                     scrollPhysics: const NeverScrollableScrollPhysics(),
                     keyboardType: const TextInputType.numberWithOptions(
@@ -647,11 +661,15 @@ class _AmountRow extends StatelessWidget {
 }
 
 /// The line below the digits. It follows the focus and the error state.
-class _FocusLine extends StatelessWidget {
+class SendFocusLine extends StatelessWidget {
   final bool focused;
   final bool isError;
 
-  const _FocusLine({required this.focused, required this.isError});
+  const SendFocusLine({
+    super.key,
+    required this.focused,
+    required this.isError,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -673,9 +691,11 @@ class _FocusLine extends StatelessWidget {
   }
 }
 
-class _InlineError extends StatelessWidget {
+/// An amount error under the focus line, with an alert icon. It grows in
+/// and out as the error comes and goes.
+class SendInlineError extends StatelessWidget {
   final String? message;
-  const _InlineError({required this.message});
+  const SendInlineError({super.key, required this.message});
 
   @override
   Widget build(BuildContext context) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_address_entry.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
@@ -66,6 +67,13 @@ class _AddressFieldState extends ConsumerState<AddressField> {
 
   void _applyAddress(String address) {
     final trimmed = address.trim();
+    // An address of another network, pasted from the keyboard or typed,
+    // goes to the send to another network; the field here stays empty.
+    if (openCrossChainSendFor(context, ref, trimmed)) {
+      ref.read(addressControllerProvider).clear();
+      _applyAddress('');
+      return;
+    }
     if (AmountDetectionService.detectAmount(trimmed).hasAmount) {
       ref.read(maxSendRequestedProvider.notifier).state = false;
     }
@@ -87,6 +95,8 @@ class _AddressFieldState extends ConsumerState<AddressField> {
       return;
     }
     HapticFeedback.selectionClick();
+    // An address of another network goes to the send to another network.
+    if (openCrossChainSendFor(context, ref, text)) return;
     final result = PaymentRequestApplier.apply(ref, text);
     if (!result.isValid && mounted) {
       AppSnackBar.error(context, result.localize(context));

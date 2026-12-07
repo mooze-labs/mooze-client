@@ -61,6 +61,10 @@ class _PendingOperationBannerState
         t.ops_pix_unknown_title,
         t.ops_pix_unknown_body,
       ),
+      _ when _isCrossChain(pending) => (
+        t.ops_cross_chain_unknown_title,
+        t.ops_cross_chain_unknown_body,
+      ),
       _ => (t.ops_unknown_title, t.ops_unknown_body),
     };
     return SizeFadeSwitcher(
@@ -93,4 +97,8 @@ class _PendingOperationBannerState
       op != null &&
       op.blocks.contains(SpendKind.pixWithdrawal) &&
       !op.blocks.contains(SpendKind.send);
+
+  /// The USDT deposit of a cross-chain transfer, as the core journals it.
+  static bool _isCrossChain(OutgoingOperation? op) =>
+      op != null && op.blocks.contains(SpendKind.crossChain);
 }

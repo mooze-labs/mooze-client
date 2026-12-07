@@ -16,6 +16,9 @@ enum SpendKind {
 
   /// The DePix deposit of a Pix withdrawal.
   pixWithdrawal,
+
+  /// The USDT deposit of a cross-chain transfer (SideShift).
+  crossChain,
   swap,
   pegIn,
   pegOut,

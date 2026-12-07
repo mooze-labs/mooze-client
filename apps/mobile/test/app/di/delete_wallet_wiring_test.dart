@@ -37,6 +37,7 @@ void main() {
       'core_data',
       'app_database',
       'pending_swaps',
+      'cross_chain',
       'biometric_unlock',
       'guided_tours',
       'auth_reset',

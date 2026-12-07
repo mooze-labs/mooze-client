@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_address_entry.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/qr_scanner_view.dart';
 import '../../providers/send_funds/payment_request_applier.dart';
@@ -39,6 +40,10 @@ class _QRCodeScannerScreenState extends ConsumerState<QRCodeScannerScreen> {
   }
 
   void _processScannedData(String data) {
+    // An address of another network opens the send to another network in
+    // place of the scanner: back from it, the wallet's send.
+    if (openCrossChainSendFor(context, ref, data, replace: true)) return;
+
     final validationResult = QrValidationService.validateQrData(data);
 
     if (!validationResult.isValid) {

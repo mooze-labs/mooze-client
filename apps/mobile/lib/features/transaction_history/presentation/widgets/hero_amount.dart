@@ -258,7 +258,11 @@ class HeroAssetIcon extends StatelessWidget {
   /// Direction glyph of the badge. Null shows the coin alone.
   final IconData? glyph;
 
-  const HeroAssetIcon({super.key, required this.asset, this.glyph});
+  /// A badge of its own, such as the logo of another network, in place of
+  /// [glyph]. Drawn at [HeroBadge.size].
+  final Widget? badge;
+
+  const HeroAssetIcon({super.key, required this.asset, this.glyph, this.badge});
 
   /// Size of the coin inside the tile.
   static const double size = 52;
@@ -267,12 +271,18 @@ class HeroAssetIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return _HeroStage(
       coin: SvgPicture.asset(asset.iconPath, width: size, height: size),
-      badge: glyph == null
-          ? null
-          : HeroBadge(
-              color: context.colors.actionButtonBackground,
-              child: Icon(glyph, size: 16, color: context.colors.textPrimary),
-            ),
+      badge:
+          badge ??
+          (glyph == null
+              ? null
+              : HeroBadge(
+                  color: context.colors.actionButtonBackground,
+                  child: Icon(
+                    glyph,
+                    size: 16,
+                    color: context.colors.textPrimary,
+                  ),
+                )),
     );
   }
 }
