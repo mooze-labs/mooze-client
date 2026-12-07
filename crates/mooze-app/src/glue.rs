@@ -3,6 +3,8 @@
 //! - [`LiquidPort`]: the Liquid wallet as PIX `AddressProvider` and SideSwap
 //!   `SwapSigner`. Signing reads the mnemonic from the secure store.
 //! - [`WalletPegPort`]: both wallets as the `PegWallet`.
+//! - [`CrossChainWalletPort`]: the Liquid wallet as the payer of
+//!   cross-chain transfers (SideShift).
 //! - [`SideSwapState`]: one SideSwap connection shared by swaps and pegs,
 //!   the peg tracker, and the event driver task.
 //!
@@ -20,12 +22,14 @@ use futures::future::{select, Either};
 use futures::pin_mut;
 use mooze_core::sideswap::AcceptedQuote;
 use mooze_core::adapters::{PegFunding, PegSigned};
-use mooze_core::domain::{ChainId, LiquidUtxo};
+use mooze_core::domain::{ChainId, LiquidUtxo, SendRequest, USDT_ASSET_ID};
 use mooze_core::peg::{PegError, PegFundingQuote, PegTracker, PegWallet, SignedPegFunding};
 use mooze_core::pix::AddressProvider;
 use mooze_core::ports::{Clock, MaybeSend, Spawner, Timer};
 use mooze_core::secret::SecretString;
+use mooze_core::sideshift::{CrossChainWallet, Funding, PreparedFunding};
 use mooze_core::sideswap::{Notification, ReconnectPolicy, SwapService, SwapSigner};
+use mooze_core::store::operations::{OperationJournal, OperationKind, OutgoingOperation, SendPurpose};
 use mooze_core::{Error, Result};
 use tokio::sync::{Mutex, MutexGuard, Notify};
 
@@ -334,6 +338,118 @@ impl<P: Platform> PegWallet for WalletPegPort<P> {
                         let _ = wallet.abandon_journaled(s, &reason).await;
                     }
                 }
+            }
+        }
+    }
+}
+
+// ───────────────────────────── cross-chain wallet port
+
+/// The Liquid wallet as the payer of cross-chain transfers. Pays USDT;
+/// signing reads the mnemonic from the secure store.
+pub struct CrossChainWalletPort<P: Platform> {
+    inner: Weak<Inner<P>>,
+}
+
+impl<P: Platform> CrossChainWalletPort<P> {
+    pub(crate) fn new(inner: &Arc<Inner<P>>) -> Self {
+        Self { inner: Arc::downgrade(inner) }
+    }
+
+    fn inner(&self) -> Result<Arc<Inner<P>>> {
+        self.inner.upgrade().ok_or_else(gone)
+    }
+}
+
+/// A send of `units` USDT to `destination`.
+fn usdt_send(destination: &str, units: u64) -> SendRequest {
+    let mut request = SendRequest::new(ChainId::Liquid, destination, units);
+    request.asset_id = Some(USDT_ASSET_ID.to_owned());
+    request
+}
+
+/// The newest journal record of a cross-chain deposit to `destination`
+/// that started at or after `since_ms`. A shift has its own deposit
+/// address, so this is the send of that shift.
+pub(crate) async fn cross_chain_op<P: Platform>(
+    inner: &Inner<P>,
+    destination: &str,
+    since_ms: u64,
+) -> Option<OutgoingOperation> {
+    let journal = OperationJournal::new(inner.platform.kv(), inner.platform.clock());
+    let ops = journal.list().await.ok()?;
+    ops.into_iter().rev().find(|op| {
+        op.kind == OperationKind::LiquidSend
+            && op.purpose == Some(SendPurpose::CrossChain)
+            && op.summary.destination == destination
+            && op.created_at_ms >= since_ms
+    })
+}
+
+impl<P: Platform> CrossChainWallet for CrossChainWalletPort<P> {
+    fn own_address(&self) -> impl Future<Output = Result<String>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            let mut guard = inner.liquid.lock().await;
+            let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            wallet.receive_address().await
+        }
+    }
+
+    fn estimate_usdt_fee(&self, destination: &str, units: u64) -> impl Future<Output = Result<u64>> + MaybeSend {
+        let request = usdt_send(destination, units);
+        async move {
+            let inner = self.inner()?;
+            let mut guard = inner.liquid.lock().await;
+            let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            Ok(wallet.estimate_fee(&request).await?.absolute_fee_sat)
+        }
+    }
+
+    fn prepare_usdt_send(
+        &self,
+        destination: &str,
+        units: u64,
+    ) -> impl Future<Output = Result<PreparedFunding>> + MaybeSend {
+        let request = usdt_send(destination, units);
+        async move {
+            let inner = self.inner()?;
+            let mut guard = inner.liquid.lock().await;
+            let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            let draft = wallet.prepare_draft(&request).await?;
+            Ok(PreparedFunding { draft_id: draft.draft_id, amount_units: draft.amount_sat, fee_sat: draft.fee_sat })
+        }
+    }
+
+    fn fund(&self, draft_id: &str, destination: &str) -> impl Future<Output = Result<Funding>> + MaybeSend {
+        let draft_id = draft_id.to_owned();
+        let destination = destination.to_owned();
+        async move {
+            let inner = self.inner()?;
+            let mnemonic = mnemonic(&inner).await?;
+            let started = inner.platform.clock().now_ms();
+            let sent = {
+                let mut guard = inner.liquid.lock().await;
+                let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+                wallet.send_draft(&draft_id, &mnemonic, SendPurpose::CrossChain).await
+            };
+            // The journal knows the txid even when the broadcast got no answer.
+            let op = cross_chain_op(&inner, &destination, started).await;
+            match sent {
+                Ok(result) => {
+                    Ok(Funding { txid: Some(result.tx_id), op_id: op.map(|o| o.local_id), outcome_unknown: false })
+                }
+                Err(Error::SubmissionUnknown { .. }) => Ok(Funding {
+                    txid: op.as_ref().and_then(|o| o.txid.clone()),
+                    op_id: op.map(|o| o.local_id),
+                    outcome_unknown: true,
+                }),
+                // Signed, and the journal cannot tell whether it went out:
+                // never read as "not sent".
+                Err(e) => match op.filter(|o| o.state.outcome_unknown()) {
+                    Some(o) => Ok(Funding { txid: o.txid, op_id: Some(o.local_id), outcome_unknown: true }),
+                    None => Err(e),
+                },
             }
         }
     }

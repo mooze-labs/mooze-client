@@ -63,7 +63,9 @@ impl OperationKind {
 }
 
 /// What a Liquid send pays for. A Pix withdrawal is a send of DePix to the
-/// deposit address of the withdrawal: only its caller knows it is one.
+/// deposit address of the withdrawal, and a cross-chain transfer a send of
+/// USDT to the deposit address of a SideShift shift: only the caller knows
+/// it is one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SendPurpose {
@@ -71,6 +73,8 @@ pub enum SendPurpose {
     Payment,
     /// The DePix deposit that funds a Pix withdrawal.
     PixWithdrawal,
+    /// The USDT deposit that funds a cross-chain transfer (SideShift).
+    CrossChain,
 }
 
 /// A kind of new spend, as an operation with an unknown outcome blocks it.
@@ -80,6 +84,8 @@ pub enum SpendKind {
     Send,
     /// The deposit of a Pix withdrawal.
     PixWithdrawal,
+    /// The deposit of a cross-chain transfer.
+    CrossChain,
     /// A SideSwap asset swap.
     Swap,
     /// The Bitcoin deposit of a peg-in.
@@ -220,6 +226,7 @@ impl OutgoingOperation {
             (OperationKind::BtcSend | OperationKind::BtcFeeBump, _) => &[SpendKind::Send],
             (OperationKind::LiquidSend, Some(SendPurpose::Payment)) => &[SpendKind::Send],
             (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal)) => &[SpendKind::PixWithdrawal],
+            (OperationKind::LiquidSend, Some(SendPurpose::CrossChain)) => &[SpendKind::CrossChain],
             // Journaled before the journal told them apart: it is either.
             (OperationKind::LiquidSend, None) => &[SpendKind::Send, SpendKind::PixWithdrawal],
             (OperationKind::AssetSwap, _) => &[SpendKind::Swap],
@@ -595,6 +602,7 @@ mod tests {
             (OperationKind::PegIn, None, K::PegIn),
             (OperationKind::LiquidSend, Some(SendPurpose::Payment), K::Send),
             (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal), K::PixWithdrawal),
+            (OperationKind::LiquidSend, Some(SendPurpose::CrossChain), K::CrossChain),
             (OperationKind::AssetSwap, None, K::Swap),
             (OperationKind::PegOut, None, K::PegOut),
         ];
@@ -604,7 +612,7 @@ mod tests {
                 let op = unknown(&j, kind, purpose).await;
                 assert_eq!(op.blocks(), [blocked], "{kind:?} {purpose:?}");
                 for wallet in [ChainId::Bitcoin, ChainId::Liquid] {
-                    for spend in [K::Send, K::PixWithdrawal, K::Swap, K::PegIn, K::PegOut] {
+                    for spend in [K::Send, K::PixWithdrawal, K::CrossChain, K::Swap, K::PegIn, K::PegOut] {
                         let found = j.blocking(wallet, spend).await.unwrap().map(|o| o.local_id);
                         let expected = (wallet == kind.wallet() && spend == blocked).then(|| op.local_id.clone());
                         assert_eq!(found, expected, "{kind:?} {purpose:?} -> {wallet:?} {spend:?}");
@@ -649,6 +657,9 @@ mod tests {
             let pix = j.begin_liquid_send(SendPurpose::PixWithdrawal, summary()).await.unwrap();
             assert_eq!((pix.kind, json(&pix)["purpose"].as_str()), (OperationKind::LiquidSend, Some("pix_withdrawal")));
             assert_eq!(j.get(&pix.local_id).await.unwrap().unwrap().purpose, Some(SendPurpose::PixWithdrawal));
+            let cross = j.begin_liquid_send(SendPurpose::CrossChain, summary()).await.unwrap();
+            assert_eq!(json(&cross)["purpose"], "cross_chain");
+            assert_eq!(j.get(&cross.local_id).await.unwrap().unwrap().purpose, Some(SendPurpose::CrossChain));
         });
     }
 

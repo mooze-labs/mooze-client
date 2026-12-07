@@ -7,6 +7,7 @@
 mod forget;
 mod ops;
 mod pix;
+mod sideshift;
 mod swap;
 pub(crate) mod wallets;
 
@@ -54,6 +55,8 @@ pub(crate) struct Inner<P: Platform> {
     pub(crate) pix_polls: std::sync::Mutex<PixPolls>,
     /// SideSwap client, peg tracker and event driver.
     pub(crate) sideswap: Arc<SideSwapState<P>>,
+    /// Tracker of the cross-chain transfers (SideShift).
+    pub(crate) sideshift: sideshift::SideshiftState,
     /// Event sinks of the hosts.
     pub(crate) subscribers: Subscribers,
     /// Loops and lock state, see `runtime`.
@@ -214,6 +217,7 @@ impl<P: Platform> App<P> {
                 metrics: RwLock::new(None),
                 pix_polls: std::sync::Mutex::new(PixPolls::default()),
                 sideswap: Arc::new(SideSwapState::default()),
+                sideshift: sideshift::SideshiftState::default(),
                 subscribers: Subscribers::default(),
                 runtime: RuntimeState::default(),
             }),

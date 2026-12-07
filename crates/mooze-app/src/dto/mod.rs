@@ -10,6 +10,7 @@ pub use desktop_wallet::*;
 pub mod ops;
 pub mod pix;
 pub mod runtime;
+pub mod sideshift;
 pub mod swap;
 pub mod wallet;
 
@@ -17,5 +18,6 @@ pub use config::*;
 pub use ops::*;
 pub use pix::*;
 pub use runtime::*;
+pub use sideshift::*;
 pub use swap::*;
 pub use wallet::*;

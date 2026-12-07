@@ -1,10 +1,12 @@
 //! Pure rules every host calls synchronously: PIX fees and limits,
-//! taxpayer ids, peg amount checks, defaults.
+//! taxpayer ids, peg amount checks, cross-chain addresses and amounts,
+//! defaults.
 
 use mooze_core::peg::entities::PegServerLimits;
 use mooze_core::peg::{evaluate_peg_amount, PegAmountIssue};
 use mooze_core::pix::rules::{self, DepositLimits, DepositValidationError, DEPOSIT_POLL_INTERVAL_MS};
 use mooze_core::pix::tax_id::{self, CpfValidationError};
+use mooze_core::sideshift::{self, USDT_LIQUID_DECIMALS};
 use mooze_core::sideswap::protocol::SIDESWAP_API_URL;
 
 use crate::dto::*;
@@ -133,9 +135,68 @@ pub fn bitcoin_min_send_sat(address: String) -> Option<u64> {
     mooze_core::wallet::bitcoin::min_send_sat(&address)
 }
 
+/// Checks the format of an address on an external network. `None` when the
+/// format is valid. The address is taken as is: send the same text that was
+/// checked.
+pub fn sideshift_check_address(network: StableNetworkDto, address: String) -> Option<AddressIssueDto> {
+    sideshift::check_external_address(network.into(), &address).err().map(Into::into)
+}
+
+/// External networks on which `address` has a valid format, in display
+/// order. An EVM address fits every EVM network: the user picks one.
+pub fn sideshift_candidate_networks(address: String) -> Vec<StableNetworkDto> {
+    sideshift::candidate_networks(&address).into_iter().map(Into::into).collect()
+}
+
+/// USDT-Liquid base units of a decimal text (8 decimals). `None` when the
+/// text is not a plain decimal or has more than 8 decimals: never rounded.
+pub fn sideshift_parse_units(text: String) -> Option<u64> {
+    sideshift::parse_units(&text, USDT_LIQUID_DECIMALS).ok()
+}
+
+/// Decimal text of USDT-Liquid base units, without trailing zeros.
+pub fn sideshift_format_units(units: u64) -> String {
+    sideshift::format_units(units, USDT_LIQUID_DECIMALS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cross_chain_helpers_wrap_the_core_rules() {
+        let tron = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+        assert_eq!(sideshift_check_address(StableNetworkDto::Tron, tron.into()), None);
+        assert_eq!(sideshift_check_address(StableNetworkDto::Solana, tron.into()), Some(AddressIssueDto::OtherNetwork));
+        assert_eq!(sideshift_check_address(StableNetworkDto::Tron, String::new()), Some(AddressIssueDto::Empty));
+        assert_eq!(
+            sideshift_check_address(StableNetworkDto::Tron, format!("{tron} ")),
+            Some(AddressIssueDto::Whitespace)
+        );
+        assert_eq!(sideshift_check_address(StableNetworkDto::Tron, "T123".into()), Some(AddressIssueDto::Malformed));
+        assert_eq!(sideshift_check_address(StableNetworkDto::Liquid, tron.into()), Some(AddressIssueDto::Liquid));
+        assert_eq!(sideshift_candidate_networks(tron.into()), [StableNetworkDto::Tron]);
+        assert!(sideshift_candidate_networks("nope".into()).is_empty());
+        let evm = sideshift_candidate_networks("0x52908400098527886E0F7030069857D2E4169EE7".into());
+        assert!(evm.len() > 1 && evm.contains(&StableNetworkDto::Ethereum), "{evm:?}");
+        assert_eq!(evm.last(), Some(&StableNetworkDto::Base));
+        let stellar = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+        assert_eq!(sideshift_candidate_networks(stellar.into()), [StableNetworkDto::Stellar]);
+        assert_eq!(sideshift_check_address(StableNetworkDto::Stellar, stellar.into()), None);
+        assert_eq!(
+            sideshift_check_address(StableNetworkDto::Stellar, stellar[..55].into()),
+            Some(AddressIssueDto::Malformed)
+        );
+
+        assert_eq!(sideshift_parse_units("100.5".into()), Some(10_050_000_000));
+        assert_eq!(sideshift_parse_units("0.00000001".into()), Some(1));
+        assert_eq!(sideshift_parse_units("0.000000001".into()), None, "never rounded");
+        assert_eq!(sideshift_parse_units("1,5".into()), None);
+        assert_eq!(sideshift_parse_units("-1".into()), None);
+        assert_eq!(sideshift_format_units(10_050_000_000), "100.5");
+        assert_eq!(sideshift_format_units(1), "0.00000001");
+        assert_eq!(sideshift_format_units(0), "0");
+    }
 
     #[test]
     fn the_bitcoin_minimum_is_the_dust_limit_of_the_address() {

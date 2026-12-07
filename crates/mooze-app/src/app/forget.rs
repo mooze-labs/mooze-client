@@ -8,8 +8,9 @@ use super::App;
 use crate::{AppError, ErrorCode, Platform, Result};
 
 impl<P: Platform> App<P> {
-    /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
-    /// and the peg tracking, drops the session manager, and deletes the
+    /// Forgets the deleted wallet: drops both wallets, stops the PIX polls,
+    /// the peg tracking and the cross-chain tracking, drops the session
+    /// manager, and deletes the
     /// wallet's data from the key-value store, its whole journal of
     /// outgoing operations included (see `mooze_core::store::wallet_data`),
     /// and the favorite payers from the secure store. Returns the count of
@@ -24,7 +25,7 @@ impl<P: Platform> App<P> {
             return Err(AppError::invalid_state("the wallet mnemonic is still stored"));
         }
         // An open wallet would write its state back after the wipe, and a
-        // tracked peg or a PIX poll would write its record back.
+        // tracked peg, transfer or PIX poll would write its record back.
         self.bitcoin_disconnect().await?;
         self.liquid_disconnect().await?;
         self.pix_cancel_polls().await?;
@@ -35,6 +36,7 @@ impl<P: Platform> App<P> {
                 pegs.untrack(&order_id);
             }
         }
+        self.inner.sideshift.tracker.lock().await.clear();
         self.inner.reset_auth().await;
 
         let wipe = wipe_wallet_data(&self.inner.platform.kv()).await;

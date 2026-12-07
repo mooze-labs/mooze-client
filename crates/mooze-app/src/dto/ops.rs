@@ -40,6 +40,8 @@ pub enum SpendKindDto {
     Send,
     /// The DePix deposit of a Pix withdrawal.
     PixWithdrawal,
+    /// The USDT deposit of a cross-chain transfer (SideShift).
+    CrossChain,
     Swap,
     PegIn,
     PegOut,
@@ -50,6 +52,7 @@ impl From<o::SpendKind> for SpendKindDto {
         match k {
             o::SpendKind::Send => Self::Send,
             o::SpendKind::PixWithdrawal => Self::PixWithdrawal,
+            o::SpendKind::CrossChain => Self::CrossChain,
             o::SpendKind::Swap => Self::Swap,
             o::SpendKind::PegIn => Self::PegIn,
             o::SpendKind::PegOut => Self::PegOut,
@@ -62,6 +65,7 @@ impl From<SpendKindDto> for o::SpendKind {
         match k {
             SpendKindDto::Send => Self::Send,
             SpendKindDto::PixWithdrawal => Self::PixWithdrawal,
+            SpendKindDto::CrossChain => Self::CrossChain,
             SpendKindDto::Swap => Self::Swap,
             SpendKindDto::PegIn => Self::PegIn,
             SpendKindDto::PegOut => Self::PegOut,
