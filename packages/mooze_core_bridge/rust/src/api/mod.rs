@@ -5,5 +5,6 @@ pub mod forget;
 pub mod ops;
 pub mod pin;
 pub mod pix;
+pub mod sideshift;
 pub mod swap;
 pub mod types;

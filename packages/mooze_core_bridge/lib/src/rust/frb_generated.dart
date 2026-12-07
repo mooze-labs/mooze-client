@@ -6,6 +6,7 @@
 import 'api/core.dart';
 import 'api/pin.dart';
 import 'api/pix.dart';
+import 'api/sideshift.dart';
 import 'api/swap.dart';
 import 'api/types.dart';
 import 'dart:async';
@@ -17,6 +18,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'third_party/mooze_app/dto/config.dart';
 import 'third_party/mooze_app/dto/ops.dart';
 import 'third_party/mooze_app/dto/pix.dart';
+import 'third_party/mooze_app/dto/sideshift.dart';
 import 'third_party/mooze_app/dto/swap.dart';
 import 'third_party/mooze_app/dto/wallet.dart';
 
@@ -75,7 +77,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 486197688;
+  int get rustContentHash => 847754844;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -530,6 +532,78 @@ abstract class MoozeCoreLibApi extends BaseApi {
     required FutureOr<List<String>> Function(String) listKeys,
   });
 
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftCancel({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+  });
+
+  Future<CrossChainTransferDto?> crateApiCoreMoozeCoreSideshiftGet({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+  });
+
+  Future<List<CrossChainTransferDto>> crateApiCoreMoozeCoreSideshiftList({
+    required MoozeCore that,
+    required String walletId,
+  });
+
+  Future<List<CrossChainNetworkDto>> crateApiCoreMoozeCoreSideshiftNetworks({
+    required MoozeCore that,
+  });
+
+  Future<CrossChainPairDto> crateApiCoreMoozeCoreSideshiftPair({
+    required MoozeCore that,
+    required TransferDirectionDto direction,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? amount,
+  });
+
+  Future<bool> crateApiCoreMoozeCoreSideshiftPermissions({
+    required MoozeCore that,
+  });
+
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftReceiveCreate({
+    required MoozeCore that,
+    required String walletId,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? refundAddress,
+  });
+
+  Future<CrossChainRefreshDto> crateApiCoreMoozeCoreSideshiftRefreshDue({
+    required MoozeCore that,
+    required String walletId,
+  });
+
+  Future<List<CrossChainTransferDto>> crateApiCoreMoozeCoreSideshiftRestore({
+    required MoozeCore that,
+    required String walletId,
+  });
+
+  Future<CrossChainSendResultDto> crateApiCoreMoozeCoreSideshiftSendExecute({
+    required MoozeCore that,
+    required String walletId,
+    required CrossChainSendRequestDto request,
+  });
+
+  Future<CrossChainQuoteDto> crateApiCoreMoozeCoreSideshiftSendQuote({
+    required MoozeCore that,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    required BigInt amountUnits,
+  });
+
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftSetRefundAddress({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+    required String address,
+    String? memo,
+  });
+
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
     required MoozeCore that,
   });
@@ -616,6 +690,19 @@ abstract class MoozeCoreLibApi extends BaseApi {
     required BigInt amountCents,
     DepositLimitsDto? limits,
   });
+
+  List<StableNetworkDto> crateApiSideshiftSideshiftCandidateNetworks({
+    required String address,
+  });
+
+  AddressIssueDto? crateApiSideshiftSideshiftCheckAddress({
+    required StableNetworkDto network,
+    required String address,
+  });
+
+  String crateApiSideshiftSideshiftFormatUnits({required BigInt units});
+
+  BigInt? crateApiSideshiftSideshiftParseUnits({required String text});
 
   String crateApiSwapSideswapDefaultUrl();
 
@@ -4175,6 +4262,490 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftCancel({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_String(transferId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 93,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftCancelConstMeta,
+        argValues: [that, walletId, transferId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftCancelConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_cancel",
+        argNames: ["that", "walletId", "transferId"],
+      );
+
+  @override
+  Future<CrossChainTransferDto?> crateApiCoreMoozeCoreSideshiftGet({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_String(transferId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 94,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftGetConstMeta,
+        argValues: [that, walletId, transferId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftGetConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_get",
+        argNames: ["that", "walletId", "transferId"],
+      );
+
+  @override
+  Future<List<CrossChainTransferDto>> crateApiCoreMoozeCoreSideshiftList({
+    required MoozeCore that,
+    required String walletId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 95,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftListConstMeta,
+        argValues: [that, walletId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftListConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_list",
+        argNames: ["that", "walletId"],
+      );
+
+  @override
+  Future<List<CrossChainNetworkDto>> crateApiCoreMoozeCoreSideshiftNetworks({
+    required MoozeCore that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 96,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_cross_chain_network_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftNetworksConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftNetworksConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_networks",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<CrossChainPairDto> crateApiCoreMoozeCoreSideshiftPair({
+    required MoozeCore that,
+    required TransferDirectionDto direction,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? amount,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_transfer_direction_dto(direction, serializer);
+          sse_encode_stable_coin_dto(coin, serializer);
+          sse_encode_stable_network_dto(network, serializer);
+          sse_encode_opt_String(amount, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 97,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_pair_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftPairConstMeta,
+        argValues: [that, direction, coin, network, amount],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftPairConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_pair",
+        argNames: ["that", "direction", "coin", "network", "amount"],
+      );
+
+  @override
+  Future<bool> crateApiCoreMoozeCoreSideshiftPermissions({
+    required MoozeCore that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 98,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftPermissionsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftPermissionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_permissions",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftReceiveCreate({
+    required MoozeCore that,
+    required String walletId,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? refundAddress,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_stable_coin_dto(coin, serializer);
+          sse_encode_stable_network_dto(network, serializer);
+          sse_encode_opt_String(refundAddress, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 99,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftReceiveCreateConstMeta,
+        argValues: [that, walletId, coin, network, refundAddress],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftReceiveCreateConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_receive_create",
+        argNames: ["that", "walletId", "coin", "network", "refundAddress"],
+      );
+
+  @override
+  Future<CrossChainRefreshDto> crateApiCoreMoozeCoreSideshiftRefreshDue({
+    required MoozeCore that,
+    required String walletId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_refresh_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftRefreshDueConstMeta,
+        argValues: [that, walletId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftRefreshDueConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_refresh_due",
+        argNames: ["that", "walletId"],
+      );
+
+  @override
+  Future<List<CrossChainTransferDto>> crateApiCoreMoozeCoreSideshiftRestore({
+    required MoozeCore that,
+    required String walletId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftRestoreConstMeta,
+        argValues: [that, walletId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftRestoreConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_restore",
+        argNames: ["that", "walletId"],
+      );
+
+  @override
+  Future<CrossChainSendResultDto> crateApiCoreMoozeCoreSideshiftSendExecute({
+    required MoozeCore that,
+    required String walletId,
+    required CrossChainSendRequestDto request,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_box_autoadd_cross_chain_send_request_dto(
+            request,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_send_result_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSendExecuteConstMeta,
+        argValues: [that, walletId, request],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSendExecuteConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_send_execute",
+        argNames: ["that", "walletId", "request"],
+      );
+
+  @override
+  Future<CrossChainQuoteDto> crateApiCoreMoozeCoreSideshiftSendQuote({
+    required MoozeCore that,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    required BigInt amountUnits,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_stable_coin_dto(coin, serializer);
+          sse_encode_stable_network_dto(network, serializer);
+          sse_encode_u_64(amountUnits, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_quote_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSendQuoteConstMeta,
+        argValues: [that, coin, network, amountUnits],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSendQuoteConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_send_quote",
+        argNames: ["that", "coin", "network", "amountUnits"],
+      );
+
+  @override
+  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftSetRefundAddress({
+    required MoozeCore that,
+    required String walletId,
+    required String transferId,
+    required String address,
+    String? memo,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_String(transferId, serializer);
+          sse_encode_String(address, serializer);
+          sse_encode_opt_String(memo, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSetRefundAddressConstMeta,
+        argValues: [that, walletId, transferId, address, memo],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSetRefundAddressConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_set_refund_address",
+        argNames: ["that", "walletId", "transferId", "address", "memo"],
+      );
+
+  @override
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
     required MoozeCore that,
   }) {
@@ -4189,7 +4760,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 93,
+            funcId: 105,
             port: port_,
           );
         },
@@ -4225,7 +4796,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 106,
             port: port_,
           );
         },
@@ -4265,7 +4836,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 95,
+            funcId: 107,
             port: port_,
           );
         },
@@ -4301,7 +4872,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 96,
+            funcId: 108,
             port: port_,
           );
         },
@@ -4340,7 +4911,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 97,
+              funcId: 109,
               port: port_,
             );
           },
@@ -4378,7 +4949,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 98,
+            funcId: 110,
             port: port_,
           );
         },
@@ -4416,7 +4987,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 99,
+            funcId: 111,
             port: port_,
           );
         },
@@ -4452,7 +5023,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 112,
             port: port_,
           );
         },
@@ -4488,7 +5059,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 113,
             port: port_,
           );
         },
@@ -4530,7 +5101,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 114,
             port: port_,
           );
         },
@@ -4566,7 +5137,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 115,
             port: port_,
           );
         },
@@ -4600,7 +5171,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 116,
             port: port_,
           );
         },
@@ -4631,7 +5202,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 117,
           )!;
         },
         codec: SseCodec(
@@ -4673,7 +5244,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 118,
           )!;
         },
         codec: SseCodec(
@@ -4717,7 +5288,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 119,
             port: port_,
           );
         },
@@ -4745,7 +5316,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 120,
           )!;
         },
         codec: SseCodec(
@@ -4779,7 +5350,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 121,
             port: port_,
           );
         },
@@ -4813,7 +5384,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -4842,7 +5413,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 123,
           )!;
         },
         codec: SseCodec(
@@ -4868,7 +5439,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 124,
           )!;
         },
         codec: SseCodec(
@@ -4899,7 +5470,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 125,
           )!;
         },
         codec: SseCodec(
@@ -4920,6 +5491,132 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
+  List<StableNetworkDto> crateApiSideshiftSideshiftCandidateNetworks({
+    required String address,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(address, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 126,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_stable_network_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSideshiftSideshiftCandidateNetworksConstMeta,
+        argValues: [address],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSideshiftSideshiftCandidateNetworksConstMeta =>
+      const TaskConstMeta(
+        debugName: "sideshift_candidate_networks",
+        argNames: ["address"],
+      );
+
+  @override
+  AddressIssueDto? crateApiSideshiftSideshiftCheckAddress({
+    required StableNetworkDto network,
+    required String address,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_stable_network_dto(network, serializer);
+          sse_encode_String(address, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 127,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_address_issue_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSideshiftSideshiftCheckAddressConstMeta,
+        argValues: [network, address],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSideshiftSideshiftCheckAddressConstMeta =>
+      const TaskConstMeta(
+        debugName: "sideshift_check_address",
+        argNames: ["network", "address"],
+      );
+
+  @override
+  String crateApiSideshiftSideshiftFormatUnits({required BigInt units}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(units, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 128,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSideshiftSideshiftFormatUnitsConstMeta,
+        argValues: [units],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSideshiftSideshiftFormatUnitsConstMeta =>
+      const TaskConstMeta(
+        debugName: "sideshift_format_units",
+        argNames: ["units"],
+      );
+
+  @override
+  BigInt? crateApiSideshiftSideshiftParseUnits({required String text}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 129,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_u_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSideshiftSideshiftParseUnitsConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSideshiftSideshiftParseUnitsConstMeta =>
+      const TaskConstMeta(
+        debugName: "sideshift_parse_units",
+        argNames: ["text"],
+      );
+
+  @override
   String crateApiSwapSideswapDefaultUrl() {
     return handler.executeSync(
       SyncTask(
@@ -4928,7 +5625,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 130,
           )!;
         },
         codec: SseCodec(
@@ -4955,7 +5652,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 131,
           )!;
         },
         codec: SseCodec(
@@ -4982,7 +5679,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 132,
           )!;
         },
         codec: SseCodec(
@@ -5009,7 +5706,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 133,
           )!;
         },
         codec: SseCodec(
@@ -5036,7 +5733,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 134,
           )!;
         },
         codec: SseCodec(
@@ -5063,7 +5760,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 135,
           )!;
         },
         codec: SseCodec(
@@ -5317,6 +6014,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto dco_decode_address_issue_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AddressIssueDto.values[raw as int];
+  }
+
+  @protected
   AddressOwnershipDto dco_decode_address_ownership_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5413,6 +6116,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto dco_decode_box_autoadd_address_issue_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_address_issue_dto(raw);
+  }
+
+  @protected
   AddressOwnershipDto dco_decode_box_autoadd_address_ownership_dto(
     dynamic raw,
   ) {
@@ -5438,6 +6147,22 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_cpf_validation_error_dto(raw);
+  }
+
+  @protected
+  CrossChainSendRequestDto dco_decode_box_autoadd_cross_chain_send_request_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cross_chain_send_request_dto(raw);
+  }
+
+  @protected
+  CrossChainTransferDto dco_decode_box_autoadd_cross_chain_transfer_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cross_chain_transfer_dto(raw);
   }
 
   @protected
@@ -5610,6 +6335,136 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   CpfValidationErrorDto dco_decode_cpf_validation_error_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return CpfValidationErrorDto.values[raw as int];
+  }
+
+  @protected
+  CrossChainNetworkDto dco_decode_cross_chain_network_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return CrossChainNetworkDto(
+      coin: dco_decode_stable_coin_dto(arr[0]),
+      network: dco_decode_stable_network_dto(arr[1]),
+      displayName: dco_decode_String(arr[2]),
+      tokenStandard: dco_decode_opt_String(arr[3]),
+      needsMemo: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
+  CrossChainPairDto dco_decode_cross_chain_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CrossChainPairDto(
+      min: dco_decode_String(arr[0]),
+      max: dco_decode_String(arr[1]),
+      rate: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  CrossChainQuoteDto dco_decode_cross_chain_quote_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return CrossChainQuoteDto(
+      quoteId: dco_decode_String(arr[0]),
+      coin: dco_decode_stable_coin_dto(arr[1]),
+      network: dco_decode_stable_network_dto(arr[2]),
+      depositUnits: dco_decode_u_64(arr[3]),
+      settleAmount: dco_decode_String(arr[4]),
+      rate: dco_decode_String(arr[5]),
+      expiresAtMs: dco_decode_u_64(arr[6]),
+      feeEstimateSat: dco_decode_u_64(arr[7]),
+      missingFeeSat: dco_decode_opt_box_autoadd_u_64(arr[8]),
+    );
+  }
+
+  @protected
+  CrossChainRefreshDto dco_decode_cross_chain_refresh_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CrossChainRefreshDto(
+      transfers: dco_decode_list_cross_chain_transfer_dto(arr[0]),
+      changed: dco_decode_list_String(arr[1]),
+      finished: dco_decode_list_cross_chain_transfer_dto(arr[2]),
+      nextWakeupMs: dco_decode_opt_box_autoadd_u_64(arr[3]),
+    );
+  }
+
+  @protected
+  CrossChainSendRequestDto dco_decode_cross_chain_send_request_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return CrossChainSendRequestDto(
+      quoteId: dco_decode_String(arr[0]),
+      coin: dco_decode_stable_coin_dto(arr[1]),
+      network: dco_decode_stable_network_dto(arr[2]),
+      destination: dco_decode_String(arr[3]),
+      destinationMemo: dco_decode_opt_String(arr[4]),
+      depositUnits: dco_decode_u_64(arr[5]),
+      maxFeeSat: dco_decode_u_64(arr[6]),
+    );
+  }
+
+  @protected
+  CrossChainSendResultDto dco_decode_cross_chain_send_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CrossChainSendResultDto(
+      transfer: dco_decode_cross_chain_transfer_dto(arr[0]),
+      txid: dco_decode_opt_String(arr[1]),
+      outcomeUnknown: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  CrossChainTransferDto dco_decode_cross_chain_transfer_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    return CrossChainTransferDto(
+      id: dco_decode_String(arr[0]),
+      direction: dco_decode_transfer_direction_dto(arr[1]),
+      coin: dco_decode_stable_coin_dto(arr[2]),
+      network: dco_decode_stable_network_dto(arr[3]),
+      phase: dco_decode_transfer_phase_dto(arr[4]),
+      status: dco_decode_String(arr[5]),
+      fixedRate: dco_decode_bool(arr[6]),
+      createdAtMs: dco_decode_u_64(arr[7]),
+      updatedAtMs: dco_decode_u_64(arr[8]),
+      expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[9]),
+      depositAddress: dco_decode_opt_String(arr[10]),
+      depositMemo: dco_decode_opt_String(arr[11]),
+      depositMin: dco_decode_opt_String(arr[12]),
+      depositMax: dco_decode_opt_String(arr[13]),
+      depositAmount: dco_decode_opt_String(arr[14]),
+      settleAmount: dco_decode_opt_String(arr[15]),
+      rate: dco_decode_opt_String(arr[16]),
+      networkFee: dco_decode_opt_String(arr[17]),
+      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[18]),
+      counterpartyAddress: dco_decode_String(arr[19]),
+      refundAddress: dco_decode_opt_String(arr[20]),
+      fundingTxid: dco_decode_opt_String(arr[21]),
+      depositHash: dco_decode_opt_String(arr[22]),
+      settleHash: dco_decode_opt_String(arr[23]),
+      issue: dco_decode_opt_String(arr[24]),
+      needsRefundAddress: dco_decode_bool(arr[25]),
+      isTerminal: dco_decode_bool(arr[26]),
+    );
   }
 
   @protected
@@ -5849,6 +6704,26 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  List<CrossChainNetworkDto> dco_decode_list_cross_chain_network_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_cross_chain_network_dto)
+        .toList();
+  }
+
+  @protected
+  List<CrossChainTransferDto> dco_decode_list_cross_chain_transfer_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_cross_chain_transfer_dto)
+        .toList();
+  }
+
+  @protected
   List<DerivedAddressDto> dco_decode_list_derived_address_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_derived_address_dto).toList();
@@ -5928,6 +6803,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   List<SpendKindDto> dco_decode_list_spend_kind_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_spend_kind_dto).toList();
+  }
+
+  @protected
+  List<StableNetworkDto> dco_decode_list_stable_network_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_stable_network_dto).toList();
   }
 
   @protected
@@ -6013,6 +6894,12 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto? dco_decode_opt_box_autoadd_address_issue_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_address_issue_dto(raw);
+  }
+
+  @protected
   AddressOwnershipDto? dco_decode_opt_box_autoadd_address_ownership_dto(
     dynamic raw,
   ) {
@@ -6036,6 +6923,16 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     return raw == null
         ? null
         : dco_decode_box_autoadd_cpf_validation_error_dto(raw);
+  }
+
+  @protected
+  CrossChainTransferDto? dco_decode_opt_box_autoadd_cross_chain_transfer_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_cross_chain_transfer_dto(raw);
   }
 
   @protected
@@ -6541,6 +7438,18 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto dco_decode_stable_coin_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return StableCoinDto.values[raw as int];
+  }
+
+  @protected
+  StableNetworkDto dco_decode_stable_network_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return StableNetworkDto.values[raw as int];
+  }
+
+  @protected
   StartQuoteDto dco_decode_start_quote_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -6653,6 +7562,18 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   TransactionEventKindDto dco_decode_transaction_event_kind_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TransactionEventKindDto.values[raw as int];
+  }
+
+  @protected
+  TransferDirectionDto dco_decode_transfer_direction_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransferDirectionDto.values[raw as int];
+  }
+
+  @protected
+  TransferPhaseDto dco_decode_transfer_phase_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransferPhaseDto.values[raw as int];
   }
 
   @protected
@@ -6777,6 +7698,13 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto sse_decode_address_issue_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return AddressIssueDto.values[inner];
+  }
+
+  @protected
   AddressOwnershipDto sse_decode_address_ownership_dto(
     SseDeserializer deserializer,
   ) {
@@ -6870,6 +7798,14 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto sse_decode_box_autoadd_address_issue_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_address_issue_dto(deserializer));
+  }
+
+  @protected
   AddressOwnershipDto sse_decode_box_autoadd_address_ownership_dto(
     SseDeserializer deserializer,
   ) {
@@ -6895,6 +7831,22 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_cpf_validation_error_dto(deserializer));
+  }
+
+  @protected
+  CrossChainSendRequestDto sse_decode_box_autoadd_cross_chain_send_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cross_chain_send_request_dto(deserializer));
+  }
+
+  @protected
+  CrossChainTransferDto sse_decode_box_autoadd_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cross_chain_transfer_dto(deserializer));
   }
 
   @protected
@@ -7089,6 +8041,181 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return CpfValidationErrorDto.values[inner];
+  }
+
+  @protected
+  CrossChainNetworkDto sse_decode_cross_chain_network_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_coin = sse_decode_stable_coin_dto(deserializer);
+    var var_network = sse_decode_stable_network_dto(deserializer);
+    var var_displayName = sse_decode_String(deserializer);
+    var var_tokenStandard = sse_decode_opt_String(deserializer);
+    var var_needsMemo = sse_decode_bool(deserializer);
+    return CrossChainNetworkDto(
+      coin: var_coin,
+      network: var_network,
+      displayName: var_displayName,
+      tokenStandard: var_tokenStandard,
+      needsMemo: var_needsMemo,
+    );
+  }
+
+  @protected
+  CrossChainPairDto sse_decode_cross_chain_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_min = sse_decode_String(deserializer);
+    var var_max = sse_decode_String(deserializer);
+    var var_rate = sse_decode_String(deserializer);
+    return CrossChainPairDto(min: var_min, max: var_max, rate: var_rate);
+  }
+
+  @protected
+  CrossChainQuoteDto sse_decode_cross_chain_quote_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_quoteId = sse_decode_String(deserializer);
+    var var_coin = sse_decode_stable_coin_dto(deserializer);
+    var var_network = sse_decode_stable_network_dto(deserializer);
+    var var_depositUnits = sse_decode_u_64(deserializer);
+    var var_settleAmount = sse_decode_String(deserializer);
+    var var_rate = sse_decode_String(deserializer);
+    var var_expiresAtMs = sse_decode_u_64(deserializer);
+    var var_feeEstimateSat = sse_decode_u_64(deserializer);
+    var var_missingFeeSat = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return CrossChainQuoteDto(
+      quoteId: var_quoteId,
+      coin: var_coin,
+      network: var_network,
+      depositUnits: var_depositUnits,
+      settleAmount: var_settleAmount,
+      rate: var_rate,
+      expiresAtMs: var_expiresAtMs,
+      feeEstimateSat: var_feeEstimateSat,
+      missingFeeSat: var_missingFeeSat,
+    );
+  }
+
+  @protected
+  CrossChainRefreshDto sse_decode_cross_chain_refresh_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_transfers = sse_decode_list_cross_chain_transfer_dto(deserializer);
+    var var_changed = sse_decode_list_String(deserializer);
+    var var_finished = sse_decode_list_cross_chain_transfer_dto(deserializer);
+    var var_nextWakeupMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return CrossChainRefreshDto(
+      transfers: var_transfers,
+      changed: var_changed,
+      finished: var_finished,
+      nextWakeupMs: var_nextWakeupMs,
+    );
+  }
+
+  @protected
+  CrossChainSendRequestDto sse_decode_cross_chain_send_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_quoteId = sse_decode_String(deserializer);
+    var var_coin = sse_decode_stable_coin_dto(deserializer);
+    var var_network = sse_decode_stable_network_dto(deserializer);
+    var var_destination = sse_decode_String(deserializer);
+    var var_destinationMemo = sse_decode_opt_String(deserializer);
+    var var_depositUnits = sse_decode_u_64(deserializer);
+    var var_maxFeeSat = sse_decode_u_64(deserializer);
+    return CrossChainSendRequestDto(
+      quoteId: var_quoteId,
+      coin: var_coin,
+      network: var_network,
+      destination: var_destination,
+      destinationMemo: var_destinationMemo,
+      depositUnits: var_depositUnits,
+      maxFeeSat: var_maxFeeSat,
+    );
+  }
+
+  @protected
+  CrossChainSendResultDto sse_decode_cross_chain_send_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_transfer = sse_decode_cross_chain_transfer_dto(deserializer);
+    var var_txid = sse_decode_opt_String(deserializer);
+    var var_outcomeUnknown = sse_decode_bool(deserializer);
+    return CrossChainSendResultDto(
+      transfer: var_transfer,
+      txid: var_txid,
+      outcomeUnknown: var_outcomeUnknown,
+    );
+  }
+
+  @protected
+  CrossChainTransferDto sse_decode_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_direction = sse_decode_transfer_direction_dto(deserializer);
+    var var_coin = sse_decode_stable_coin_dto(deserializer);
+    var var_network = sse_decode_stable_network_dto(deserializer);
+    var var_phase = sse_decode_transfer_phase_dto(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_fixedRate = sse_decode_bool(deserializer);
+    var var_createdAtMs = sse_decode_u_64(deserializer);
+    var var_updatedAtMs = sse_decode_u_64(deserializer);
+    var var_expiresAtMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_depositAddress = sse_decode_opt_String(deserializer);
+    var var_depositMemo = sse_decode_opt_String(deserializer);
+    var var_depositMin = sse_decode_opt_String(deserializer);
+    var var_depositMax = sse_decode_opt_String(deserializer);
+    var var_depositAmount = sse_decode_opt_String(deserializer);
+    var var_settleAmount = sse_decode_opt_String(deserializer);
+    var var_rate = sse_decode_opt_String(deserializer);
+    var var_networkFee = sse_decode_opt_String(deserializer);
+    var var_amountUnits = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_counterpartyAddress = sse_decode_String(deserializer);
+    var var_refundAddress = sse_decode_opt_String(deserializer);
+    var var_fundingTxid = sse_decode_opt_String(deserializer);
+    var var_depositHash = sse_decode_opt_String(deserializer);
+    var var_settleHash = sse_decode_opt_String(deserializer);
+    var var_issue = sse_decode_opt_String(deserializer);
+    var var_needsRefundAddress = sse_decode_bool(deserializer);
+    var var_isTerminal = sse_decode_bool(deserializer);
+    return CrossChainTransferDto(
+      id: var_id,
+      direction: var_direction,
+      coin: var_coin,
+      network: var_network,
+      phase: var_phase,
+      status: var_status,
+      fixedRate: var_fixedRate,
+      createdAtMs: var_createdAtMs,
+      updatedAtMs: var_updatedAtMs,
+      expiresAtMs: var_expiresAtMs,
+      depositAddress: var_depositAddress,
+      depositMemo: var_depositMemo,
+      depositMin: var_depositMin,
+      depositMax: var_depositMax,
+      depositAmount: var_depositAmount,
+      settleAmount: var_settleAmount,
+      rate: var_rate,
+      networkFee: var_networkFee,
+      amountUnits: var_amountUnits,
+      counterpartyAddress: var_counterpartyAddress,
+      refundAddress: var_refundAddress,
+      fundingTxid: var_fundingTxid,
+      depositHash: var_depositHash,
+      settleHash: var_settleHash,
+      issue: var_issue,
+      needsRefundAddress: var_needsRefundAddress,
+      isTerminal: var_isTerminal,
+    );
   }
 
   @protected
@@ -7383,6 +8510,34 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  List<CrossChainNetworkDto> sse_decode_list_cross_chain_network_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CrossChainNetworkDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_cross_chain_network_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CrossChainTransferDto> sse_decode_list_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CrossChainTransferDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_cross_chain_transfer_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<DerivedAddressDto> sse_decode_list_derived_address_dto(
     SseDeserializer deserializer,
   ) {
@@ -7551,6 +8706,20 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  List<StableNetworkDto> sse_decode_list_stable_network_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StableNetworkDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_stable_network_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TableCountDto> sse_decode_list_table_count_dto(
     SseDeserializer deserializer,
   ) {
@@ -7685,6 +8854,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  AddressIssueDto? sse_decode_opt_box_autoadd_address_issue_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_address_issue_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   AddressOwnershipDto? sse_decode_opt_box_autoadd_address_ownership_dto(
     SseDeserializer deserializer,
   ) {
@@ -7716,6 +8898,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_cpf_validation_error_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CrossChainTransferDto? sse_decode_opt_box_autoadd_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_cross_chain_transfer_dto(deserializer));
     } else {
       return null;
     }
@@ -8418,6 +9613,20 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto sse_decode_stable_coin_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return StableCoinDto.values[inner];
+  }
+
+  @protected
+  StableNetworkDto sse_decode_stable_network_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return StableNetworkDto.values[inner];
+  }
+
+  @protected
   StartQuoteDto sse_decode_start_quote_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_started = sse_decode_bool(deserializer);
@@ -8564,6 +9773,22 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return TransactionEventKindDto.values[inner];
+  }
+
+  @protected
+  TransferDirectionDto sse_decode_transfer_direction_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransferDirectionDto.values[inner];
+  }
+
+  @protected
+  TransferPhaseDto sse_decode_transfer_phase_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransferPhaseDto.values[inner];
   }
 
   @protected
@@ -8765,6 +9990,15 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_address_issue_dto(
+    AddressIssueDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_address_ownership_dto(
     AddressOwnershipDto self,
     SseSerializer serializer,
@@ -8849,6 +10083,15 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_address_issue_dto(
+    AddressIssueDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_address_issue_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_address_ownership_dto(
     AddressOwnershipDto self,
     SseSerializer serializer,
@@ -8879,6 +10122,24 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_cpf_validation_error_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_cross_chain_send_request_dto(
+    CrossChainSendRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cross_chain_send_request_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_cross_chain_transfer_dto(
+    CrossChainTransferDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cross_chain_transfer_dto(self, serializer);
   }
 
   @protected
@@ -9082,6 +10343,120 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_network_dto(
+    CrossChainNetworkDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_stable_coin_dto(self.coin, serializer);
+    sse_encode_stable_network_dto(self.network, serializer);
+    sse_encode_String(self.displayName, serializer);
+    sse_encode_opt_String(self.tokenStandard, serializer);
+    sse_encode_bool(self.needsMemo, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_pair_dto(
+    CrossChainPairDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.min, serializer);
+    sse_encode_String(self.max, serializer);
+    sse_encode_String(self.rate, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_quote_dto(
+    CrossChainQuoteDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.quoteId, serializer);
+    sse_encode_stable_coin_dto(self.coin, serializer);
+    sse_encode_stable_network_dto(self.network, serializer);
+    sse_encode_u_64(self.depositUnits, serializer);
+    sse_encode_String(self.settleAmount, serializer);
+    sse_encode_String(self.rate, serializer);
+    sse_encode_u_64(self.expiresAtMs, serializer);
+    sse_encode_u_64(self.feeEstimateSat, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.missingFeeSat, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_refresh_dto(
+    CrossChainRefreshDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_cross_chain_transfer_dto(self.transfers, serializer);
+    sse_encode_list_String(self.changed, serializer);
+    sse_encode_list_cross_chain_transfer_dto(self.finished, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.nextWakeupMs, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_send_request_dto(
+    CrossChainSendRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.quoteId, serializer);
+    sse_encode_stable_coin_dto(self.coin, serializer);
+    sse_encode_stable_network_dto(self.network, serializer);
+    sse_encode_String(self.destination, serializer);
+    sse_encode_opt_String(self.destinationMemo, serializer);
+    sse_encode_u_64(self.depositUnits, serializer);
+    sse_encode_u_64(self.maxFeeSat, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_send_result_dto(
+    CrossChainSendResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cross_chain_transfer_dto(self.transfer, serializer);
+    sse_encode_opt_String(self.txid, serializer);
+    sse_encode_bool(self.outcomeUnknown, serializer);
+  }
+
+  @protected
+  void sse_encode_cross_chain_transfer_dto(
+    CrossChainTransferDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_transfer_direction_dto(self.direction, serializer);
+    sse_encode_stable_coin_dto(self.coin, serializer);
+    sse_encode_stable_network_dto(self.network, serializer);
+    sse_encode_transfer_phase_dto(self.phase, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_bool(self.fixedRate, serializer);
+    sse_encode_u_64(self.createdAtMs, serializer);
+    sse_encode_u_64(self.updatedAtMs, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.expiresAtMs, serializer);
+    sse_encode_opt_String(self.depositAddress, serializer);
+    sse_encode_opt_String(self.depositMemo, serializer);
+    sse_encode_opt_String(self.depositMin, serializer);
+    sse_encode_opt_String(self.depositMax, serializer);
+    sse_encode_opt_String(self.depositAmount, serializer);
+    sse_encode_opt_String(self.settleAmount, serializer);
+    sse_encode_opt_String(self.rate, serializer);
+    sse_encode_opt_String(self.networkFee, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.amountUnits, serializer);
+    sse_encode_String(self.counterpartyAddress, serializer);
+    sse_encode_opt_String(self.refundAddress, serializer);
+    sse_encode_opt_String(self.fundingTxid, serializer);
+    sse_encode_opt_String(self.depositHash, serializer);
+    sse_encode_opt_String(self.settleHash, serializer);
+    sse_encode_opt_String(self.issue, serializer);
+    sse_encode_bool(self.needsRefundAddress, serializer);
+    sse_encode_bool(self.isTerminal, serializer);
   }
 
   @protected
@@ -9324,6 +10699,30 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_cross_chain_network_dto(
+    List<CrossChainNetworkDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_cross_chain_network_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_cross_chain_transfer_dto(
+    List<CrossChainTransferDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_cross_chain_transfer_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_derived_address_dto(
     List<DerivedAddressDto> self,
     SseSerializer serializer,
@@ -9476,6 +10875,18 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_stable_network_dto(
+    List<StableNetworkDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_stable_network_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_table_count_dto(
     List<TableCountDto> self,
     SseSerializer serializer,
@@ -9592,6 +11003,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_address_issue_dto(
+    AddressIssueDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_address_issue_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_address_ownership_dto(
     AddressOwnershipDto? self,
     SseSerializer serializer,
@@ -9624,6 +11048,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_cpf_validation_error_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_cross_chain_transfer_dto(
+    CrossChainTransferDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_cross_chain_transfer_dto(self, serializer);
     }
   }
 
@@ -10169,6 +11606,24 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_stable_coin_dto(
+    StableCoinDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_stable_network_dto(
+    StableNetworkDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_start_quote_dto(
     StartQuoteDto self,
     SseSerializer serializer,
@@ -10268,6 +11723,24 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_transaction_event_kind_dto(
     TransactionEventKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_transfer_direction_dto(
+    TransferDirectionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_transfer_phase_dto(
+    TransferPhaseDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -11058,6 +12531,143 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     delete: delete,
     listKeys: listKeys,
   );
+
+  /// Expires a transfer without a deposit. SideShift refuses it in the
+  /// first 5 minutes.
+  Future<CrossChainTransferDto> sideshiftCancel({
+    required String walletId,
+    required String transferId,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftCancel(
+    that: this,
+    walletId: walletId,
+    transferId: transferId,
+  );
+
+  /// One stored transfer, or null.
+  Future<CrossChainTransferDto?> sideshiftGet({
+    required String walletId,
+    required String transferId,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftGet(
+    that: this,
+    walletId: walletId,
+    transferId: transferId,
+  );
+
+  /// Stored transfers of `wallet_id`, most recent first.
+  Future<List<CrossChainTransferDto>> sideshiftList({
+    required String walletId,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftList(
+    that: this,
+    walletId: walletId,
+  );
+
+  /// The routes the app offers, in display order: the 9 USDT networks,
+  /// then the 9 USDC networks. Each item is a coin on a network.
+  Future<List<CrossChainNetworkDto>> sideshiftNetworks() => MoozeCoreLib
+      .instance
+      .api
+      .crateApiCoreMoozeCoreSideshiftNetworks(that: this);
+
+  /// Limits and rate between USDT-Liquid and `coin` on `network` in
+  /// `direction`, in decimal units of the deposit coin. `amount` is a
+  /// decimal deposit amount; without it SideShift assumes 500 USD. A route
+  /// the app does not offer fails with `sideshift not_available`.
+  Future<CrossChainPairDto> sideshiftPair({
+    required TransferDirectionDto direction,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? amount,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftPair(
+    that: this,
+    direction: direction,
+    coin: coin,
+    network: network,
+    amount: amount,
+  );
+
+  /// Whether SideShift lets the user create transfers from where they
+  /// are. False off mainnet. Ask before showing a cross-chain flow.
+  Future<bool> sideshiftPermissions() => MoozeCoreLib.instance.api
+      .crateApiCoreMoozeCoreSideshiftPermissions(that: this);
+
+  /// Creates a shift from `coin` on `network` to the wallet, where it
+  /// arrives as USDT-Liquid; checks it, stores it and starts tracking it.
+  /// `refund_address` is the user's address on `network` for refunds, if
+  /// they gave one.
+  Future<CrossChainTransferDto> sideshiftReceiveCreate({
+    required String walletId,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? refundAddress,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftReceiveCreate(
+    that: this,
+    walletId: walletId,
+    coin: coin,
+    network: network,
+    refundAddress: refundAddress,
+  );
+
+  /// Polls the tracked transfers whose time has come and stores what
+  /// changed. A phase never goes back. Transport errors only reschedule.
+  Future<CrossChainRefreshDto> sideshiftRefreshDue({
+    required String walletId,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftRefreshDue(
+    that: this,
+    walletId: walletId,
+  );
+
+  /// Resumes tracking of the unfinished transfers of `wallet_id`; they are
+  /// due at once. Idempotent. Returns every stored transfer, most recent
+  /// first.
+  Future<List<CrossChainTransferDto>> sideshiftRestore({
+    required String walletId,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftRestore(
+    that: this,
+    walletId: walletId,
+  );
+
+  /// Creates the shift of a confirmed quote, checks it, stores it and pays
+  /// its deposit from the Liquid wallet. Call only after the user
+  /// confirmed `request`. Never retry on `sideshift outcome_unknown` or on
+  /// a result with `outcomeUnknown`.
+  Future<CrossChainSendResultDto> sideshiftSendExecute({
+    required String walletId,
+    required CrossChainSendRequestDto request,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSendExecute(
+    that: this,
+    walletId: walletId,
+    request: request,
+  );
+
+  /// A fixed-rate quote to send `amount_units` of USDT-Liquid as `coin`
+  /// on `network`, with the estimated L-BTC fee of the Liquid send.
+  /// Creates nothing.
+  Future<CrossChainQuoteDto> sideshiftSendQuote({
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    required BigInt amountUnits,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSendQuote(
+    that: this,
+    coin: coin,
+    network: network,
+    amountUnits: amountUnits,
+  );
+
+  /// Tells SideShift where to return the deposit of a receive. The
+  /// address must be on the deposit network.
+  Future<CrossChainTransferDto> sideshiftSetRefundAddress({
+    required String walletId,
+    required String transferId,
+    required String address,
+    String? memo,
+  }) =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSetRefundAddress(
+        that: this,
+        walletId: walletId,
+        transferId: transferId,
+        address: address,
+        memo: memo,
+      );
 
   /// SideSwap assets.
   Future<List<SideswapAssetDto>> sideswapAssets() =>

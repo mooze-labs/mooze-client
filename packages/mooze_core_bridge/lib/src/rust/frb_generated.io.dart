@@ -6,6 +6,7 @@
 import 'api/core.dart';
 import 'api/pin.dart';
 import 'api/pix.dart';
+import 'api/sideshift.dart';
 import 'api/swap.dart';
 import 'api/types.dart';
 import 'dart:async';
@@ -16,6 +17,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'third_party/mooze_app/dto/config.dart';
 import 'third_party/mooze_app/dto/ops.dart';
 import 'third_party/mooze_app/dto/pix.dart';
+import 'third_party/mooze_app/dto/sideshift.dart';
 import 'third_party/mooze_app/dto/swap.dart';
 import 'third_party/mooze_app/dto/wallet.dart';
 
@@ -86,6 +88,9 @@ abstract class MoozeCoreLibApiImplPlatform
   String dco_decode_String(dynamic raw);
 
   @protected
+  AddressIssueDto dco_decode_address_issue_dto(dynamic raw);
+
+  @protected
   AddressOwnershipDto dco_decode_address_ownership_dto(dynamic raw);
 
   @protected
@@ -113,6 +118,9 @@ abstract class MoozeCoreLibApiImplPlatform
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  AddressIssueDto dco_decode_box_autoadd_address_issue_dto(dynamic raw);
+
+  @protected
   AddressOwnershipDto dco_decode_box_autoadd_address_ownership_dto(dynamic raw);
 
   @protected
@@ -123,6 +131,16 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   CpfValidationErrorDto dco_decode_box_autoadd_cpf_validation_error_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CrossChainSendRequestDto dco_decode_box_autoadd_cross_chain_send_request_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CrossChainTransferDto dco_decode_box_autoadd_cross_chain_transfer_dto(
     dynamic raw,
   );
 
@@ -204,6 +222,27 @@ abstract class MoozeCoreLibApiImplPlatform
   CpfValidationErrorDto dco_decode_cpf_validation_error_dto(dynamic raw);
 
   @protected
+  CrossChainNetworkDto dco_decode_cross_chain_network_dto(dynamic raw);
+
+  @protected
+  CrossChainPairDto dco_decode_cross_chain_pair_dto(dynamic raw);
+
+  @protected
+  CrossChainQuoteDto dco_decode_cross_chain_quote_dto(dynamic raw);
+
+  @protected
+  CrossChainRefreshDto dco_decode_cross_chain_refresh_dto(dynamic raw);
+
+  @protected
+  CrossChainSendRequestDto dco_decode_cross_chain_send_request_dto(dynamic raw);
+
+  @protected
+  CrossChainSendResultDto dco_decode_cross_chain_send_result_dto(dynamic raw);
+
+  @protected
+  CrossChainTransferDto dco_decode_cross_chain_transfer_dto(dynamic raw);
+
+  @protected
   DepositLimitsDto dco_decode_deposit_limits_dto(dynamic raw);
 
   @protected
@@ -277,6 +316,16 @@ abstract class MoozeCoreLibApiImplPlatform
   List<AssetBalanceDto> dco_decode_list_asset_balance_dto(dynamic raw);
 
   @protected
+  List<CrossChainNetworkDto> dco_decode_list_cross_chain_network_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<CrossChainTransferDto> dco_decode_list_cross_chain_transfer_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<DerivedAddressDto> dco_decode_list_derived_address_dto(dynamic raw);
 
   @protected
@@ -318,6 +367,9 @@ abstract class MoozeCoreLibApiImplPlatform
   List<SpendKindDto> dco_decode_list_spend_kind_dto(dynamic raw);
 
   @protected
+  List<StableNetworkDto> dco_decode_list_stable_network_dto(dynamic raw);
+
+  @protected
   List<TableCountDto> dco_decode_list_table_count_dto(dynamic raw);
 
   @protected
@@ -351,6 +403,9 @@ abstract class MoozeCoreLibApiImplPlatform
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  AddressIssueDto? dco_decode_opt_box_autoadd_address_issue_dto(dynamic raw);
+
+  @protected
   AddressOwnershipDto? dco_decode_opt_box_autoadd_address_ownership_dto(
     dynamic raw,
   );
@@ -360,6 +415,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   CpfValidationErrorDto? dco_decode_opt_box_autoadd_cpf_validation_error_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CrossChainTransferDto? dco_decode_opt_box_autoadd_cross_chain_transfer_dto(
     dynamic raw,
   );
 
@@ -504,6 +564,12 @@ abstract class MoozeCoreLibApiImplPlatform
   SpendKindDto dco_decode_spend_kind_dto(dynamic raw);
 
   @protected
+  StableCoinDto dco_decode_stable_coin_dto(dynamic raw);
+
+  @protected
+  StableNetworkDto dco_decode_stable_network_dto(dynamic raw);
+
+  @protected
   StartQuoteDto dco_decode_start_quote_dto(dynamic raw);
 
   @protected
@@ -526,6 +592,12 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   TransactionEventKindDto dco_decode_transaction_event_kind_dto(dynamic raw);
+
+  @protected
+  TransferDirectionDto dco_decode_transfer_direction_dto(dynamic raw);
+
+  @protected
+  TransferPhaseDto dco_decode_transfer_phase_dto(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -580,6 +652,9 @@ abstract class MoozeCoreLibApiImplPlatform
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AddressIssueDto sse_decode_address_issue_dto(SseDeserializer deserializer);
+
+  @protected
   AddressOwnershipDto sse_decode_address_ownership_dto(
     SseDeserializer deserializer,
   );
@@ -611,6 +686,11 @@ abstract class MoozeCoreLibApiImplPlatform
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  AddressIssueDto sse_decode_box_autoadd_address_issue_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressOwnershipDto sse_decode_box_autoadd_address_ownership_dto(
     SseDeserializer deserializer,
   );
@@ -623,6 +703,16 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   CpfValidationErrorDto sse_decode_box_autoadd_cpf_validation_error_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainSendRequestDto sse_decode_box_autoadd_cross_chain_send_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainTransferDto sse_decode_box_autoadd_cross_chain_transfer_dto(
     SseDeserializer deserializer,
   );
 
@@ -724,6 +814,41 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  CrossChainNetworkDto sse_decode_cross_chain_network_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainPairDto sse_decode_cross_chain_pair_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainQuoteDto sse_decode_cross_chain_quote_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainRefreshDto sse_decode_cross_chain_refresh_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainSendRequestDto sse_decode_cross_chain_send_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainSendResultDto sse_decode_cross_chain_send_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainTransferDto sse_decode_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DepositLimitsDto sse_decode_deposit_limits_dto(SseDeserializer deserializer);
 
   @protected
@@ -805,6 +930,16 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  List<CrossChainNetworkDto> sse_decode_list_cross_chain_network_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CrossChainTransferDto> sse_decode_list_cross_chain_transfer_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DerivedAddressDto> sse_decode_list_derived_address_dto(
     SseDeserializer deserializer,
   );
@@ -866,6 +1001,11 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  List<StableNetworkDto> sse_decode_list_stable_network_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TableCountDto> sse_decode_list_table_count_dto(
     SseDeserializer deserializer,
   );
@@ -915,6 +1055,11 @@ abstract class MoozeCoreLibApiImplPlatform
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  AddressIssueDto? sse_decode_opt_box_autoadd_address_issue_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressOwnershipDto? sse_decode_opt_box_autoadd_address_ownership_dto(
     SseDeserializer deserializer,
   );
@@ -924,6 +1069,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   CpfValidationErrorDto? sse_decode_opt_box_autoadd_cpf_validation_error_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CrossChainTransferDto? sse_decode_opt_box_autoadd_cross_chain_transfer_dto(
     SseDeserializer deserializer,
   );
 
@@ -1098,6 +1248,12 @@ abstract class MoozeCoreLibApiImplPlatform
   SpendKindDto sse_decode_spend_kind_dto(SseDeserializer deserializer);
 
   @protected
+  StableCoinDto sse_decode_stable_coin_dto(SseDeserializer deserializer);
+
+  @protected
+  StableNetworkDto sse_decode_stable_network_dto(SseDeserializer deserializer);
+
+  @protected
   StartQuoteDto sse_decode_start_quote_dto(SseDeserializer deserializer);
 
   @protected
@@ -1124,6 +1280,14 @@ abstract class MoozeCoreLibApiImplPlatform
   TransactionEventKindDto sse_decode_transaction_event_kind_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  TransferDirectionDto sse_decode_transfer_direction_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransferPhaseDto sse_decode_transfer_phase_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1210,6 +1374,12 @@ abstract class MoozeCoreLibApiImplPlatform
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_address_issue_dto(
+    AddressIssueDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_address_ownership_dto(
     AddressOwnershipDto self,
     SseSerializer serializer,
@@ -1252,6 +1422,12 @@ abstract class MoozeCoreLibApiImplPlatform
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_address_issue_dto(
+    AddressIssueDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_address_ownership_dto(
     AddressOwnershipDto self,
     SseSerializer serializer,
@@ -1269,6 +1445,18 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_box_autoadd_cpf_validation_error_dto(
     CpfValidationErrorDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cross_chain_send_request_dto(
+    CrossChainSendRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cross_chain_transfer_dto(
+    CrossChainTransferDto self,
     SseSerializer serializer,
   );
 
@@ -1393,6 +1581,48 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_cross_chain_network_dto(
+    CrossChainNetworkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_pair_dto(
+    CrossChainPairDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_quote_dto(
+    CrossChainQuoteDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_refresh_dto(
+    CrossChainRefreshDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_send_request_dto(
+    CrossChainSendRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_send_result_dto(
+    CrossChainSendResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cross_chain_transfer_dto(
+    CrossChainTransferDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_deposit_limits_dto(
     DepositLimitsDto self,
     SseSerializer serializer,
@@ -1504,6 +1734,18 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_cross_chain_network_dto(
+    List<CrossChainNetworkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cross_chain_transfer_dto(
+    List<CrossChainTransferDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_derived_address_dto(
     List<DerivedAddressDto> self,
     SseSerializer serializer,
@@ -1582,6 +1824,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_stable_network_dto(
+    List<StableNetworkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_table_count_dto(
     List<TableCountDto> self,
     SseSerializer serializer,
@@ -1642,6 +1890,12 @@ abstract class MoozeCoreLibApiImplPlatform
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_address_issue_dto(
+    AddressIssueDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_address_ownership_dto(
     AddressOwnershipDto? self,
     SseSerializer serializer,
@@ -1653,6 +1907,12 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_cpf_validation_error_dto(
     CpfValidationErrorDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_cross_chain_transfer_dto(
+    CrossChainTransferDto? self,
     SseSerializer serializer,
   );
 
@@ -1870,6 +2130,15 @@ abstract class MoozeCoreLibApiImplPlatform
   void sse_encode_spend_kind_dto(SpendKindDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_stable_coin_dto(StableCoinDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stable_network_dto(
+    StableNetworkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_start_quote_dto(StartQuoteDto self, SseSerializer serializer);
 
   @protected
@@ -1902,6 +2171,18 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_transaction_event_kind_dto(
     TransactionEventKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_direction_dto(
+    TransferDirectionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_phase_dto(
+    TransferPhaseDto self,
     SseSerializer serializer,
   );
 

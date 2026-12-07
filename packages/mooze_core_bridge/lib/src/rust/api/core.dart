@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 import '../third_party/mooze_app/dto/config.dart';
 import '../third_party/mooze_app/dto/ops.dart';
 import '../third_party/mooze_app/dto/pix.dart';
+import '../third_party/mooze_app/dto/sideshift.dart';
 import '../third_party/mooze_app/dto/swap.dart';
 import '../third_party/mooze_app/dto/wallet.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -460,6 +461,90 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required FutureOr<void> Function(String, String) write,
     required FutureOr<void> Function(String) delete,
     required FutureOr<List<String>> Function(String) listKeys,
+  });
+
+  /// Expires a transfer without a deposit. SideShift refuses it in the
+  /// first 5 minutes.
+  Future<CrossChainTransferDto> sideshiftCancel({
+    required String walletId,
+    required String transferId,
+  });
+
+  /// One stored transfer, or null.
+  Future<CrossChainTransferDto?> sideshiftGet({
+    required String walletId,
+    required String transferId,
+  });
+
+  /// Stored transfers of `wallet_id`, most recent first.
+  Future<List<CrossChainTransferDto>> sideshiftList({required String walletId});
+
+  /// The routes the app offers, in display order: the 9 USDT networks,
+  /// then the 9 USDC networks. Each item is a coin on a network.
+  Future<List<CrossChainNetworkDto>> sideshiftNetworks();
+
+  /// Limits and rate between USDT-Liquid and `coin` on `network` in
+  /// `direction`, in decimal units of the deposit coin. `amount` is a
+  /// decimal deposit amount; without it SideShift assumes 500 USD. A route
+  /// the app does not offer fails with `sideshift not_available`.
+  Future<CrossChainPairDto> sideshiftPair({
+    required TransferDirectionDto direction,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? amount,
+  });
+
+  /// Whether SideShift lets the user create transfers from where they
+  /// are. False off mainnet. Ask before showing a cross-chain flow.
+  Future<bool> sideshiftPermissions();
+
+  /// Creates a shift from `coin` on `network` to the wallet, where it
+  /// arrives as USDT-Liquid; checks it, stores it and starts tracking it.
+  /// `refund_address` is the user's address on `network` for refunds, if
+  /// they gave one.
+  Future<CrossChainTransferDto> sideshiftReceiveCreate({
+    required String walletId,
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    String? refundAddress,
+  });
+
+  /// Polls the tracked transfers whose time has come and stores what
+  /// changed. A phase never goes back. Transport errors only reschedule.
+  Future<CrossChainRefreshDto> sideshiftRefreshDue({required String walletId});
+
+  /// Resumes tracking of the unfinished transfers of `wallet_id`; they are
+  /// due at once. Idempotent. Returns every stored transfer, most recent
+  /// first.
+  Future<List<CrossChainTransferDto>> sideshiftRestore({
+    required String walletId,
+  });
+
+  /// Creates the shift of a confirmed quote, checks it, stores it and pays
+  /// its deposit from the Liquid wallet. Call only after the user
+  /// confirmed `request`. Never retry on `sideshift outcome_unknown` or on
+  /// a result with `outcomeUnknown`.
+  Future<CrossChainSendResultDto> sideshiftSendExecute({
+    required String walletId,
+    required CrossChainSendRequestDto request,
+  });
+
+  /// A fixed-rate quote to send `amount_units` of USDT-Liquid as `coin`
+  /// on `network`, with the estimated L-BTC fee of the Liquid send.
+  /// Creates nothing.
+  Future<CrossChainQuoteDto> sideshiftSendQuote({
+    required StableCoinDto coin,
+    required StableNetworkDto network,
+    required BigInt amountUnits,
+  });
+
+  /// Tells SideShift where to return the deposit of a receive. The
+  /// address must be on the deposit network.
+  Future<CrossChainTransferDto> sideshiftSetRefundAddress({
+    required String walletId,
+    required String transferId,
+    required String address,
+    String? memo,
   });
 
   /// SideSwap assets.
