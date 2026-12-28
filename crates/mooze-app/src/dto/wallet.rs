@@ -409,6 +409,12 @@ pub struct SendDraftDto {
     /// The coins it spends, as `txid:vout`.
     pub inputs: Vec<String>,
     pub expires_at_ms: u64,
+    /// The asset a PayJoin fee is paid in (the sent asset); `None` when the
+    /// network fee `fee_sat` is paid in L-BTC.
+    pub fee_asset_id: Option<String>,
+    /// The PayJoin fee, in base units of `fee_asset_id`. SideSwap's L-BTC
+    /// then pays `fee_sat`, not the wallet.
+    pub asset_fee_sat: Option<u64>,
 }
 
 impl From<&d::SendDraft> for SendDraftDto {
@@ -423,6 +429,8 @@ impl From<&d::SendDraft> for SendDraftDto {
             drain: s.drain,
             inputs: s.inputs.clone(),
             expires_at_ms: s.expires_at_ms,
+            fee_asset_id: s.fee_asset_id.clone(),
+            asset_fee_sat: s.asset_fee_sat,
         }
     }
 }

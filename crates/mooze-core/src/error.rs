@@ -34,6 +34,11 @@ pub enum Error {
     /// quote is not the accepted one any more. Nothing was signed.
     #[error("swap offer rejected: {reason}")]
     SwapPsetRejected { reason: crate::sideswap::verify::SwapRejectReason },
+    /// A PayJoin through SideSwap was refused: its order, its fee, or the
+    /// transaction SideSwap signed (see `sideswap::payjoin`). Nothing was
+    /// signed by the wallet.
+    #[error("payjoin refused: {}", reason.code())]
+    PayjoinRejected { reason: crate::sideswap::payjoin::PayjoinRejectReason },
     /// The wallet does not bump the fee of this transaction, or not at this
     /// rate (see [`crate::wallet::fee_bump`]). Nothing was signed.
     #[error("fee bump refused: {reason}")]

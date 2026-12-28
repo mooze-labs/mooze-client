@@ -514,6 +514,13 @@ impl<P: Platform> App<P> {
     }
 
     async fn liquid_confirm_draft(&self, draft_id: String, purpose: SendPurpose) -> Result<BroadcastResultDto> {
+        let payjoin = {
+            let guard = self.inner.liquid.lock().await;
+            guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?.is_payjoin_draft(&draft_id)
+        };
+        if payjoin {
+            return self.liquid_confirm_payjoin(&draft_id, purpose).await;
+        }
         let mut guard = self.inner.liquid.lock().await;
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
         let mnemonic = load_mnemonic(&self.inner).await?;

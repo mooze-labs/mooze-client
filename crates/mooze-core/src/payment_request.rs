@@ -256,7 +256,8 @@ fn bitcoin_network(n: AppNetwork) -> bitcoin::Network {
     }
 }
 
-fn liquid_params(n: AppNetwork) -> &'static AddressParams {
+/// The Liquid address parameters of `n`.
+pub(crate) fn liquid_params(n: AppNetwork) -> &'static AddressParams {
     match n {
         AppNetwork::Mainnet => &AddressParams::LIQUID,
         AppNetwork::Testnet => &AddressParams::LIQUID_TESTNET,

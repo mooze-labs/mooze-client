@@ -52,6 +52,22 @@ impl<T> DraftBook<T> {
         (id, expires_at_ms)
     }
 
+    /// [`Self::insert`] for a draft that cannot outlive `until_ms`, for
+    /// example a PayJoin order that expires before [`DRAFT_TTL_MS`].
+    pub fn insert_until(&mut self, now_ms: u64, value: T, until_ms: u64) -> (String, u64) {
+        let (id, expires_at_ms) = self.insert(now_ms, value);
+        let expires_at_ms = expires_at_ms.min(until_ms);
+        if let Some(kept) = self.kept.iter_mut().find(|d| d.id == id) {
+            kept.expires_at_ms = expires_at_ms;
+        }
+        (id, expires_at_ms)
+    }
+
+    /// The draft `id`, left in place. `None` when it is unknown or expired.
+    pub fn peek(&self, id: &str, now_ms: u64) -> Option<&T> {
+        self.kept.iter().find(|d| d.id == id && now_ms < d.expires_at_ms).map(|d| &d.value)
+    }
+
     /// Takes the draft `id` out: a draft is confirmed at most once.
     pub fn take(&mut self, id: &str, now_ms: u64) -> Result<T> {
         let Some(i) = self.kept.iter().position(|d| d.id == id) else {
@@ -86,6 +102,20 @@ mod tests {
         assert!(matches!(book.take(&b, expires), Err(Error::DraftStale { .. })), "expired");
         let (c, expires) = book.insert(1_000, "c");
         assert_eq!(book.take(&c, expires - 1), Ok("c"));
+    }
+
+    #[test]
+    fn a_draft_can_expire_before_its_ttl_and_be_read_without_being_taken() {
+        let mut book = DraftBook::default();
+        let (a, expires) = book.insert_until(1_000, "a", 5_000);
+        assert_eq!(expires, 5_000);
+        assert_eq!(book.peek(&a, 4_999), Some(&"a"));
+        assert_eq!(book.peek(&a, 5_000), None, "expired");
+        assert!(matches!(book.take(&a, 5_000), Err(Error::DraftStale { .. })));
+        let (b, expires) = book.insert_until(1_000, "b", u64::MAX);
+        assert_eq!(expires, 1_000 + DRAFT_TTL_MS, "never beyond the TTL");
+        assert_eq!(book.peek(&b, 2_000), Some(&"b"));
+        assert_eq!(book.take(&b, 2_000), Ok("b"), "peeking leaves it in place");
     }
 
     #[test]

@@ -72,6 +72,7 @@ impl From<mooze_core::Error> for AppError {
             E::FeeRateRequired => Some("fee_rate_required".into()),
             E::InvalidFeeRate { .. } => Some("invalid_fee_rate".into()),
             E::SwapPsetRejected { .. } => Some("swap_pset_rejected".into()),
+            E::PayjoinRejected { .. } => Some("payjoin_rejected".into()),
             E::FeeBumpRefused { .. } => Some("fee_bump_refused".into()),
             _ => None,
         };

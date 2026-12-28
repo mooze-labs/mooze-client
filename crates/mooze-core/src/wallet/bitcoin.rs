@@ -1435,6 +1435,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             drain: request.drain,
             inputs,
             expires_at_ms,
+            fee_asset_id: None,
+            asset_fee_sat: None,
         })
     }
 

@@ -1,7 +1,9 @@
 //! SideSwap integration: JSON-RPC protocol, WebSocket client, reconnect
-//! policy and the asset swap flow.
+//! policy and the asset swap flow, and the PayJoin that pays the network
+//! fee of a USDt or DePix send in the asset itself ([`payjoin`]).
 
 pub mod client;
+pub mod payjoin;
 pub mod protocol;
 pub mod reconnect;
 pub mod swap;

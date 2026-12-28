@@ -6,6 +6,7 @@
 
 mod forget;
 mod ops;
+mod payjoin;
 mod pix;
 mod sideshift;
 mod swap;
@@ -57,6 +58,8 @@ pub(crate) struct Inner<P: Platform> {
     pub(crate) sideswap: Arc<SideSwapState<P>>,
     /// Tracker of the cross-chain transfers (SideShift).
     pub(crate) sideshift: sideshift::SideshiftState,
+    /// The SideSwap order and accepted assets of PayJoin sends, kept a while.
+    pub(crate) payjoin: payjoin::PayjoinState,
     /// Event sinks of the hosts.
     pub(crate) subscribers: Subscribers,
     /// Loops and lock state, see `runtime`.
@@ -218,6 +221,7 @@ impl<P: Platform> App<P> {
                 pix_polls: std::sync::Mutex::new(PixPolls::default()),
                 sideswap: Arc::new(SideSwapState::default()),
                 sideshift: sideshift::SideshiftState::default(),
+                payjoin: payjoin::PayjoinState::default(),
                 subscribers: Subscribers::default(),
                 runtime: RuntimeState::default(),
             }),

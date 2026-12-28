@@ -5,6 +5,7 @@
 //! async esplora client.
 
 pub mod classify;
+mod payjoin;
 pub mod store;
 mod swap_sign;
 pub mod uri;
@@ -112,6 +113,10 @@ struct LiquidDraft {
     asset_id: String,
     amount_sat: u64,
     fee_sat: u64,
+    /// Set for a send whose network fee SideSwap pays (see
+    /// [`payjoin::PayjoinDraft`]); it confirms through
+    /// [`LiquidWallet::begin_payjoin`], never [`LiquidWallet::send_draft`].
+    payjoin: Option<payjoin::PayjoinDraft>,
 }
 
 /// What `pset` pays to `address` in `asset`, from the explicit values the
@@ -894,6 +899,26 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         if mnemonic.is_empty() {
             return Err(svc("mnemonic not available"));
         }
+        self.journal_signed(spend, summary, |w| {
+            w.sign_pset(pset, mnemonic).and_then(|signed| {
+                PartiallySignedTransaction::from_str(signed.trim())
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
+                    .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))
+            })
+        })
+        .await
+    }
+
+    /// Journals `spend` in the `signed` state with the transaction `sign`
+    /// returns, before anything goes out. A failure of `sign` is journaled
+    /// as failed before submit and reserves nothing.
+    async fn journal_signed(
+        &mut self,
+        spend: LiquidSpend<'_>,
+        summary: OperationSummary,
+        sign: impl FnOnce(&Self) -> Result<lwk_wollet::elements::Transaction>,
+    ) -> Result<SignedLiquidSend> {
         let amount_sat = summary.amount_sat;
         let fee_sat = summary.fee_sat;
         let op = match spend {
@@ -903,12 +928,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                 self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?
             }
         };
-        let signed = self.sign_pset(pset, mnemonic).and_then(|signed| {
-            PartiallySignedTransaction::from_str(signed.trim())
-                .map_err(|e| e.to_string())
-                .and_then(|p| p.extract_tx().map_err(|e| e.to_string()))
-                .map_err(|e| svc(format!("lwk broadcastSignedPset failed: {e}")))
-        });
+        let signed = sign(self);
         let tx = match signed {
             Ok(tx) => tx,
             Err(e) => {
@@ -952,6 +972,11 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// the wallet can no longer spend: spent by another transaction, or
     /// reserved by an operation that may be on the network.
     async fn check_coins_available(&self, pset: &PartiallySignedTransaction) -> Result<()> {
+        self.check_spendable(pset_inputs(pset)).await
+    }
+
+    /// [`Self::check_coins_available`] for the wallet's `coins`.
+    async fn check_spendable(&self, coins: impl IntoIterator<Item = OutPoint>) -> Result<()> {
         let reserved = self.reserved_outpoints().await?;
         let unspent: HashSet<OutPoint> = self
             .wollet
@@ -960,7 +985,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             .into_iter()
             .map(|u| u.outpoint)
             .collect();
-        for coin in pset_inputs(pset) {
+        for coin in coins {
             if reserved.contains(&coin) || !unspent.contains(&coin) {
                 return Err(stale(format!("coin {} is no longer available", outpoint_text(&coin))));
             }
@@ -1101,6 +1126,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             asset_id: built.asset_id.clone(),
             amount_sat,
             fee_sat: built.fee_sat,
+            payjoin: None,
         };
         let (draft_id, expires_at_ms) = self.drafts.insert(self.clock.now_ms(), draft);
         Ok(SendDraft {
@@ -1113,6 +1139,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             drain: request.drain,
             inputs,
             expires_at_ms,
+            fee_asset_id: None,
+            asset_fee_sat: None,
         })
     }
 
@@ -1133,6 +1161,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         purpose: SendPurpose,
     ) -> Result<BroadcastResult> {
         let draft = self.drafts.take(draft_id, self.clock.now_ms())?;
+        if draft.payjoin.is_some() {
+            // Without SideSwap's signature its coin would stay unsigned.
+            return Err(Error::InvalidState("a PayJoin draft confirms through SideSwap".into()));
+        }
         let pset = PartiallySignedTransaction::from_str(&draft.pset).map_err(svc)?;
         self.check_coins_available(&pset).await?;
         // The PSET signed below is the reviewed one; nothing rebuilds it.
@@ -1940,6 +1972,7 @@ mod tests {
                     asset_id: built.asset_id,
                     amount_sat,
                     fee_sat,
+                    payjoin: None,
                 };
                 let (id, _) = s.w.drafts.insert(1_000, draft);
                 block_on(s.w.send_draft(&id, ABANDON, SendPurpose::Payment)).unwrap_err()

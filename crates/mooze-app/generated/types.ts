@@ -357,7 +357,17 @@ amount_sat: number, fee_sat: number, drain: boolean,
 /**
  * The coins it spends, as `txid:vout`.
  */
-inputs: Array<string>, expires_at_ms: number, };
+inputs: Array<string>, expires_at_ms: number, 
+/**
+ * The asset a PayJoin fee is paid in (the sent asset); `None` when the
+ * network fee `fee_sat` is paid in L-BTC.
+ */
+fee_asset_id: string | null, 
+/**
+ * The PayJoin fee, in base units of `fee_asset_id`. SideSwap's L-BTC
+ * then pays `fee_sat`, not the wallet.
+ */
+asset_fee_sat: number | null, };
 
 export type SendRequestDto = { destination: string, amount_sat: number, asset_id: string | null, fee_priority: FeePriorityDto, label: string | null, subtract_fee_from_amount: boolean, fee_rate_override_sat_per_vbyte: number | null, drain: boolean, };
 

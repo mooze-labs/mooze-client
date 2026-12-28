@@ -65,6 +65,12 @@ pub struct SendDraft {
     pub inputs: Vec<String>,
     /// After this time the draft can no longer be confirmed.
     pub expires_at_ms: u64,
+    /// The asset a PayJoin fee is paid in (the sent asset). `None` when the
+    /// network fee is paid in L-BTC.
+    pub fee_asset_id: Option<String>,
+    /// The PayJoin fee, in base units of [`Self::fee_asset_id`]. The
+    /// network fee [`Self::fee_sat`] is then paid by SideSwap's L-BTC.
+    pub asset_fee_sat: Option<u64>,
 }
 
 /// Unsigned Liquid send, ready for review and signing.
