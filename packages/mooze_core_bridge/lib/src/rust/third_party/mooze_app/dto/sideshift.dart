@@ -6,7 +6,7 @@
 import '../../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Why a pasted address cannot be used on a network.
 enum AddressIssueDto {
@@ -270,16 +270,15 @@ class CrossChainSendResultDto {
           outcomeUnknown == other.outcomeUnknown;
 }
 
-/// One transfer, as stored by the core.
+/// One send, as stored by the core.
 class CrossChainTransferDto {
   /// Mooze id of the shift (UUID), never the SideShift id.
   final String id;
-  final TransferDirectionDto direction;
 
-  /// The coin on the other side.
+  /// The coin of the destination.
   final StableCoinDto coin;
 
-  /// The network on the other side.
+  /// The network of the destination.
   final StableNetworkDto network;
   final TransferPhaseDto phase;
 
@@ -298,26 +297,22 @@ class CrossChainTransferDto {
   final String? rate;
   final String? networkFee;
 
-  /// USDT-Liquid, 8 decimals: for a send, the amount paid; for a receive,
-  /// the amount settled, once known.
+  /// USDT-Liquid the wallet pays, 8 decimals.
   final BigInt? amountUnits;
 
-  /// Send: the external destination. Receive: the wallet's own Liquid
-  /// address.
+  /// The external destination.
   final String counterpartyAddress;
+
+  /// The wallet's own Liquid address, where SideShift returns a refund.
   final String? refundAddress;
   final String? fundingTxid;
   final String? depositHash;
   final String? settleHash;
   final String? issue;
-
-  /// SideShift waits for a refund address (status `refund` without one).
-  final bool needsRefundAddress;
   final bool isTerminal;
 
   const CrossChainTransferDto({
     required this.id,
-    required this.direction,
     required this.coin,
     required this.network,
     required this.phase,
@@ -341,14 +336,12 @@ class CrossChainTransferDto {
     this.depositHash,
     this.settleHash,
     this.issue,
-    required this.needsRefundAddress,
     required this.isTerminal,
   });
 
   @override
   int get hashCode =>
       id.hashCode ^
-      direction.hashCode ^
       coin.hashCode ^
       network.hashCode ^
       phase.hashCode ^
@@ -372,7 +365,6 @@ class CrossChainTransferDto {
       depositHash.hashCode ^
       settleHash.hashCode ^
       issue.hashCode ^
-      needsRefundAddress.hashCode ^
       isTerminal.hashCode;
 
   @override
@@ -381,7 +373,6 @@ class CrossChainTransferDto {
       other is CrossChainTransferDto &&
           runtimeType == other.runtimeType &&
           id == other.id &&
-          direction == other.direction &&
           coin == other.coin &&
           network == other.network &&
           phase == other.phase &&
@@ -405,7 +396,6 @@ class CrossChainTransferDto {
           depositHash == other.depositHash &&
           settleHash == other.settleHash &&
           issue == other.issue &&
-          needsRefundAddress == other.needsRefundAddress &&
           isTerminal == other.isTerminal;
 }
 
@@ -427,17 +417,6 @@ enum StableNetworkDto {
   ton,
   base,
   stellar,
-}
-
-/// Direction of a transfer, seen from the wallet.
-enum TransferDirectionDto {
-  /// USDT leaves the wallet on Liquid and arrives as USDT or USDC on
-  /// another network.
-  send,
-
-  /// USDT or USDC comes from another network and arrives in the wallet as
-  /// USDT on Liquid.
-  receive,
 }
 
 /// What the user sees of a transfer. `Completed` only once the payment is

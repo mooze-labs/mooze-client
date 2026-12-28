@@ -77,7 +77,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 847754844;
+  int get rustContentHash => -494856867;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -532,12 +532,6 @@ abstract class MoozeCoreLibApi extends BaseApi {
     required FutureOr<List<String>> Function(String) listKeys,
   });
 
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftCancel({
-    required MoozeCore that,
-    required String walletId,
-    required String transferId,
-  });
-
   Future<CrossChainTransferDto?> crateApiCoreMoozeCoreSideshiftGet({
     required MoozeCore that,
     required String walletId,
@@ -555,7 +549,6 @@ abstract class MoozeCoreLibApi extends BaseApi {
 
   Future<CrossChainPairDto> crateApiCoreMoozeCoreSideshiftPair({
     required MoozeCore that,
-    required TransferDirectionDto direction,
     required StableCoinDto coin,
     required StableNetworkDto network,
     String? amount,
@@ -563,14 +556,6 @@ abstract class MoozeCoreLibApi extends BaseApi {
 
   Future<bool> crateApiCoreMoozeCoreSideshiftPermissions({
     required MoozeCore that,
-  });
-
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftReceiveCreate({
-    required MoozeCore that,
-    required String walletId,
-    required StableCoinDto coin,
-    required StableNetworkDto network,
-    String? refundAddress,
   });
 
   Future<CrossChainRefreshDto> crateApiCoreMoozeCoreSideshiftRefreshDue({
@@ -594,14 +579,6 @@ abstract class MoozeCoreLibApi extends BaseApi {
     required StableCoinDto coin,
     required StableNetworkDto network,
     required BigInt amountUnits,
-  });
-
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftSetRefundAddress({
-    required MoozeCore that,
-    required String walletId,
-    required String transferId,
-    required String address,
-    String? memo,
   });
 
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
@@ -4262,46 +4239,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftCancel({
-    required MoozeCore that,
-    required String walletId,
-    required String transferId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
-            that,
-            serializer,
-          );
-          sse_encode_String(walletId, serializer);
-          sse_encode_String(transferId, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 93,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
-          decodeErrorData: sse_decode_core_error,
-        ),
-        constMeta: kCrateApiCoreMoozeCoreSideshiftCancelConstMeta,
-        argValues: [that, walletId, transferId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftCancelConstMeta =>
-      const TaskConstMeta(
-        debugName: "MoozeCore_sideshift_cancel",
-        argNames: ["that", "walletId", "transferId"],
-      );
-
-  @override
   Future<CrossChainTransferDto?> crateApiCoreMoozeCoreSideshiftGet({
     required MoozeCore that,
     required String walletId,
@@ -4320,7 +4257,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 93,
             port: port_,
           );
         },
@@ -4359,7 +4296,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 95,
+            funcId: 94,
             port: port_,
           );
         },
@@ -4395,7 +4332,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 96,
+            funcId: 95,
             port: port_,
           );
         },
@@ -4419,7 +4356,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   @override
   Future<CrossChainPairDto> crateApiCoreMoozeCoreSideshiftPair({
     required MoozeCore that,
-    required TransferDirectionDto direction,
     required StableCoinDto coin,
     required StableNetworkDto network,
     String? amount,
@@ -4432,14 +4368,13 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             that,
             serializer,
           );
-          sse_encode_transfer_direction_dto(direction, serializer);
           sse_encode_stable_coin_dto(coin, serializer);
           sse_encode_stable_network_dto(network, serializer);
           sse_encode_opt_String(amount, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 97,
+            funcId: 96,
             port: port_,
           );
         },
@@ -4448,7 +4383,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiCoreMoozeCoreSideshiftPairConstMeta,
-        argValues: [that, direction, coin, network, amount],
+        argValues: [that, coin, network, amount],
         apiImpl: this,
       ),
     );
@@ -4457,7 +4392,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftPairConstMeta =>
       const TaskConstMeta(
         debugName: "MoozeCore_sideshift_pair",
-        argNames: ["that", "direction", "coin", "network", "amount"],
+        argNames: ["that", "coin", "network", "amount"],
       );
 
   @override
@@ -4475,7 +4410,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 98,
+            funcId: 97,
             port: port_,
           );
         },
@@ -4497,50 +4432,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftReceiveCreate({
-    required MoozeCore that,
-    required String walletId,
-    required StableCoinDto coin,
-    required StableNetworkDto network,
-    String? refundAddress,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
-            that,
-            serializer,
-          );
-          sse_encode_String(walletId, serializer);
-          sse_encode_stable_coin_dto(coin, serializer);
-          sse_encode_stable_network_dto(network, serializer);
-          sse_encode_opt_String(refundAddress, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 99,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
-          decodeErrorData: sse_decode_core_error,
-        ),
-        constMeta: kCrateApiCoreMoozeCoreSideshiftReceiveCreateConstMeta,
-        argValues: [that, walletId, coin, network, refundAddress],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftReceiveCreateConstMeta =>
-      const TaskConstMeta(
-        debugName: "MoozeCore_sideshift_receive_create",
-        argNames: ["that", "walletId", "coin", "network", "refundAddress"],
-      );
-
-  @override
   Future<CrossChainRefreshDto> crateApiCoreMoozeCoreSideshiftRefreshDue({
     required MoozeCore that,
     required String walletId,
@@ -4557,7 +4448,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 98,
             port: port_,
           );
         },
@@ -4595,7 +4486,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 99,
             port: port_,
           );
         },
@@ -4638,7 +4529,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 100,
             port: port_,
           );
         },
@@ -4680,7 +4571,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 101,
             port: port_,
           );
         },
@@ -4702,50 +4593,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
-  Future<CrossChainTransferDto> crateApiCoreMoozeCoreSideshiftSetRefundAddress({
-    required MoozeCore that,
-    required String walletId,
-    required String transferId,
-    required String address,
-    String? memo,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
-            that,
-            serializer,
-          );
-          sse_encode_String(walletId, serializer);
-          sse_encode_String(transferId, serializer);
-          sse_encode_String(address, serializer);
-          sse_encode_opt_String(memo, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 104,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_cross_chain_transfer_dto,
-          decodeErrorData: sse_decode_core_error,
-        ),
-        constMeta: kCrateApiCoreMoozeCoreSideshiftSetRefundAddressConstMeta,
-        argValues: [that, walletId, transferId, address, memo],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSetRefundAddressConstMeta =>
-      const TaskConstMeta(
-        debugName: "MoozeCore_sideshift_set_refund_address",
-        argNames: ["that", "walletId", "transferId", "address", "memo"],
-      );
-
-  @override
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
     required MoozeCore that,
   }) {
@@ -4760,7 +4607,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 102,
             port: port_,
           );
         },
@@ -4796,7 +4643,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 103,
             port: port_,
           );
         },
@@ -4836,7 +4683,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 104,
             port: port_,
           );
         },
@@ -4872,7 +4719,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 105,
             port: port_,
           );
         },
@@ -4911,7 +4758,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 109,
+              funcId: 106,
               port: port_,
             );
           },
@@ -4949,7 +4796,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 107,
             port: port_,
           );
         },
@@ -4987,7 +4834,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 108,
             port: port_,
           );
         },
@@ -5023,7 +4870,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 109,
             port: port_,
           );
         },
@@ -5059,7 +4906,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 110,
             port: port_,
           );
         },
@@ -5101,7 +4948,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 111,
             port: port_,
           );
         },
@@ -5137,7 +4984,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 112,
             port: port_,
           );
         },
@@ -5171,7 +5018,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 113,
             port: port_,
           );
         },
@@ -5202,7 +5049,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 114,
           )!;
         },
         codec: SseCodec(
@@ -5244,7 +5091,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 115,
           )!;
         },
         codec: SseCodec(
@@ -5288,7 +5135,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 116,
             port: port_,
           );
         },
@@ -5316,7 +5163,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 117,
           )!;
         },
         codec: SseCodec(
@@ -5350,7 +5197,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 118,
             port: port_,
           );
         },
@@ -5384,7 +5231,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 119,
           )!;
         },
         codec: SseCodec(
@@ -5413,7 +5260,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 123,
+            funcId: 120,
           )!;
         },
         codec: SseCodec(
@@ -5439,7 +5286,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 124,
+            funcId: 121,
           )!;
         },
         codec: SseCodec(
@@ -5470,7 +5317,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 125,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -5502,7 +5349,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 126,
+            funcId: 123,
           )!;
         },
         codec: SseCodec(
@@ -5536,7 +5383,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 127,
+            funcId: 124,
           )!;
         },
         codec: SseCodec(
@@ -5566,7 +5413,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 128,
+            funcId: 125,
           )!;
         },
         codec: SseCodec(
@@ -5596,7 +5443,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 129,
+            funcId: 126,
           )!;
         },
         codec: SseCodec(
@@ -5625,7 +5472,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 130,
+            funcId: 127,
           )!;
         },
         codec: SseCodec(
@@ -5652,7 +5499,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 131,
+            funcId: 128,
           )!;
         },
         codec: SseCodec(
@@ -5679,7 +5526,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 132,
+            funcId: 129,
           )!;
         },
         codec: SseCodec(
@@ -5706,7 +5553,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 133,
+            funcId: 130,
           )!;
         },
         codec: SseCodec(
@@ -5733,7 +5580,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 134,
+            funcId: 131,
           )!;
         },
         codec: SseCodec(
@@ -5760,7 +5607,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 135,
+            funcId: 132,
           )!;
         },
         codec: SseCodec(
@@ -6434,36 +6281,34 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   CrossChainTransferDto dco_decode_cross_chain_transfer_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 27)
-      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return CrossChainTransferDto(
       id: dco_decode_String(arr[0]),
-      direction: dco_decode_transfer_direction_dto(arr[1]),
-      coin: dco_decode_stable_coin_dto(arr[2]),
-      network: dco_decode_stable_network_dto(arr[3]),
-      phase: dco_decode_transfer_phase_dto(arr[4]),
-      status: dco_decode_String(arr[5]),
-      fixedRate: dco_decode_bool(arr[6]),
-      createdAtMs: dco_decode_u_64(arr[7]),
-      updatedAtMs: dco_decode_u_64(arr[8]),
-      expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[9]),
-      depositAddress: dco_decode_opt_String(arr[10]),
-      depositMemo: dco_decode_opt_String(arr[11]),
-      depositMin: dco_decode_opt_String(arr[12]),
-      depositMax: dco_decode_opt_String(arr[13]),
-      depositAmount: dco_decode_opt_String(arr[14]),
-      settleAmount: dco_decode_opt_String(arr[15]),
-      rate: dco_decode_opt_String(arr[16]),
-      networkFee: dco_decode_opt_String(arr[17]),
-      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[18]),
-      counterpartyAddress: dco_decode_String(arr[19]),
-      refundAddress: dco_decode_opt_String(arr[20]),
-      fundingTxid: dco_decode_opt_String(arr[21]),
-      depositHash: dco_decode_opt_String(arr[22]),
-      settleHash: dco_decode_opt_String(arr[23]),
-      issue: dco_decode_opt_String(arr[24]),
-      needsRefundAddress: dco_decode_bool(arr[25]),
-      isTerminal: dco_decode_bool(arr[26]),
+      coin: dco_decode_stable_coin_dto(arr[1]),
+      network: dco_decode_stable_network_dto(arr[2]),
+      phase: dco_decode_transfer_phase_dto(arr[3]),
+      status: dco_decode_String(arr[4]),
+      fixedRate: dco_decode_bool(arr[5]),
+      createdAtMs: dco_decode_u_64(arr[6]),
+      updatedAtMs: dco_decode_u_64(arr[7]),
+      expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[8]),
+      depositAddress: dco_decode_opt_String(arr[9]),
+      depositMemo: dco_decode_opt_String(arr[10]),
+      depositMin: dco_decode_opt_String(arr[11]),
+      depositMax: dco_decode_opt_String(arr[12]),
+      depositAmount: dco_decode_opt_String(arr[13]),
+      settleAmount: dco_decode_opt_String(arr[14]),
+      rate: dco_decode_opt_String(arr[15]),
+      networkFee: dco_decode_opt_String(arr[16]),
+      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[17]),
+      counterpartyAddress: dco_decode_String(arr[18]),
+      refundAddress: dco_decode_opt_String(arr[19]),
+      fundingTxid: dco_decode_opt_String(arr[20]),
+      depositHash: dco_decode_opt_String(arr[21]),
+      settleHash: dco_decode_opt_String(arr[22]),
+      issue: dco_decode_opt_String(arr[23]),
+      isTerminal: dco_decode_bool(arr[24]),
     );
   }
 
@@ -7565,12 +7410,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
-  TransferDirectionDto dco_decode_transfer_direction_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return TransferDirectionDto.values[raw as int];
-  }
-
-  @protected
   TransferPhaseDto dco_decode_transfer_phase_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TransferPhaseDto.values[raw as int];
@@ -8161,7 +8000,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
-    var var_direction = sse_decode_transfer_direction_dto(deserializer);
     var var_coin = sse_decode_stable_coin_dto(deserializer);
     var var_network = sse_decode_stable_network_dto(deserializer);
     var var_phase = sse_decode_transfer_phase_dto(deserializer);
@@ -8185,11 +8023,9 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     var var_depositHash = sse_decode_opt_String(deserializer);
     var var_settleHash = sse_decode_opt_String(deserializer);
     var var_issue = sse_decode_opt_String(deserializer);
-    var var_needsRefundAddress = sse_decode_bool(deserializer);
     var var_isTerminal = sse_decode_bool(deserializer);
     return CrossChainTransferDto(
       id: var_id,
-      direction: var_direction,
       coin: var_coin,
       network: var_network,
       phase: var_phase,
@@ -8213,7 +8049,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       depositHash: var_depositHash,
       settleHash: var_settleHash,
       issue: var_issue,
-      needsRefundAddress: var_needsRefundAddress,
       isTerminal: var_isTerminal,
     );
   }
@@ -9776,15 +9611,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
-  TransferDirectionDto sse_decode_transfer_direction_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return TransferDirectionDto.values[inner];
-  }
-
-  @protected
   TransferPhaseDto sse_decode_transfer_phase_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -10431,7 +10257,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
-    sse_encode_transfer_direction_dto(self.direction, serializer);
     sse_encode_stable_coin_dto(self.coin, serializer);
     sse_encode_stable_network_dto(self.network, serializer);
     sse_encode_transfer_phase_dto(self.phase, serializer);
@@ -10455,7 +10280,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_opt_String(self.depositHash, serializer);
     sse_encode_opt_String(self.settleHash, serializer);
     sse_encode_opt_String(self.issue, serializer);
-    sse_encode_bool(self.needsRefundAddress, serializer);
     sse_encode_bool(self.isTerminal, serializer);
   }
 
@@ -11730,15 +11554,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
-  void sse_encode_transfer_direction_dto(
-    TransferDirectionDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
   void sse_encode_transfer_phase_dto(
     TransferPhaseDto self,
     SseSerializer serializer,
@@ -12532,17 +12347,6 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     listKeys: listKeys,
   );
 
-  /// Expires a transfer without a deposit. SideShift refuses it in the
-  /// first 5 minutes.
-  Future<CrossChainTransferDto> sideshiftCancel({
-    required String walletId,
-    required String transferId,
-  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftCancel(
-    that: this,
-    walletId: walletId,
-    transferId: transferId,
-  );
-
   /// One stored transfer, or null.
   Future<CrossChainTransferDto?> sideshiftGet({
     required String walletId,
@@ -12553,7 +12357,7 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     transferId: transferId,
   );
 
-  /// Stored transfers of `wallet_id`, most recent first.
+  /// Stored sends of `wallet_id`, most recent first.
   Future<List<CrossChainTransferDto>> sideshiftList({
     required String walletId,
   }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftList(
@@ -12568,18 +12372,16 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
       .api
       .crateApiCoreMoozeCoreSideshiftNetworks(that: this);
 
-  /// Limits and rate between USDT-Liquid and `coin` on `network` in
-  /// `direction`, in decimal units of the deposit coin. `amount` is a
-  /// decimal deposit amount; without it SideShift assumes 500 USD. A route
-  /// the app does not offer fails with `sideshift not_available`.
+  /// Limits and rate of a send of USDT-Liquid as `coin` on `network`, in
+  /// decimal USDT. `amount` is a decimal deposit amount; without it
+  /// SideShift assumes 500 USD. A route the app does not offer fails with
+  /// `sideshift not_available`.
   Future<CrossChainPairDto> sideshiftPair({
-    required TransferDirectionDto direction,
     required StableCoinDto coin,
     required StableNetworkDto network,
     String? amount,
   }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftPair(
     that: this,
-    direction: direction,
     coin: coin,
     network: network,
     amount: amount,
@@ -12589,23 +12391,6 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
   /// are. False off mainnet. Ask before showing a cross-chain flow.
   Future<bool> sideshiftPermissions() => MoozeCoreLib.instance.api
       .crateApiCoreMoozeCoreSideshiftPermissions(that: this);
-
-  /// Creates a shift from `coin` on `network` to the wallet, where it
-  /// arrives as USDT-Liquid; checks it, stores it and starts tracking it.
-  /// `refund_address` is the user's address on `network` for refunds, if
-  /// they gave one.
-  Future<CrossChainTransferDto> sideshiftReceiveCreate({
-    required String walletId,
-    required StableCoinDto coin,
-    required StableNetworkDto network,
-    String? refundAddress,
-  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftReceiveCreate(
-    that: this,
-    walletId: walletId,
-    coin: coin,
-    network: network,
-    refundAddress: refundAddress,
-  );
 
   /// Polls the tracked transfers whose time has come and stores what
   /// changed. A phase never goes back. Transport errors only reschedule.
@@ -12652,22 +12437,6 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     network: network,
     amountUnits: amountUnits,
   );
-
-  /// Tells SideShift where to return the deposit of a receive. The
-  /// address must be on the deposit network.
-  Future<CrossChainTransferDto> sideshiftSetRefundAddress({
-    required String walletId,
-    required String transferId,
-    required String address,
-    String? memo,
-  }) =>
-      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSetRefundAddress(
-        that: this,
-        walletId: walletId,
-        transferId: transferId,
-        address: address,
-        memo: memo,
-      );
 
   /// SideSwap assets.
   Future<List<SideswapAssetDto>> sideswapAssets() =>

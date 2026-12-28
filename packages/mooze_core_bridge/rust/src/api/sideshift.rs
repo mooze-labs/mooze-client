@@ -1,6 +1,6 @@
 //! Cross-chain stablecoins through SideShift, reached through the Mooze
-//! backend. The wallet side is always USDT-Liquid; the other side is USDT
-//! or USDC on another network.
+//! backend. The wallet only sends: USDT-Liquid out, USDT or USDC on another
+//! network in. USDT is received on Liquid, never from another network.
 //!
 //! Thin wrappers over `mooze_app`. The pure helpers call `mooze_app::rules`
 //! synchronously; the `MoozeCore` methods delegate to the facade.
@@ -61,18 +61,17 @@ impl MoozeCore {
         delegate!(self.sideshift_networks())
     }
 
-    /// Limits and rate between USDT-Liquid and `coin` on `network` in
-    /// `direction`, in decimal units of the deposit coin. `amount` is a
-    /// decimal deposit amount; without it SideShift assumes 500 USD. A route
-    /// the app does not offer fails with `sideshift not_available`.
+    /// Limits and rate of a send of USDT-Liquid as `coin` on `network`, in
+    /// decimal USDT. `amount` is a decimal deposit amount; without it
+    /// SideShift assumes 500 USD. A route the app does not offer fails with
+    /// `sideshift not_available`.
     pub async fn sideshift_pair(
         &self,
-        direction: TransferDirectionDto,
         coin: StableCoinDto,
         network: StableNetworkDto,
         amount: Option<String>,
     ) -> Result<CrossChainPairDto, CoreError> {
-        delegate!(self.sideshift_pair(direction, coin, network, amount))
+        delegate!(self.sideshift_pair(coin, network, amount))
     }
 
     /// A fixed-rate quote to send `amount_units` of USDT-Liquid as `coin`
@@ -99,21 +98,7 @@ impl MoozeCore {
         delegate!(self.sideshift_send_execute(wallet_id, request))
     }
 
-    /// Creates a shift from `coin` on `network` to the wallet, where it
-    /// arrives as USDT-Liquid; checks it, stores it and starts tracking it.
-    /// `refund_address` is the user's address on `network` for refunds, if
-    /// they gave one.
-    pub async fn sideshift_receive_create(
-        &self,
-        wallet_id: String,
-        coin: StableCoinDto,
-        network: StableNetworkDto,
-        refund_address: Option<String>,
-    ) -> Result<CrossChainTransferDto, CoreError> {
-        delegate!(self.sideshift_receive_create(wallet_id, coin, network, refund_address))
-    }
-
-    /// Stored transfers of `wallet_id`, most recent first.
+    /// Stored sends of `wallet_id`, most recent first.
     pub async fn sideshift_list(&self, wallet_id: String) -> Result<Vec<CrossChainTransferDto>, CoreError> {
         delegate!(self.sideshift_list(wallet_id))
     }
@@ -138,27 +123,5 @@ impl MoozeCore {
     /// changed. A phase never goes back. Transport errors only reschedule.
     pub async fn sideshift_refresh_due(&self, wallet_id: String) -> Result<CrossChainRefreshDto, CoreError> {
         delegate!(self.sideshift_refresh_due(wallet_id))
-    }
-
-    /// Tells SideShift where to return the deposit of a receive. The
-    /// address must be on the deposit network.
-    pub async fn sideshift_set_refund_address(
-        &self,
-        wallet_id: String,
-        transfer_id: String,
-        address: String,
-        memo: Option<String>,
-    ) -> Result<CrossChainTransferDto, CoreError> {
-        delegate!(self.sideshift_set_refund_address(wallet_id, transfer_id, address, memo))
-    }
-
-    /// Expires a transfer without a deposit. SideShift refuses it in the
-    /// first 5 minutes.
-    pub async fn sideshift_cancel(
-        &self,
-        wallet_id: String,
-        transfer_id: String,
-    ) -> Result<CrossChainTransferDto, CoreError> {
-        delegate!(self.sideshift_cancel(wallet_id, transfer_id))
     }
 }

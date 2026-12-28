@@ -594,9 +594,6 @@ abstract class MoozeCoreLibApiImplPlatform
   TransactionEventKindDto dco_decode_transaction_event_kind_dto(dynamic raw);
 
   @protected
-  TransferDirectionDto dco_decode_transfer_direction_dto(dynamic raw);
-
-  @protected
   TransferPhaseDto dco_decode_transfer_phase_dto(dynamic raw);
 
   @protected
@@ -1278,11 +1275,6 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   TransactionEventKindDto sse_decode_transaction_event_kind_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  TransferDirectionDto sse_decode_transfer_direction_dto(
     SseDeserializer deserializer,
   );
 
@@ -2171,12 +2163,6 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_transaction_event_kind_dto(
     TransactionEventKindDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_transfer_direction_dto(
-    TransferDirectionDto self,
     SseSerializer serializer,
   );
 
