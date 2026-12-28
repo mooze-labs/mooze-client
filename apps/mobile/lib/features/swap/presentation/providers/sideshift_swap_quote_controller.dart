@@ -50,7 +50,8 @@ class SideshiftSwapQuoteRequest {
   int get hashCode => Object.hash(pair, depositUnits);
 }
 
-/// Why an amount gets no quote, found before SideShift is asked.
+/// Why an amount gets no quote, found before SideShift is asked for one.
+/// [aboveBalance] is found before SideShift is asked anything.
 enum SideshiftSwapAmountIssue { belowMinimum, aboveMaximum, aboveBalance }
 
 enum SideshiftSwapQuoteStatus { idle, loading, ready, failed }
@@ -122,10 +123,14 @@ class SideshiftSwapQuoteState {
 /// Quote of a swap through SideShift on the swap screen, like the peg
 /// quote of BTC against L-BTC.
 ///
-/// It asks once whether SideShift serves the user, keeps the limits of
-/// each pair, and checks the amount against them and the balance before
-/// SideShift is asked: a quote creates nothing, but SideShift counts them.
-/// A newer request supersedes an older one, so a late answer never shows.
+/// An amount above the balance asks SideShift nothing. Otherwise it asks
+/// once whether SideShift serves the user, keeps the limits of each pair,
+/// and checks the amount against them before SideShift is asked for a
+/// quote: a quote creates nothing, but SideShift counts them.
+/// The permission and the limits are asked at once, and [prepare] asks
+/// them as soon as the screen shows the pair, so a quote then waits for
+/// SideShift once. A newer request supersedes an older one, so a late
+/// answer never shows.
 ///
 /// A quote is fixed for 15 minutes: the user receives exactly what it says.
 /// A fresh quote of the same amount is kept; one with less than
@@ -142,7 +147,17 @@ class SideshiftSwapQuoteController
   /// SideShift's answer to whether it serves the user, once known.
   bool? _allowed;
 
+  /// The permission check on the way, shared by every call that needs it.
+  Future<CrossChainFailure?>? _allowedCheck;
+
   final _limits = <SideshiftSwapPair, SideshiftSwapLimits>{};
+
+  /// The limits on the way, shared by every call that needs them.
+  final _limitsLoading =
+      <
+        SideshiftSwapPair,
+        Future<Either<CrossChainFailure, SideshiftSwapLimits>>
+      >{};
 
   /// The balance of the asset given, as the screen last passed it.
   int? _spendable;
@@ -176,6 +191,14 @@ class SideshiftSwapQuoteController
     return _run(request);
   }
 
+  /// Asks what every quote of [pair] needs, before any amount: whether
+  /// SideShift serves the user and the limits of the pair. Each is asked
+  /// once; a failure is asked again by the next quote.
+  void prepare(SideshiftSwapPair pair) {
+    unawaited(_checkAllowed());
+    unawaited(_limitsOf(pair));
+  }
+
   /// Asks the quote on screen again, for example once it expired.
   Future<void> refresh() {
     final current = state.request;
@@ -199,6 +222,11 @@ class SideshiftSwapQuoteController
     final number = ++_latest;
     _refresh?.cancel();
     _refresh = null;
+    // What the wallet does not have is not worth asking SideShift about.
+    final spendable = _spendable;
+    if (spendable != null && request.depositUnits > spendable) {
+      return _fail(request, issue: SideshiftSwapAmountIssue.aboveBalance);
+    }
     final kept = state.quoteFor(request);
     state = SideshiftSwapQuoteState._(
       SideshiftSwapQuoteStatus.loading,
@@ -208,11 +236,14 @@ class SideshiftSwapQuoteController
       limits: _limits[request.pair],
     );
 
-    final refused = await _checkAllowed();
+    // Both at once; the refusal of the user is read first.
+    final allowed = _checkAllowed();
+    final asked = _limitsOf(request.pair);
+    final refused = await allowed;
     if (number != _latest) return;
     if (refused != null) return _fail(request, failure: refused);
 
-    final limits = await _limitsOf(request.pair);
+    final limits = await asked;
     if (number != _latest) return;
     final SideshiftSwapLimits known;
     switch (limits) {
@@ -295,30 +326,37 @@ class SideshiftSwapQuoteController
 
   /// Null when SideShift serves the user. A failure is asked again by the
   /// next request; an answer is kept for the screen.
-  Future<CrossChainFailure?> _checkAllowed() async {
+  Future<CrossChainFailure?> _checkAllowed() {
     final known = _allowed;
-    if (known == null) {
+    if (known != null) return Future.value(_refusalOf(known));
+    return _allowedCheck ??= () async {
       final result = await _repository.canSwap().run();
+      _allowedCheck = null;
       switch (result) {
         case Left(:final value):
           return value;
         case Right(:final value):
           _allowed = value;
+          return _refusalOf(value);
       }
-    }
-    return _allowed!
-        ? null
-        : const CrossChainFailure(CrossChainErrorCode.regionBlocked);
+    }();
   }
+
+  static CrossChainFailure? _refusalOf(bool allowed) => allowed
+      ? null
+      : const CrossChainFailure(CrossChainErrorCode.regionBlocked);
 
   Future<Either<CrossChainFailure, SideshiftSwapLimits>> _limitsOf(
     SideshiftSwapPair pair,
-  ) async {
+  ) {
     final known = _limits[pair];
-    if (known != null) return Right(known);
-    final result = await _repository.limits(pair).run();
-    result.match((_) {}, (limits) => _limits[pair] = limits);
-    return result;
+    if (known != null) return Future.value(Right(known));
+    return _limitsLoading[pair] ??= () async {
+      final result = await _repository.limits(pair).run();
+      _limitsLoading.remove(pair);
+      result.match((_) {}, (limits) => _limits[pair] = limits);
+      return result;
+    }();
   }
 
   SideshiftSwapAmountIssue? _issueOf(
@@ -328,10 +366,6 @@ class SideshiftSwapQuoteController
     final units = request.depositUnits;
     if (units < limits.minUnits) return SideshiftSwapAmountIssue.belowMinimum;
     if (units > limits.maxUnits) return SideshiftSwapAmountIssue.aboveMaximum;
-    final spendable = _spendable;
-    if (spendable != null && units > spendable) {
-      return SideshiftSwapAmountIssue.aboveBalance;
-    }
     return null;
   }
 

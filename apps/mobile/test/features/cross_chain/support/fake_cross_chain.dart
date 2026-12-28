@@ -348,6 +348,9 @@ class FakeSideshiftSwapRepository implements SideshiftSwapRepository {
   Either<CrossChainFailure, SideshiftSwapLimits>? limitsResult;
   Either<CrossChainFailure, int> maxResult;
 
+  /// When set, Max answers once it completes.
+  Completer<void>? maxHold;
+
   /// Null: [sideshiftSwapQuote] of the asked pair and amount.
   Either<CrossChainFailure, SideshiftSwapQuote>? quoteResult;
 
@@ -389,7 +392,12 @@ class FakeSideshiftSwapRepository implements SideshiftSwapRepository {
   @override
   TaskEither<CrossChainFailure, int> maxDeposit(SideshiftSwapPair pair) {
     calls.add('max ${pair.from.name}->${pair.to.name}');
-    return TaskEither.fromEither(maxResult);
+    final hold = maxHold;
+    if (hold == null) return TaskEither.fromEither(maxResult);
+    return TaskEither(() async {
+      await hold.future;
+      return maxResult;
+    });
   }
 
   @override

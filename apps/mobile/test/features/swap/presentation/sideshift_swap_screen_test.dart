@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +32,7 @@ import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../../shared/fake_core_sync_helpers.dart';
 import '../../../support/fake_peg_orchestrator.dart';
@@ -78,6 +81,7 @@ void main() {
     WidgetTester tester, {
     List<OutgoingOperation> journal = const [],
     List<Override> overrides = const [],
+    Map<Asset, int> balances = _balances,
   }) async {
     tester.view.physicalSize = const Size(600 * 3, 2868);
     tester.view.devicePixelRatio = 3;
@@ -96,7 +100,7 @@ void main() {
             FixedFeeProvider().service,
           ),
           balanceProvider.overrideWith(
-            (ref, asset) async => Right(BigInt.from(_balances[asset]!)),
+            (ref, asset) async => Right(BigInt.from(balances[asset]!)),
           ),
           fiatPriceProvider.overrideWith(
             (ref, asset) async => const Right(1.0),
@@ -183,6 +187,22 @@ void main() {
       expect(find.text('Powered by sideswap.io'), findsNothing);
       expect(swapEnabled(tester), isTrue);
       expect(peg.quotes, isEmpty);
+    });
+
+    testWidgets('choosing a pair asks SideShift its permission and limits '
+        'before any amount, and the quote asks them no more', (tester) async {
+      await open(tester);
+      await btcUsdt(tester);
+
+      expect(sideshift.calls, ['canSwap', call('limits', btcToUsdt)]);
+
+      await type(tester, '100000');
+
+      expect(sideshift.calls, [
+        'canSwap',
+        call('limits', btcToUsdt),
+        call('quote', btcToUsdt, 100000),
+      ]);
     });
 
     testWidgets('BTC → DePix asks SideShift', (tester) async {
@@ -335,7 +355,34 @@ void main() {
 
       expect(find.text(t.swap_insufficient_balance), findsOneWidget);
       expect(swapEnabled(tester), isFalse);
+      // Only what the choice of the pair asked.
+      expect(sideshift.calls, ['canSwap', call('limits', btcToUsdt)]);
+    });
+
+    testWidgets('an empty wallet asks SideShift nothing, from the choice of '
+        'the pair to an amount typed', (tester) async {
+      await open(tester, balances: {..._balances, Asset.btc: 0});
+      await btcUsdt(tester);
+
+      await type(tester, '100000');
+
+      expect(find.text(t.swap_insufficient_balance), findsOneWidget);
+      expect(swapEnabled(tester), isFalse);
+      expect(sideshift.calls, isEmpty);
+    });
+
+    testWidgets('Max of an empty wallet says so and asks neither the core '
+        'nor SideShift', (tester) async {
+      await open(tester, balances: {..._balances, Asset.usdt: 0});
+      await btcUsdt(tester);
+      await flip(tester);
+
+      await tester.tap(find.text('MAX'));
+      await settle(tester);
+
+      expect(find.text(t.swap_insufficient_balance), findsOneWidget);
       expect(quotes(), isEmpty);
+      expect(sideshift.calls, ['canSwap', call('limits', btcToUsdt)]);
     });
 
     testWidgets('Max asks the core its largest deposit and quotes that '
@@ -353,9 +400,32 @@ void main() {
       expect(swapEnabled(tester), isTrue);
     });
 
-    testWidgets('Max with nothing left after the fees says so', (
-      tester,
-    ) async {
+    testWidgets('Max loads the amount received at once and a second tap '
+        'asks the core nothing more', (tester) async {
+      final hold = Completer<void>();
+      sideshift
+        ..maxHold = hold
+        ..maxResult = const Right(987654);
+      await open(tester);
+      await btcUsdt(tester);
+      expect(find.byType(Shimmer), findsNothing);
+
+      await tester.tap(find.text('MAX'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(Shimmer), findsOneWidget);
+      await tester.tap(find.text('MAX'));
+      await tester.pump();
+
+      hold.complete();
+      await settle(tester);
+
+      expect(sideshift.calls.where((c) => c.startsWith('max')), hasLength(1));
+      expect(quotes(), [call('quote', btcToUsdt, 987654)]);
+      expect(find.text('987.654'), findsOneWidget);
+    });
+
+    testWidgets('Max with nothing left after the fees says so', (tester) async {
       sideshift.maxResult = const Right(0);
       await open(tester);
       await btcUsdt(tester);

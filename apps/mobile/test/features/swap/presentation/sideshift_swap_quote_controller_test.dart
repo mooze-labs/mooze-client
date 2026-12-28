@@ -122,16 +122,17 @@ void main() {
     expect(repository.calls.where((c) => c.startsWith('quote')), isEmpty);
   });
 
-  test('an amount above the balance asks SideShift no quote', () async {
+  test('an amount above the balance asks SideShift nothing', () async {
     final c = container();
 
     await controllerOf(c).request(btc(200000), spendableUnits: 199999);
+    await controllerOf(c).request(btc(100000), spendableUnits: 0);
 
     expect(
-      c.read(sideshiftSwapQuoteControllerProvider).issueFor(btc(200000)),
+      c.read(sideshiftSwapQuoteControllerProvider).issueFor(btc(100000)),
       SideshiftSwapAmountIssue.aboveBalance,
     );
-    expect(repository.calls.where((c) => c.startsWith('quote')), isEmpty);
+    expect(repository.calls, isEmpty);
   });
 
   test('an unknown balance is left to the core', () async {
@@ -198,7 +199,44 @@ void main() {
           .code,
       CrossChainErrorCode.regionBlocked,
     );
-    expect(repository.calls, ['canSwap']);
+    // The limits went out with the permission; no quote follows.
+    expect(repository.calls, ['canSwap', call('limits', btcToUsdt)]);
+  });
+
+  test('prepare asks the permission and the limits at once, and a quote '
+      'asked meanwhile waits for the same answers', () async {
+    final c = container();
+
+    controllerOf(c).prepare(btcToUsdt);
+    await controllerOf(c).request(btc(100000));
+
+    expect(repository.calls, [
+      'canSwap',
+      call('limits', btcToUsdt),
+      call('quote', btcToUsdt, 100000),
+    ]);
+    expect(
+      c.read(sideshiftSwapQuoteControllerProvider).isReadyFor(btc(100000)),
+      isTrue,
+    );
+  });
+
+  test('limits that failed in prepare are asked again by the quote', () async {
+    final c = container();
+    repository.limitsResult = const Left(
+      CrossChainFailure(CrossChainErrorCode.network),
+    );
+    controllerOf(c).prepare(btcToUsdt);
+    await Future<void>.delayed(Duration.zero);
+
+    repository.limitsResult = null;
+    await controllerOf(c).request(btc(100000));
+
+    expect(repository.calls.where((c) => c.startsWith('limits')), hasLength(2));
+    expect(
+      c.read(sideshiftSwapQuoteControllerProvider).isReadyFor(btc(100000)),
+      isTrue,
+    );
   });
 
   test('a failed permission check is asked again by the next amount', () async {

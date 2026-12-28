@@ -25,6 +25,7 @@ import '../helpers/sideshift_swap_helper.dart';
 import '../providers/sideshift_swap_execution_provider.dart';
 import '../providers/sideshift_swap_quote_controller.dart';
 import '../utils/sideshift_swap_format.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_failure.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/sideshift_swap.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_powered_by.dart';
 import '../../di/providers/peg_providers.dart';
@@ -93,6 +94,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
   /// The same for a swap through SideShift.
   bool _sideshiftSwapInFlight = false;
+
+  /// Set from a tap on Max of a SideShift swap until its amount is known:
+  /// the receive amount loads at once, and a second tap asks nothing more.
+  bool _sideshiftMaxInFlight = false;
   bool _hasCheckedBtcLbtcWarning = false;
   bool _isFiatMode = false;
   double? _cachedFromPrice;
@@ -481,6 +486,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     ref.invalidate(balanceProvider(oldToAsset));
                     ref.invalidate(balanceProvider(_fromAsset));
                     ref.invalidate(balanceProvider(_toAsset));
+                    unawaited(_prepareSideshiftPair());
 
                     if (mounted) setState(() {});
                   },
@@ -907,6 +913,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     });
                     ref.invalidate(balanceProvider(_fromAsset));
                     ref.invalidate(balanceProvider(_toAsset));
+                    unawaited(_prepareSideshiftPair());
                     await _checkAndShowBtcLbtcWarning();
                   },
                 ),
@@ -1143,7 +1150,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         sideshiftQuote.quoteFor(sideshiftRequest) != null;
     final receiveIsFetching =
         _isSideshiftSwap
-            ? sideshiftLoading && !sideshiftHasQuote
+            ? _sideshiftMaxInFlight || (sideshiftLoading && !sideshiftHasQuote)
             : _isBtcLbtcSwap
             ? pegRequest != null && pegQuote.isLoadingFor(pegRequest)
             : hasFromAmount && swapState.status == QuoteStatus.fetching;
@@ -1265,6 +1272,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     });
                     ref.invalidate(balanceProvider(_fromAsset));
                     ref.invalidate(balanceProvider(_toAsset));
+                    unawaited(_prepareSideshiftPair());
                     await _checkAndShowBtcLbtcWarning();
                   },
                 ),
@@ -1627,6 +1635,27 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     return failure == null ? null : sideshiftSwapErrorText(t, failure);
   }
 
+  /// The balance of [asset], or null when it cannot be read. A SideShift
+  /// swap tells an empty wallet, which asks SideShift nothing, from an
+  /// unknown balance, which the core checks.
+  Future<BigInt?> _knownBalance(core.Asset asset) async {
+    final shown = ref.read(balanceProvider(asset)).valueOrNull;
+    if (shown != null) return shown.match((_) => null, (units) => units);
+    final balance = await ref.read(balanceProvider(asset).future);
+    return balance.match((_) => null, (units) => units);
+  }
+
+  /// Asks SideShift, before any amount, what every quote of the pair on
+  /// screen needs, so the first quote waits for SideShift once. Without a
+  /// balance to give, nothing is asked.
+  Future<void> _prepareSideshiftPair() async {
+    final pair = _sideshiftPair;
+    if (pair == null || !ref.read(sideshiftSwapsAvailableProvider)) return;
+    final balance = await _knownBalance(pair.from);
+    if (!mounted || pair != _sideshiftPair || balance == BigInt.zero) return;
+    ref.read(sideshiftSwapQuoteControllerProvider.notifier).prepare(pair);
+  }
+
   /// Asks the quote of the SideShift swap on screen, with the balance of
   /// the asset given. On a test network nothing is asked.
   Future<void> _executeSideshiftQuoteRequest() async {
@@ -1636,21 +1665,44 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
       controller.clear();
       return;
     }
-    final balance = await _getBalanceRaw(_fromAsset);
+    final balance = await _knownBalance(_fromAsset);
     if (!mounted || request != _sideshiftQuoteRequest()) return;
-    await controller.request(request, spendableUnits: balance.toInt());
+    await controller.request(request, spendableUnits: balance?.toInt());
   }
 
   /// Max of a SideShift swap: the core's largest deposit, its fees (the
   /// fast Bitcoin rate, or the PayJoin fee) already taken. That exact
-  /// amount is quoted, with no drain.
+  /// amount is quoted, with no drain. An empty wallet asks neither the
+  /// core nor SideShift.
   Future<void> _sideshiftMax(Currency currency) async {
     final pair = _sideshiftPair;
     if (pair == null || !ref.read(sideshiftSwapsAvailableProvider)) return;
-    final result = await ref
-        .read(sideshiftSwapQuoteControllerProvider.notifier)
-        .maxDeposit(pair);
+    if (_sideshiftMaxInFlight) return;
+    final controller = ref.read(sideshiftSwapQuoteControllerProvider.notifier);
+    setState(() => _sideshiftMaxInFlight = true);
+    final Either<CrossChainFailure, int>? result;
+    try {
+      final balance = await _knownBalance(pair.from);
+      if (!mounted || pair != _sideshiftPair) return;
+      if (balance == BigInt.zero) {
+        result = null;
+      } else {
+        // The permission and the limits are asked while the wallet sizes
+        // the deposit, so the quote after it waits for SideShift alone.
+        controller.prepare(pair);
+        result = await controller.maxDeposit(pair);
+      }
+    } finally {
+      if (mounted) setState(() => _sideshiftMaxInFlight = false);
+    }
     if (!mounted || pair != _sideshiftPair) return;
+    if (result == null) {
+      AppSnackBar.warning(
+        context,
+        AppLocalizations.of(context).swap_insufficient_balance,
+      );
+      return;
+    }
     final int units;
     switch (result) {
       case Left(:final value):
