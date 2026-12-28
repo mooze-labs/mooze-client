@@ -109,4 +109,11 @@ enum CoreErrorKind {
   /// than the one asked for or given. Nothing was signed or sent, and the
   /// order is failed.
   pegAddressMismatch,
+
+  /// A PayJoin through SideSwap was refused: SideSwap takes no fee in the
+  /// asset, its order failed the wallet's checks, its fee is above the
+  /// cap, the balance does not cover the amount and the fee, or the
+  /// transaction SideSwap signed is not the reviewed one. Nothing was
+  /// signed. The message ends with the reason: `payjoin refused: <reason>`.
+  payjoinRejected,
 }

@@ -50,6 +50,12 @@ pub enum CoreErrorKind {
     /// than the one asked for or given. Nothing was signed or sent, and the
     /// order is failed.
     PegAddressMismatch,
+    /// A PayJoin through SideSwap was refused: SideSwap takes no fee in the
+    /// asset, its order failed the wallet's checks, its fee is above the
+    /// cap, the balance does not cover the amount and the fee, or the
+    /// transaction SideSwap signed is not the reviewed one. Nothing was
+    /// signed. The message ends with the reason: `payjoin refused: <reason>`.
+    PayjoinRejected,
 }
 
 /// Error thrown on the Dart side by every failing bridge call.
@@ -85,6 +91,7 @@ impl From<mooze_app::AppError> for CoreError {
             Some("draft_stale") => Some(CoreErrorKind::DraftStale),
             Some("fee_bump_refused") => Some(CoreErrorKind::FeeBumpRefused),
             Some("peg_address_mismatch") => Some(CoreErrorKind::PegAddressMismatch),
+            Some("payjoin_rejected") => Some(CoreErrorKind::PayjoinRejected),
             _ => None,
         };
         let kind = tagged.unwrap_or(match e.code {
@@ -141,6 +148,16 @@ mod tests {
         assert_eq!(CoreError::from(tagged).kind, CoreErrorKind::PegAddressMismatch);
         let untagged = mooze_app::AppError::new(mooze_app::ErrorCode::Service, "x");
         assert_eq!(CoreError::from(untagged).kind, CoreErrorKind::Service);
+    }
+
+    // The hosts tell a refused PayJoin apart, and read its reason from the
+    // end of the message.
+    #[test]
+    fn a_refused_payjoin_keeps_its_kind_and_reason() {
+        use mooze_core::sideswap::payjoin::PayjoinRejectReason as R;
+        let refused = CoreError::from(E::PayjoinRejected { reason: R::InsufficientAsset });
+        assert_eq!(refused.kind, CoreErrorKind::PayjoinRejected);
+        assert!(refused.message.ends_with("payjoin refused: insufficient_asset"), "{}", refused.message);
     }
 
     #[test]

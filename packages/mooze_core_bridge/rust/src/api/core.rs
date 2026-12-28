@@ -466,6 +466,23 @@ impl MoozeCore {
         delegate!(self.liquid_prepare_send(request))
     }
 
+    /// Builds a send of USDt or DePix for review as a PayJoin: SideSwap's
+    /// L-BTC pays the network fee and SideSwap takes a fee in the sent asset
+    /// (`assetFeeSat` of the draft). For a wallet without L-BTC for the fee;
+    /// a drain sends the asset balance minus that fee. `sideswap_api_key` is
+    /// the app's SideSwap key, if any. Confirm it with
+    /// [`Self::liquid_confirm_send`] or [`Self::liquid_confirm_pix_withdrawal`].
+    /// Fails with details `payjoin_rejected` when SideSwap takes no fee in the
+    /// asset, its order fails the wallet's checks, its fee is above the cap,
+    /// or the balance does not cover the amount and the fee.
+    pub async fn liquid_prepare_payjoin_send(
+        &self,
+        request: SendRequestDto,
+        sideswap_api_key: Option<String>,
+    ) -> Result<SendDraftDto, CoreError> {
+        delegate!(self.liquid_prepare_payjoin_send(request, sideswap_api_key))
+    }
+
     /// Signs and broadcasts the reviewed send `draft_id` exactly as it was
     /// built, with the stored mnemonic. Fails as
     /// [`Self::bitcoin_confirm_send`] does.

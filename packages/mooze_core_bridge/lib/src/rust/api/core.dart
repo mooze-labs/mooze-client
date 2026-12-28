@@ -265,6 +265,20 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// LWK's last unused receive address, with a history check.
   Future<NextUnusedAddressDto> liquidNextUnusedAddress();
 
+  /// Builds a send of USDt or DePix for review as a PayJoin: SideSwap's
+  /// L-BTC pays the network fee and SideSwap takes a fee in the sent asset
+  /// (`assetFeeSat` of the draft). For a wallet without L-BTC for the fee;
+  /// a drain sends the asset balance minus that fee. `sideswap_api_key` is
+  /// the app's SideSwap key, if any. Confirm it with
+  /// [`Self::liquid_confirm_send`] or [`Self::liquid_confirm_pix_withdrawal`].
+  /// Fails with details `payjoin_rejected` when SideSwap takes no fee in the
+  /// asset, its order fails the wallet's checks, its fee is above the cap,
+  /// or the balance does not cover the amount and the fee.
+  Future<SendDraftDto> liquidPreparePayjoinSend({
+    required SendRequestDto request,
+    String? sideswapApiKey,
+  });
+
   /// Builds a send for review. The wallet keeps the unsigned PSET, for
   /// ten minutes, until [`Self::liquid_confirm_send`] signs it.
   Future<SendDraftDto> liquidPrepareSend({required SendRequestDto request});

@@ -670,6 +670,14 @@ class SendDraftDto {
   final List<String> inputs;
   final BigInt expiresAtMs;
 
+  /// The asset a PayJoin fee is paid in (the sent asset); `None` when the
+  /// network fee `fee_sat` is paid in L-BTC.
+  final String? feeAssetId;
+
+  /// The PayJoin fee, in base units of `fee_asset_id`. SideSwap's L-BTC
+  /// then pays `fee_sat`, not the wallet.
+  final BigInt? assetFeeSat;
+
   const SendDraftDto({
     required this.draftId,
     required this.chain,
@@ -680,6 +688,8 @@ class SendDraftDto {
     required this.drain,
     required this.inputs,
     required this.expiresAtMs,
+    this.feeAssetId,
+    this.assetFeeSat,
   });
 
   @override
@@ -692,7 +702,9 @@ class SendDraftDto {
       feeSat.hashCode ^
       drain.hashCode ^
       inputs.hashCode ^
-      expiresAtMs.hashCode;
+      expiresAtMs.hashCode ^
+      feeAssetId.hashCode ^
+      assetFeeSat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -707,7 +719,9 @@ class SendDraftDto {
           feeSat == other.feeSat &&
           drain == other.drain &&
           inputs == other.inputs &&
-          expiresAtMs == other.expiresAtMs;
+          expiresAtMs == other.expiresAtMs &&
+          feeAssetId == other.feeAssetId &&
+          assetFeeSat == other.assetFeeSat;
 }
 
 /// Request to send on-chain. The chain follows from the method called.
