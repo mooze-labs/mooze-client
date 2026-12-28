@@ -5,6 +5,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/fee_estimate.dart';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/entities/transaction.dart';
 import 'package:mooze_mobile/domain/events/transaction_event.dart';
@@ -324,6 +325,63 @@ void main() {
       const sf = ServiceFailure('x', chain: ChainId.bitcoin);
       expect(serviceFailureFrom(sf, ChainId.bitcoin, operation: 'op'),
           same(sf));
+    });
+  });
+
+  group('a PayJoin', () {
+    test('a draft carries the fee SideSwap takes in the asset', () {
+      final d = sendDraftFromDto(SendDraftDto(
+        draftId: 'pj-1',
+        chain: ChainDto.liquid,
+        destination: 'lq1',
+        assetId: 'usdt',
+        amountSat: BigInt.from(100000000),
+        feeSat: BigInt.from(46),
+        drain: false,
+        inputs: const ['coin:0'],
+        expiresAtMs: BigInt.from(4102444800000),
+        feeAssetId: 'usdt',
+        assetFeeSat: BigInt.from(8524882),
+      ));
+      expect(d.isPayjoin, isTrue);
+      expect((d.feeAssetId, d.assetFeeSat), ('usdt', BigInt.from(8524882)));
+      final plain = sendDraftFromDto(SendDraftDto(
+        draftId: 'lq-1',
+        chain: ChainDto.liquid,
+        destination: 'lq1',
+        amountSat: BigInt.one,
+        feeSat: BigInt.from(40),
+        drain: false,
+        inputs: const [],
+        expiresAtMs: BigInt.zero,
+      ));
+      expect(plain.isPayjoin, isFalse);
+    });
+
+    test('a refusal reads its reason from the end of the message', () {
+      PayjoinRefusal of(String code) => serviceFailureFromCoreError(
+            CoreError(
+              kind: CoreErrorKind.payjoinRejected,
+              message: 'payjoin refused: $code',
+            ),
+            ChainId.liquid,
+          ).payjoinRefusal!;
+      expect(of('insufficient_asset'), PayjoinRefusal.insufficientAsset);
+      expect(of('asset_not_offered'), PayjoinRefusal.assetNotOffered);
+      expect(of('fee_above_cap'), PayjoinRefusal.feeAboveCap);
+      expect(of('order_expired'), PayjoinRefusal.orderExpired);
+      expect(of('server_coin_not_p2wpkh'), PayjoinRefusal.other);
+      final f = serviceFailureFromCoreError(
+        CoreError(kind: CoreErrorKind.payjoinRejected, message: 'x'),
+        ChainId.liquid,
+      );
+      expect((f.kind, f.payjoinRefusal),
+          (ServiceFailureKind.payjoinRejected, PayjoinRefusal.other));
+      final plain = serviceFailureFromCoreError(
+        CoreError(kind: CoreErrorKind.network, message: 'payjoin refused: x'),
+        ChainId.liquid,
+      );
+      expect(plain.payjoinRefusal, isNull, reason: 'only its own kind');
     });
   });
 }

@@ -185,6 +185,8 @@ SendDraftDto draftDto({
   ChainDto chain = ChainDto.bitcoin,
   String? assetId,
   bool drain = false,
+  String? feeAssetId,
+  int? assetFeeSat,
 }) => SendDraftDto(
   draftId: id,
   chain: chain,
@@ -197,6 +199,8 @@ SendDraftDto draftDto({
     '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b:0',
   ],
   expiresAtMs: BigInt.from(4102444800000),
+  feeAssetId: feeAssetId,
+  assetFeeSat: assetFeeSat == null ? null : BigInt.from(assetFeeSat),
 );
 
 /// The [BroadcastResultDto] of a send of [amountSat] to [destination].

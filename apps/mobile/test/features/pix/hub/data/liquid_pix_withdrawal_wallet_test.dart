@@ -6,6 +6,7 @@ import 'package:mooze_mobile/domain/entities/balance.dart';
 import 'package:mooze_mobile/domain/entities/broadcast_result.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/fee_estimate.dart';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
 import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/entities/transaction.dart';
@@ -71,6 +72,21 @@ class _FakeLiquid implements LiquidWalletService {
   );
   bool throwOnSend = false;
 
+  /// A PayJoin, refused by default: SideSwap takes no fee in the asset.
+  Either<ServiceFailure, SendDraft> Function(SendRequest request)
+  onPreparePayjoin = (request) =>
+      Left(_refused(PayjoinRefusal.assetNotOffered));
+
+  final List<SendRequest> payjoinRequests = [];
+
+  @override
+  Future<Either<ServiceFailure, SendDraft>> preparePayjoinSendDraft(
+    SendRequest request,
+  ) async {
+    payjoinRequests.add(request);
+    return onPreparePayjoin(request);
+  }
+
   @override
   Future<Either<ServiceFailure, SendDraft>> prepareSendDraft(
     SendRequest request,
@@ -127,6 +143,32 @@ ServiceFailure _failure(
   ServiceFailureKind kind = ServiceFailureKind.general,
 ]) => ServiceFailure(message, chain: ChainId.liquid, kind: kind);
 
+/// The core refusing a PayJoin for [refusal].
+ServiceFailure _refused(PayjoinRefusal refusal) => ServiceFailure(
+  'payjoin refused: ${refusal.name}',
+  chain: ChainId.liquid,
+  kind: ServiceFailureKind.payjoinRejected,
+  payjoinRefusal: refusal,
+);
+
+const _noLbtc = 'insufficient L-BTC for fees: missing 120 sats';
+
+/// The PayJoin draft of [request]: SideSwap's L-BTC pays the 46 sats of the
+/// network fee, for 0.5 DePix.
+SendDraft _payjoinDraft(SendRequest request) => SendDraft(
+  draftId: 'payjoin-1',
+  chain: ChainId.liquid,
+  destination: request.destination,
+  assetId: request.assetId,
+  amountSat: BigInt.from(request.amountSat),
+  feeSat: BigInt.from(46),
+  drain: false,
+  inputs: const ['coin:0'],
+  expiresAt: DateTime.utc(2100),
+  feeAssetId: request.assetId,
+  assetFeeSat: BigInt.from(50000000),
+);
+
 const _draft = PixFundingDraft(
   id: 'draft-1',
   address: 'lq1qqdeposit',
@@ -176,6 +218,111 @@ void main() {
     expect(
       built.getLeft().toNullable()?.code,
       PixHubErrorCode.insufficientFeeAsset,
+    );
+  });
+
+  group('without L-BTC for the fee', () {
+    setUp(() {
+      liquid.onPrepare = (_) => Left(_failure(_noLbtc));
+      liquid.estimateResult = Left(_failure(_noLbtc));
+    });
+
+    test('the deposit is built as a PayJoin, its fee paid in DePix', () async {
+      liquid.onPreparePayjoin = (r) => Right(_payjoinDraft(r));
+
+      final built = await wallet.prepareFunding(
+        address: 'lq1qq',
+        amountSats: 4689000000,
+      );
+
+      final draft = built.toNullable()!;
+      expect(draft.id, 'payjoin-1');
+      expect((draft.amountSats, draft.networkFeeSats), (4689000000, 0));
+      expect(draft.depixFeeSats, 50000000);
+      expect(draft.paysFeeInDepix, isTrue);
+      final asked = liquid.payjoinRequests.single;
+      expect((asked.destination, asked.amountSat), ('lq1qq', 4689000000));
+      expect(asked.assetId, depixAssetId);
+    });
+
+    test(
+      'the early check passes through a PayJoin, with no L-BTC fee',
+      () async {
+        liquid.onPreparePayjoin = (r) => Right(_payjoinDraft(r));
+
+        final fee = await wallet.estimateNetworkFeeSats(
+          address: 'lq1qq',
+          amountSats: 1,
+        );
+
+        expect(fee, const Right<PixHubFailure, int>(0));
+      },
+    );
+
+    test('DePix that does not cover the deposit and the fee reads as '
+        'insufficient funds', () async {
+      liquid.onPreparePayjoin = (_) =>
+          Left(_refused(PayjoinRefusal.insufficientAsset));
+
+      final built = await wallet.prepareFunding(
+        address: 'lq1qq',
+        amountSats: 1,
+      );
+
+      expect(
+        built.getLeft().toNullable()?.code,
+        PixHubErrorCode.insufficientFunds,
+      );
+    });
+
+    test('a PayJoin that cannot help still asks for L-BTC', () async {
+      for (final refusal in [
+        PayjoinRefusal.assetNotOffered,
+        PayjoinRefusal.feeAboveCap,
+        PayjoinRefusal.other,
+      ]) {
+        liquid.onPreparePayjoin = (_) => Left(_refused(refusal));
+        final built = await wallet.prepareFunding(
+          address: 'lq1qq',
+          amountSats: 1,
+        );
+        expect(
+          built.getLeft().toNullable()?.code,
+          PixHubErrorCode.insufficientFeeAsset,
+          reason: refusal.name,
+        );
+      }
+      // SideSwap out of reach: the same.
+      liquid.onPreparePayjoin = (_) => Left(_failure('network: down'));
+      final offline = await wallet.estimateNetworkFeeSats(
+        address: 'lq1qq',
+        amountSats: 1,
+      );
+      expect(
+        offline.getLeft().toNullable()?.code,
+        PixHubErrorCode.insufficientFeeAsset,
+      );
+    });
+  });
+
+  test('any other build failure tries no PayJoin', () async {
+    liquid.onPrepare = (_) => Left(_failure('asset balance is zero'));
+    final built = await wallet.prepareFunding(address: 'lq1qq', amountSats: 1);
+    expect(
+      built.getLeft().toNullable()?.code,
+      PixHubErrorCode.insufficientFunds,
+    );
+    expect(liquid.payjoinRequests, isEmpty);
+  });
+
+  test('a confirm the PayJoin checks refuse is not sent', () {
+    final result = LiquidPixWithdrawalWallet.classifyDraftFailure(
+      _refused(PayjoinRefusal.other),
+    );
+    expect(result, isA<PixFundingNotSent>());
+    expect(
+      (result as PixFundingNotSent).failure.code,
+      PixHubErrorCode.fundingFailed,
     );
   });
 

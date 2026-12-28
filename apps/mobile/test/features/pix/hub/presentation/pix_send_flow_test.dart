@@ -520,6 +520,35 @@ void main() {
       expect(find.text('Confirm and pay'), findsOneWidget);
     });
 
+    testWidgets('without L-BTC, SideSwap\'s fee in DePix joins the debit and '
+        'the network fee reads in DePix', (tester) async {
+      useTallView(tester);
+      wallet.onPrepare = (address, amount) => Right(
+        PixFundingDraft(
+          id: 'payjoin-1',
+          address: address,
+          amountSats: amount,
+          networkFeeSats: 0,
+          depixFeeSats: 50000000,
+        ),
+      );
+      await quoted();
+      await tester.pumpWidget(host(initial: '/pix/send/review'));
+      await settle(tester);
+
+      // 46,89 of deposit and 0,50 of SideSwap's fee.
+      expect(find.text('47,39 DEPIX'), findsOneWidget);
+      expect(find.text('0,50 DEPIX'), findsOneWidget);
+      expect(find.textContaining('sats (L-BTC)'), findsNothing);
+      expect(
+        find.text(
+          'No L-BTC in the wallet: the fee is paid in DePix through SideSwap.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Confirm and pay'), findsOneWidget);
+    });
+
     testWidgets('an expired quote offers a new quote, not a payment', (
       tester,
     ) async {

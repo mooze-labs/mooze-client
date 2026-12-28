@@ -1,6 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/domain/entities/broadcast_result.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
+import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
@@ -56,10 +58,13 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
     required int amountSats,
   }) async {
     final result = await _liquid.estimateFee(_request(address, amountSats));
-    return result.bimap(
-      (f) => buildFailure(f.message),
-      (estimate) => estimate.absoluteFeeSat,
-    );
+    final failure = result.getLeft().toNullable();
+    if (failure == null) return Right(result.toNullable()!.absoluteFeeSat);
+    final built = buildFailure(failure.message);
+    // Without L-BTC, SideSwap pays the fee for a fee in DePix: the wallet
+    // pays no L-BTC at all.
+    final payjoin = await _payjoinFallback(built, address, amountSats);
+    return payjoin.map((_) => 0);
   }
 
   @override
@@ -70,14 +75,48 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
     final result = await _liquid.prepareSendDraft(
       _request(address, amountSats),
     );
-    return result.bimap(
-      (f) => buildFailure(f.message),
+    final failure = result.getLeft().toNullable();
+    final built = failure == null
+        ? Right<PixHubFailure, SendDraft>(result.toNullable()!)
+        : await _payjoinFallback(
+            buildFailure(failure.message),
+            address,
+            amountSats,
+          );
+    return built.map(
       (draft) => PixFundingDraft(
         id: draft.draftId,
         address: draft.destination,
         amountSats: draft.amountSat.toInt(),
-        networkFeeSats: draft.feeSat.toInt(),
+        // A PayJoin's network fee is paid by SideSwap's L-BTC.
+        networkFeeSats: draft.isPayjoin ? 0 : draft.feeSat.toInt(),
+        depixFeeSats: draft.assetFeeSat?.toInt(),
       ),
+    );
+  }
+
+  /// Builds the deposit as a PayJoin when the wallet's L-BTC does not pay
+  /// the fee ([failure] says so); any other [failure] stands. A PayJoin that
+  /// cannot help answers [failure], so the screen still asks for L-BTC,
+  /// unless the DePix does not cover the deposit and SideSwap's fee.
+  Future<Either<PixHubFailure, SendDraft>> _payjoinFallback(
+    PixHubFailure failure,
+    String address,
+    int amountSats,
+  ) async {
+    if (failure.code != PixHubErrorCode.insufficientFeeAsset) {
+      return Left(failure);
+    }
+    final result = await _liquid.preparePayjoinSendDraft(
+      _request(address, amountSats),
+    );
+    return result.mapLeft(
+      (f) => f.payjoinRefusal == PayjoinRefusal.insufficientAsset
+          ? PixHubFailure(
+              PixHubErrorCode.insufficientFunds,
+              rawMessage: f.message,
+            )
+          : failure,
     );
   }
 
@@ -164,9 +203,27 @@ class LiquidPixWithdrawalWallet implements PixWithdrawalWallet {
           rawMessage: failure.message,
         ),
       ),
+      // Refused before the wallet signed anything.
+      ServiceFailureKind.payjoinRejected => PixFundingNotSent(
+        payjoinFailure(failure),
+      ),
       ServiceFailureKind.general ||
       ServiceFailureKind.feeBumpRefused => classifySendFailure(failure.message),
     };
+  }
+
+  /// The hub failure of a refused PayJoin, the DePix deposit whose network
+  /// fee SideSwap pays for a fee in DePix.
+  static PixHubFailure payjoinFailure(ServiceFailure failure) {
+    final code = switch (failure.payjoinRefusal) {
+      PayjoinRefusal.insufficientAsset => PixHubErrorCode.insufficientFunds,
+      // The PayJoin cannot pay the fee: the deposit still needs L-BTC.
+      PayjoinRefusal.assetNotOffered ||
+      PayjoinRefusal.feeAboveCap => PixHubErrorCode.insufficientFeeAsset,
+      PayjoinRefusal.orderExpired => PixHubErrorCode.reviewChanged,
+      PayjoinRefusal.other || null => PixHubErrorCode.fundingFailed,
+    };
+    return PixHubFailure(code, rawMessage: failure.message);
   }
 
   /// Sorts a failed send into "not sent" and "uncertain".

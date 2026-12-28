@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -807,6 +808,118 @@ void main() {
           .getLeft()
           .toNullable()!;
       expect(err.type, WalletErrorType.insufficientFunds);
+    });
+
+    group('a USDT send without L-BTC for the fee', () {
+      ServiceFailure refused(PayjoinRefusal refusal) => ServiceFailure(
+            'payjoin refused: ${refusal.name}',
+            chain: ChainId.liquid,
+            kind: ServiceFailureKind.payjoinRejected,
+            payjoinRefusal: refusal,
+          );
+
+      // SideSwap's L-BTC pays 46 sats of network fee, for 0.08524882 USDT.
+      SendDraft payjoin(SendRequest req) => SendDraft(
+            draftId: req.drain ? 'pj-drain' : 'pj-1',
+            chain: ChainId.liquid,
+            destination: req.destination,
+            assetId: req.assetId,
+            amountSat:
+                req.drain ? BigInt.from(241475118) : BigInt.from(req.amountSat),
+            feeSat: BigInt.from(46),
+            drain: req.drain,
+            inputs: const ['coin:0'],
+            expiresAt: DateTime.utc(2100),
+            feeAssetId: req.assetId,
+            assetFeeSat: BigInt.from(8524882),
+          );
+
+      Future<WalletError> refusedWith(PayjoinRefusal refusal) async {
+        when(() => liquid.preparePayjoinSendDraft(any()))
+            .thenAnswer((_) async => Left(refused(refusal)));
+        return (await repo
+                .buildStablecoinPaymentTransaction(_lqAddr, Asset.usdt, 1.0)
+                .run())
+            .getLeft()
+            .toNullable()!;
+      }
+
+      setUp(() {
+        when(() => liquid.prepareSendDraft(any())).thenAnswer(
+          (_) async => const Left(
+            ServiceFailure(
+              'insufficient L-BTC for fees: missing 120 sats',
+              chain: ChainId.liquid,
+            ),
+          ),
+        );
+        when(() => liquid.getBalance()).thenAnswer(
+          (_) async => Right(
+            v2.Balance(
+              assets: const [
+                v2.AssetBalance(
+                  chain: ChainId.liquid,
+                  assetId: usdtAssetId,
+                  amountSat: 250000000,
+                ),
+              ],
+              snapshotAt: DateTime.utc(2026),
+            ),
+          ),
+        );
+      });
+
+      test('becomes a PayJoin: no L-BTC fee, SideSwap\'s fee in USDT, '
+          'confirmed as any draft', () async {
+        when(() => liquid.preparePayjoinSendDraft(any())).thenAnswer(
+          (i) async =>
+              Right(payjoin(i.positionalArguments.single as SendRequest)),
+        );
+        when(() => liquid.sendDraft(any())).thenAnswer(
+          (_) async => Right(_broadcast(ChainId.liquid, 'pj-tx', 100000000)),
+        );
+
+        final p = (await repo
+                .buildStablecoinPaymentTransaction(_lqAddr, Asset.usdt, 1.0)
+                .run())
+            .toNullable()!;
+        expect(p.draftId, 'pj-1');
+        expect(p.networkFees, BigInt.zero, reason: 'no L-BTC from the wallet');
+        expect(p.assetFee, BigInt.from(8524882));
+        expect(p.paysFeeInAsset, isTrue);
+
+        final drain = (await repo
+                .buildDrainStablecoinTransaction(_lqAddr, Asset.usdt)
+                .run())
+            .toNullable()!;
+        expect(drain.amount, 2.41475118, reason: 'the balance minus the fee');
+
+        final asked = verify(() => liquid.preparePayjoinSendDraft(captureAny()))
+            .captured
+            .cast<SendRequest>();
+        expect(asked.map((r) => (r.assetId, r.drain)),
+            [(usdtAssetId, false), (usdtAssetId, true)]);
+        await repo.sendStablecoinPayment(p).run();
+        verify(() => liquid.sendDraft('pj-1')).called(1);
+      });
+
+      test('USDT that does not cover the amount and the fee is '
+          'insufficientFunds', () async {
+        final err = await refusedWith(PayjoinRefusal.insufficientAsset);
+        expect(err.type, WalletErrorType.insufficientFunds);
+      });
+
+      test('a PayJoin that cannot help still asks for L-BTC', () async {
+        for (final refusal in [
+          PayjoinRefusal.assetNotOffered,
+          PayjoinRefusal.feeAboveCap,
+          PayjoinRefusal.other,
+        ]) {
+          final err = await refusedWith(refusal);
+          expect(err.type, WalletErrorType.insufficientFeeAsset,
+              reason: refusal.name);
+        }
+      });
     });
 
     test('a send that timed out on the spend lock never broadcasts, so a '

@@ -1,5 +1,6 @@
 import '../entities/chain.dart';
 import '../entities/fee_bump.dart';
+import '../entities/payjoin_refusal.dart';
 
 /// Sealed root of all domain-level failures. No exceptions cross layer
 /// boundaries — every async API returns `Either<Failure, T>`.
@@ -47,6 +48,10 @@ enum ServiceFailureKind {
   /// The wallet does not bump the fee of this transaction, or not at this
   /// rate; nothing was signed. [ServiceFailure.feeBumpRefusal] says why.
   feeBumpRefused,
+
+  /// A PayJoin through SideSwap was refused; nothing was signed.
+  /// [ServiceFailure.payjoinRefusal] says why.
+  payjoinRejected,
 }
 
 class ServiceFailure extends Failure {
@@ -54,6 +59,7 @@ class ServiceFailure extends Failure {
       {required this.chain,
       this.kind = ServiceFailureKind.general,
       this.feeBumpRefusal,
+      this.payjoinRefusal,
       super.cause,
       super.stackTrace});
   final ChainId chain;
@@ -61,6 +67,9 @@ class ServiceFailure extends Failure {
 
   /// Why a fee bump was refused, for [ServiceFailureKind.feeBumpRefused].
   final FeeBumpRefusal? feeBumpRefusal;
+
+  /// Why a PayJoin was refused, for [ServiceFailureKind.payjoinRejected].
+  final PayjoinRefusal? payjoinRefusal;
 }
 
 class StorageFailure extends Failure {

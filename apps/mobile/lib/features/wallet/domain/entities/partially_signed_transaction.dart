@@ -39,6 +39,15 @@ class PreparedStablecoinTransaction implements PartiallySignedTransaction {
   final bool drain;
 
   final double amount;
+
+  /// SideSwap's fee in [asset], for a PayJoin: SideSwap's L-BTC pays the
+  /// network fee, so [networkFees], the L-BTC the wallet pays, is zero.
+  /// `null` when the wallet pays the network fee in L-BTC.
+  final BigInt? assetFee;
+
+  /// True when the fee is paid in [asset] through SideSwap.
+  bool get paysFeeInAsset => assetFee != null;
+
   @override
   BigInt get satoshi {
     final amountString = amount.toStringAsFixed(8);
@@ -53,6 +62,7 @@ class PreparedStablecoinTransaction implements PartiallySignedTransaction {
     required this.amount,
     required this.networkFees,
     required this.drain,
+    this.assetFee,
   });
 }
 

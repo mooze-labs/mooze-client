@@ -44,15 +44,25 @@ class PixFundingDraft {
   /// DePix the transaction pays to [address], in base units.
   final int amountSats;
 
-  /// Liquid network fee in L-BTC satoshis.
+  /// Liquid network fee in L-BTC satoshis the wallet pays. Zero for a
+  /// PayJoin: SideSwap's L-BTC pays it, see [depixFeeSats].
   final int networkFeeSats;
+
+  /// SideSwap's fee in DePix base units, for a PayJoin: the deposit of a
+  /// wallet without L-BTC for the network fee. Null otherwise. The wallet
+  /// then pays [amountSats] plus this in DePix.
+  final int? depixFeeSats;
 
   const PixFundingDraft({
     required this.id,
     required this.address,
     required this.amountSats,
     required this.networkFeeSats,
+    this.depixFeeSats,
   });
+
+  /// True when the fee is paid in DePix through SideSwap.
+  bool get paysFeeInDepix => depixFeeSats != null;
 }
 
 /// The wallet operations that a Pix withdrawal needs.
@@ -68,8 +78,9 @@ abstract class PixWithdrawalWallet {
 
   /// Builds, without signing, a transfer of [amountSats] DePix to [address].
   ///
-  /// Returns the Liquid network fee in L-BTC satoshis. The build fails when
-  /// the wallet lacks DePix or L-BTC.
+  /// Returns the Liquid network fee in L-BTC satoshis the wallet pays. The
+  /// build fails when the wallet lacks DePix, or lacks L-BTC and SideSwap
+  /// cannot pay the fee for a fee in DePix (then the fee is zero).
   Future<Either<PixHubFailure, int>> estimateNetworkFeeSats({
     required String address,
     required int amountSats,

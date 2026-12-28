@@ -5203,6 +5203,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wallet_send_fee_estimated => 'Tarifa estimada';
 
   @override
+  String wallet_send_fee_payjoin_note(String ticker) {
+    return 'Sin L-BTC en la billetera: la tarifa se paga en $ticker a través de SideSwap.';
+  }
+
+  @override
+  String wallet_send_drain_ready_payjoin(String ticker) {
+    return 'Listo para revisar - se enviará todo el saldo, menos la tarifa, que se paga en $ticker a través de SideSwap';
+  }
+
+  @override
   String get wallet_send_fee_calculating => 'Calculando tarifa...';
 
   @override
@@ -5217,7 +5227,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_body =>
-      'Para enviar activos (L-BTC, DePIX o USDT), necesitas mantener un saldo de L-BTC en tu billetera.';
+      'Al enviar L-BTC, la tarifa de red se paga en L-BTC. Al enviar DePIX o USDT sin L-BTC en la billetera, la tarifa se paga en el propio activo, a través de SideSwap.';
 
   @override
   String get wallet_send_lbtc_network_fees_title => 'Tarifas de red';
@@ -5239,7 +5249,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_tip =>
-      'Mantén un pequeño saldo de L-BTC para asegurar que tus transacciones se procesen.';
+      'Con un pequeño saldo de L-BTC, la tarifa para enviar DePIX o USDT es más baja.';
 
   @override
   String wallet_send_lbtc_disclaimer_understood_countdown(int seconds) {
@@ -5254,7 +5264,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_info_step1_desc =>
-      'Para enviar DePIX, USDT o cualquier activo de la red Liquid, necesitas tener L-BTC (Liquid Bitcoin) en la billetera. Se utiliza para pagar a los mineros de la red.';
+      'La red Liquid cobra la tarifa en L-BTC (Liquid Bitcoin). Al enviar DePIX o USDT sin L-BTC en la billetera, SideSwap paga esa tarifa y cobra una pequeña tarifa en el propio activo.';
 
   @override
   String get wallet_send_lbtc_info_step3_title => 'Recibe por Liquid';
@@ -5304,11 +5314,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Recibe L-BTC directamente por la red Liquid';
 
   @override
-  String get wallet_send_lbtc_banner_title => 'L-BTC necesario para tarifas';
+  String get wallet_send_lbtc_banner_title => 'Sin L-BTC en la billetera';
 
   @override
   String get wallet_send_lbtc_banner_body =>
-      'Para enviar DePIX o USDT, necesitas tener L-BTC en la billetera para pagar las tarifas de la red.';
+      'Al enviar DePIX o USDT, la tarifa de red se paga en el propio activo, a través de SideSwap. Con L-BTC es más baja.';
 
   @override
   String get wallet_send_lbtc_banner_action => 'Obtener vía SWAP';

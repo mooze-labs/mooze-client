@@ -8,6 +8,7 @@ import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 import '../../providers/send_funds/drain_provider.dart';
+import '../../providers/send_funds/fee_estimation_provider.dart';
 import '../../providers/send_funds/selected_asset_provider.dart';
 import 'send_flow_parts.dart';
 
@@ -24,6 +25,11 @@ class DrainInfoWidget extends ConsumerWidget {
     // Bitcoin and L-BTC take the fee out of what they send.
     final feeFromBalance =
         selectedAsset == Asset.btc || selectedAsset == Asset.lbtc;
+    // Without L-BTC, SideSwap pays the fee and takes its own out of the
+    // token sent.
+    final payjoin =
+        !feeFromBalance &&
+        (ref.watch(feeEstimationProvider).valueOrNull?.paysFeeInAsset ?? false);
 
     return SizeFadeSwitcher(
       child: !isDrainTransaction
@@ -41,6 +47,10 @@ class DrainInfoWidget extends ConsumerWidget {
                   child: Text(
                     feeFromBalance
                         ? t.wallet_send_drain_ready
+                        : payjoin
+                        ? t.wallet_send_drain_ready_payjoin(
+                            selectedAsset.ticker,
+                          )
                         : t.wallet_send_drain_ready_token,
                     style: context.textTheme.bodySmall?.copyWith(
                       color: context.colors.textPrimary,

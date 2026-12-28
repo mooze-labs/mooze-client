@@ -49,11 +49,13 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required StructuredLogger logger,
     required Clock clock,
     BroadcastBackgroundTask? backgroundTask,
+    String? sideswapApiKey,
   }) : this.deferred(
           core: Future.value(core),
           logger: logger,
           clock: clock,
           backgroundTask: backgroundTask,
+          sideswapApiKey: sideswapApiKey,
         );
 
   /// Creates the service before the core is open. Every call awaits [core].
@@ -63,7 +65,9 @@ class CoreLiquidWalletService implements LiquidWalletService {
     required this.logger,
     required this.clock,
     BroadcastBackgroundTask? backgroundTask,
+    String? sideswapApiKey,
   })  : _core = core,
+        _sideswapApiKey = sideswapApiKey,
         _backgroundTask = backgroundTask ?? BroadcastBackgroundTask.instance {
     // Stops an unhandled-error report when the core fails before the
     // first call. Each call still sees the error when it awaits.
@@ -73,6 +77,9 @@ class CoreLiquidWalletService implements LiquidWalletService {
   final Future<MoozeCore> _core;
   final StructuredLogger logger;
   final Clock clock;
+
+  /// The app's SideSwap key, sent with each PayJoin order.
+  final String? _sideswapApiKey;
 
   /// Keeps iOS from suspending the app in the middle of a broadcast.
   final BroadcastBackgroundTask _backgroundTask;
@@ -342,6 +349,23 @@ class CoreLiquidWalletService implements LiquidWalletService {
     return _guard('lwk prepareSend', (core) async {
       final dto =
           await core.liquidPrepareSend(request: sendRequestToDto(request));
+      // The build runs after a pre-sync. Emit what it found.
+      await _drainEvents(core);
+      return sendDraftFromDto(dto);
+    });
+  }
+
+  @override
+  Future<Either<ServiceFailure, domain.SendDraft>> preparePayjoinSendDraft(
+    domain.SendRequest request,
+  ) async {
+    final invalid = _validateSend(request);
+    if (invalid != null) return Left(invalid);
+    return _guard('lwk preparePayjoinSend', (core) async {
+      final dto = await core.liquidPreparePayjoinSend(
+        request: sendRequestToDto(request),
+        sideswapApiKey: _sideswapApiKey,
+      );
       // The build runs after a pre-sync. Emit what it found.
       await _drainEvents(core);
       return sendDraftFromDto(dto);

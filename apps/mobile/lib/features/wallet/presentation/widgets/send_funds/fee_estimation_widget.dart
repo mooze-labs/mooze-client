@@ -11,12 +11,14 @@ import '../../providers/send_funds/drain_provider.dart';
 import '../../providers/send_funds/fee_estimation_provider.dart';
 import '../../providers/send_funds/selected_asset_provider.dart';
 import '../../providers/send_funds/send_validation_controller.dart';
+import 'payjoin_fee_text.dart';
 import 'send_flow_parts.dart';
 
 /// The estimated network fee, as one quiet row on the page.
 ///
 /// It shows a small spinner while the fee loads, and an alert icon with a
-/// message when the estimate fails.
+/// message when the estimate fails. A PayJoin shows SideSwap's fee in the
+/// sent asset, with a line that says so.
 class FeeEstimationWidget extends ConsumerWidget {
   const FeeEstimationWidget({super.key});
 
@@ -44,6 +46,23 @@ class FeeEstimationWidget extends ConsumerWidget {
       data: (estimation) {
         if (!estimation.isValid || estimation.hasError) {
           return none;
+        }
+        final assetFee = estimation.assetFee;
+        if (estimation.paysFeeInAsset && assetFee != null) {
+          return Column(
+            key: const ValueKey('payjoin'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _FeeRow(
+                label: t.wallet_send_fee_estimated,
+                value: payjoinFeeText(t, asset, assetFee),
+              ),
+              SendQuietText(
+                t.wallet_send_fee_payjoin_note(asset.ticker),
+                textAlign: TextAlign.end,
+              ),
+            ],
+          );
         }
         return _FeeRow(
           key: const ValueKey('fee'),

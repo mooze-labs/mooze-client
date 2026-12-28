@@ -9172,6 +9172,18 @@ abstract class AppLocalizations {
   /// **'Taxa estimada'**
   String get wallet_send_fee_estimated;
 
+  /// No description provided for @wallet_send_fee_payjoin_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem L-BTC na carteira: a taxa é paga em {ticker} pela SideSwap.'**
+  String wallet_send_fee_payjoin_note(String ticker);
+
+  /// No description provided for @wallet_send_drain_ready_payjoin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pronto para revisar - todo o saldo será enviado, menos a taxa, paga em {ticker} pela SideSwap'**
+  String wallet_send_drain_ready_payjoin(String ticker);
+
   /// No description provided for @wallet_send_fee_calculating.
   ///
   /// In pt, this message translates to:
@@ -9199,7 +9211,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_lbtc_disclaimer_body.
   ///
   /// In pt, this message translates to:
-  /// **'Para enviar ativos (L-BTC, DePIX ou USDT), você precisa manter um saldo de L-BTC na sua carteira.'**
+  /// **'Para enviar L-BTC, a taxa da rede é paga em L-BTC. Para enviar DePIX ou USDT sem L-BTC na carteira, a taxa é paga no próprio ativo, pela SideSwap.'**
   String get wallet_send_lbtc_disclaimer_body;
 
   /// No description provided for @wallet_send_lbtc_network_fees_title.
@@ -9235,7 +9247,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_lbtc_disclaimer_tip.
   ///
   /// In pt, this message translates to:
-  /// **'Mantenha um pequeno saldo de L-BTC para garantir que suas transações sejam processadas.'**
+  /// **'Com um pequeno saldo de L-BTC, a taxa ao enviar DePIX ou USDT sai mais barata.'**
   String get wallet_send_lbtc_disclaimer_tip;
 
   /// No description provided for @wallet_send_lbtc_disclaimer_understood_countdown.
@@ -9259,7 +9271,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_lbtc_info_step1_desc.
   ///
   /// In pt, this message translates to:
-  /// **'Para enviar DePIX, USDT ou qualquer ativo da rede Liquid, você precisa ter L-BTC (Liquid Bitcoin) na carteira. Ele é usado para pagar os mineradores da rede.'**
+  /// **'A rede Liquid cobra a taxa em L-BTC (Liquid Bitcoin). Ao enviar DePIX ou USDT sem L-BTC na carteira, a SideSwap paga essa taxa e cobra uma pequena taxa no próprio ativo.'**
   String get wallet_send_lbtc_info_step1_desc;
 
   /// No description provided for @wallet_send_lbtc_info_step3_title.
@@ -9343,13 +9355,13 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_lbtc_banner_title.
   ///
   /// In pt, this message translates to:
-  /// **'L-BTC necessário para taxas'**
+  /// **'Sem L-BTC na carteira'**
   String get wallet_send_lbtc_banner_title;
 
   /// No description provided for @wallet_send_lbtc_banner_body.
   ///
   /// In pt, this message translates to:
-  /// **'Para enviar DePIX ou USDT, você precisa ter L-BTC na carteira para pagar as taxas da rede.'**
+  /// **'Ao enviar DePIX ou USDT, a taxa da rede é paga no próprio ativo, pela SideSwap. Com L-BTC ela sai mais barata.'**
   String get wallet_send_lbtc_banner_body;
 
   /// No description provided for @wallet_send_lbtc_banner_action.

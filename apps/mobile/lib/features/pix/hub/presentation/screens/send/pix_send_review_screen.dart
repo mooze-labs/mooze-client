@@ -106,6 +106,7 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
     final isQuoting = state.phase == PixSendPhase.quoting;
     final withdrawal = quote.withdrawal;
     final networkFee = quote.networkFeeSats;
+    final depixFee = quote.depixFeeSats;
     // A Pix withdrawal of unknown outcome could be paid a second time: the
     // slide stays off until the core settles it. A send, swap or peg of
     // unknown outcome leaves it on.
@@ -189,14 +190,20 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
                 t.pix_hub_review_provider_fee,
                 formatBrlCents(withdrawal.feeInCents),
               ),
+              // A PayJoin takes SideSwap's fee in DePix too: the debit is the
+              // deposit plus that fee.
               PixSummaryEntry(
                 t.pix_hub_review_depix_debit,
-                formatDepixUnits(withdrawal.depositAmountSats),
+                formatDepixUnits(
+                  withdrawal.depositAmountSats + (depixFee ?? 0),
+                ),
                 highlight: true,
               ),
               PixSummaryEntry(
                 t.pix_hub_review_network_fee,
-                networkFee == null
+                depixFee != null
+                    ? formatDepixUnits(depixFee)
+                    : networkFee == null
                     ? t.pix_hub_value_unavailable
                     : t.pix_hub_review_network_fee_value(
                         formatPixInteger(networkFee),
@@ -213,6 +220,10 @@ class _PixSendReviewScreenState extends ConsumerState<PixSendReviewScreen> {
                 ),
             ],
           ),
+          if (depixFee != null) ...[
+            const SizedBox(height: 12),
+            _Note(t.wallet_send_fee_payjoin_note('DePix')),
+          ],
           const SizedBox(height: 16),
           _Note(t.pix_hub_review_disclaimer),
         ],

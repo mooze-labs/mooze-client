@@ -5160,6 +5160,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_send_fee_estimated => 'Estimated fee';
 
   @override
+  String wallet_send_fee_payjoin_note(String ticker) {
+    return 'No L-BTC in the wallet: the fee is paid in $ticker through SideSwap.';
+  }
+
+  @override
+  String wallet_send_drain_ready_payjoin(String ticker) {
+    return 'Ready to review — the whole balance is sent, minus the fee, paid in $ticker through SideSwap';
+  }
+
+  @override
   String get wallet_send_fee_calculating => 'Calculating fee...';
 
   @override
@@ -5173,7 +5183,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_body =>
-      'To send assets (L-BTC, DePIX, or USDT), you need to keep an L-BTC balance in your wallet.';
+      'Sending L-BTC pays the network fee in L-BTC. Sending DePIX or USDT without L-BTC in the wallet pays the fee in the asset itself, through SideSwap.';
 
   @override
   String get wallet_send_lbtc_network_fees_title => 'Network fees';
@@ -5195,7 +5205,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_tip =>
-      'Keep a small L-BTC balance to ensure your transactions are processed.';
+      'With a small L-BTC balance, the fee to send DePIX or USDT is lower.';
 
   @override
   String wallet_send_lbtc_disclaimer_understood_countdown(int seconds) {
@@ -5210,7 +5220,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_info_step1_desc =>
-      'To send DePIX, USDT or any Liquid network asset, you need L-BTC (Liquid Bitcoin) in your wallet. It is used to pay network miners.';
+      'The Liquid network charges its fee in L-BTC (Liquid Bitcoin). When you send DePIX or USDT without L-BTC in the wallet, SideSwap pays that fee and charges a small fee in the asset itself.';
 
   @override
   String get wallet_send_lbtc_info_step3_title => 'Receive via Liquid';
@@ -5259,11 +5269,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Receive L-BTC directly on the Liquid network';
 
   @override
-  String get wallet_send_lbtc_banner_title => 'L-BTC required for fees';
+  String get wallet_send_lbtc_banner_title => 'No L-BTC in the wallet';
 
   @override
   String get wallet_send_lbtc_banner_body =>
-      'To send DePIX or USDT, you need L-BTC in your wallet to pay network fees.';
+      'When you send DePIX or USDT, the network fee is paid in the asset itself, through SideSwap. With L-BTC it is lower.';
 
   @override
   String get wallet_send_lbtc_banner_action => 'Get via SWAP';

@@ -38,6 +38,7 @@ import '../../providers/send_funds/send_validation_controller.dart';
 import '../../providers/send_funds/transaction_loading_provider.dart';
 import '../../providers/outgoing_operations_provider.dart';
 import '../../providers/send_execution_provider.dart';
+import '../../widgets/send_funds/payjoin_fee_text.dart';
 import '../../widgets/send_funds/send_flow_parts.dart';
 import '../../widgets/send_funds/send_quote_line.dart';
 import 'send_outcome_unknown_screen.dart';
@@ -245,15 +246,32 @@ class _ReviewTransactionScreenState
           const SizedBox(height: 24),
           SendSummaryPanel(
             rows: [
-              SendSummaryRow(
-                label: t.wallet_send_network_fee,
-                value: _formatNetworkFee(context, psbt.networkFees, psbt.asset),
-                detail: _FeeFiatLine(
-                  networkFees: psbt.networkFees,
-                  bitcoinPrice: bitcoinPrice,
-                  currencySymbol: currencySymbol,
+              switch (psbt) {
+                // A PayJoin: SideSwap's L-BTC pays the network fee, for its
+                // fee in the token sent.
+                PreparedStablecoinTransaction(:final assetFee?) =>
+                  SendSummaryRow(
+                    label: t.wallet_send_network_fee,
+                    value: payjoinFeeText(t, psbt.asset, assetFee),
+                    detail: SendQuietText(
+                      t.wallet_send_fee_payjoin_note(psbt.asset.ticker),
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                _ => SendSummaryRow(
+                  label: t.wallet_send_network_fee,
+                  value: _formatNetworkFee(
+                    context,
+                    psbt.networkFees,
+                    psbt.asset,
+                  ),
+                  detail: _FeeFiatLine(
+                    networkFees: psbt.networkFees,
+                    bitcoinPrice: bitcoinPrice,
+                    currencySymbol: currencySymbol,
+                  ),
                 ),
-              ),
+              },
             ],
           ),
           if (validationState.errors.isNotEmpty) ...[

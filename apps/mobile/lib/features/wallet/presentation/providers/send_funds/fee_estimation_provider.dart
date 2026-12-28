@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 
@@ -12,45 +13,60 @@ import 'fee_speed_provider.dart';
 import 'send_validation_controller.dart';
 
 class FeeEstimation {
+  /// The network fee the wallet pays, in L-BTC sats (sats on Bitcoin).
+  /// Zero for a PayJoin: SideSwap's L-BTC pays it.
   final BigInt fees;
+
+  /// SideSwap's fee in the sent asset, for a PayJoin; `null` otherwise.
+  final BigInt? assetFee;
   final bool isEstimating;
   final String? errorMessage;
 
   FeeEstimation({
     required this.fees,
+    this.assetFee,
     this.isEstimating = false,
     this.errorMessage,
   });
 
   FeeEstimation.initial()
     : fees = BigInt.zero,
+      assetFee = null,
       isEstimating = false,
       errorMessage = null;
 
   FeeEstimation.loading()
     : fees = BigInt.zero,
+      assetFee = null,
       isEstimating = true,
       errorMessage = null;
 
   FeeEstimation.error(String message)
     : fees = BigInt.zero,
+      assetFee = null,
       isEstimating = false,
       errorMessage = message;
 
   FeeEstimation copyWith({
     BigInt? fees,
+    BigInt? assetFee,
     bool? isEstimating,
     String? errorMessage,
   }) {
     return FeeEstimation(
       fees: fees ?? this.fees,
+      assetFee: assetFee ?? this.assetFee,
       isEstimating: isEstimating ?? this.isEstimating,
       errorMessage: errorMessage ?? this.errorMessage,
     );
   }
 
   bool get hasError => errorMessage != null;
-  bool get isValid => !hasError && fees > BigInt.zero;
+
+  /// True when the fee is paid in the sent asset through SideSwap.
+  bool get paysFeeInAsset => !hasError && assetFee != null;
+
+  bool get isValid => !hasError && (fees > BigInt.zero || assetFee != null);
 
   /// No fee rate for a Bitcoin send ([BitcoinFeeUnavailable]): nothing was
   /// built.
@@ -233,7 +249,13 @@ final feeEstimationProvider = FutureProvider<FeeEstimation>((ref) async {
               _tag,
               'Fee estimation successful — asset: ${asset.ticker}',
             );
-            return FeeEstimation(fees: psbt.networkFees);
+            return FeeEstimation(
+              fees: psbt.networkFees,
+              assetFee: switch (psbt) {
+                PreparedStablecoinTransaction(:final assetFee) => assetFee,
+                _ => null,
+              },
+            );
           },
         );
       } catch (e, stackTrace) {

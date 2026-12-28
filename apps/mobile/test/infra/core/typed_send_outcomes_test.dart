@@ -48,6 +48,12 @@ const _feeBumpOnly = {
   CoreErrorKind.feeBumpRefused: ServiceFailureKind.feeBumpRefused,
 };
 
+/// Typed for the PayJoin of a USDT or DePix send: its reason picks the
+/// message.
+const _payjoinOnly = {
+  CoreErrorKind.payjoinRejected: ServiceFailureKind.payjoinRejected,
+};
+
 void main() {
   group('the bridge error kind of a failed call', () {
     for (final kind in CoreErrorKind.values) {
@@ -59,7 +65,10 @@ void main() {
         );
         expect(
           f.kind,
-          _typed[kind]?.$1 ?? _feeBumpOnly[kind] ?? ServiceFailureKind.general,
+          _typed[kind]?.$1 ??
+              _feeBumpOnly[kind] ??
+              _payjoinOnly[kind] ??
+              ServiceFailureKind.general,
         );
       });
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
@@ -56,6 +57,17 @@ class WalletError {
     ),
     ServiceFailureKind.draftStale => WalletError(
       WalletErrorType.draftStale,
+      failure.message,
+    ),
+    ServiceFailureKind.payjoinRejected => WalletError(
+      switch (failure.payjoinRefusal) {
+        PayjoinRefusal.insufficientAsset => WalletErrorType.insufficientFunds,
+        // The PayJoin cannot pay the fee: the send still needs L-BTC.
+        PayjoinRefusal.assetNotOffered ||
+        PayjoinRefusal.feeAboveCap => WalletErrorType.insufficientFeeAsset,
+        PayjoinRefusal.orderExpired => WalletErrorType.draftStale,
+        PayjoinRefusal.other || null => WalletErrorType.transactionFailed,
+      },
       failure.message,
     ),
     ServiceFailureKind.general ||

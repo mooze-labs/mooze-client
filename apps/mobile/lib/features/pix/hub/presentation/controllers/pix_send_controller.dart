@@ -69,6 +69,10 @@ class PixSendQuote {
   /// when the build failed.
   int? get networkFeeSats => funding?.networkFeeSats;
 
+  /// SideSwap's fee in DePix base units, when SideSwap pays the network fee
+  /// of a wallet without L-BTC; null otherwise.
+  int? get depixFeeSats => funding?.depixFeeSats;
+
   bool get canFund => funding != null && fundingBlocker == null;
 
   /// This quote with a new build of its deposit.

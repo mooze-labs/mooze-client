@@ -19,6 +19,7 @@ import '../../domain/services/platform_initializer.dart';
 import '../../domain/services/session_authenticator.dart';
 import '../../domain/services/transaction_notifier.dart';
 import '../../features/boot/data/boot_orchestrator_impl.dart';
+import '../env.dart';
 import '../../features/boot/domain/boot_orchestrator.dart';
 import '../../features/boot/domain/boot_state.dart';
 import '../../features/sync/data/sync_orchestrator_impl.dart';
@@ -141,6 +142,7 @@ final liquidWalletServiceProvider = Provider<LiquidWalletService>((ref) {
     core: ref.read(moozeCoreProvider.future),
     logger: ref.read(loggerProvider),
     clock: ref.read(clockProvider),
+    sideswapApiKey: Env.current.sideswapApiKey,
   );
   ref.onDispose(s.dispose);
   return s;

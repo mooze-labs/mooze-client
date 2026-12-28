@@ -1,6 +1,7 @@
 import 'package:fpdart/fpdart.dart';
 
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/payjoin_refusal.dart';
 import 'package:mooze_mobile/domain/entities/send_draft.dart';
 import 'package:mooze_mobile/domain/entities/send_request.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
@@ -18,7 +19,9 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 /// `ServiceBackedWalletRepository` and the screens above it do not change.
 /// Every Liquid send (L-BTC and assets) is built once for review, as a
 /// draft of the core, and the confirm signs and broadcasts that draft: the
-/// signed transaction is the reviewed one. The fee is always paid in L-BTC.
+/// signed transaction is the reviewed one. The fee is paid in L-BTC; a USDT
+/// or DePix send whose L-BTC does not pay it becomes a PayJoin, where
+/// SideSwap's L-BTC pays it for a fee in the sent asset.
 class LiquidSpendWallet {
   LiquidSpendWallet(this._liquid);
 
@@ -120,10 +123,20 @@ class LiquidSpendWallet {
       drain: false,
     );
     return _prepare(
-      destination: destination,
-      amountSat: prepared.satoshi,
-      assetId: asset.id,
-    ).map((d) => _stablecoin(d, destination, asset, drain: false));
+          destination: destination,
+          amountSat: prepared.satoshi,
+          assetId: asset.id,
+        )
+        .orElse(
+          (e) => _payjoinFallback(
+            e,
+            destination: destination,
+            amountSat: prepared.satoshi,
+            asset: asset,
+            drain: false,
+          ),
+        )
+        .map((d) => _stablecoin(d, destination, asset, drain: false));
   }
 
   TaskEither<WalletError, PreparedStablecoinTransaction>
@@ -135,11 +148,21 @@ class LiquidSpendWallet {
         );
       }
       return _prepare(
-        destination: destination,
-        amountSat: balance,
-        assetId: asset.id,
-        drain: true,
-      ).map((d) => _stablecoin(d, destination, asset, drain: true));
+            destination: destination,
+            amountSat: balance,
+            assetId: asset.id,
+            drain: true,
+          )
+          .orElse(
+            (e) => _payjoinFallback(
+              e,
+              destination: destination,
+              amountSat: balance,
+              asset: asset,
+              drain: true,
+            ),
+          )
+          .map((d) => _stablecoin(d, destination, asset, drain: true));
     });
   }
 
@@ -244,6 +267,41 @@ class LiquidSpendWallet {
     });
   }
 
+  /// The assets SideSwap can take a PayJoin fee in.
+  static const _payjoinAssets = {Asset.usdt, Asset.depix};
+
+  /// Builds the send as a PayJoin when the wallet's L-BTC does not pay the
+  /// fee ([error] says so); any other [error] stands. A PayJoin that cannot
+  /// help answers [error], so the screen still asks for L-BTC, unless the
+  /// asset itself does not cover the amount and SideSwap's fee.
+  TaskEither<WalletError, SendDraft> _payjoinFallback(
+    WalletError error, {
+    required String destination,
+    required BigInt amountSat,
+    required Asset asset,
+    required bool drain,
+  }) {
+    if (error.type != WalletErrorType.insufficientFeeAsset ||
+        !_payjoinAssets.contains(asset)) {
+      return TaskEither.left(error);
+    }
+    return TaskEither(() async {
+      final r = await _liquid.preparePayjoinSendDraft(
+        _request(
+          destination: destination,
+          amountSat: amountSat,
+          assetId: asset.id,
+          drain: drain,
+        ),
+      );
+      return r.mapLeft(
+        (f) => f.payjoinRefusal == PayjoinRefusal.insufficientAsset
+            ? WalletError(WalletErrorType.insufficientFunds, f.message)
+            : error,
+      );
+    });
+  }
+
   static PreparedStablecoinTransaction _stablecoin(
     SendDraft d,
     String destination,
@@ -255,8 +313,10 @@ class LiquidSpendWallet {
       destination: destination,
       asset: asset,
       amount: d.amountSat.toInt() / 100000000,
-      networkFees: d.feeSat,
+      // A PayJoin's network fee is paid by SideSwap's L-BTC, not the wallet.
+      networkFees: d.isPayjoin ? BigInt.zero : d.feeSat,
       drain: drain,
+      assetFee: d.assetFeeSat,
     );
   }
 

@@ -199,6 +199,8 @@ class SendValidationController extends StateNotifier<SendValidationState> {
   /// said so, the fee it built is above the balance, or there is no L-BTC
   /// at all (a Liquid fee is never zero). An unknown balance is no proof.
   static bool _lbtcShortForFee(FeeEstimation fee, BigInt? lbtcBalance) {
+    // A PayJoin: SideSwap's L-BTC pays the fee, for a fee in the token.
+    if (fee.paysFeeInAsset) return false;
     if (fee.errorMessage == FeeEstimation.insufficientFeeAsset) return true;
     if (lbtcBalance == null) return false;
     if (fee.isValid) return fee.fees > lbtcBalance;

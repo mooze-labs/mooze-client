@@ -18,6 +18,7 @@ import '../../domain/entities/fee_bump.dart';
 import '../../domain/entities/fee_estimate.dart';
 import '../../domain/entities/liquid_send_draft.dart';
 import '../../domain/entities/liquid_utxo.dart';
+import '../../domain/entities/payjoin_refusal.dart';
 import '../../domain/entities/receive_address.dart';
 import '../../domain/entities/send_draft.dart';
 import '../../domain/entities/send_request.dart';
@@ -239,6 +240,8 @@ SendDraft sendDraftFromDto(SendDraftDto d) => SendDraft(
       drain: d.drain,
       inputs: List.unmodifiable(d.inputs),
       expiresAt: _fromMs(d.expiresAtMs),
+      feeAssetId: d.feeAssetId,
+      assetFeeSat: d.assetFeeSat,
     );
 
 FeeBumpQuote feeBumpQuoteFromDto(FeeBumpQuoteDto d) => FeeBumpQuote(
@@ -323,6 +326,17 @@ final RegExp _corePrefix = RegExp(
 /// `fee bump refused: <reason>`.
 final RegExp _feeBumpReason = RegExp(r'fee bump refused: ([a-z_]+)');
 
+/// The reason the core gives at the end of a refused PayJoin:
+/// `payjoin refused: <reason>`.
+final RegExp _payjoinReason = RegExp(r'payjoin refused: ([a-z0-9_]+)');
+
+/// Why the core refused a PayJoin, from the message of a
+/// [CoreErrorKind.payjoinRejected] error.
+PayjoinRefusal payjoinRefusalFromCoreError(CoreError e) {
+  final code = _payjoinReason.firstMatch(e.message)?.group(1);
+  return code == null ? PayjoinRefusal.other : PayjoinRefusal.fromCode(code);
+}
+
 /// Why the core refused a fee bump, from the message of a
 /// [CoreErrorKind.feeBumpRefused] error.
 FeeBumpRefusal feeBumpRefusalFromCoreError(CoreError e) {
@@ -359,10 +373,14 @@ ServiceFailure serviceFailureFromCoreError(
         CoreErrorKind.amountChanged => ServiceFailureKind.amountChanged,
         CoreErrorKind.draftStale => ServiceFailureKind.draftStale,
         CoreErrorKind.feeBumpRefused => ServiceFailureKind.feeBumpRefused,
+        CoreErrorKind.payjoinRejected => ServiceFailureKind.payjoinRejected,
         _ => ServiceFailureKind.general,
       },
       feeBumpRefusal: e.kind == CoreErrorKind.feeBumpRefused
           ? feeBumpRefusalFromCoreError(e)
+          : null,
+      payjoinRefusal: e.kind == CoreErrorKind.payjoinRejected
+          ? payjoinRefusalFromCoreError(e)
           : null,
       cause: e,
       stackTrace: stackTrace);

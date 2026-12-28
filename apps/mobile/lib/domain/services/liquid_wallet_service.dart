@@ -4,6 +4,8 @@ import '../entities/balance.dart';
 import '../entities/broadcast_result.dart';
 import '../entities/liquid_send_draft.dart';
 import '../entities/liquid_utxo.dart';
+import '../entities/send_draft.dart';
+import '../entities/send_request.dart';
 import '../failures/failure.dart';
 import 'spendable_wallet_service.dart';
 import 'wallet_service.dart';
@@ -44,6 +46,18 @@ abstract interface class LiquidWalletService
   /// withdrawals, not sends, swaps or pegs.
   Future<Either<ServiceFailure, BroadcastResult>> sendPixWithdrawalDraft(
     String draftId,
+  );
+
+  /// Builds [request], a send of USDT or DePix, for review as a PayJoin:
+  /// SideSwap's L-BTC pays the network fee and SideSwap takes a fee in the
+  /// sent asset ([SendDraft.assetFeeSat]). For a wallet without L-BTC for
+  /// the fee; a drain sends the asset balance minus that fee.
+  ///
+  /// Confirm it with [sendDraft] or [sendPixWithdrawalDraft], as any draft.
+  /// A refusal is a [ServiceFailureKind.payjoinRejected] failure whose
+  /// [ServiceFailure.payjoinRefusal] says why.
+  Future<Either<ServiceFailure, SendDraft>> preparePayjoinSendDraft(
+    SendRequest request,
   );
 
   Future<Either<ServiceFailure, LiquidSendDraft>> buildLbtcSend({

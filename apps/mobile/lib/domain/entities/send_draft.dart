@@ -13,6 +13,8 @@ class SendDraft {
     required this.drain,
     required this.inputs,
     required this.expiresAt,
+    this.feeAssetId,
+    this.assetFeeSat,
   });
 
   final String draftId;
@@ -26,7 +28,8 @@ class SendDraft {
   /// drain it is fixed at review: a later deposit is not swept.
   final BigInt amountSat;
 
-  /// Network fee; on Liquid always in L-BTC.
+  /// Network fee, in L-BTC on Liquid. For a PayJoin, SideSwap's L-BTC pays
+  /// it, not the wallet: see [assetFeeSat].
   final BigInt feeSat;
 
   final bool drain;
@@ -36,4 +39,15 @@ class SendDraft {
 
   /// After this the draft can no longer be confirmed.
   final DateTime expiresAt;
+
+  /// The asset a PayJoin fee is paid in (the sent asset); `null` when the
+  /// wallet pays [feeSat] in L-BTC.
+  final String? feeAssetId;
+
+  /// SideSwap's fee for a PayJoin, in base units of [feeAssetId].
+  final BigInt? assetFeeSat;
+
+  /// True for a send whose network fee SideSwap pays, for [assetFeeSat] in
+  /// the sent asset.
+  bool get isPayjoin => assetFeeSat != null;
 }
