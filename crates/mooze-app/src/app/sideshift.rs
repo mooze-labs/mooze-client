@@ -1,6 +1,7 @@
 //! Cross-chain stablecoins through SideShift, reached through the Mooze
-//! backend. The wallet side is always USDT-Liquid; the other side is one of
-//! the routes of `mooze_core::sideshift::ROUTES`, USDT or USDC.
+//! backend. The wallet only sends: USDT-Liquid out, to one of the routes of
+//! `mooze_core::sideshift::ROUTES`, USDT or USDC. USDT is received on
+//! Liquid, never from another network.
 //!
 //! Mobile only, like the `ops_*` methods: not in `for_each_app_method!`.
 //! Every error message starts with `sideshift <code>`, then `: detail` for
@@ -17,7 +18,7 @@ use mooze_core::domain::AppNetwork;
 use mooze_core::ports::Clock;
 use mooze_core::sideshift::{
     CrossChainError, CrossChainSend, SideshiftClient, SideshiftOrchestrator, SideshiftStore, SideshiftTracker,
-    StableAsset, TransferDirection, TransferRecord, ROUTES,
+    StableAsset, TransferRecord, ROUTES,
 };
 use tokio::sync::Mutex;
 
@@ -96,13 +97,6 @@ fn stable_asset(coin: StableCoinDto, network: StableNetworkDto) -> StableAsset {
     StableAsset::new(coin.into(), network.into())
 }
 
-fn transfer_direction(direction: TransferDirectionDto, asset: StableAsset) -> TransferDirection {
-    match direction {
-        TransferDirectionDto::Send => TransferDirection::Send { to: asset },
-        TransferDirectionDto::Receive => TransferDirection::Receive { from: asset },
-    }
-}
-
 impl<P: Platform> App<P> {
     /// Whether SideShift lets the user create transfers from where they are.
     /// False off mainnet, without asking.
@@ -130,19 +124,17 @@ impl<P: Platform> App<P> {
             .collect())
     }
 
-    /// Limits and rate between USDT-Liquid and `coin` on `network` in
-    /// `direction`, in decimal units of the deposit coin. `amount` is a
-    /// decimal deposit amount; without it SideShift assumes 500 USD.
+    /// Limits and rate of a send of USDT-Liquid as `coin` on `network`, in
+    /// decimal USDT. `amount` is a decimal deposit amount; without it
+    /// SideShift assumes 500 USD.
     pub async fn sideshift_pair(
         &self,
-        direction: TransferDirectionDto,
         coin: StableCoinDto,
         network: StableNetworkDto,
         amount: Option<String>,
     ) -> Result<CrossChainPairDto> {
         let orchestrator = orchestrator(&self.inner).await?;
-        let direction = transfer_direction(direction, stable_asset(coin, network));
-        let pair = orchestrator.pair(direction, amount.as_deref()).await;
+        let pair = orchestrator.pair(stable_asset(coin, network), amount.as_deref()).await;
         let pair = pair.map_err(sideshift_error)?;
         Ok(CrossChainPairDto { min: pair.min, max: pair.max, rate: pair.rate })
     }
@@ -213,26 +205,6 @@ impl<P: Platform> App<P> {
         })
     }
 
-    /// Creates a variable shift from `coin` on `network` that settles to the
-    /// wallet as USDT-Liquid, checks it, records it and tracks it.
-    /// `refund_address` is the user's address on `network` for refunds, if
-    /// they gave one.
-    pub async fn sideshift_receive_create(
-        &self,
-        wallet_id: String,
-        coin: StableCoinDto,
-        network: StableNetworkDto,
-        refund_address: Option<String>,
-    ) -> Result<CrossChainTransferDto> {
-        let inner = &self.inner;
-        let orchestrator = orchestrator(inner).await?;
-        let asset = stable_asset(coin, network);
-        let record = orchestrator.receive(&wallet_id, asset, refund_address.as_deref()).await;
-        let record = record.map_err(sideshift_error)?;
-        inner.sideshift.tracker.lock().await.track(&record.shift, inner.platform.clock().now_ms());
-        Ok((&record).into())
-    }
-
     /// Stored transfers of `wallet_id`, most recent first.
     pub async fn sideshift_list(&self, wallet_id: String) -> Result<Vec<CrossChainTransferDto>> {
         let records = store(&self.inner, &wallet_id).list().await.map_err(storage_error)?;
@@ -280,33 +252,6 @@ impl<P: Platform> App<P> {
             next_wakeup_ms,
         })
     }
-
-    /// Tells SideShift where to return the deposit of a receive that has no
-    /// refund address yet. The address must be on the deposit network.
-    pub async fn sideshift_set_refund_address(
-        &self,
-        wallet_id: String,
-        transfer_id: String,
-        address: String,
-        memo: Option<String>,
-    ) -> Result<CrossChainTransferDto> {
-        let inner = &self.inner;
-        let orchestrator = orchestrator(inner).await?;
-        let record = orchestrator.set_refund_address(&wallet_id, &transfer_id, &address, memo.as_deref()).await;
-        let record = record.map_err(sideshift_error)?;
-        inner.sideshift.tracker.lock().await.track(&record.shift, inner.platform.clock().now_ms());
-        Ok((&record).into())
-    }
-
-    /// Expires a transfer without a deposit. SideShift refuses it in the
-    /// first 5 minutes; a send the wallet paid is refused here.
-    pub async fn sideshift_cancel(&self, wallet_id: String, transfer_id: String) -> Result<CrossChainTransferDto> {
-        let inner = &self.inner;
-        let orchestrator = orchestrator(inner).await?;
-        let record = orchestrator.cancel(&wallet_id, &transfer_id).await.map_err(sideshift_error)?;
-        inner.sideshift.tracker.lock().await.track(&record.shift, inner.platform.clock().now_ms());
-        Ok((&record).into())
-    }
 }
 
 #[cfg(test)]
@@ -316,6 +261,7 @@ mod tests {
     use crate::testing::{open_test_app, TestPlatform, ABANDON, JWT_1};
     use mooze_core::api::DEFAULT_BASE_URL;
     use mooze_core::ports::{HttpMethod, KvStore};
+    use mooze_core::sideshift::{SideshiftShift, StableNetwork};
     use mooze_core::store::operations::{OperationJournal, OperationSummary, SendPurpose};
     use mooze_core::testing::block_on;
     use serde_json::{json, Value};
@@ -341,21 +287,32 @@ mod tests {
         (app, plat)
     }
 
-    /// The first receive address of the test wallet.
-    fn own_address(app: &App<TestPlatform>) -> String {
-        block_on(app.liquid_derived_addresses(KeychainDto::External, 0, 1)).unwrap()[0].address.clone()
-    }
-
-    /// A TRON receive shift as the backend returns it, settling to `own`.
-    fn receive_shift(own: &str, status: &str) -> Value {
+    /// A fixed shift of 100.5 USDT-Liquid to TRON as the backend returns it.
+    fn send_shift(status: &str) -> Value {
         json!({
-            "id": ID, "provider_id": "c3a4e1b2c4d5", "type": "variable", "status": status,
-            "deposit_coin": "USDT", "deposit_network": "tron", "settle_coin": "USDT", "settle_network": "liquid",
-            "settle_address": own, "refund_address": null, "deposit_address": TRON, "deposit_memo": null,
-            "deposit_min": "3", "deposit_max": "60000", "deposit_amount": null, "settle_amount": "24.5",
+            "id": ID, "provider_id": "c3a4e1b2c4d5", "type": "fixed", "status": status, "quote_id": "q-1",
+            "deposit_coin": "USDT", "deposit_network": "liquid", "settle_coin": "USDT", "settle_network": "tron",
+            "settle_address": TRON, "refund_address": "lq1-own", "deposit_address": "lq1-deposit",
+            "deposit_memo": null, "deposit_amount": "100.5", "settle_amount": "96.2",
             "expires_at": "2027-01-15T08:15:00Z", "order_url": "https://sideshift.ai/orders/c3a4e1b2c4d5",
             "created_at": "2027-01-15T08:00:00Z", "updated_at": "2027-01-15T08:00:00Z"
         })
+    }
+
+    /// A send to TRON recorded in the store of `w1`, as the orchestrator
+    /// records it before the wallet pays: the facade follows it from there.
+    fn stored_send(plat: &TestPlatform) -> TransferRecord {
+        let shift: SideshiftShift = serde_json::from_value(send_shift("waiting")).unwrap();
+        let record = TransferRecord::new(
+            "w1",
+            StableAsset::usdt(StableNetwork::Tron),
+            TRON,
+            Some("lq1-own".into()),
+            Some(10_050_000_000),
+            shift,
+            plat.clock.now_ms(),
+        );
+        block_on(SideshiftStore::new(plat.kv.clone(), "w1").create(record)).unwrap()
     }
 
     fn code(e: &AppError) -> &str {
@@ -399,67 +356,45 @@ mod tests {
     }
 
     #[test]
-    fn a_usdc_receive_keeps_its_coin_and_a_route_outside_the_list_asks_nothing() {
-        const STELLAR: &str = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    fn a_route_outside_the_list_asks_nothing() {
         let (app, plat) = signed_in();
-        let own = own_address(&app);
-        let mut shift = receive_shift(&own, "waiting");
-        shift["deposit_coin"] = json!("USDC");
-        shift["deposit_network"] = json!("stellar");
-        shift["deposit_address"] = json!(STELLAR);
-        shift["deposit_memo"] = json!("991");
-        plat.http.on_json(HttpMethod::Post, &url("/sideshift/shifts"), 200, ok(shift));
-
-        let created =
-            block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdc, StableNetworkDto::Stellar, None))
-                .unwrap();
-        assert_eq!((created.coin, created.network), (StableCoinDto::Usdc, StableNetworkDto::Stellar));
-        assert_eq!((created.deposit_address.as_deref(), created.deposit_memo.as_deref()), (Some(STELLAR), Some("991")));
-        let sent: Value = serde_json::from_slice(plat.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-        assert_eq!((sent["deposit_coin"].as_str(), sent["deposit_network"].as_str()), (Some("USDC"), Some("stellar")));
-        assert_eq!((sent["settle_coin"].as_str(), sent["settle_network"].as_str()), (Some("USDT"), Some("liquid")));
-        let listed = block_on(app.sideshift_list("w1".into())).unwrap();
-        assert_eq!(listed[0].coin, StableCoinDto::Usdc);
-
-        let sent = plat.http.requests().len();
-        let e = block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdc, StableNetworkDto::Tron, None))
-            .unwrap_err();
-        assert_eq!(code(&e), "not_available");
         let e = block_on(app.sideshift_send_quote(StableCoinDto::Usdt, StableNetworkDto::Base, 1)).unwrap_err();
         assert_eq!(code(&e), "not_available");
-        let e = block_on(app.sideshift_pair(
-            TransferDirectionDto::Send,
-            StableCoinDto::Usdc,
-            StableNetworkDto::Liquid,
-            None,
-        ))
-        .unwrap_err();
+        let e = block_on(app.sideshift_pair(StableCoinDto::Usdc, StableNetworkDto::Liquid, None)).unwrap_err();
         assert_eq!(code(&e), "not_available");
-        assert_eq!(plat.http.requests().len(), sent, "nothing asked");
+        let e = block_on(app.sideshift_pair(StableCoinDto::Usdc, StableNetworkDto::Tron, None)).unwrap_err();
+        assert_eq!(code(&e), "not_available");
+        assert!(plat.http.requests().is_empty(), "nothing asked");
     }
 
     #[test]
-    fn a_receive_is_recorded_tracked_and_followed_until_it_ends() {
+    fn the_pair_asks_for_a_send_from_usdt_liquid() {
         let (app, plat) = signed_in();
-        let own = own_address(&app);
-        plat.http.on_json(HttpMethod::Post, &url("/sideshift/shifts"), 200, ok(receive_shift(&own, "waiting")));
+        let pair = json!({"min": "20", "max": "60000", "rate": "0.99", "depositCoin": "USDT", "settleCoin": "USDC",
+                          "depositNetwork": "liquid", "settleNetwork": "base"});
+        plat.http.on_json(HttpMethod::Get, &url("/sideshift/pair/usdt-liquid/usdc-base?amount=50"), 200, ok(pair));
+        let got = block_on(app.sideshift_pair(StableCoinDto::Usdc, StableNetworkDto::Base, Some("50".into()))).unwrap();
+        assert_eq!((got.min.as_str(), got.max.as_str(), got.rate.as_str()), ("20", "60000", "0.99"));
+    }
 
-        let created =
-            block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdt, StableNetworkDto::Tron, None))
-                .unwrap();
-        assert_eq!((created.id.as_str(), created.direction), (ID, TransferDirectionDto::Receive));
+    #[test]
+    fn a_send_is_followed_until_it_ends() {
+        let (app, plat) = signed_in();
+        stored_send(&plat);
+
+        let restored = block_on(app.sideshift_restore("w1".into())).unwrap();
+        let created = &restored[0];
+        assert_eq!(created.id, ID);
+        assert_eq!((created.coin, created.network), (StableCoinDto::Usdt, StableNetworkDto::Tron));
         assert_eq!((created.phase, created.is_terminal), (TransferPhaseDto::AwaitingDeposit, false));
-        assert_eq!(created.deposit_address.as_deref(), Some(TRON));
-        assert_eq!(created.counterparty_address, own);
-        assert_eq!(created.amount_units, None, "nothing settled yet");
+        assert_eq!(created.counterparty_address, TRON);
+        assert_eq!(created.refund_address.as_deref(), Some("lq1-own"));
+        assert_eq!(created.amount_units, Some(10_050_000_000), "what the wallet pays");
         assert_eq!(created.expires_at_ms, Some(1_800_000_000_000 + 15 * 60_000));
-        let sent: Value = serde_json::from_slice(plat.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-        assert_eq!(sent["settle_address"], own.as_str());
-        assert!(sent.get("refund_address").is_none());
 
         // Due at once.
         let status = url(&format!("/sideshift/shifts?ids={ID}"));
-        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([receive_shift(&own, "settled")])));
+        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([send_shift("settled")])));
         let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
         assert_eq!(refresh.changed, [ID]);
         assert_eq!(refresh.finished.len(), 1);
@@ -468,7 +403,7 @@ mod tests {
             (done.phase, done.is_terminal, done.status.as_str()),
             (TransferPhaseDto::Completed, true, "settled")
         );
-        assert_eq!(done.amount_units, Some(2_450_000_000));
+        assert_eq!(done.amount_units, Some(10_050_000_000));
         assert_eq!(refresh.next_wakeup_ms, None);
         assert_eq!(refresh.transfers, std::slice::from_ref(done));
 
@@ -489,15 +424,13 @@ mod tests {
 
     #[test]
     fn restore_resumes_unfinished_transfers_once() {
-        let (app, plat) = signed_in();
-        let own = own_address(&app);
-        plat.http.on_json(HttpMethod::Post, &url("/sideshift/shifts"), 200, ok(receive_shift(&own, "waiting")));
-        block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdt, StableNetworkDto::Tron, None)).unwrap();
+        let (_app, plat) = signed_in();
+        stored_send(&plat);
 
         // A new app over the same storage: nothing tracked until restored.
         let app2 = block_on(App::open(crate::testing::test_config(), plat.clone())).unwrap();
         let status = url(&format!("/sideshift/shifts?ids={ID}"));
-        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([receive_shift(&own, "pending")])));
+        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([send_shift("pending")])));
         assert_eq!(block_on(app2.sideshift_refresh_due("w1".into())).unwrap().next_wakeup_ms, None);
         let restored = block_on(app2.sideshift_restore("w1".into())).unwrap();
         assert_eq!(restored.len(), 1);
@@ -507,19 +440,6 @@ mod tests {
         assert_eq!(refresh.next_wakeup_ms, Some(1_800_000_000_000 + 15_000));
         let polls = plat.http.requests().iter().filter(|r| r.url == status).count();
         assert_eq!(polls, 1, "restored once, polled once");
-    }
-
-    #[test]
-    fn a_receive_that_does_not_settle_to_the_wallet_is_refused() {
-        let (app, plat) = signed_in();
-        let own = own_address(&app);
-        let mut shift = receive_shift(&own, "waiting");
-        shift["settle_address"] = json!(own.replace("lq1qq", "lq1qp"));
-        plat.http.on_json(HttpMethod::Post, &url("/sideshift/shifts"), 200, ok(shift));
-        let e = block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdt, StableNetworkDto::Tron, None))
-            .unwrap_err();
-        assert_eq!((code(&e), e.code), ("shift_mismatch", ErrorCode::Service));
-        assert!(block_on(app.sideshift_list("w1".into())).unwrap().is_empty());
     }
 
     #[test]
@@ -554,7 +474,7 @@ mod tests {
         let summary = OperationSummary { destination: "lq1".into(), asset_id: None, amount_sat: 1, fee_sat: 1 };
         let op = block_on(journal.begin_liquid_send(SendPurpose::CrossChain, summary)).unwrap();
         block_on(journal.record_signed(&op.local_id, "tx", vec!["p:0".into()], "00".into())).unwrap();
-        let e = block_on(app.sideshift_send_execute("w1".into(), request)).unwrap_err();
+        let e = block_on(app.sideshift_send_execute("w1".into(), request.clone())).unwrap_err();
         assert_eq!(code(&e), "operation_pending");
         let blocking = block_on(app.ops_blocking(ChainDto::Liquid, SpendKindDto::CrossChain)).unwrap().unwrap();
         assert_eq!(blocking.blocks, [SpendKindDto::CrossChain]);
@@ -568,10 +488,9 @@ mod tests {
             503,
             json!({"data": null, "error": "Shift outcome is unknown; do not send funds and try again later"}),
         );
-        let e =
-            block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdt, StableNetworkDto::Solana, None))
-                .unwrap_err();
+        let e = block_on(app.sideshift_send_execute("w1".into(), request)).unwrap_err();
         assert_eq!((code(&e), e.code), ("outcome_unknown", ErrorCode::Timeout));
+        assert!(block_on(app.sideshift_list("w1".into())).unwrap().is_empty(), "nothing recorded");
         plat.http.on_json(
             HttpMethod::Get,
             &url("/sideshift/permissions"),
@@ -607,9 +526,8 @@ mod tests {
     #[test]
     fn forgetting_the_wallet_stops_the_tracking_and_deletes_the_transfers() {
         let (app, plat) = signed_in();
-        let own = own_address(&app);
-        plat.http.on_json(HttpMethod::Post, &url("/sideshift/shifts"), 200, ok(receive_shift(&own, "waiting")));
-        block_on(app.sideshift_receive_create("w1".into(), StableCoinDto::Usdt, StableNetworkDto::Tron, None)).unwrap();
+        stored_send(&plat);
+        block_on(app.sideshift_restore("w1".into())).unwrap();
         block_on(app.secure_delete("mnemonic_mainWallet".into())).unwrap();
 
         block_on(app.wallet_forget()).unwrap();

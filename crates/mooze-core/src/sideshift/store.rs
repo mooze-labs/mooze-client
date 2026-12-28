@@ -10,6 +10,11 @@
 //! existed has no `coin` and reads as USDT. The SideShift order reference
 //! (`provider_id`, `order_url`) is never stored: anyone with it can set the
 //! refund address of a shift that has none.
+//!
+//! The app only sends. A receive from another network, recorded by a test
+//! build before the receive was dropped, still decodes but is left out of
+//! [`SideshiftStore::get`] and [`SideshiftStore::list`], so it is neither
+//! shown nor tracked. It is no corrupt record: it is not quarantined.
 
 use std::fmt;
 
@@ -17,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::entities::{ShiftStatus, ShiftType, SideshiftShift};
 use super::networks::{StableAsset, StableCoin, StableNetwork};
-use super::rules::{parse_rfc3339_ms, phase_of, TransferDirection, TransferPhase};
+use super::rules::{parse_rfc3339_ms, phase_of, TransferPhase};
 use crate::ports::KvStore;
 use crate::store::json::{get_json, list_json, put_json};
 use crate::{Error, Result};
@@ -117,23 +122,21 @@ fn without_order_reference(mut shift: SideshiftShift) -> SideshiftShift {
     shift
 }
 
-/// One stored transfer.
+/// One stored send.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "StoredRecord", into = "StoredRecord")]
+#[serde(try_from = "StoredRecord", into = "StoredRecord")]
 pub struct TransferRecord {
     /// Mooze id of the shift.
     pub id: String,
     pub wallet_id: String,
-    /// Direction and the asset on the other side.
-    pub direction: TransferDirection,
-    /// Send: the external destination. Receive: the wallet's own Liquid
-    /// address the shift settles to.
+    /// Coin and network of the destination.
+    pub to: StableAsset,
+    /// The external destination.
     pub counterparty_address: String,
-    /// Where SideShift returns the deposit: the wallet's own Liquid address
-    /// for a send; for a receive, the user's address on the deposit
-    /// network, once given.
+    /// Where SideShift returns the deposit: the wallet's own Liquid
+    /// address.
     pub refund_address: Option<String>,
-    /// Send: the USDT-Liquid base units the wallet pays.
+    /// The USDT-Liquid base units the wallet pays.
     pub deposit_units: Option<u64>,
     /// Journal record of the Liquid funding.
     pub funding_op_id: Option<String>,
@@ -147,12 +150,19 @@ pub struct TransferRecord {
 }
 
 /// Direction as stored: the network on the other side, without the coin.
+/// A receive is only read, to leave it out (see the module documentation).
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(tag = "direction", content = "network", rename_all = "snake_case")]
 enum StoredDirection {
     Send { to: StableNetwork },
     Receive { from: StableNetwork },
 }
+
+/// A stored record of a receive from another network, which the app does
+/// not offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a receive from another network is no transfer of the app")]
+pub struct NotASend;
 
 /// JSON form of [`TransferRecord`]. The fields keep the names and the order
 /// of the first version; `coin` came with USDC.
@@ -177,16 +187,15 @@ struct StoredRecord {
     updated_at_ms: u64,
 }
 
-impl From<StoredRecord> for TransferRecord {
-    fn from(r: StoredRecord) -> Self {
-        let direction = match r.direction {
-            StoredDirection::Send { to } => TransferDirection::Send { to: StableAsset::new(r.coin, to) },
-            StoredDirection::Receive { from } => TransferDirection::Receive { from: StableAsset::new(r.coin, from) },
-        };
-        Self {
+impl TryFrom<StoredRecord> for TransferRecord {
+    type Error = NotASend;
+
+    fn try_from(r: StoredRecord) -> std::result::Result<Self, NotASend> {
+        let StoredDirection::Send { to } = r.direction else { return Err(NotASend) };
+        Ok(Self {
             id: r.id,
             wallet_id: r.wallet_id,
-            direction,
+            to: StableAsset::new(r.coin, to),
             counterparty_address: r.counterparty_address,
             refund_address: r.refund_address,
             deposit_units: r.deposit_units,
@@ -196,21 +205,17 @@ impl From<StoredRecord> for TransferRecord {
             phase: r.phase,
             created_at_ms: r.created_at_ms,
             updated_at_ms: r.updated_at_ms,
-        }
+        })
     }
 }
 
 impl From<TransferRecord> for StoredRecord {
     fn from(r: TransferRecord) -> Self {
-        let (direction, coin) = match r.direction {
-            TransferDirection::Send { to } => (StoredDirection::Send { to: to.network }, to.coin),
-            TransferDirection::Receive { from } => (StoredDirection::Receive { from: from.network }, from.coin),
-        };
         Self {
             id: r.id,
             wallet_id: r.wallet_id,
-            direction,
-            coin,
+            direction: StoredDirection::Send { to: r.to.network },
+            coin: r.to.coin,
             counterparty_address: r.counterparty_address,
             refund_address: r.refund_address,
             deposit_units: r.deposit_units,
@@ -229,7 +234,7 @@ impl fmt::Debug for TransferRecord {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TransferRecord")
             .field("id", &self.id)
-            .field("direction", &self.direction)
+            .field("to", &self.to)
             .field("phase", &self.phase)
             .field("deposit_units", &self.deposit_units)
             .field("funding_txid", &self.funding_txid)
@@ -241,10 +246,10 @@ impl fmt::Debug for TransferRecord {
 }
 
 impl TransferRecord {
-    /// A new record of a verified shift, at `now_ms`.
+    /// A new record of a verified send shift, at `now_ms`.
     pub fn new(
         wallet_id: impl Into<String>,
-        direction: TransferDirection,
+        to: StableAsset,
         counterparty_address: impl Into<String>,
         refund_address: Option<String>,
         deposit_units: Option<u64>,
@@ -255,7 +260,7 @@ impl TransferRecord {
         Self {
             id: shift.id.clone(),
             wallet_id: wallet_id.into(),
-            direction,
+            to,
             counterparty_address: counterparty_address.into(),
             refund_address,
             deposit_units,
@@ -268,24 +273,14 @@ impl TransferRecord {
         }
     }
 
-    /// The asset on the other side.
-    pub fn asset(&self) -> StableAsset {
-        self.direction.external()
-    }
-
-    /// The coin on the other side.
+    /// The coin of the destination.
     pub fn coin(&self) -> StableCoin {
-        self.asset().coin
+        self.to.coin
     }
 
-    /// The network on the other side.
+    /// The network of the destination.
     pub fn network(&self) -> StableNetwork {
-        self.asset().network
-    }
-
-    /// True for a send.
-    pub fn is_send(&self) -> bool {
-        matches!(self.direction, TransferDirection::Send { .. })
+        self.to.network
     }
 
     /// No later status can change the outcome.
@@ -296,11 +291,6 @@ impl TransferRecord {
     /// `expires_at` of the shift, in ms.
     pub fn expires_at_ms(&self) -> Option<u64> {
         self.shift.expires_at.as_deref().and_then(parse_rfc3339_ms)
-    }
-
-    /// SideShift waits for a refund address.
-    pub fn needs_refund_address(&self) -> bool {
-        self.shift.status == ShiftStatus::Refund && self.shift.refund_address.is_none()
     }
 
     /// Replaces the shift with a merged one.
@@ -365,9 +355,10 @@ impl<K: KvStore> SideshiftStore<K> {
         Ok(format!("{}{}", self.prefix()?, segment("transfer id", id)?))
     }
 
-    /// One record.
+    /// One record. `None` for a receive (see the module documentation).
     pub async fn get(&self, id: &str) -> Result<Option<TransferRecord>> {
-        get_json(&self.kv, &self.key(id)?).await
+        let stored: Option<StoredRecord> = get_json(&self.kv, &self.key(id)?).await?;
+        Ok(stored.and_then(|r| TransferRecord::try_from(r).ok()))
     }
 
     async fn put(&self, record: &TransferRecord) -> Result<()> {
@@ -421,10 +412,12 @@ impl<K: KvStore> SideshiftStore<K> {
     }
 
     /// Every record that decodes, most recent first. A record that does
-    /// not is skipped and set aside (see `store::quarantine`).
+    /// not is skipped and set aside (see `store::quarantine`); a receive is
+    /// skipped and stays where it is (see the module documentation).
     pub async fn list(&self) -> Result<Vec<TransferRecord>> {
+        let stored: Vec<(String, StoredRecord)> = list_json(&self.kv, &self.prefix()?).await?;
         let mut out: Vec<TransferRecord> =
-            list_json(&self.kv, &self.prefix()?).await?.into_iter().map(|(_, rec)| rec).collect();
+            stored.into_iter().filter_map(|(_, rec)| TransferRecord::try_from(rec).ok()).collect();
         out.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms).then_with(|| b.id.cmp(&a.id)));
         Ok(out)
     }
@@ -457,7 +450,7 @@ pub(crate) mod tests {
     pub(crate) fn send_record(id: &str, now_ms: u64) -> TransferRecord {
         TransferRecord::new(
             "w1",
-            TransferDirection::Send { to: StableAsset::usdt(StableNetwork::Tron) },
+            StableAsset::usdt(StableNetwork::Tron),
             "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
             Some("lq1-refund".into()),
             Some(10_050_000_000),
@@ -496,8 +489,8 @@ pub(crate) mod tests {
         let s = store(&kv);
         block_on(async {
             let base = StableAsset::usdc(StableNetwork::Base);
-            let usdc = TransferRecord { direction: TransferDirection::Send { to: base }, ..send_record("u", 1_000) };
-            assert_eq!((usdc.coin(), usdc.network(), usdc.asset()), (StableCoin::Usdc, StableNetwork::Base, base));
+            let usdc = TransferRecord { to: base, ..send_record("u", 1_000) };
+            assert_eq!((usdc.coin(), usdc.network(), usdc.to), (StableCoin::Usdc, StableNetwork::Base, base));
             s.create(usdc.clone()).await.unwrap();
             let raw: Value = serde_json::from_slice(&kv.get("sideshift/w1/u").await.unwrap().unwrap()).unwrap();
             assert_eq!(raw["direction"], json!({"direction": "send", "network": {"to": "base"}}));
@@ -508,13 +501,34 @@ pub(crate) mod tests {
             let mut v1 = raw;
             v1.as_object_mut().unwrap().remove("coin");
             v1["id"] = json!("v1");
-            v1["direction"] = json!({"direction": "receive", "network": {"from": "tron"}});
+            v1["direction"] = json!({"direction": "send", "network": {"to": "tron"}});
             kv.put("sideshift/w1/v1", serde_json::to_vec(&v1).unwrap()).await.unwrap();
             let read = s.get("v1").await.unwrap().unwrap();
-            let tron = StableAsset::usdt(StableNetwork::Tron);
-            assert_eq!(read.direction, TransferDirection::Receive { from: tron });
+            assert_eq!(read.to, StableAsset::usdt(StableNetwork::Tron));
             assert_eq!(read.coin(), StableCoin::Usdt);
             assert_eq!(s.list().await.unwrap().len(), 2, "both decode");
+        });
+    }
+
+    #[test]
+    fn a_receive_a_test_build_recorded_is_left_out_and_kept_as_it_is() {
+        let kv = MemoryKv::new();
+        let s = store(&kv);
+        block_on(async {
+            s.create(send_record("send", 1_000)).await.unwrap();
+            let mut receive: Value = serde_json::to_value(send_record("receive", 2_000)).unwrap();
+            receive["direction"] = json!({"direction": "receive", "network": {"from": "tron"}});
+            let bytes = serde_json::to_vec(&receive).unwrap();
+            kv.put("sideshift/w1/receive", bytes.clone()).await.unwrap();
+
+            assert!(s.get("receive").await.unwrap().is_none());
+            let ids: Vec<_> = s.list().await.unwrap().into_iter().map(|r| r.id).collect();
+            assert_eq!(ids, ["send"]);
+            assert!(s.active().await.unwrap().iter().all(|r| r.id == "send"));
+            assert!(serde_json::from_slice::<TransferRecord>(&bytes).is_err());
+            // Neither deleted nor quarantined: it is no corrupt record.
+            assert_eq!(kv.get("sideshift/w1/receive").await.unwrap(), Some(bytes));
+            assert!(kv.list_keys("quarantine/").await.unwrap().is_empty());
         });
     }
 

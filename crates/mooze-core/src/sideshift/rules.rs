@@ -3,8 +3,8 @@
 //! before the app uses it.
 //!
 //! The checks are the defence against a swapped address: the app funds a
-//! shift, or shows its deposit address, only when the shift the backend
-//! returned is exactly the one the user asked for.
+//! shift only when the shift the backend returned is exactly the one the
+//! user asked for.
 
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +12,7 @@ use crate::domain::{AppNetwork, ChainId};
 use crate::payment_request::canonical_address;
 
 use super::entities::{ShiftStatus, ShiftType, SideshiftShift};
-use super::networks::{check_external_address, StableAsset, USDT_LIQUID};
+use super::networks::{StableAsset, USDT_LIQUID};
 
 /// Decimals of USDT on Liquid.
 pub const USDT_LIQUID_DECIMALS: u32 = 8;
@@ -21,41 +21,19 @@ pub const USDT_LIQUID_DECIMALS: u32 = 8;
 /// send needs about one block to be seen.
 pub const MIN_FUNDING_WINDOW_MS: u64 = 60_000;
 
-/// Direction of a transfer, seen from the wallet, with the asset on the
-/// other side. The wallet side is always [`USDT_LIQUID`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "direction", content = "asset", rename_all = "snake_case")]
-pub enum TransferDirection {
-    /// USDT leaves the wallet on Liquid and arrives as `to`.
-    Send { to: StableAsset },
-    /// `from` leaves another network and arrives in the wallet as USDT on
-    /// Liquid.
-    Receive { from: StableAsset },
-}
-
-impl TransferDirection {
-    /// The asset on the other side.
-    pub fn external(self) -> StableAsset {
-        match self {
-            TransferDirection::Send { to } => to,
-            TransferDirection::Receive { from } => from,
-        }
-    }
-}
-
-/// The direction of a shift between USDT-Liquid and a stablecoin on another
-/// network. `None` for any other pair, USDC on Liquid included.
-pub fn transfer_direction(shift: &SideshiftShift) -> Option<TransferDirection> {
+/// The destination of a send: the stablecoin on another network that a
+/// shift from [`USDT_LIQUID`] settles to. `None` for any other pair: a
+/// shift into the wallet, USDC on Liquid, or a coin outside the routes.
+///
+/// The wallet only sends: a shift from another network into USDT-Liquid
+/// is no transfer of the app.
+pub fn send_destination(shift: &SideshiftShift) -> Option<StableAsset> {
     let side = |coin: &Option<String>, network: &Option<String>| {
         StableAsset::from_sideshift(coin.as_deref()?, network.as_deref()?)
     };
     let deposit = side(&shift.deposit_coin, &shift.deposit_network)?;
     let settle = side(&shift.settle_coin, &shift.settle_network)?;
-    match (deposit == USDT_LIQUID, settle == USDT_LIQUID) {
-        (true, false) if !settle.is_liquid() => Some(TransferDirection::Send { to: settle }),
-        (false, true) if !deposit.is_liquid() => Some(TransferDirection::Receive { from: deposit }),
-        _ => None,
-    }
+    (deposit == USDT_LIQUID && !settle.is_liquid()).then_some(settle)
 }
 
 /// What the user sees of a transfer.
@@ -282,8 +260,6 @@ pub enum ShiftMismatch {
     InvalidDepositAddress,
     #[error("a Liquid deposit came with a memo")]
     UnexpectedDepositMemo,
-    #[error("the deposit needs a memo and the shift has none")]
-    MissingDepositMemo,
     #[error("the deposit amount changed from {expected} to {actual}")]
     AmountChanged { expected: u64, actual: u64 },
     #[error("the deposit amount is outside the shift limits")]
@@ -324,7 +300,7 @@ pub struct VerifiedDeposit {
 /// Checks a send shift before the wallet signs anything for it.
 pub fn verify_send_shift(check: &SendCheck<'_>, shift: &SideshiftShift) -> Result<VerifiedDeposit, ShiftMismatch> {
     common_checks(shift, check.shift_type)?;
-    if transfer_direction(shift) != Some(TransferDirection::Send { to: check.to }) {
+    if send_destination(shift) != Some(check.to) {
         return Err(ShiftMismatch::PairChanged);
     }
     if shift.settle_address != check.destination {
@@ -363,68 +339,6 @@ pub fn verify_send_shift(check: &SendCheck<'_>, shift: &SideshiftShift) -> Resul
     Ok(VerifiedDeposit { address, amount_units: check.deposit_units, expires_at_ms })
 }
 
-/// What the user asked for a receive (`from` -> USDT-Liquid).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReceiveCheck<'a> {
-    /// Coin and network of the deposit.
-    pub from: StableAsset,
-    pub shift_type: ShiftType,
-    /// The wallet's own Liquid address the shift settles to.
-    pub own_address: &'a str,
-    /// The user's address on `from` for refunds, if they gave one.
-    pub refund_address: Option<&'a str>,
-    /// True if the network of `from` is in `networksWithMemo` (`/coins`).
-    pub needs_memo: bool,
-    pub now_ms: u64,
-}
-
-/// What a verified receive shift asks the sender to do. Amounts are decimal
-/// strings of the deposit network, shown as is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReceiveInstructions {
-    pub deposit_address: String,
-    pub deposit_memo: Option<String>,
-    pub deposit_min: Option<String>,
-    pub deposit_max: Option<String>,
-    /// Exact amount of a fixed shift.
-    pub deposit_amount: Option<String>,
-    pub expires_at_ms: u64,
-}
-
-/// Checks a receive shift before its deposit address is shown.
-pub fn verify_receive_shift(
-    check: &ReceiveCheck<'_>,
-    shift: &SideshiftShift,
-) -> Result<ReceiveInstructions, ShiftMismatch> {
-    common_checks(shift, check.shift_type)?;
-    if transfer_direction(shift) != Some(TransferDirection::Receive { from: check.from }) {
-        return Err(ShiftMismatch::PairChanged);
-    }
-    if shift.settle_address != check.own_address || shift.settle_memo.is_some() {
-        return Err(ShiftMismatch::SettleAddressChanged);
-    }
-    if shift.refund_address.as_deref() != check.refund_address {
-        return Err(ShiftMismatch::RefundAddressChanged);
-    }
-    let address = shift.deposit_address.as_deref().ok_or(ShiftMismatch::MissingDepositAddress)?;
-    check_external_address(check.from.network, address).map_err(|_| ShiftMismatch::InvalidDepositAddress)?;
-    if check.needs_memo && shift.deposit_memo.as_deref().is_none_or(str::is_empty) {
-        return Err(ShiftMismatch::MissingDepositMemo);
-    }
-    if check.shift_type == ShiftType::Fixed && shift.deposit_amount.is_none() {
-        return Err(ShiftMismatch::UnreadableAmount);
-    }
-    let expires_at_ms = funding_deadline(shift, check.now_ms)?;
-    Ok(ReceiveInstructions {
-        deposit_address: address.to_owned(),
-        deposit_memo: shift.deposit_memo.clone(),
-        deposit_min: shift.deposit_min.clone(),
-        deposit_max: shift.deposit_max.clone(),
-        deposit_amount: shift.deposit_amount.clone(),
-        expires_at_ms,
-    })
-}
-
 fn common_checks(shift: &SideshiftShift, expected: ShiftType) -> Result<(), ShiftMismatch> {
     if shift.status != ShiftStatus::Waiting {
         return Err(ShiftMismatch::NotAwaitingDeposit);
@@ -455,9 +369,7 @@ mod tests {
     const LQ: &str =
         "lq1qqvp9g33gw9y05xava3dvcpq8pnkv82yj3tdnzp547eyp9yrztz2lkyxrhscd55ev4p7lj2n72jtkn5u4xnj4v577c42jhf3ww";
     const TRON: &str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
-    const TON: &str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
     const EVM: &str = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
-    const STELLAR: &str = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
     // 2026-12-05T02:00:00Z
     const NOW: u64 = 1_796_436_000_000;
 
@@ -557,56 +469,6 @@ mod tests {
         assert_eq!(verify_send_shift(&check, &s), Err(ShiftMismatch::AmountOutOfRange));
     }
 
-    fn receive_shift(patch: serde_json::Value) -> SideshiftShift {
-        let base = json!({"type": "variable", "deposit_coin": "USDT", "deposit_network": "ton",
-                          "settle_coin": "USDT", "settle_network": "liquid", "settle_address": LQ,
-                          "refund_address": null, "deposit_address": TON, "deposit_memo": "12345",
-                          "deposit_amount": null, "deposit_min": "3", "deposit_max": "30000"});
-        let mut s = serde_json::to_value(shift(base)).unwrap();
-        for (k, v) in patch.as_object().unwrap() {
-            s[k] = v.clone();
-        }
-        serde_json::from_value(s).unwrap()
-    }
-
-    fn receive_check() -> ReceiveCheck<'static> {
-        ReceiveCheck {
-            from: StableAsset::usdt(StableNetwork::Ton),
-            shift_type: ShiftType::Variable,
-            own_address: LQ,
-            refund_address: None,
-            needs_memo: true,
-            now_ms: NOW,
-        }
-    }
-
-    #[test]
-    fn a_matching_receive_shift_gives_the_deposit_instructions() {
-        let got = verify_receive_shift(&receive_check(), &receive_shift(json!({}))).unwrap();
-        assert_eq!(got.deposit_address, TON);
-        assert_eq!(got.deposit_memo.as_deref(), Some("12345"));
-        assert_eq!(got.deposit_min.as_deref(), Some("3"));
-    }
-
-    #[test]
-    fn every_receive_field_that_moved_is_refused() {
-        let cases = [
-            (json!({"settle_address": "lq1-attacker"}), ShiftMismatch::SettleAddressChanged),
-            (json!({"settle_memo": "x"}), ShiftMismatch::SettleAddressChanged),
-            (json!({"settle_network": "tron"}), ShiftMismatch::PairChanged),
-            (json!({"deposit_network": "solana"}), ShiftMismatch::PairChanged),
-            (json!({"refund_address": "EQ-attacker"}), ShiftMismatch::RefundAddressChanged),
-            (json!({"deposit_address": TRON}), ShiftMismatch::InvalidDepositAddress),
-            (json!({"deposit_address": null}), ShiftMismatch::MissingDepositAddress),
-            (json!({"deposit_memo": null}), ShiftMismatch::MissingDepositMemo),
-            (json!({"deposit_memo": ""}), ShiftMismatch::MissingDepositMemo),
-            (json!({"status": "expired"}), ShiftMismatch::NotAwaitingDeposit),
-        ];
-        for (patch, expected) in cases {
-            assert_eq!(verify_receive_shift(&receive_check(), &receive_shift(patch.clone())), Err(expected), "{patch}");
-        }
-    }
-
     #[test]
     fn phases_never_show_completed_before_settlement() {
         let cases = [
@@ -649,20 +511,17 @@ mod tests {
     }
 
     #[test]
-    fn directions_cover_only_usdt_liquid_against_a_route() {
+    fn a_send_destination_is_only_a_route_paid_with_usdt_liquid() {
         let tron = StableAsset::usdt(StableNetwork::Tron);
-        assert_eq!(transfer_direction(&shift(json!({}))), Some(TransferDirection::Send { to: tron }));
-        let receive = shift(json!({"deposit_network": "polygon", "deposit_coin": "USDT0", "settle_network": "liquid"}));
-        let polygon = StableAsset::usdt(StableNetwork::Polygon);
-        assert_eq!(transfer_direction(&receive), Some(TransferDirection::Receive { from: polygon }));
+        assert_eq!(send_destination(&shift(json!({}))), Some(tron));
+        let polygon = shift(json!({"settle_network": "polygon", "settle_coin": "USDT0"}));
+        assert_eq!(send_destination(&polygon), Some(StableAsset::usdt(StableNetwork::Polygon)));
         let usdc = shift(json!({"settle_coin": "USDC", "settle_network": "base"}));
-        let base = StableAsset::usdc(StableNetwork::Base);
-        assert_eq!(transfer_direction(&usdc), Some(TransferDirection::Send { to: base }));
-        assert_eq!(TransferDirection::Send { to: base }.external(), base);
-        let usdc_in = shift(json!({"deposit_coin": "usdc", "deposit_network": "stellar", "settle_network": "liquid"}));
-        let stellar = StableAsset::usdc(StableNetwork::Stellar);
-        assert_eq!(transfer_direction(&usdc_in), Some(TransferDirection::Receive { from: stellar }));
+        assert_eq!(send_destination(&usdc), Some(StableAsset::usdc(StableNetwork::Base)));
         for patch in [
+            // Into the wallet: the app does not receive from other networks.
+            json!({"deposit_network": "polygon", "deposit_coin": "USDT0", "settle_network": "liquid"}),
+            json!({"deposit_coin": "usdc", "deposit_network": "stellar", "settle_network": "liquid"}),
             json!({"settle_network": "liquid"}),
             json!({"deposit_coin": "BTC"}),
             json!({"deposit_coin": null}),
@@ -674,7 +533,7 @@ mod tests {
             json!({"settle_coin": "USDC", "settle_network": "tron"}),
             json!({"settle_coin": "USDT", "settle_network": "base"}),
         ] {
-            assert_eq!(transfer_direction(&shift(patch.clone())), None, "{patch}");
+            assert_eq!(send_destination(&shift(patch.clone())), None, "{patch}");
         }
     }
 
@@ -713,26 +572,6 @@ mod tests {
         let check = SendCheck { to: StableAsset::usdt(StableNetwork::Ethereum), ..usdc_send_check() };
         let usdc_eth = usdc_send_shift(json!({"settle_network": "ethereum"}));
         assert_eq!(verify_send_shift(&check, &usdc_eth), Err(ShiftMismatch::PairChanged));
-    }
-
-    #[test]
-    fn a_stellar_receive_needs_its_memo_and_checks_the_coin() {
-        let check = ReceiveCheck { from: StableAsset::usdc(StableNetwork::Stellar), ..receive_check() };
-        let patch = json!({"deposit_coin": "USDC", "deposit_network": "stellar", "deposit_address": STELLAR});
-        let got = verify_receive_shift(&check, &receive_shift(patch.clone())).unwrap();
-        assert_eq!((got.deposit_address.as_str(), got.deposit_memo.as_deref()), (STELLAR, Some("12345")));
-        let mut missing = patch.clone();
-        missing["deposit_memo"] = json!(null);
-        assert_eq!(verify_receive_shift(&check, &receive_shift(missing)), Err(ShiftMismatch::MissingDepositMemo));
-        let mut usdt = patch.clone();
-        usdt["deposit_coin"] = json!("USDT");
-        assert_eq!(verify_receive_shift(&check, &receive_shift(usdt)), Err(ShiftMismatch::PairChanged));
-        let mut ton_address = patch;
-        ton_address["deposit_address"] = json!(TON);
-        assert_eq!(
-            verify_receive_shift(&check, &receive_shift(ton_address)),
-            Err(ShiftMismatch::InvalidDepositAddress)
-        );
     }
 
     #[test]

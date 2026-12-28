@@ -32,8 +32,8 @@ use crate::ports::{HttpClient, HttpMethod, HttpRequest, HttpResponse, DEFAULT_RE
 use crate::{Error, Result};
 
 use super::entities::{
-    NewQuoteRequest, NewShiftRequest, RefundAddressRequest, SideshiftCoin, SideshiftPair, SideshiftPermissions,
-    SideshiftQuote, SideshiftShift,
+    NewQuoteRequest, NewShiftRequest, SideshiftCoin, SideshiftPair, SideshiftPermissions, SideshiftQuote,
+    SideshiftShift,
 };
 use super::networks::StableAsset;
 
@@ -183,19 +183,7 @@ impl<H: HttpClient, T: TokenProvider> SideshiftClient<H, T> {
 
     /// One shift of the session user. 404 for an unknown or foreign id.
     pub async fn shift(&self, id: &str) -> Result<SideshiftShift> {
-        parse_data(self.send_get(&shift_path(id, "")).await?)
-    }
-
-    /// Sets where SideShift returns the deposit. The address must be on the
-    /// deposit network of the shift.
-    pub async fn set_refund_address(&self, id: &str, request: &RefundAddressRequest) -> Result<SideshiftShift> {
-        parse_data(self.send_post(&shift_path(id, "/refund-address"), request).await?)
-    }
-
-    /// Expires a shift without a deposit. SideShift refuses it in the first
-    /// 5 minutes (422).
-    pub async fn cancel_shift(&self, id: &str) -> Result<SideshiftShift> {
-        parse_data(self.send_post(&shift_path(id, "/cancel"), &serde_json::json!({})).await?)
+        parse_data(self.send_get(&shift_path(id)).await?)
     }
 }
 
@@ -214,8 +202,8 @@ fn pair_path(from: &str, to: &str, amount: Option<&str>) -> String {
     path
 }
 
-fn shift_path(id: &str, suffix: &str) -> String {
-    format!("{SHIFTS_PATH}/{}{suffix}", encode_path_segment(id))
+fn shift_path(id: &str) -> String {
+    format!("{SHIFTS_PATH}/{}", encode_path_segment(id))
 }
 
 /// The `data` of a 2xx reply. Other statuses become [`Error::Http`] with
@@ -400,7 +388,7 @@ mod tests {
         let quote = NewQuoteRequest::between(USDT_LIQUID, tron, QuoteAmount::Deposit("50".into()));
         let _ = block_on(c.request_quote(&quote));
         block_on(c.create_shift(&send_request())).unwrap();
-        let _ = block_on(c.cancel_shift(ID));
+        let _ = block_on(c.shift(ID));
         let _ = block_on(c.permissions());
         assert_eq!(http.requests().len(), 4);
         for request in http.requests() {
@@ -527,20 +515,14 @@ mod tests {
     fn ids_are_encoded_into_one_path_segment() {
         let http = MockHttp::new();
         http.on_json(HttpMethod::Get, &format!("{SHIFTS}/{ID}"), 200, ok(shift_json()));
-        http.on_json(HttpMethod::Post, &format!("{SHIFTS}/{ID}/refund-address"), 200, ok(shift_json()));
-        http.on_json(HttpMethod::Post, &format!("{SHIFTS}/{ID}/cancel"), 200, ok(shift_json()));
         let c = client(&http);
         block_on(c.shift(ID)).unwrap();
-        block_on(c.set_refund_address(ID, &RefundAddressRequest { address: "T1".into(), memo: None })).unwrap();
-        block_on(c.cancel_shift(ID)).unwrap();
-        let last: Value = serde_json::from_slice(http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-        assert_eq!(last, json!({}));
 
         let sent = http.requests().len();
         // Encoded into one segment, then refused: `..%2F` decodes to a dot segment.
         assert!(matches!(block_on(c.shift("../withdraw")), Err(Error::InvalidInput(_))));
-        assert!(matches!(block_on(c.cancel_shift("a/b")), Err(Error::Http { status: 404, .. })));
-        assert_eq!(http.last_request().unwrap().url, format!("{SHIFTS}/a%2Fb/cancel"));
+        assert!(matches!(block_on(c.shift("a/b")), Err(Error::Http { status: 404, .. })));
+        assert_eq!(http.last_request().unwrap().url, format!("{SHIFTS}/a%2Fb"));
         assert_eq!(http.requests().len(), sent + 1, "the dot segment never left");
         assert!(matches!(c.get_request("//evil.example/x", "t"), Err(Error::InvalidInput(_))));
     }

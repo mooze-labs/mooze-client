@@ -1,14 +1,11 @@
 //! Cross-chain stablecoins through SideShift (`mooze_core::sideshift`), for
 //! the mobile app only: these methods are not in `for_each_app_method!`.
 //!
-//! The wallet side is always USDT-Liquid; the other side is USDT or USDC on
-//! another network. Amounts of USDT-Liquid are base units (8 decimals).
+//! The wallet only sends: USDT-Liquid out, USDT or USDC on another network
+//! in. Amounts of USDT-Liquid are base units (8 decimals).
 //! Amounts of SideShift are decimal strings, shown as they come.
 
-use mooze_core::sideshift::{
-    parse_units, AddressIssue, ShiftStatus, ShiftType, StableCoin, StableNetwork, TransferDirection, TransferPhase,
-    TransferRecord, USDT_LIQUID_DECIMALS,
-};
+use mooze_core::sideshift::{AddressIssue, ShiftType, StableCoin, StableNetwork, TransferPhase, TransferRecord};
 use serde::{Deserialize, Serialize};
 
 /// A network that carries a stablecoin.
@@ -92,18 +89,6 @@ impl From<StableCoinDto> for StableCoin {
             StableCoinDto::Usdc => Self::Usdc,
         }
     }
-}
-
-/// Direction of a transfer, seen from the wallet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
-pub enum TransferDirectionDto {
-    /// USDT leaves the wallet on Liquid and arrives as USDT or USDC on
-    /// another network.
-    Send,
-    /// USDT or USDC comes from another network and arrives in the wallet as
-    /// USDT on Liquid.
-    Receive,
 }
 
 /// What the user sees of a transfer. `Completed` only once the payment is
@@ -229,16 +214,15 @@ pub struct CrossChainSendRequestDto {
     pub max_fee_sat: u64,
 }
 
-/// One transfer, as stored by the core.
+/// One send, as stored by the core.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
 pub struct CrossChainTransferDto {
     /// Mooze id of the shift (UUID), never the SideShift id.
     pub id: String,
-    pub direction: TransferDirectionDto,
-    /// The coin on the other side.
+    /// The coin of the destination.
     pub coin: StableCoinDto,
-    /// The network on the other side.
+    /// The network of the destination.
     pub network: StableNetworkDto,
     pub phase: TransferPhaseDto,
     /// Raw backend status, for support.
@@ -255,19 +239,16 @@ pub struct CrossChainTransferDto {
     pub settle_amount: Option<String>,
     pub rate: Option<String>,
     pub network_fee: Option<String>,
-    /// USDT-Liquid, 8 decimals: for a send, the amount paid; for a receive,
-    /// the amount settled, once known.
+    /// USDT-Liquid the wallet pays, 8 decimals.
     pub amount_units: Option<u64>,
-    /// Send: the external destination. Receive: the wallet's own Liquid
-    /// address.
+    /// The external destination.
     pub counterparty_address: String,
+    /// The wallet's own Liquid address, where SideShift returns a refund.
     pub refund_address: Option<String>,
     pub funding_txid: Option<String>,
     pub deposit_hash: Option<String>,
     pub settle_hash: Option<String>,
     pub issue: Option<String>,
-    /// SideShift waits for a refund address (status `refund` without one).
-    pub needs_refund_address: bool,
     pub is_terminal: bool,
 }
 
@@ -299,18 +280,8 @@ pub struct CrossChainSendResultDto {
 impl From<&TransferRecord> for CrossChainTransferDto {
     fn from(r: &TransferRecord) -> Self {
         let s = &r.shift;
-        let (direction, amount_units) = match r.direction {
-            TransferDirection::Send { .. } => (TransferDirectionDto::Send, r.deposit_units),
-            // What reaches the wallet is known once SideShift sends it.
-            TransferDirection::Receive { .. } => {
-                let sent = matches!(s.status, ShiftStatus::Settling | ShiftStatus::Settled);
-                let settled = s.settle_amount.as_deref().and_then(|a| parse_units(a, USDT_LIQUID_DECIMALS).ok());
-                (TransferDirectionDto::Receive, settled.filter(|_| sent))
-            }
-        };
         Self {
             id: r.id.clone(),
-            direction,
             coin: r.coin().into(),
             network: r.network().into(),
             phase: r.phase.into(),
@@ -327,14 +298,13 @@ impl From<&TransferRecord> for CrossChainTransferDto {
             settle_amount: s.settle_amount.clone(),
             rate: s.rate.clone(),
             network_fee: s.settle_coin_network_fee.clone(),
-            amount_units,
+            amount_units: r.deposit_units,
             counterparty_address: r.counterparty_address.clone(),
             refund_address: r.refund_address.clone().or_else(|| s.refund_address.clone()),
             funding_txid: r.funding_txid.clone(),
             deposit_hash: s.deposit_hash.clone(),
             settle_hash: s.settle_hash.clone(),
             issue: s.issue.clone(),
-            needs_refund_address: r.needs_refund_address(),
             is_terminal: r.phase.is_terminal(),
         }
     }

@@ -1,4 +1,5 @@
-//! Quote, send and receive of cross-chain transfers.
+//! Quote and send of cross-chain transfers. The app does not receive from
+//! other networks.
 //!
 //! A send pays a fixed shift from the Liquid wallet:
 //!
@@ -16,9 +17,6 @@
 //! address is unknown. While a cross-chain deposit has an unknown outcome,
 //! the journal blocks a new one: it could pay twice.
 //!
-//! A receive opens a variable shift that settles to an own Liquid address,
-//! and shows its deposit address only after [`verify_receive_shift`].
-//!
 //! The wallet side is always USDT-Liquid; the other side is one of the
 //! [`ROUTES`], USDT or USDC. Anything else is `not_available`.
 //!
@@ -27,11 +25,11 @@
 use std::future::Future;
 
 use super::client::{SideshiftClient, SideshiftFailure};
-use super::entities::{NewQuoteRequest, NewShiftRequest, QuoteAmount, RefundAddressRequest, ShiftType, SideshiftPair};
+use super::entities::{NewQuoteRequest, NewShiftRequest, QuoteAmount, ShiftType, SideshiftPair};
 use super::networks::{check_external_address, StableAsset, ROUTES, USDT_LIQUID};
 use super::rules::{
-    format_units, parse_rfc3339_ms, parse_units, verify_receive_shift, verify_send_shift, ReceiveCheck, SendCheck,
-    ShiftMismatch, TransferDirection, MIN_FUNDING_WINDOW_MS, USDT_LIQUID_DECIMALS,
+    format_units, parse_rfc3339_ms, parse_units, verify_send_shift, SendCheck, ShiftMismatch, MIN_FUNDING_WINDOW_MS,
+    USDT_LIQUID_DECIMALS,
 };
 use super::store::{SideshiftStore, TransferRecord};
 use crate::domain::{AppNetwork, ChainId};
@@ -290,18 +288,15 @@ where
         Ok(self.client.permissions().await.map_err(CrossChainError::backend)?.create_shift)
     }
 
-    /// Limits and rate of a transfer. `amount` is a decimal deposit amount.
-    pub async fn pair(&self, direction: TransferDirection, amount: Option<&str>) -> Outcome<SideshiftPair> {
-        let (from, to) = match direction {
-            TransferDirection::Send { to } => (USDT_LIQUID, to),
-            TransferDirection::Receive { from } => (from, USDT_LIQUID),
-        };
-        self.ensure_available(direction.external())?;
+    /// Limits and rate of a send of USDT-Liquid as `to`. `amount` is a
+    /// decimal deposit amount, in USDT.
+    pub async fn pair(&self, to: StableAsset, amount: Option<&str>) -> Outcome<SideshiftPair> {
+        self.ensure_available(to)?;
         if let Some(text) = amount {
             parse_units(text, USDT_LIQUID_DECIMALS)
                 .map_err(|e| CrossChainError::InvalidInput(format!("amount: {e}")))?;
         }
-        self.client.asset_pair(from, to, amount).await.map_err(CrossChainError::backend)
+        self.client.asset_pair(USDT_LIQUID, to, amount).await.map_err(CrossChainError::backend)
     }
 
     /// A fixed-rate quote to send `amount_units` USDT-Liquid as `asset`,
@@ -391,10 +386,9 @@ where
             now_ms: now,
         };
         let verified = verify_send_shift(&check, &shift).map_err(CrossChainError::mismatch)?;
-        let direction = TransferDirection::Send { to: send.asset };
         let record = TransferRecord::new(
             wallet_id,
-            direction,
+            send.asset,
             send.destination.clone(),
             Some(refund),
             Some(verified.amount_units),
@@ -434,87 +428,6 @@ where
         }
         Ok(SendExecution { record, txid: funding.txid, outcome_unknown: funding.outcome_unknown })
     }
-
-    /// Creates a variable shift from `asset` that settles to an own address
-    /// as USDT-Liquid, checks it and records it. `refund_address` is the
-    /// user's address on the network of `asset`, if they gave one.
-    pub async fn receive(
-        &self,
-        wallet_id: &str,
-        asset: StableAsset,
-        refund_address: Option<&str>,
-    ) -> Outcome<TransferRecord> {
-        self.ensure_available(asset)?;
-        let store = self.store(wallet_id)?;
-        let refund = refund_address.filter(|a| !a.is_empty());
-        if let Some(address) = refund {
-            check_external_address(asset.network, address)
-                .map_err(|e| CrossChainError::InvalidAddress(e.to_string()))?;
-        }
-        let own = self.wallet.own_address().await.map_err(CrossChainError::wallet)?;
-        let request = NewShiftRequest::variable(asset, USDT_LIQUID, own.clone(), refund.map(str::to_owned));
-        let shift = self.client.create_shift(&request).await.map_err(CrossChainError::backend)?;
-        let now = self.clock.now_ms();
-        let check = ReceiveCheck {
-            from: asset,
-            shift_type: ShiftType::Variable,
-            own_address: &own,
-            refund_address: refund,
-            needs_memo: asset.needs_memo(),
-            now_ms: now,
-        };
-        verify_receive_shift(&check, &shift).map_err(CrossChainError::mismatch)?;
-        let direction = TransferDirection::Receive { from: asset };
-        let record = TransferRecord::new(wallet_id, direction, own, refund.map(str::to_owned), None, shift, now);
-        store.create(record).await.map_err(CrossChainError::storage)
-    }
-
-    /// Tells SideShift where to return the deposit of a receive that has no
-    /// refund address yet. The address must be on the deposit network.
-    pub async fn set_refund_address(
-        &self,
-        wallet_id: &str,
-        id: &str,
-        address: &str,
-        memo: Option<&str>,
-    ) -> Outcome<TransferRecord> {
-        let store = self.store(wallet_id)?;
-        let record = store.get(id).await.map_err(CrossChainError::storage)?.ok_or(CrossChainError::NotFound)?;
-        let TransferDirection::Receive { from } = record.direction else {
-            return Err(CrossChainError::InvalidInput("a send refunds to the wallet".into()));
-        };
-        if record.shift.refund_address.is_some() {
-            return Err(CrossChainError::InvalidInput("the transfer already has a refund address".into()));
-        }
-        check_external_address(from.network, address).map_err(|e| CrossChainError::InvalidAddress(e.to_string()))?;
-        let memo = memo.filter(|m| !m.is_empty());
-        if memo.is_some() && !from.needs_memo() {
-            return Err(CrossChainError::InvalidInput("this network takes no memo".into()));
-        }
-        let request = RefundAddressRequest { address: address.to_owned(), memo: memo.map(str::to_owned) };
-        let shift = self.client.set_refund_address(id, &request).await.map_err(CrossChainError::backend)?;
-        if shift.id != id || shift.refund_address.as_deref() != Some(address) {
-            return Err(CrossChainError::ShiftMismatch(ShiftMismatch::RefundAddressChanged));
-        }
-        let applied = store.apply(shift, self.clock.now_ms()).await.map_err(CrossChainError::storage)?;
-        applied.map(|a| a.record).ok_or(CrossChainError::NotFound)
-    }
-
-    /// Expires a transfer that has no deposit. A send the wallet funded is
-    /// refused: its deposit may be on the way.
-    pub async fn cancel(&self, wallet_id: &str, id: &str) -> Outcome<TransferRecord> {
-        let store = self.store(wallet_id)?;
-        let record = store.get(id).await.map_err(CrossChainError::storage)?.ok_or(CrossChainError::NotFound)?;
-        if record.funding_txid.is_some() || record.funding_op_id.is_some() {
-            return Err(CrossChainError::InvalidInput("the wallet already paid this transfer".into()));
-        }
-        let shift = self.client.cancel_shift(id).await.map_err(CrossChainError::backend)?;
-        if shift.id != id {
-            return Err(CrossChainError::Unexpected("the reply is about another shift".into()));
-        }
-        let applied = store.apply(shift, self.clock.now_ms()).await.map_err(CrossChainError::storage)?;
-        applied.map(|a| a.record).ok_or(CrossChainError::NotFound)
-    }
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -528,7 +441,6 @@ mod tests {
     use crate::pix::client::tests::StaticToken;
     use crate::ports::HttpMethod;
     use crate::sideshift::entities::tests::shift_json;
-    use crate::sideshift::entities::ShiftStatus;
     use crate::sideshift::networks::{StableCoin, StableNetwork};
     use crate::sideshift::rules::TransferPhase;
     use crate::store::operations::{OperationSummary, SendPurpose};
@@ -771,7 +683,7 @@ mod tests {
         );
         let stored = block_on(s.store().get(&ex.record.id)).unwrap().unwrap();
         assert_eq!(stored, ex.record);
-        assert_eq!(stored.direction, TransferDirection::Send { to: USDT_TRON });
+        assert_eq!(stored.to, USDT_TRON);
         assert_eq!((stored.deposit_units, stored.funding_txid.as_deref()), (Some(UNITS), Some("tx-1")));
         assert_eq!(stored.funding_op_id.as_deref(), Some("op-1"));
         assert_eq!(stored.counterparty_address, TRON);
@@ -986,140 +898,30 @@ mod tests {
         assert!(rejected.to_string().starts_with("QUOTE_EXPIRED: "), "{rejected}");
     }
 
-    /// The shift the backend returns for a TRON receive.
-    fn receive_shift(patch: Value) -> Value {
-        let base = json!({"type": "variable", "deposit_network": "tron", "settle_network": "liquid",
-                          "settle_address": LQ, "refund_address": null, "deposit_address": TRON,
-                          "deposit_amount": null, "settle_amount": null, "deposit_min": "3", "deposit_max": "60000"});
-        patched(patched(shift_json(), base), patch)
-    }
-
     #[test]
-    fn a_receive_settles_to_the_wallet_and_shows_only_a_checked_deposit_address() {
-        let s = Setup::new();
-        s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(json!({"refund_address": OTHER_TRON}))));
-        let record = block_on(s.orchestrator().receive("w1", USDT_TRON, Some(OTHER_TRON))).unwrap();
-        let body: Value = serde_json::from_slice(s.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-        assert_eq!(
-            body,
-            json!({"type": "variable", "deposit_coin": "USDT", "deposit_network": "tron", "settle_coin": "USDT",
-                   "settle_network": "liquid", "settle_address": LQ, "refund_address": OTHER_TRON})
-        );
-        assert_eq!(record.direction, TransferDirection::Receive { from: USDT_TRON });
-        assert_eq!(record.counterparty_address, LQ);
-        assert_eq!(record.refund_address.as_deref(), Some(OTHER_TRON));
-        assert_eq!(record.shift.deposit_address.as_deref(), Some(TRON));
-        assert_eq!(block_on(s.store().list()).unwrap(), [record]);
-        assert!(!s.wallet.spent());
-    }
-
-    #[test]
-    fn a_receive_shift_that_fails_its_check_is_neither_shown_nor_kept() {
-        let cases = [
-            json!({"settle_address": "lq1-attacker"}),
-            json!({"deposit_address": "0x52908400098527886E0F7030069857D2E4169EE7"}),
-            json!({"deposit_network": "solana"}),
-            json!({"refund_address": OTHER_TRON}),
-            json!({"type": "fixed"}),
-        ];
-        for patch in cases {
-            let s = Setup::new();
-            s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(patch.clone())));
-            let e = block_on(s.orchestrator().receive("w1", USDT_TRON, None)).unwrap_err();
-            assert_eq!(e.code(), "shift_mismatch", "{patch}");
-            assert!(block_on(s.store().list()).unwrap().is_empty(), "{patch}");
-        }
-        let s = Setup::new();
-        let e = block_on(s.orchestrator().receive("w1", USDT_TRON, Some("bad"))).unwrap_err();
-        assert_eq!(e.code(), "invalid_address");
-        assert!(s.http.requests().is_empty());
-    }
-
-    fn stored_receive(s: &Setup) -> TransferRecord {
-        s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(json!({}))));
-        block_on(s.orchestrator().receive("w1", USDT_TRON, None)).unwrap()
-    }
-
-    #[test]
-    fn a_refund_address_is_set_once_on_a_receive_and_checked() {
-        let s = Setup::new();
-        let record = stored_receive(&s);
-        let url = format!("{SHIFTS}/{}/refund-address", record.id);
-        s.http.on_json(
-            HttpMethod::Post,
-            &url,
-            200,
-            ok(receive_shift(json!({"status": "refund", "refund_address": OTHER_TRON}))),
-        );
-        let updated = block_on(s.orchestrator().set_refund_address("w1", &record.id, OTHER_TRON, None)).unwrap();
-        assert_eq!(updated.refund_address.as_deref(), Some(OTHER_TRON));
-        assert_eq!(updated.shift.status, ShiftStatus::Refund);
-        assert!(!updated.needs_refund_address());
-
-        // Set already; a send; a foreign address; another network's address.
-        let again = block_on(s.orchestrator().set_refund_address("w1", &record.id, OTHER_TRON, None)).unwrap_err();
-        assert_eq!(again.code(), "invalid_input");
-        assert_eq!(
-            block_on(s.orchestrator().set_refund_address("w1", "nope", TRON, None)).unwrap_err().code(),
-            "not_found"
-        );
-
-        let s = Setup::new();
-        let record = stored_receive(&s);
-        let url = format!("{SHIFTS}/{}/refund-address", record.id);
-        s.http.on_json(HttpMethod::Post, &url, 200, ok(receive_shift(json!({"refund_address": TRON}))));
-        let swapped = block_on(s.orchestrator().set_refund_address("w1", &record.id, OTHER_TRON, None)).unwrap_err();
-        assert_eq!(swapped.code(), "shift_mismatch");
-        let solana = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T";
-        let e = block_on(s.orchestrator().set_refund_address("w1", &record.id, solana, None)).unwrap_err();
-        assert_eq!(e.code(), "invalid_address");
-    }
-
-    #[test]
-    fn a_transfer_without_a_deposit_can_be_cancelled_but_not_a_funded_send() {
-        let s = Setup::new();
-        let record = stored_receive(&s);
-        s.http.on_json(
-            HttpMethod::Post,
-            &format!("{SHIFTS}/{}/cancel", record.id),
-            200,
-            ok(receive_shift(json!({"status": "expired"}))),
-        );
-        let cancelled = block_on(s.orchestrator().cancel("w1", &record.id)).unwrap();
-        assert_eq!(cancelled.phase, TransferPhase::Expired);
-
-        let s = Setup::new();
-        s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(send_shift(json!({}))));
-        let ex = block_on(s.orchestrator().execute("w1", &send())).unwrap();
-        let sent = s.http.requests().len();
-        assert_eq!(block_on(s.orchestrator().cancel("w1", &ex.record.id)).unwrap_err().code(), "invalid_input");
-        assert_eq!(s.http.requests().len(), sent);
-    }
-
-    #[test]
-    fn pair_limits_ask_the_right_direction() {
+    fn pair_limits_ask_for_a_send_from_usdt_liquid() {
         let s = Setup::new();
         let pair = json!({"min": "20", "max": "60000", "rate": "0.96", "depositCoin": "USDT", "settleCoin": "USDT",
-                          "depositNetwork": "tron", "settleNetwork": "liquid"});
+                          "depositNetwork": "liquid", "settleNetwork": "tron"});
         s.http.on_json(
             HttpMethod::Get,
-            "https://api.test/sideshift/pair/usdt-tron/usdt-liquid?amount=50",
+            "https://api.test/sideshift/pair/usdt-liquid/usdt-tron?amount=50",
             200,
             ok(pair),
         );
-        let got = block_on(s.orchestrator().pair(TransferDirection::Receive { from: USDT_TRON }, Some("50")));
+        let got = block_on(s.orchestrator().pair(USDT_TRON, Some("50")));
         assert_eq!(got.unwrap().min, "20");
-        let bad = block_on(s.orchestrator().pair(TransferDirection::Send { to: USDT_TRON }, Some("1e3")));
+        let bad = block_on(s.orchestrator().pair(USDT_TRON, Some("1e3")));
         assert_eq!(bad.unwrap_err().code(), "invalid_input");
         let usdc_ton = StableAsset::usdc(StableNetwork::Ton);
-        let off = block_on(s.orchestrator().pair(TransferDirection::Send { to: usdc_ton }, None));
+        let off = block_on(s.orchestrator().pair(usdc_ton, None));
         assert_eq!(off.unwrap_err().code(), "not_available");
         assert_eq!(s.http.requests().len(), 1);
 
         let usdc = json!({"min": "20", "max": "60000", "rate": "0.99", "depositCoin": "USDT", "settleCoin": "USDC",
                           "depositNetwork": "liquid", "settleNetwork": "base"});
         s.http.on_json(HttpMethod::Get, "https://api.test/sideshift/pair/usdt-liquid/usdc-base", 200, ok(usdc));
-        let got = block_on(s.orchestrator().pair(TransferDirection::Send { to: USDC_BASE }, None));
+        let got = block_on(s.orchestrator().pair(USDC_BASE, None));
         assert_eq!(got.unwrap().settle_coin, "USDC");
     }
 
@@ -1138,12 +940,9 @@ mod tests {
             let s = Setup::new();
             let o = s.orchestrator();
             assert_eq!(block_on(o.quote(asset, UNITS)).unwrap_err().code(), "not_available", "{asset:?}");
-            assert_eq!(block_on(o.receive("w1", asset, None)).unwrap_err().code(), "not_available", "{asset:?}");
             let send = CrossChainSend { asset, ..send() };
             assert_eq!(block_on(o.execute("w1", &send)).unwrap_err().code(), "not_available", "{asset:?}");
-            for direction in [TransferDirection::Send { to: asset }, TransferDirection::Receive { from: asset }] {
-                assert_eq!(block_on(o.pair(direction, None)).unwrap_err().code(), "not_available", "{asset:?}");
-            }
+            assert_eq!(block_on(o.pair(asset, None)).unwrap_err().code(), "not_available", "{asset:?}");
             assert!(s.http.requests().is_empty() && s.wallet.calls().is_empty(), "{asset:?}");
         }
         // Every route is offered on mainnet, and none off it.
@@ -1186,7 +985,7 @@ mod tests {
         assert_eq!(ex.txid.as_deref(), Some("tx-1"));
         assert!(s.wallet.calls().contains(&"prepare true 10050000000".to_owned()), "{:?}", s.wallet.calls());
         let stored = block_on(s.store().get(&ex.record.id)).unwrap().unwrap();
-        assert_eq!(stored.direction, TransferDirection::Send { to: USDC_BASE });
+        assert_eq!(stored.to, USDC_BASE);
         assert_eq!((stored.coin(), stored.counterparty_address.as_str()), (StableCoin::Usdc, EVM));
     }
 
@@ -1254,48 +1053,11 @@ mod tests {
             assert_eq!(ex.record.shift.settle_memo.as_deref(), Some("42"), "{asset:?}");
             let body: Value = serde_json::from_slice(s.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
             assert_eq!(body["settle_memo"], "42", "{asset:?}");
-            assert_eq!(ex.record.asset(), asset);
+            assert_eq!(ex.record.to, asset);
         }
         let s = Setup::new();
         let memo_on_base = CrossChainSend { destination_memo: Some("42".into()), ..usdc_send() };
         assert_eq!(block_on(s.orchestrator().execute("w1", &memo_on_base)).unwrap_err().code(), "invalid_input");
         assert!(s.http.requests().is_empty());
-    }
-
-    #[test]
-    fn a_ton_or_stellar_receive_needs_its_deposit_memo() {
-        let cases = [
-            (StableAsset::usdt(StableNetwork::Ton), TON, "USDT", "ton"),
-            (StableAsset::usdc(StableNetwork::Stellar), STELLAR, "USDC", "stellar"),
-        ];
-        for (asset, deposit, coin, network) in cases {
-            let side = json!({"deposit_coin": coin, "deposit_network": network, "deposit_address": deposit});
-            let s = Setup::new();
-            s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(patched(side.clone(), json!({})))));
-            let e = block_on(s.orchestrator().receive("w1", asset, None)).unwrap_err();
-            assert_eq!(e.code(), "shift_mismatch", "{asset:?}: no memo");
-            assert!(block_on(s.store().list()).unwrap().is_empty());
-
-            let s = Setup::new();
-            let with_memo = patched(side, json!({"deposit_memo": "991"}));
-            s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(with_memo)));
-            let record = block_on(s.orchestrator().receive("w1", asset, None)).unwrap();
-            assert_eq!(record.shift.deposit_memo.as_deref(), Some("991"));
-            assert_eq!(record.direction, TransferDirection::Receive { from: asset });
-            let body: Value = serde_json::from_slice(s.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-            assert_eq!((body["deposit_coin"].as_str(), body["deposit_network"].as_str()), (Some(coin), Some(network)));
-            assert_eq!((body["settle_coin"].as_str(), body["settle_network"].as_str()), (Some("USDT"), Some("liquid")));
-        }
-    }
-
-    #[test]
-    fn a_usdc_receive_refuses_a_shift_for_usdt() {
-        let s = Setup::new();
-        let usdt = json!({"deposit_coin": "USDT", "deposit_network": "ethereum", "deposit_address": EVM});
-        s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(receive_shift(usdt)));
-        let usdc_eth = StableAsset::usdc(StableNetwork::Ethereum);
-        let e = block_on(s.orchestrator().receive("w1", usdc_eth, None)).unwrap_err();
-        assert_eq!(e.code(), "shift_mismatch");
-        assert!(block_on(s.store().list()).unwrap().is_empty());
     }
 }
