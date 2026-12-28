@@ -3391,13 +3391,13 @@ abstract class AppLocalizations {
   /// No description provided for @ops_cross_chain_unknown_title.
   ///
   /// In pt, this message translates to:
-  /// **'Transferência sem confirmação'**
+  /// **'Depósito na SideShift sem confirmação'**
   String get ops_cross_chain_unknown_title;
 
   /// No description provided for @ops_cross_chain_unknown_body.
   ///
   /// In pt, this message translates to:
-  /// **'Não conseguimos confirmar se o USDT de uma transferência para outra rede saiu da carteira. Não envie de novo: estamos verificando a rede.'**
+  /// **'Não conseguimos confirmar se o depósito de uma transferência ou troca pela SideShift saiu da carteira. Não envie de novo: estamos verificando a rede.'**
   String get ops_cross_chain_unknown_body;
 
   /// No description provided for @ops_unreadable_title.
@@ -4203,6 +4203,72 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Conversões entre Bitcoin e Liquid não estão disponíveis na rede de teste: a SideSwap não as oferece lá.'**
   String get swap_peg_unavailable_test_network;
+
+  /// No description provided for @swap_sideshift_unavailable_test_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Trocas entre Bitcoin e USDT ou DePix não estão disponíveis na rede de teste: a SideShift não as oferece lá.'**
+  String get swap_sideshift_unavailable_test_network;
+
+  /// No description provided for @swap_sideshift_min_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor mínimo: {amount}'**
+  String swap_sideshift_min_amount(String amount);
+
+  /// No description provided for @swap_sideshift_max_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor máximo: {amount}'**
+  String swap_sideshift_max_amount(String amount);
+
+  /// No description provided for @swap_sideshift_network_fee.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa da rede'**
+  String get swap_sideshift_network_fee;
+
+  /// No description provided for @swap_sideshift_network_fee_line.
+  ///
+  /// In pt, this message translates to:
+  /// **'Taxa da rede: {fee}'**
+  String swap_sideshift_network_fee_line(String fee);
+
+  /// No description provided for @swap_sideshift_fee_in_asset_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem L-BTC na carteira, a taxa da rede é paga em {asset} pela SideSwap.'**
+  String swap_sideshift_fee_in_asset_note(String asset);
+
+  /// No description provided for @swap_sideshift_quote_valid_for.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cotação válida por {time}'**
+  String swap_sideshift_quote_valid_for(String time);
+
+  /// No description provided for @swap_sideshift_refund_note.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você recebe exatamente o valor revisado. Se a troca não acontecer, a SideShift devolve o depósito para esta carteira.'**
+  String get swap_sideshift_refund_note;
+
+  /// No description provided for @swap_sideshift_unknown_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não conseguimos confirmar se o depósito da troca saiu da carteira. Não faça outra troca: o histórico acompanha o resultado.'**
+  String get swap_sideshift_unknown_body;
+
+  /// No description provided for @swap_sideshift_error_fee_limit.
+  ///
+  /// In pt, this message translates to:
+  /// **'A taxa da rede subiu acima do máximo aceito. Nada foi enviado.'**
+  String get swap_sideshift_error_fee_limit;
+
+  /// No description provided for @swap_sideshift_error_not_connected.
+  ///
+  /// In pt, this message translates to:
+  /// **'A carteira ainda não está conectada. Espere a sincronização e tente de novo.'**
+  String get swap_sideshift_error_not_connected;
 
   /// No description provided for @swap_min_amount_sats.
   ///
@@ -14709,6 +14775,108 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Voltar ao início'**
   String get cross_chain_transfer_back_home;
+
+  /// No description provided for @sideshift_swap_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Detalhes da troca'**
+  String get sideshift_swap_title;
+
+  /// No description provided for @sideshift_swap_phase_sending.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviando para a sua carteira'**
+  String get sideshift_swap_phase_sending;
+
+  /// No description provided for @sideshift_swap_hero_expected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você recebe ~{amount}'**
+  String sideshift_swap_hero_expected(String amount);
+
+  /// No description provided for @sideshift_swap_hero_received.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você recebeu {amount}'**
+  String sideshift_swap_hero_received(String amount);
+
+  /// No description provided for @sideshift_swap_created_at.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criada em {datetime}'**
+  String sideshift_swap_created_at(String datetime);
+
+  /// No description provided for @sideshift_swap_receiving_address.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu endereço de recebimento'**
+  String get sideshift_swap_receiving_address;
+
+  /// No description provided for @sideshift_swap_note_awaiting.
+  ///
+  /// In pt, this message translates to:
+  /// **'O depósito saiu da sua carteira {wallet}. A SideShift o verá assim que ele chegar à rede.'**
+  String sideshift_swap_note_awaiting(String wallet);
+
+  /// No description provided for @sideshift_swap_note_deposit_detected_bitcoin.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift viu o depósito e espera a confirmação na rede Bitcoin. Isso costuma levar de 10 a 60 minutos.'**
+  String get sideshift_swap_note_deposit_detected_bitcoin;
+
+  /// No description provided for @sideshift_swap_note_sending.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift enviou o {coin} para a sua carteira {wallet}. Ele aparece assim que a rede confirmar.'**
+  String sideshift_swap_note_sending(String coin, String wallet);
+
+  /// No description provided for @sideshift_swap_note_completed.
+  ///
+  /// In pt, this message translates to:
+  /// **'O {coin} chegou à sua carteira {wallet}.'**
+  String sideshift_swap_note_completed(String coin, String wallet);
+
+  /// No description provided for @sideshift_swap_note_refunded.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift devolveu o depósito para a sua carteira {wallet}.'**
+  String sideshift_swap_note_refunded(String wallet);
+
+  /// No description provided for @sideshift_swap_note_expired.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift não viu o depósito antes do prazo, e nada foi convertido. Se ele chegar depois, a SideShift vai analisar e converter ou devolver o valor.'**
+  String get sideshift_swap_note_expired;
+
+  /// No description provided for @sideshift_swap_note_failed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A troca não foi criada. Nenhum valor saiu da sua carteira.'**
+  String get sideshift_swap_note_failed;
+
+  /// No description provided for @sideshift_swap_attention_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta troca requer atenção'**
+  String get sideshift_swap_attention_title;
+
+  /// No description provided for @sideshift_swap_issue_review.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está analisando esta troca. Se precisar, fale com o suporte.'**
+  String get sideshift_swap_issue_review;
+
+  /// No description provided for @sideshift_swap_not_found_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troca não encontrada'**
+  String get sideshift_swap_not_found_title;
+
+  /// No description provided for @sideshift_swap_not_found_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta troca não está nesta carteira.'**
+  String get sideshift_swap_not_found_message;
 
   /// No description provided for @cross_chain_continue.
   ///

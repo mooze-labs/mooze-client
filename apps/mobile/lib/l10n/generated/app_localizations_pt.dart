@@ -1872,11 +1872,12 @@ class AppLocalizationsPt extends AppLocalizations {
       'Não conseguimos confirmar se o DePix de um Pix saiu da carteira. Não pague de novo: estamos verificando a rede.';
 
   @override
-  String get ops_cross_chain_unknown_title => 'Transferência sem confirmação';
+  String get ops_cross_chain_unknown_title =>
+      'Depósito na SideShift sem confirmação';
 
   @override
   String get ops_cross_chain_unknown_body =>
-      'Não conseguimos confirmar se o USDT de uma transferência para outra rede saiu da carteira. Não envie de novo: estamos verificando a rede.';
+      'Não conseguimos confirmar se o depósito de uma transferência ou troca pela SideShift saiu da carteira. Não envie de novo: estamos verificando a rede.';
 
   @override
   String get ops_unreadable_title => 'Não conseguimos ler uma operação';
@@ -2336,6 +2337,54 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get swap_peg_unavailable_test_network =>
       'Conversões entre Bitcoin e Liquid não estão disponíveis na rede de teste: a SideSwap não as oferece lá.';
+
+  @override
+  String get swap_sideshift_unavailable_test_network =>
+      'Trocas entre Bitcoin e USDT ou DePix não estão disponíveis na rede de teste: a SideShift não as oferece lá.';
+
+  @override
+  String swap_sideshift_min_amount(String amount) {
+    return 'Valor mínimo: $amount';
+  }
+
+  @override
+  String swap_sideshift_max_amount(String amount) {
+    return 'Valor máximo: $amount';
+  }
+
+  @override
+  String get swap_sideshift_network_fee => 'Taxa da rede';
+
+  @override
+  String swap_sideshift_network_fee_line(String fee) {
+    return 'Taxa da rede: $fee';
+  }
+
+  @override
+  String swap_sideshift_fee_in_asset_note(String asset) {
+    return 'Sem L-BTC na carteira, a taxa da rede é paga em $asset pela SideSwap.';
+  }
+
+  @override
+  String swap_sideshift_quote_valid_for(String time) {
+    return 'Cotação válida por $time';
+  }
+
+  @override
+  String get swap_sideshift_refund_note =>
+      'Você recebe exatamente o valor revisado. Se a troca não acontecer, a SideShift devolve o depósito para esta carteira.';
+
+  @override
+  String get swap_sideshift_unknown_body =>
+      'Não conseguimos confirmar se o depósito da troca saiu da carteira. Não faça outra troca: o histórico acompanha o resultado.';
+
+  @override
+  String get swap_sideshift_error_fee_limit =>
+      'A taxa da rede subiu acima do máximo aceito. Nada foi enviado.';
+
+  @override
+  String get swap_sideshift_error_not_connected =>
+      'A carteira ainda não está conectada. Espere a sincronização e tente de novo.';
 
   @override
   String swap_min_amount_sats(String sats) {
@@ -8493,6 +8542,76 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get cross_chain_transfer_back_home => 'Voltar ao início';
+
+  @override
+  String get sideshift_swap_title => 'Detalhes da troca';
+
+  @override
+  String get sideshift_swap_phase_sending => 'Enviando para a sua carteira';
+
+  @override
+  String sideshift_swap_hero_expected(String amount) {
+    return 'Você recebe ~$amount';
+  }
+
+  @override
+  String sideshift_swap_hero_received(String amount) {
+    return 'Você recebeu $amount';
+  }
+
+  @override
+  String sideshift_swap_created_at(String datetime) {
+    return 'Criada em $datetime';
+  }
+
+  @override
+  String get sideshift_swap_receiving_address => 'Seu endereço de recebimento';
+
+  @override
+  String sideshift_swap_note_awaiting(String wallet) {
+    return 'O depósito saiu da sua carteira $wallet. A SideShift o verá assim que ele chegar à rede.';
+  }
+
+  @override
+  String get sideshift_swap_note_deposit_detected_bitcoin =>
+      'A SideShift viu o depósito e espera a confirmação na rede Bitcoin. Isso costuma levar de 10 a 60 minutos.';
+
+  @override
+  String sideshift_swap_note_sending(String coin, String wallet) {
+    return 'A SideShift enviou o $coin para a sua carteira $wallet. Ele aparece assim que a rede confirmar.';
+  }
+
+  @override
+  String sideshift_swap_note_completed(String coin, String wallet) {
+    return 'O $coin chegou à sua carteira $wallet.';
+  }
+
+  @override
+  String sideshift_swap_note_refunded(String wallet) {
+    return 'A SideShift devolveu o depósito para a sua carteira $wallet.';
+  }
+
+  @override
+  String get sideshift_swap_note_expired =>
+      'A SideShift não viu o depósito antes do prazo, e nada foi convertido. Se ele chegar depois, a SideShift vai analisar e converter ou devolver o valor.';
+
+  @override
+  String get sideshift_swap_note_failed =>
+      'A troca não foi criada. Nenhum valor saiu da sua carteira.';
+
+  @override
+  String get sideshift_swap_attention_title => 'Esta troca requer atenção';
+
+  @override
+  String get sideshift_swap_issue_review =>
+      'A SideShift está analisando esta troca. Se precisar, fale com o suporte.';
+
+  @override
+  String get sideshift_swap_not_found_title => 'Troca não encontrada';
+
+  @override
+  String get sideshift_swap_not_found_message =>
+      'Esta troca não está nesta carteira.';
 
   @override
   String get cross_chain_continue => 'Continuar';

@@ -50,15 +50,25 @@ String crossChainTransferLabel(
 );
 
 /// The problem SideShift reports for [transfer], in the user's words.
+String crossChainIssueText(AppLocalizations t, CrossChainTransfer transfer) =>
+    sideshiftIssueText(
+      t,
+      transfer.issue,
+      review: t.cross_chain_transfer_issue_review,
+    );
+
+/// The problem SideShift reports as [issue], in the user's words, for a
+/// send or a swap.
 ///
 /// SideShift's `issue` is free text in English, for example "amount over
 /// max". It is never shown as it is: each known problem has its own text,
-/// and any other one reads as a review.
-String crossChainIssueText(AppLocalizations t, CrossChainTransfer transfer) {
-  final words = (transfer.issue ?? '').toLowerCase().replaceAll(
-    RegExp('[^a-z]+'),
-    ' ',
-  );
+/// and any other one reads as [review].
+String sideshiftIssueText(
+  AppLocalizations t,
+  String? issue, {
+  required String review,
+}) {
+  final words = (issue ?? '').toLowerCase().replaceAll(RegExp('[^a-z]+'), ' ');
   bool has(String phrase) => words.contains(phrase);
   if (has('over max') || has('above max')) {
     return t.cross_chain_transfer_issue_over_max;
@@ -76,7 +86,7 @@ String crossChainIssueText(AppLocalizations t, CrossChainTransfer transfer) {
   if (has('unavailable')) return t.cross_chain_transfer_issue_coin_unavailable;
   if (has('drift')) return t.cross_chain_transfer_issue_rate_drift;
   if (has('refund')) return t.cross_chain_transfer_issue_refund_required;
-  return t.cross_chain_transfer_issue_review;
+  return review;
 }
 
 /// The time left until an expiry, at the precision that matters: days and

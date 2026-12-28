@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import '../../domain/entities/cross_chain_address_issue.dart';
 import '../../domain/entities/cross_chain_failure.dart';
 import '../../domain/entities/cross_chain_network.dart';
 import '../../domain/entities/cross_chain_quote.dart';
 import '../../domain/entities/cross_chain_transfer.dart';
+import '../../domain/entities/sideshift_swap.dart';
 
 // Mapping between the bridge DTOs of `mooze-app` and the domain of the
 // feature. Only `data/` sees the DTOs.
@@ -124,11 +126,18 @@ CrossChainSendResult crossChainSendResultFromDto(CrossChainSendResultDto dto) =>
       outcomeUnknown: dto.outcomeUnknown,
     );
 
+/// True for a swap between the wallet's chains, false for a send.
+bool isSideshiftSwapDto(CrossChainTransferDto dto) => dto.swap != null;
+
+/// A send. A swap ([isSideshiftSwapDto]) has no network nor coin: read it
+/// with [sideshiftSwapTransferFromDto].
 CrossChainTransfer crossChainTransferFromDto(CrossChainTransferDto dto) =>
     CrossChainTransfer(
       id: dto.id,
-      network: crossChainNetworkFromDto(dto.network),
-      coin: crossChainCoinFromDto(dto.coin),
+      network: crossChainNetworkFromDto(
+        dto.network ?? (throw StateError('a swap is no send')),
+      ),
+      coin: crossChainCoinFromDto(dto.coin ?? StableCoinDto.usdt),
       phase: crossChainPhaseFromDto(dto.phase),
       status: dto.status,
       fixedRate: dto.fixedRate,
@@ -213,6 +222,112 @@ bool _hasCoreCode(String message) =>
 
 /// A `u64` of the bridge as an `int`. Amounts, fees and times fit: the
 /// largest USDT amount in base units is far below 2⁶³.
+SwapAssetDto sideshiftSwapAssetToDto(Asset asset) => switch (asset) {
+  Asset.btc => SwapAssetDto.btc,
+  Asset.usdt => SwapAssetDto.usdt,
+  Asset.depix => SwapAssetDto.depix,
+  Asset.lbtc => throw ArgumentError('L-BTC is no SideShift swap asset'),
+};
+
+Asset sideshiftSwapAssetFromDto(SwapAssetDto dto) => switch (dto) {
+  SwapAssetDto.btc => Asset.btc,
+  SwapAssetDto.usdt => Asset.usdt,
+  SwapAssetDto.depix => Asset.depix,
+};
+
+SwapPairDto sideshiftSwapPairToDto(SideshiftSwapPair pair) => SwapPairDto(
+  from: sideshiftSwapAssetToDto(pair.from),
+  to: sideshiftSwapAssetToDto(pair.to),
+);
+
+/// The pair of a DTO. The core sends the four pairs only.
+SideshiftSwapPair sideshiftSwapPairFromDto(SwapPairDto dto) {
+  final from = sideshiftSwapAssetFromDto(dto.from);
+  final to = sideshiftSwapAssetFromDto(dto.to);
+  return SideshiftSwapPair.of(from, to) ??
+      (throw StateError('not a swap pair: ${from.name} -> ${to.name}'));
+}
+
+SideshiftSwapLimits sideshiftSwapLimitsFromDto(SwapLimitsDto dto) =>
+    SideshiftSwapLimits(
+      minUnits: _int(dto.minUnits),
+      maxUnits: _int(dto.maxUnits),
+      rate: dto.rate,
+    );
+
+SideshiftSwapQuote sideshiftSwapQuoteFromDto(SwapQuoteDto dto) =>
+    SideshiftSwapQuote(
+      quoteId: dto.quoteId,
+      pair: sideshiftSwapPairFromDto(dto.pair),
+      depositUnits: _int(dto.depositUnits),
+      settleUnits: _int(dto.settleUnits),
+      rate: dto.rate,
+      expiresAt: _time(dto.expiresAtMs),
+      networkFeeSat: _int(dto.networkFeeSat),
+      assetFeeUnits: switch (dto.assetFeeUnits) {
+        final fee? => _int(fee),
+        null => null,
+      },
+      feeRateSatPerVByte: switch (dto.feeRateSatPerVbyte) {
+        final rate? => _int(rate),
+        null => null,
+      },
+    );
+
+SwapOrderDto sideshiftSwapOrderToDto(SideshiftSwapOrder order) {
+  final quote = order.quote;
+  return SwapOrderDto(
+    quoteId: quote.quoteId,
+    pair: sideshiftSwapPairToDto(quote.pair),
+    depositUnits: BigInt.from(quote.depositUnits),
+    settleUnits: BigInt.from(quote.settleUnits),
+    feeRateSatPerVbyte: switch (quote.feeRateSatPerVByte) {
+      final rate? => BigInt.from(rate),
+      null => null,
+    },
+    maxNetworkFeeSat: BigInt.from(order.maxNetworkFeeSat),
+    maxAssetFeeUnits: BigInt.from(order.maxAssetFeeUnits),
+  );
+}
+
+/// A swap ([isSideshiftSwapDto]).
+SideshiftSwapTransfer sideshiftSwapTransferFromDto(CrossChainTransferDto dto) =>
+    SideshiftSwapTransfer(
+      id: dto.id,
+      pair: sideshiftSwapPairFromDto(
+        dto.swap ?? (throw StateError('a send is no swap')),
+      ),
+      phase: crossChainPhaseFromDto(dto.phase),
+      status: dto.status,
+      createdAt: _time(dto.createdAtMs),
+      updatedAt: _time(dto.updatedAtMs),
+      expiresAt: dto.expiresAtMs == null ? null : _time(dto.expiresAtMs!),
+      depositAddress: dto.depositAddress,
+      depositAmount: dto.depositAmount,
+      settleAmount: dto.settleAmount,
+      rate: dto.rate,
+      depositUnits: dto.amountUnits == null ? null : _int(dto.amountUnits!),
+      settleAddress: dto.counterpartyAddress,
+      refundAddress: dto.refundAddress,
+      fundingTxid: dto.fundingTxid,
+      depositHash: dto.depositHash,
+      settleHash: dto.settleHash,
+      issue: dto.issue,
+      isTerminal: dto.isTerminal,
+    );
+
+SideshiftSwapResult sideshiftSwapResultFromDto(SwapExecutionDto dto) =>
+    SideshiftSwapResult(
+      transfer: sideshiftSwapTransferFromDto(dto.transfer),
+      txid: dto.txid,
+      outcomeUnknown: dto.outcomeUnknown,
+      networkFeeSat: _int(dto.networkFeeSat),
+      assetFeeUnits: switch (dto.assetFeeUnits) {
+        final fee? => _int(fee),
+        null => null,
+      },
+    );
+
 int _int(BigInt value) => value.toInt();
 
 DateTime _time(BigInt ms) =>

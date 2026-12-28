@@ -238,6 +238,7 @@ void main() {
       'not_replaceable': FeeBumpRefusal.notReplaceable,
       'not_outgoing': FeeBumpRefusal.notOutgoing,
       'peg_funding': FeeBumpRefusal.pegFunding,
+      'sideshift_deposit': FeeBumpRefusal.sideshiftDeposit,
       'has_descendants': FeeBumpRefusal.hasDescendants,
       'operation_pending': FeeBumpRefusal.operationPending,
       'no_change': FeeBumpRefusal.noChange,

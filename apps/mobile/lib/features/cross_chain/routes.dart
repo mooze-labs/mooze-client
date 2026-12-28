@@ -7,6 +7,7 @@ import 'presentation/screens/send/cross_chain_send_result_screen.dart';
 import 'presentation/screens/send/cross_chain_send_review_screen.dart';
 import 'presentation/screens/send/cross_chain_send_scan_screen.dart';
 import 'presentation/screens/send/cross_chain_send_screen.dart';
+import 'presentation/screens/swap/sideshift_swap_details_screen.dart';
 import 'presentation/screens/transfer/cross_chain_transfer_screen.dart';
 
 /// Paths of the cross-chain USDT screens.
@@ -35,6 +36,14 @@ abstract final class CrossChainPaths {
   /// The details path of the transfer [id].
   static String transferOf(String id) =>
       '/cross-chain/transfer/${Uri.encodeComponent(id)}';
+
+  /// Details of one swap through SideShift between the wallet's chains. The
+  /// parameter is the Mooze id of the swap, never the SideShift id.
+  static const swap = '/cross-chain/swap/:id';
+
+  /// The details path of the swap [id].
+  static String swapOf(String id) =>
+      '/cross-chain/swap/${Uri.encodeComponent(id)}';
 }
 
 /// Routes of the cross-chain screens, registered in `lib/routes.dart`.
@@ -86,5 +95,10 @@ final List<RouteBase> crossChainRoutes = [
     path: CrossChainPaths.transfer,
     builder: (context, state) =>
         CrossChainTransferScreen(transferId: state.pathParameters['id']!),
+  ),
+  GoRoute(
+    path: CrossChainPaths.swap,
+    builder: (context, state) =>
+        SideshiftSwapDetailsScreen(swapId: state.pathParameters['id']!),
   ),
 ];

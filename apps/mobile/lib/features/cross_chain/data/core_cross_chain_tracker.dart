@@ -6,6 +6,7 @@ import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/logging/caught_error_log.dart';
 
 import '../domain/entities/cross_chain_transfer.dart';
+import '../domain/entities/sideshift_swap.dart';
 import '../domain/repositories/cross_chain_repository.dart';
 import 'mappers/core_cross_chain_mapper.dart';
 
@@ -41,6 +42,9 @@ class CoreCrossChainTracker implements CrossChainTracker {
 
   final _controller = StreamController<List<CrossChainTransfer>>.broadcast();
   List<CrossChainTransfer> _current = const [];
+  final _swapController =
+      StreamController<List<SideshiftSwapTransfer>>.broadcast();
+  List<SideshiftSwapTransfer> _currentSwaps = const [];
   Timer? _timer;
   Future<void>? _refreshing;
   bool _restored = false;
@@ -54,6 +58,13 @@ class CoreCrossChainTracker implements CrossChainTracker {
 
   @override
   List<CrossChainTransfer> get current => List.unmodifiable(_current);
+
+  @override
+  Stream<List<SideshiftSwapTransfer>> get swaps => _swapController.stream;
+
+  @override
+  List<SideshiftSwapTransfer> get currentSwaps =>
+      List.unmodifiable(_currentSwaps);
 
   /// True while a call is scheduled.
   @visibleForTesting
@@ -82,6 +93,13 @@ class CoreCrossChainTracker implements CrossChainTracker {
     if (!transfer.isTerminal) unawaited(_refresh());
   }
 
+  @override
+  void upsertSwap(SideshiftSwapTransfer swap) {
+    if (_disposed) return;
+    _publishSwaps([swap, ..._currentSwaps.where((s) => s.id != swap.id)]);
+    if (!swap.isTerminal) unawaited(_refresh());
+  }
+
   /// Polls the due transfers once and schedules the next call. Concurrent
   /// calls share one.
   Future<void> _refresh() {
@@ -102,7 +120,7 @@ class CoreCrossChainTracker implements CrossChainTracker {
       final core = await _core;
       final result = await core.sideshiftRefreshDue(walletId: await _walletId);
       if (_disposed) return;
-      _publish(result.transfers.map(crossChainTransferFromDto).toList());
+      _publishAll(result.transfers);
       final next = result.nextWakeupMs;
       if (next != null) {
         final delayMs = next.toInt() - _now().millisecondsSinceEpoch;
@@ -111,7 +129,10 @@ class CoreCrossChainTracker implements CrossChainTracker {
     } catch (e, st) {
       // The transfers keep their last phase; an open one is polled again.
       _log.caught(_tag, 'refresh failed', e, stackTrace: st);
-      if (_current.any((t) => !t.isTerminal)) _schedule(retryDelay);
+      final open =
+          _current.any((t) => !t.isTerminal) ||
+          _currentSwaps.any((s) => !s.isTerminal);
+      if (open) _schedule(retryDelay);
     }
   }
 
@@ -123,7 +144,7 @@ class CoreCrossChainTracker implements CrossChainTracker {
       final restored = await core.sideshiftRestore(walletId: await _walletId);
       if (_disposed) return false;
       _restored = true;
-      _publish(restored.map(crossChainTransferFromDto).toList());
+      _publishAll(restored);
       return true;
     } catch (e, st) {
       // The list keeps what it had; the retry restores again.
@@ -137,6 +158,26 @@ class CoreCrossChainTracker implements CrossChainTracker {
     if (_disposed) return;
     _timer?.cancel();
     _timer = Timer(delay, () => unawaited(_refresh()));
+  }
+
+  /// Publishes the sends and the swaps of [dtos].
+  void _publishAll(List<CrossChainTransferDto> dtos) {
+    _publish([
+      for (final dto in dtos)
+        if (!isSideshiftSwapDto(dto)) crossChainTransferFromDto(dto),
+    ]);
+    _publishSwaps([
+      for (final dto in dtos)
+        if (isSideshiftSwapDto(dto)) sideshiftSwapTransferFromDto(dto),
+    ]);
+  }
+
+  /// Publishes [swaps], most recent first.
+  void _publishSwaps(List<SideshiftSwapTransfer> swaps) {
+    final sorted = [...swaps]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _currentSwaps = List.unmodifiable(sorted);
+    if (_disposed || _swapController.isClosed) return;
+    _swapController.add(_currentSwaps);
   }
 
   /// Publishes [transfers], most recent first.
@@ -157,5 +198,6 @@ class CoreCrossChainTracker implements CrossChainTracker {
     _timer?.cancel();
     _timer = null;
     _controller.close();
+    _swapController.close();
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/cross_chain/data/core_cross_chain_tracker.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_transfer.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/sideshift_swap.dart';
+import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import '../../../support/fake_mooze_core.dart';
 import '../support/fake_cross_chain.dart';
@@ -54,6 +56,51 @@ void main() {
 
   final older = transferDto(id: 'old', createdAtMs: _ms(_now) - BigInt.one);
   final newer = transferDto(id: 'new', createdAtMs: _ms(_now));
+
+  trackerTest('sends and swaps come out of one list into their own', (
+    tester,
+  ) async {
+    final swap = transferDto(
+      id: 'swap',
+      createdAtMs: _ms(_now) + BigInt.one,
+      swap: const SwapPairDto(from: SwapAssetDto.btc, to: SwapAssetDto.depix),
+    );
+    final swaps = <List<SideshiftSwapTransfer>>[];
+    tracker.swaps.listen(swaps.add);
+    core.returns<List<CrossChainTransferDto>>(#sideshiftRestore, [
+      newer,
+      swap,
+    ]);
+    core.returns<CrossChainRefreshDto>(
+      #sideshiftRefreshDue,
+      _refresh([swap, newer]),
+    );
+
+    await tracker.restore();
+
+    expect(tracker.current.map((t) => t.id), ['new']);
+    expect(tracker.currentSwaps.map((s) => s.id), ['swap']);
+    final read = tracker.currentSwaps.single;
+    expect(read.pair, SideshiftSwapPair.of(Asset.btc, Asset.depix));
+    expect(read.depositUnits, 10000000000);
+    expect(swaps.last.single.id, 'swap');
+
+    // A swap upserted after it was paid shows at once.
+    final paid = tracker.currentSwaps.single;
+    tracker.upsertSwap(
+      SideshiftSwapTransfer(
+        id: 'other',
+        pair: paid.pair,
+        phase: CrossChainPhase.awaitingDeposit,
+        status: 'waiting',
+        createdAt: _now.add(const Duration(minutes: 1)),
+        updatedAt: _now,
+        settleAddress: paid.settleAddress,
+      ),
+    );
+    expect(tracker.currentSwaps.map((s) => s.id), ['other', 'swap']);
+    expect(tracker.current.map((t) => t.id), ['new']);
+  });
 
   trackerTest('restore resumes tracking and publishes most recent first', (
     tester,

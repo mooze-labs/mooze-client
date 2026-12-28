@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mooze_mobile/app/di/v2_providers.dart' show moozeCoreProvider;
+import 'package:mooze_mobile/app/env.dart';
 import 'package:mooze_mobile/app/network/app_network.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 
 import '../data/core_cross_chain_address_rules.dart';
 import '../data/core_cross_chain_tracker.dart';
 import '../data/repositories/core_cross_chain_repository.dart';
+import '../data/repositories/core_sideshift_swap_repository.dart';
 import '../domain/entities/cross_chain_failure.dart';
 import '../domain/entities/cross_chain_network.dart';
 import '../domain/entities/cross_chain_transfer.dart';
+import '../domain/entities/sideshift_swap.dart';
 import '../domain/repositories/cross_chain_repository.dart';
 import 'cross_chain_dev_samples.dart';
 import 'cross_chain_preview_data.dart';
@@ -111,6 +114,33 @@ final crossChainNetworksProvider = FutureProvider<List<CrossChainNetworkInfo>>((
   final networks = await repository.networks().run();
   return networks.match(none, (networks) => networks);
 });
+
+/// Swaps between the wallet's chains through SideShift (BTC against USDt
+/// or DePix).
+final sideshiftSwapRepositoryProvider = Provider<SideshiftSwapRepository>(
+  (ref) => CoreSideshiftSwapRepository(
+    core: ref.watch(moozeCoreProvider.future),
+    walletId: ref.watch(walletIdProvider.future),
+    sideswapApiKey: Env.current.sideswapApiKey,
+  ),
+);
+
+/// Live view of the wallet's swaps through SideShift, most recent first.
+final sideshiftSwapsProvider = StreamProvider<List<SideshiftSwapTransfer>>((
+  ref,
+) async* {
+  final tracker = await ref.watch(crossChainTrackerProvider.future);
+  yield tracker.currentSwaps;
+  yield* tracker.swaps;
+});
+
+/// The last known state of the swap [id], or null when unknown.
+final sideshiftSwapProvider = Provider.family<SideshiftSwapTransfer?, String>(
+  (ref, id) {
+    final swaps = ref.watch(sideshiftSwapsProvider).valueOrNull ?? const [];
+    return swaps.where((s) => s.id == id).firstOrNull;
+  },
+);
 
 /// Live view of the wallet's transfers, most recent first.
 final crossChainTransfersProvider = StreamProvider<List<CrossChainTransfer>>((

@@ -75,6 +75,13 @@ void main() {
         {'swap_type': 'peg_in'},
       );
       expect(sanitizeEvent(name, {'swap_type': 'arbitrary-asset-id'}), isNull);
+      expect(
+        sanitizeEvent(name, {
+          'swap_type': 'sideshift',
+          'amount': 123,
+        })?.properties,
+        {'swap_type': 'sideshift'},
+      );
     }
   });
   test(

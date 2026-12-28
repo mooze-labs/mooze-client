@@ -6,6 +6,7 @@ import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 import '../../../domain/entities/cross_chain_transfer.dart';
+import '../../../domain/entities/sideshift_swap.dart';
 
 /// The steps of [transfer], from the first to the one it reached.
 ///
@@ -17,7 +18,35 @@ import '../../../domain/entities/cross_chain_transfer.dart';
 List<TxStep> crossChainTimelineSteps(
   AppLocalizations t,
   CrossChainTransfer transfer,
-) {
+) => _phaseSteps(
+  t,
+  transfer.phase,
+  sending: t.cross_chain_phase_sending,
+  depositSeen: transfer.depositHash != null,
+);
+
+/// The steps of [swap], as [crossChainTimelineSteps] walks a send. The coin
+/// goes to the wallet's own address, so the step before "completed" says
+/// so.
+List<TxStep> sideshiftSwapTimelineSteps(
+  AppLocalizations t,
+  SideshiftSwapTransfer swap,
+) => _phaseSteps(
+  t,
+  swap.phase,
+  sending: t.sideshift_swap_phase_sending,
+  depositSeen: swap.depositHash != null,
+);
+
+/// The steps of [phase]. [sending] names the step of the payout;
+/// [depositSeen] tells whether a problem came after SideShift saw the
+/// deposit.
+List<TxStep> _phaseSteps(
+  AppLocalizations t,
+  CrossChainPhase phase, {
+  required String sending,
+  required bool depositSeen,
+}) {
   const done = TxStepState.done;
   const active = TxStepState.active;
   const upcoming = TxStepState.upcoming;
@@ -28,7 +57,7 @@ List<TxStep> crossChainTimelineSteps(
     awaiting,
     detected,
     t.cross_chain_phase_processing,
-    t.cross_chain_phase_sending,
+    sending,
     t.cross_chain_phase_completed,
   ];
 
@@ -44,7 +73,7 @@ List<TxStep> crossChainTimelineSteps(
       ),
   ];
 
-  return switch (transfer.phase) {
+  return switch (phase) {
     CrossChainPhase.awaitingDeposit => along(0),
     CrossChainPhase.depositDetected => along(1),
     CrossChainPhase.processing => along(2),
@@ -70,7 +99,7 @@ List<TxStep> crossChainTimelineSteps(
     ],
     CrossChainPhase.needsAttention => [
       TxStep(awaiting, done),
-      if (transfer.depositHash != null) TxStep(detected, done),
+      if (depositSeen) TxStep(detected, done),
       TxStep(t.cross_chain_phase_needs_attention, failed),
     ],
     CrossChainPhase.failed => [TxStep(t.cross_chain_phase_failed, failed)],

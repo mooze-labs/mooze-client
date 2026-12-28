@@ -42,8 +42,9 @@ AnalyticsEvent? sanitizeEvent(String name, Map<String, Object> properties) {
     'swap_submission_succeeded',
     'swap_failed',
   }.contains(name)) {
+    // `sideshift` is mobile only: BTC against USDt or DePix.
     final type = properties['swap_type'];
-    return {'liquid', 'peg_in', 'peg_out'}.contains(type)
+    return {'liquid', 'peg_in', 'peg_out', 'sideshift'}.contains(type)
         ? AnalyticsEvent(name, {'swap_type': type!})
         : null;
   }

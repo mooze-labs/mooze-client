@@ -5,6 +5,7 @@ import '../entities/cross_chain_failure.dart';
 import '../entities/cross_chain_network.dart';
 import '../entities/cross_chain_quote.dart';
 import '../entities/cross_chain_transfer.dart';
+import '../entities/sideshift_swap.dart';
 
 /// Cross-chain USDT through SideShift, reached only through the Mooze
 /// backend. The core keeps the transfers of the current wallet.
@@ -65,13 +66,58 @@ abstract class CrossChainAddressRules {
   String formatUnits(int units);
 }
 
+/// Swaps between the wallet's Bitcoin and Liquid wallets through SideShift:
+/// BTC against USDt or DePix, both ways ([SideshiftSwapPair]). The core
+/// checks every shift against the quote, stores it and tracks it with the
+/// sends ([CrossChainTracker.swaps]).
+abstract class SideshiftSwapRepository {
+  /// Whether SideShift lets the user create shifts from where they are.
+  /// False off mainnet, without asking.
+  TaskEither<CrossChainFailure, bool> canSwap();
+
+  /// Limits of [pair], in base units of the asset given.
+  TaskEither<CrossChainFailure, SideshiftSwapLimits> limits(
+    SideshiftSwapPair pair,
+  );
+
+  /// The largest amount the wallet can give in [pair], the deposit's fees
+  /// aside.
+  TaskEither<CrossChainFailure, int> maxDeposit(SideshiftSwapPair pair);
+
+  /// A fixed-rate quote to give [depositUnits] in [pair], with what the
+  /// deposit costs. Creates nothing.
+  TaskEither<CrossChainFailure, SideshiftSwapQuote> quote(
+    SideshiftSwapPair pair,
+    int depositUnits,
+  );
+
+  /// Creates the shift of a confirmed quote, checks it, stores it and pays
+  /// its deposit. Never call again after
+  /// [CrossChainErrorCode.outcomeUnknown] or an outcome-unknown result.
+  TaskEither<CrossChainFailure, SideshiftSwapResult> execute(
+    SideshiftSwapOrder order,
+  );
+}
+
 /// Follows unfinished transfers until they end, like the peg tracker.
+///
+/// The core stores and tracks the sends and the swaps of SideShift
+/// together: [transfers] has the sends, [swaps] the swaps.
 abstract class CrossChainTracker {
-  /// Live view of the wallet's transfers, most recent first.
+  /// Live view of the wallet's sends, most recent first.
   Stream<List<CrossChainTransfer>> get transfers;
 
-  /// The last known transfers.
+  /// The last known sends.
   List<CrossChainTransfer> get current;
+
+  /// Live view of the wallet's swaps between its chains, most recent first.
+  Stream<List<SideshiftSwapTransfer>> get swaps;
+
+  /// The last known swaps.
+  List<SideshiftSwapTransfer> get currentSwaps;
+
+  /// Adds or replaces one swap in the live view, right after it was paid.
+  void upsertSwap(SideshiftSwapTransfer swap);
 
   /// Resumes tracking of the stored unfinished transfers. Call when the app
   /// is ready and when it returns to the foreground.

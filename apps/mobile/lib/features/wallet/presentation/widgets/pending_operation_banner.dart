@@ -98,7 +98,9 @@ class _PendingOperationBannerState
       op.blocks.contains(SpendKind.pixWithdrawal) &&
       !op.blocks.contains(SpendKind.send);
 
-  /// The USDT deposit of a cross-chain transfer, as the core journals it.
+  /// A SideShift deposit, as the core journals it: the USDT of a transfer
+  /// to another network, or the deposit of a swap between the wallet's
+  /// chains, from the Bitcoin or the Liquid wallet.
   static bool _isCrossChain(OutgoingOperation? op) =>
       op != null && op.blocks.contains(SpendKind.crossChain);
 }

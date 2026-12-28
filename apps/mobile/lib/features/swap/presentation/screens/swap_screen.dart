@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:fpdart/fpdart.dart' show Either;
+import 'package:fpdart/fpdart.dart' show Either, Left, Right;
 import 'package:mooze_mobile/shared/prices/models.dart' show Currency;
 
 import '../providers/swap_controller.dart';
@@ -20,6 +20,13 @@ import '../widgets/btc_lbtc_swap_warning_sheet.dart';
 import '../widgets/no_liquidity_dialog.dart';
 import '../helpers/peg_error_text.dart';
 import '../helpers/peg_swap_helper.dart';
+import '../helpers/sideshift_swap_error_text.dart';
+import '../helpers/sideshift_swap_helper.dart';
+import '../providers/sideshift_swap_execution_provider.dart';
+import '../providers/sideshift_swap_quote_controller.dart';
+import '../utils/sideshift_swap_format.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/sideshift_swap.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_powered_by.dart';
 import '../../di/providers/peg_providers.dart';
 import '../../domain/entities/peg.dart';
 import '../../domain/entities/peg_error.dart';
@@ -83,6 +90,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   /// before the sheet take a moment, and a second tap in it must not start
   /// a second peg.
   bool _pegSwapInFlight = false;
+
+  /// The same for a swap through SideShift.
+  bool _sideshiftSwapInFlight = false;
   bool _hasCheckedBtcLbtcWarning = false;
   bool _isFiatMode = false;
   double? _cachedFromPrice;
@@ -117,6 +127,13 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     return (_fromAsset == core.Asset.btc && _toAsset == core.Asset.lbtc) ||
         (_fromAsset == core.Asset.lbtc && _toAsset == core.Asset.btc);
   }
+
+  /// The pair on screen when it runs through SideShift: BTC against USDt
+  /// or DePix, both ways.
+  SideshiftSwapPair? get _sideshiftPair =>
+      SideshiftSwapPair.of(_fromAsset, _toAsset);
+
+  bool get _isSideshiftSwap => _sideshiftPair != null;
 
   @override
   void initState() {
@@ -281,11 +298,12 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     _isSyncingDecimal = false;
   }
 
+  /// Every pair of two different assets swaps: BTC against L-BTC through
+  /// the peg, against USDt or DePix through SideShift, and the Liquid
+  /// assets among themselves on the market.
   void _validateAndAdjustAssets() {
-    if (_fromAsset == core.Asset.btc && _toAsset != core.Asset.lbtc) {
-      _toAsset = core.Asset.lbtc;
-    } else if (_toAsset == core.Asset.btc && _fromAsset != core.Asset.lbtc) {
-      _fromAsset = core.Asset.lbtc;
+    if (_fromAsset == _toAsset) {
+      _toAsset = core.Asset.values.firstWhere((a) => a != _fromAsset);
     }
   }
 
@@ -324,17 +342,22 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     final swapState = ref.watch(swapControllerProvider);
     final pegQuote = ref.watch(pegQuoteControllerProvider);
+    final sideshiftQuote = ref.watch(sideshiftSwapQuoteControllerProvider);
 
     final isLoading = swapState.loading;
-    final error = swapState.error;
+    // The market's errors say nothing about a swap through SideShift.
+    final error = _isSideshiftSwap ? null : swapState.error;
     // A swap (or a peg) of this wallet whose outcome is unknown could be
     // done a second time, and a swap still running may still complete: no
     // new one of the same kind until they settle. A send of unknown outcome
-    // leaves it on: the core never spends that send's coins here.
+    // leaves it on: the core never spends that send's coins here. The core
+    // journals a SideShift deposit as a cross-chain spend.
     final spendWallet =
         _fromAsset == core.Asset.btc ? ChainId.bitcoin : ChainId.liquid;
     final spendKind =
-        !_isBtcLbtcSwap
+        _isSideshiftSwap
+            ? SpendKind.crossChain
+            : !_isBtcLbtcSwap
             ? SpendKind.swap
             : spendWallet == ChainId.bitcoin
             ? SpendKind.pegIn
@@ -342,7 +365,8 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     final blocked =
         ref.watch(blockingOperationProvider((spendWallet, spendKind))) !=
             null ||
-        (ref.watch(swapExecutionProvider)?.running ?? false);
+        (ref.watch(swapExecutionProvider)?.running ?? false) ||
+        ref.watch(sideshiftSwapExecutionProvider);
 
     if (error != null &&
         error.code == SwapErrorCode.noLiquidity &&
@@ -438,6 +462,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
                     if (!mounted) return;
 
+                    ref
+                        .read(sideshiftSwapQuoteControllerProvider.notifier)
+                        .clear();
                     setState(() {
                       final tmp = _fromAsset;
                       _fromAsset = _toAsset;
@@ -474,7 +501,21 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                       ),
                     ),
                   )
+                else if (_sideshiftQuoteFor(sideshiftQuote) case final quote?)
+                  // The deposit's network fee: what SideShift takes is
+                  // already out of the amount received.
+                  Center(
+                    child: Text(
+                      t.swap_sideshift_network_fee_line(
+                        SideshiftSwapFormat.fee(quote, _locale),
+                      ),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  )
                 else if (!_isBtcLbtcSwap &&
+                    !_isSideshiftSwap &&
                     _fromAmountController.text.isNotEmpty &&
                     swapState.currentQuote?.quote != null) ...[
                   _RateIndicator(
@@ -536,14 +577,17 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     },
                   ),
                 const SizedBox(height: 16),
-                Center(
-                  child: Text(
-                    'Powered by sideswap.io',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: context.colors.textTertiary,
+                if (_isSideshiftSwap)
+                  const CrossChainPoweredBy()
+                else
+                  Center(
+                    child: Text(
+                      'Powered by sideswap.io',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: context.colors.textTertiary,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 16),
 
                 Builder(
@@ -573,8 +617,34 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                             : pegRequest == null
                             ? null
                             : _pegIssue(t, pegQuote, pegRequest);
+                    // The same for SideShift, mainnet only: on a test
+                    // network nothing is asked.
+                    final sideshiftClosed =
+                        _isSideshiftSwap &&
+                        !ref.watch(sideshiftSwapsAvailableProvider);
+                    final sideshiftRequest =
+                        _isSideshiftSwap && !sideshiftClosed
+                            ? _sideshiftQuoteRequest()
+                            : null;
+                    final sideshiftIssue =
+                        sideshiftClosed
+                            ? t.swap_sideshift_unavailable_test_network
+                            : sideshiftRequest == null
+                            ? null
+                            : _sideshiftIssue(
+                              t,
+                              sideshiftQuote,
+                              sideshiftRequest,
+                            );
+                    final issue = pegIssue ?? sideshiftIssue;
+                    // A swap through SideShift goes on only with a ready
+                    // quote of the amount on screen, limits and balance
+                    // checked.
                     final canProceed =
-                        _isBtcLbtcSwap
+                        _isSideshiftSwap
+                            ? sideshiftRequest != null &&
+                                sideshiftQuote.isReadyFor(sideshiftRequest)
+                            : _isBtcLbtcSwap
                             ? pegRequest != null &&
                                 (_pegValidationFor(pegRequest)?.isValid ??
                                     false) &&
@@ -593,13 +663,13 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                             wallet: spendWallet,
                             kind: spendKind,
                           ),
-                        if (pegIssue != null && !_touring)
+                        if (issue != null && !_touring)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _StatusBanner(
                               tone: _StatusTone.warning,
                               icon: Icons.info_outline,
-                              message: pegIssue,
+                              message: issue,
                             ),
                           ),
                         KeyedSubtree(
@@ -612,6 +682,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                                   ? () async {
                                     if (_isBtcLbtcSwap) {
                                       _handleBtcLbtcSwap();
+                                      return;
+                                    }
+                                    if (_isSideshiftSwap) {
+                                      _handleSideshiftSwap();
                                       return;
                                     }
 
@@ -679,19 +753,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     final t = AppLocalizations.of(context);
     final currencyEnum = ref.watch(currencyControllerProvider);
 
-    final fromOptions = () {
-      if (_toAsset == core.Asset.btc) {
-        return [core.Asset.lbtc];
-      } else if (_toAsset == core.Asset.lbtc) {
-        return core.Asset.values
-            .where((asset) => asset != core.Asset.lbtc)
-            .toList();
-      } else {
-        return core.Asset.values
-            .where((asset) => asset != _toAsset && asset != core.Asset.btc)
-            .toList();
-      }
-    }();
+    // Any asset swaps for any other: BTC goes to L-BTC through the peg and
+    // to USDt or DePix through SideShift.
+    final fromOptions =
+        core.Asset.values.where((asset) => asset != _toAsset).toList();
 
     if (!fromOptions.contains(_fromAsset)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -772,6 +837,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                 onPressed: () async {
                   await ref.read(swapControllerProvider.notifier).resetQuote();
                   if (!mounted) return;
+                  if (_isSideshiftSwap) return _sideshiftMax(currencyEnum);
                   final balance = await _getBalanceRaw(_fromAsset);
                   if (!mounted) return;
                   _fromAmountController.text = balance.toString();
@@ -820,13 +886,14 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                         .read(swapControllerProvider.notifier)
                         .resetQuote();
                     if (!mounted) return;
+                    ref
+                        .read(sideshiftSwapQuoteControllerProvider.notifier)
+                        .clear();
                     setState(() {
                       _fromAsset = newAsset;
                       _useDrain = false;
                       _hasCheckedBtcLbtcWarning = false;
-                      if (_fromAsset == core.Asset.btc) {
-                        _toAsset = core.Asset.lbtc;
-                      } else if (_toAsset == _fromAsset) {
+                      if (_toAsset == _fromAsset) {
                         final alternatives =
                             core.Asset.values
                                 .where((a) => a != _fromAsset)
@@ -1016,20 +1083,10 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     final currencyEnum = ref.watch(currencyControllerProvider);
     final swapState = ref.watch(swapControllerProvider);
     final pegQuote = ref.watch(pegQuoteControllerProvider);
+    final sideshiftQuote = ref.watch(sideshiftSwapQuoteControllerProvider);
 
-    final toOptions = () {
-      if (_fromAsset == core.Asset.btc) {
-        return [core.Asset.lbtc];
-      } else if (_fromAsset == core.Asset.lbtc) {
-        return core.Asset.values
-            .where((asset) => asset != core.Asset.lbtc)
-            .toList();
-      } else {
-        return core.Asset.values
-            .where((asset) => asset != _fromAsset && asset != core.Asset.btc)
-            .toList();
-      }
-    }();
+    final toOptions =
+        core.Asset.values.where((asset) => asset != _fromAsset).toList();
 
     if (!toOptions.contains(_toAsset)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1054,6 +1111,13 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
         );
       }
 
+      // A swap through SideShift shows what its fixed quote settles.
+      if (_isSideshiftSwap) {
+        final quote = _sideshiftQuoteFor(sideshiftQuote);
+        if (quote == null) return '0';
+        return _toAsset.formatAmount(quote.settleUnits, locale: locale);
+      }
+
       final isQuoteValid =
           swapState.lastSendAssetId == _fromAsset.id &&
           swapState.lastReceiveAssetId == _toAsset.id;
@@ -1069,14 +1133,26 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     // BTC↔LBTC follows its live peg quote instead.
     final hasFromAmount = _fromAmountController.text.trim().isNotEmpty;
     final pegRequest = _isBtcLbtcSwap ? _pegQuoteRequest() : null;
+    final sideshiftRequest = _isSideshiftSwap ? _sideshiftQuoteRequest() : null;
+    // A SideShift quote asked again keeps the old amounts, dimmed.
+    final sideshiftLoading =
+        sideshiftRequest != null &&
+        sideshiftQuote.isLoadingFor(sideshiftRequest);
+    final sideshiftHasQuote =
+        sideshiftRequest != null &&
+        sideshiftQuote.quoteFor(sideshiftRequest) != null;
     final receiveIsFetching =
-        _isBtcLbtcSwap
+        _isSideshiftSwap
+            ? sideshiftLoading && !sideshiftHasQuote
+            : _isBtcLbtcSwap
             ? pegRequest != null && pegQuote.isLoadingFor(pegRequest)
             : hasFromAmount && swapState.status == QuoteStatus.fetching;
     final receiveIsRefreshing =
-        !_isBtcLbtcSwap &&
-        hasFromAmount &&
-        swapState.status == QuoteStatus.refreshing;
+        _isSideshiftSwap
+            ? sideshiftLoading && sideshiftHasQuote
+            : !_isBtcLbtcSwap &&
+                hasFromAmount &&
+                swapState.status == QuoteStatus.refreshing;
 
     final theme = Theme.of(context);
 
@@ -1108,6 +1184,21 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                     }
                     final fiat = _toAsset.toUsd(
                       quote.estimatedReceiveSat,
+                      price,
+                    );
+                    return Text(
+                      '≈ ${_formatFiatFromDouble(fiat, currencyEnum, withSymbol: true)}',
+                      style: secondaryStyle,
+                    );
+                  }
+                  if (_isSideshiftSwap) {
+                    final quote = _sideshiftQuoteFor(sideshiftQuote);
+                    final price = snapshot.data?.toNullable();
+                    if (quote == null || price == null) {
+                      return Text('—', style: secondaryStyle);
+                    }
+                    final fiat = _toAsset.toUsd(
+                      BigInt.from(quote.settleUnits),
                       price,
                     );
                     return Text(
@@ -1162,13 +1253,13 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
                         .read(swapControllerProvider.notifier)
                         .resetQuote();
                     if (!mounted) return;
+                    ref
+                        .read(sideshiftSwapQuoteControllerProvider.notifier)
+                        .clear();
                     setState(() {
                       _toAsset = newAsset;
                       _useDrain = false;
                       _hasCheckedBtcLbtcWarning = false;
-                      if (_toAsset == core.Asset.btc) {
-                        _fromAsset = core.Asset.lbtc;
-                      }
                       _fromAmountController.text = '';
                       _fromAmountDecimalController.text = '';
                     });
@@ -1262,6 +1353,8 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     final oldFromAsset = _fromAsset;
     final oldToAsset = _toAsset;
 
+    // A SideShift quote is used once: the next swap asks a new one.
+    ref.read(sideshiftSwapQuoteControllerProvider.notifier).clear();
     setState(() {
       _fromAmountController.text = '';
       _fromAmountDecimalController.text = '';
@@ -1487,6 +1580,128 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
     );
   }
 
+  /// The SideShift swap on screen, or null without an amount.
+  SideshiftSwapQuoteRequest? _sideshiftQuoteRequest() {
+    final pair = _sideshiftPair;
+    if (pair == null) return null;
+    final amount = BigInt.tryParse(_fromAmountController.text.trim());
+    if (amount == null || amount <= BigInt.zero) return null;
+    return SideshiftSwapQuoteRequest(pair: pair, depositUnits: amount.toInt());
+  }
+
+  /// The quote of the SideShift swap on screen, ready or asked again.
+  SideshiftSwapQuote? _sideshiftQuoteFor(SideshiftSwapQuoteState state) {
+    final request = _sideshiftQuoteRequest();
+    return request == null ? null : state.quoteFor(request);
+  }
+
+  /// What keeps the SideShift swap on screen from going on: the limits and
+  /// the balance first, then the answer of SideShift or the core.
+  String? _sideshiftIssue(
+    AppLocalizations t,
+    SideshiftSwapQuoteState state,
+    SideshiftSwapQuoteRequest request,
+  ) {
+    final asset = request.pair.from;
+    final limits = state.limits;
+    switch (state.issueFor(request)) {
+      case SideshiftSwapAmountIssue.belowMinimum when limits != null:
+        return t.swap_sideshift_min_amount(
+          SideshiftSwapFormat.units(
+            limits.minUnits,
+            asset,
+            _locale,
+            rounding: RoundingMode.up,
+          ),
+        );
+      case SideshiftSwapAmountIssue.aboveMaximum when limits != null:
+        return t.swap_sideshift_max_amount(
+          SideshiftSwapFormat.units(limits.maxUnits, asset, _locale),
+        );
+      case SideshiftSwapAmountIssue.aboveBalance:
+        return t.swap_insufficient_balance;
+      case _:
+        break;
+    }
+    final failure = state.failureFor(request);
+    return failure == null ? null : sideshiftSwapErrorText(t, failure);
+  }
+
+  /// Asks the quote of the SideShift swap on screen, with the balance of
+  /// the asset given. On a test network nothing is asked.
+  Future<void> _executeSideshiftQuoteRequest() async {
+    final controller = ref.read(sideshiftSwapQuoteControllerProvider.notifier);
+    final request = _sideshiftQuoteRequest();
+    if (request == null || !ref.read(sideshiftSwapsAvailableProvider)) {
+      controller.clear();
+      return;
+    }
+    final balance = await _getBalanceRaw(_fromAsset);
+    if (!mounted || request != _sideshiftQuoteRequest()) return;
+    await controller.request(request, spendableUnits: balance.toInt());
+  }
+
+  /// Max of a SideShift swap: the core's largest deposit, its fees (the
+  /// fast Bitcoin rate, or the PayJoin fee) already taken. That exact
+  /// amount is quoted, with no drain.
+  Future<void> _sideshiftMax(Currency currency) async {
+    final pair = _sideshiftPair;
+    if (pair == null || !ref.read(sideshiftSwapsAvailableProvider)) return;
+    final result = await ref
+        .read(sideshiftSwapQuoteControllerProvider.notifier)
+        .maxDeposit(pair);
+    if (!mounted || pair != _sideshiftPair) return;
+    final int units;
+    switch (result) {
+      case Left(:final value):
+        AppSnackBar.error(
+          context,
+          sideshiftSwapErrorText(AppLocalizations.of(context), value),
+        );
+        return;
+      case Right(:final value):
+        units = value;
+    }
+    // Nothing left once the fees are paid.
+    if (units <= 0) {
+      AppSnackBar.warning(
+        context,
+        AppLocalizations.of(context).swap_insufficient_balance,
+      );
+      return;
+    }
+    final amount = BigInt.from(units);
+    _fromAmountController.text = amount.toString();
+    final price = _cachedFromPrice;
+    final fiat =
+        _isFiatMode && price != null
+            ? _fiatTextOf(amount, _fromAsset, price, currency)
+            : null;
+    if (fiat != null) _fromAmountDecimalController.text = fiat;
+    setState(() => _useDrain = false);
+    _requestQuote();
+  }
+
+  Future<void> _handleSideshiftSwap() async {
+    // Taken before the first await, so a double tap opens one sheet.
+    if (_sideshiftSwapInFlight) return;
+    _sideshiftSwapInFlight = true;
+    try {
+      final request = _sideshiftQuoteRequest();
+      if (request == null) return;
+      if (!ref.read(sideshiftSwapQuoteControllerProvider).isReadyFor(request)) {
+        return;
+      }
+      await SideshiftSwapHelper(context, ref).executeSwap(
+        request: request,
+        onSuccess: _clearSwapFields,
+        onError: _clearSwapFields,
+      );
+    } finally {
+      _sideshiftSwapInFlight = false;
+    }
+  }
+
   Future<void> _checkAndShowBtcLbtcWarning() async {
     if (_hasCheckedBtcLbtcWarning) return;
     if (!_isBtcLbtcSwap) return;
@@ -1573,6 +1788,7 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
   Future<void> _executeQuoteRequest() async {
     if (!mounted) return;
     if (_isBtcLbtcSwap) return _executePegQuoteRequest();
+    if (_isSideshiftSwap) return _executeSideshiftQuoteRequest();
 
     final amount = BigInt.tryParse(_fromAmountController.text.trim());
 
@@ -1594,9 +1810,9 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
   void _requestQuoteDebounced() {
     _debounce?.cancel();
-    // A peg quote answers one amount: the screen drops the old one at once,
-    // so Swap stays off until the new amount is priced.
-    if (_isBtcLbtcSwap) setState(() {});
+    // A peg or SideShift quote answers one amount: the screen drops the old
+    // one at once, so Swap stays off until the new amount is priced.
+    if (_isBtcLbtcSwap || _isSideshiftSwap) setState(() {});
 
     _debounce = Timer(
       const Duration(milliseconds: 800),

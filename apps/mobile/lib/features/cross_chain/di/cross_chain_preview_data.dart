@@ -6,6 +6,7 @@ import '../domain/entities/cross_chain_failure.dart';
 import '../domain/entities/cross_chain_network.dart';
 import '../domain/entities/cross_chain_quote.dart';
 import '../domain/entities/cross_chain_transfer.dart';
+import '../domain/entities/sideshift_swap.dart';
 import '../domain/repositories/cross_chain_repository.dart';
 
 // The fake data of the cross-chain preview (`cross_chain_preview.dart`) and
@@ -285,6 +286,16 @@ class PreviewCrossChainTracker implements CrossChainTracker {
 
   @override
   void upsert(CrossChainTransfer transfer) => _store.put(transfer);
+
+  /// The preview has no swaps.
+  @override
+  Stream<List<SideshiftSwapTransfer>> get swaps => const Stream.empty();
+
+  @override
+  List<SideshiftSwapTransfer> get currentSwaps => const [];
+
+  @override
+  void upsertSwap(SideshiftSwapTransfer swap) {}
 
   @override
   void dispose() => _timer.cancel();

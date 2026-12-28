@@ -323,6 +323,9 @@ void main() {
             t.ops_pix_unknown_title,
         (OperationKindDto.liquidSend, SpendKindDto.crossChain):
             t.ops_cross_chain_unknown_title,
+        // The BTC deposit of a swap through SideShift.
+        (OperationKindDto.btcSend, SpendKindDto.crossChain):
+            t.ops_cross_chain_unknown_title,
         (OperationKindDto.assetSwap, SpendKindDto.swap): t.swap_unknown_title,
         (OperationKindDto.pegOut, SpendKindDto.pegOut): t.peg_unknown_title,
       };

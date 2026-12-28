@@ -28,10 +28,13 @@ CrossChainTransferDto transferDto({
   bool isTerminal = false,
   StableCoinDto coin = StableCoinDto.usdt,
   StableNetworkDto network = StableNetworkDto.tron,
+  SwapPairDto? swap,
 }) => CrossChainTransferDto(
   id: id,
-  coin: coin,
-  network: network,
+  // A swap has a pair instead of a coin and a network.
+  coin: swap == null ? coin : null,
+  network: swap == null ? network : null,
+  swap: swap,
   phase: phase,
   status: 'waiting',
   fixedRate: true,
@@ -304,6 +307,22 @@ void main() {
         core.callsTo(#sideshiftList).single.arg<String>('walletId'),
         _walletId,
       );
+    });
+
+    test('the list and the lookup leave the swaps out', () async {
+      const pair = SwapPairDto(from: SwapAssetDto.usdt, to: SwapAssetDto.btc);
+      core.returns<List<CrossChainTransferDto>>(#sideshiftList, [
+        transferDto(id: 'send'),
+        transferDto(id: 'swap', swap: pair),
+      ]);
+      final list = (await repository.list().run()).toNullable()!;
+      expect(list.map((t) => t.id), ['send']);
+
+      core.returns<CrossChainTransferDto?>(
+        #sideshiftGet,
+        transferDto(id: 'swap', swap: pair),
+      );
+      expect((await repository.get('swap').run()).toNullable(), isNull);
     });
 
     test('a USDC transfer keeps its coin and network', () async {
