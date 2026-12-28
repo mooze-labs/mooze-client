@@ -16,17 +16,17 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use mooze_core::domain::ChainId;
+use mooze_core::domain::{BroadcastResult, ChainId, SendDraft, SendRequest};
 use mooze_core::ports::Clock;
 use mooze_core::sideswap::payjoin::{AssetId, PayjoinClient, PayjoinRejectReason, StartResponse};
 use mooze_core::store::operations::SendPurpose;
 use tokio::sync::Mutex;
 
 use super::wallets::load_mnemonic;
-use super::{not_connected, App, Inner};
+use super::{App, Inner};
 use crate::convert::send_request;
 use crate::dto::*;
-use crate::{AppError, Platform, Result};
+use crate::{Platform, Result};
 
 /// How long the list of accepted assets is kept.
 const ACCEPTED_TTL_MS: u64 = 10 * 60 * 1000;
@@ -48,25 +48,31 @@ struct Cache {
     orders: HashMap<AssetId, StartResponse>,
 }
 
-fn client<P: Platform>(inner: &Inner<P>, api_key: Option<String>) -> Result<PayjoinClient<P::Http>> {
+fn client<P: Platform>(inner: &Inner<P>, api_key: Option<String>) -> CoreResult<PayjoinClient<P::Http>> {
     PayjoinClient::for_network(inner.platform.http(), inner.network, api_key)
-        .ok_or_else(|| AppError::invalid_state("no PayJoin on this network"))
+        .ok_or_else(|| mooze_core::Error::InvalidState("no PayJoin on this network".into()))
 }
 
-fn not_offered() -> AppError {
-    mooze_core::Error::PayjoinRejected { reason: PayjoinRejectReason::AssetNotOffered }.into()
+fn not_offered() -> mooze_core::Error {
+    mooze_core::Error::PayjoinRejected { reason: PayjoinRejectReason::AssetNotOffered }
+}
+
+fn liquid_not_connected() -> mooze_core::Error {
+    mooze_core::Error::InvalidState(format!("{} wallet not connected", ChainId::Liquid.as_str()))
 }
 
 /// SideSwap refused to sign (HTTP 400): an expired order, or a PSET it does
 /// not take. Nothing was signed: a new review asks for a new order.
-fn sign_error(e: mooze_core::Error) -> AppError {
+fn sign_error(e: mooze_core::Error) -> mooze_core::Error {
     match e {
         mooze_core::Error::Http { status: 400, body } => {
-            mooze_core::Error::DraftStale { reason: format!("SideSwap refused the PayJoin: {body}") }.into()
+            mooze_core::Error::DraftStale { reason: format!("SideSwap refused the PayJoin: {body}") }
         }
-        other => other.into(),
+        other => other,
     }
 }
+
+type CoreResult<T> = mooze_core::Result<T>;
 
 /// An order whose fee is paid in `asset`: the kept one while it is fresh,
 /// otherwise a new one. Refused when SideSwap takes no fee in `asset`.
@@ -74,7 +80,7 @@ async fn order_for<P: Platform>(
     inner: &Inner<P>,
     client: &PayjoinClient<P::Http>,
     asset: AssetId,
-) -> Result<StartResponse> {
+) -> CoreResult<StartResponse> {
     let now = inner.platform.clock().now_ms();
     // Held across the calls: two edits at once open one order.
     let mut cache = inner.payjoin.cache.lock().await;
@@ -97,6 +103,44 @@ async fn order_for<P: Platform>(
     Ok(order)
 }
 
+/// Builds `request`, a send of USDt or DePix, for review as a PayJoin (see
+/// [`App::liquid_prepare_payjoin_send`]).
+pub(crate) async fn prepare_payjoin_draft<P: Platform>(
+    inner: &Inner<P>,
+    request: &SendRequest,
+    sideswap_api_key: Option<String>,
+) -> CoreResult<SendDraft> {
+    let asset = request.asset_id.as_deref().and_then(|a| AssetId::from_str(a).ok()).ok_or_else(not_offered)?;
+    let client = client(inner, sideswap_api_key)?;
+    let order = order_for(inner, &client, asset).await?;
+    let mut guard = inner.liquid.lock().await;
+    let w = guard.as_mut().ok_or_else(liquid_not_connected)?;
+    w.prepare_payjoin_draft(request, &order).await
+}
+
+/// Confirms the PayJoin draft `draft_id` as a send for `purpose`, signed
+/// with `mnemonic` (see [`App::liquid_confirm_payjoin`]).
+pub(crate) async fn confirm_payjoin<P: Platform>(
+    inner: &Inner<P>,
+    draft_id: &str,
+    mnemonic: &str,
+    purpose: SendPurpose,
+) -> CoreResult<BroadcastResult> {
+    let pending = {
+        let mut guard = inner.liquid.lock().await;
+        let w = guard.as_mut().ok_or_else(liquid_not_connected)?;
+        w.begin_payjoin(draft_id).await?
+    };
+    // The order is spent: the next PayJoin asks for another one.
+    if let Ok(asset) = AssetId::from_str(pending.asset_id()) {
+        inner.payjoin.cache.lock().await.orders.remove(&asset);
+    }
+    let signed = client(inner, None)?.sign(pending.order_id(), pending.sideswap_pset()).await.map_err(sign_error)?;
+    let mut guard = inner.liquid.lock().await;
+    let w = guard.as_mut().ok_or_else(liquid_not_connected)?;
+    w.finish_payjoin(pending, &signed, mnemonic, purpose).await
+}
+
 impl<P: Platform> App<P> {
     /// Builds `request`, a send of USDt or DePix, for review as a PayJoin:
     /// SideSwap's L-BTC pays the network fee and SideSwap takes a fee in the
@@ -114,13 +158,8 @@ impl<P: Platform> App<P> {
         request: SendRequestDto,
         sideswap_api_key: Option<String>,
     ) -> Result<SendDraftDto> {
-        let inner = &self.inner;
-        let asset = request.asset_id.as_deref().and_then(|a| AssetId::from_str(a).ok()).ok_or_else(not_offered)?;
-        let client = client(inner, sideswap_api_key)?;
-        let order = order_for(inner, &client, asset).await?;
-        let mut guard = inner.liquid.lock().await;
-        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        Ok((&w.prepare_payjoin_draft(&send_request(&request, ChainId::Liquid), &order).await?).into())
+        let request = send_request(&request, ChainId::Liquid);
+        Ok((&prepare_payjoin_draft(&self.inner, &request, sideswap_api_key).await?).into())
     }
 
     /// Confirms the PayJoin draft `draft_id` as a send for `purpose`.
@@ -133,22 +172,8 @@ impl<P: Platform> App<P> {
         draft_id: &str,
         purpose: SendPurpose,
     ) -> Result<BroadcastResultDto> {
-        let inner = &self.inner;
-        let mnemonic = load_mnemonic(inner).await?;
-        let pending = {
-            let mut guard = inner.liquid.lock().await;
-            let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-            w.begin_payjoin(draft_id).await?
-        };
-        // The order is spent: the next PayJoin asks for another one.
-        if let Ok(asset) = AssetId::from_str(pending.asset_id()) {
-            inner.payjoin.cache.lock().await.orders.remove(&asset);
-        }
-        let signed =
-            client(inner, None)?.sign(pending.order_id(), pending.sideswap_pset()).await.map_err(sign_error)?;
-        let mut guard = inner.liquid.lock().await;
-        let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
-        Ok((&w.finish_payjoin(pending, &signed, &mnemonic, purpose).await?).into())
+        let mnemonic = load_mnemonic(&self.inner).await?;
+        Ok((&confirm_payjoin(&self.inner, draft_id, &mnemonic, purpose).await?).into())
     }
 }
 
@@ -161,6 +186,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{test_config, TestPlatform, ABANDON};
+    use crate::AppError;
     use crate::ErrorCode;
 
     /// The `start` reply of SideSwap's documentation, on testnet, with an
@@ -266,10 +292,10 @@ mod tests {
 
     #[test]
     fn sideswap_refusing_to_sign_asks_for_a_new_review() {
-        let refused = sign_error(mooze_core::Error::Http { status: 400, body: "order expired".into() });
+        let refused = AppError::from(sign_error(mooze_core::Error::Http { status: 400, body: "order expired".into() }));
         assert_eq!((refused.code, refused.details.as_deref()), (ErrorCode::InvalidState, Some("draft_stale")));
         assert!(refused.message.contains("order expired"));
-        let offline = sign_error(mooze_core::Error::Network("down".into()));
+        let offline = AppError::from(sign_error(mooze_core::Error::Network("down".into())));
         assert_eq!(offline.code, ErrorCode::Network);
     }
 }

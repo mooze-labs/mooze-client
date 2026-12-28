@@ -683,7 +683,7 @@ mod tests {
         );
         let stored = block_on(s.store().get(&ex.record.id)).unwrap().unwrap();
         assert_eq!(stored, ex.record);
-        assert_eq!(stored.to, USDT_TRON);
+        assert_eq!(stored.send_to(), Some(USDT_TRON));
         assert_eq!((stored.deposit_units, stored.funding_txid.as_deref()), (Some(UNITS), Some("tx-1")));
         assert_eq!(stored.funding_op_id.as_deref(), Some("op-1"));
         assert_eq!(stored.counterparty_address, TRON);
@@ -985,8 +985,11 @@ mod tests {
         assert_eq!(ex.txid.as_deref(), Some("tx-1"));
         assert!(s.wallet.calls().contains(&"prepare true 10050000000".to_owned()), "{:?}", s.wallet.calls());
         let stored = block_on(s.store().get(&ex.record.id)).unwrap().unwrap();
-        assert_eq!(stored.to, USDC_BASE);
-        assert_eq!((stored.coin(), stored.counterparty_address.as_str()), (StableCoin::Usdc, EVM));
+        assert_eq!(stored.send_to(), Some(USDC_BASE));
+        assert_eq!(
+            (stored.send_to().map(|a| a.coin), stored.counterparty_address.as_str()),
+            (Some(StableCoin::Usdc), EVM)
+        );
     }
 
     #[test]
@@ -1053,7 +1056,7 @@ mod tests {
             assert_eq!(ex.record.shift.settle_memo.as_deref(), Some("42"), "{asset:?}");
             let body: Value = serde_json::from_slice(s.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
             assert_eq!(body["settle_memo"], "42", "{asset:?}");
-            assert_eq!(ex.record.to, asset);
+            assert_eq!(ex.record.send_to(), Some(asset));
         }
         let s = Setup::new();
         let memo_on_base = CrossChainSend { destination_memo: Some("42".into()), ..usdc_send() };

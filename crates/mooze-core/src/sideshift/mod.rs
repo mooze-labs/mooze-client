@@ -27,6 +27,8 @@ pub mod networks;
 pub mod orchestrator;
 pub mod rules;
 pub mod store;
+pub mod swap;
+pub mod swapper;
 pub mod tracker;
 
 pub use client::{classify_failure, SideshiftClient, SideshiftFailure, MAX_STATUS_IDS, SIDESHIFT_REQUEST_TIMEOUT_MS};
@@ -46,5 +48,11 @@ pub use rules::{
     format_units, parse_rfc3339_ms, parse_units, phase_of, poll_interval_ms, send_destination, verify_send_shift,
     AmountError, SendCheck, ShiftMismatch, TransferPhase, VerifiedDeposit, MIN_FUNDING_WINDOW_MS, USDT_LIQUID_DECIMALS,
 };
-pub use store::{merge_shift, progress_rank, Applied, NotASend, SideshiftStore, TransferRecord, SIDESHIFT_PREFIX};
+pub use store::{
+    merge_shift, progress_rank, Applied, NotASend, SideshiftStore, TransferKind, TransferRecord, SIDESHIFT_PREFIX,
+};
+pub use swap::{verify_swap_shift, SwapAsset, SwapCheck, SwapPair, SWAP_DECIMALS};
+pub use swapper::{
+    DepositFee, PreparedDeposit, SideshiftSwapper, SwapExecution, SwapLimits, SwapOrder, SwapQuote, SwapWallet,
+};
 pub use tracker::{RefreshOutcome, SideshiftTracker, TrackerUpdate, EXPIRED_WATCH_MS, MAX_BACKOFF_MS};

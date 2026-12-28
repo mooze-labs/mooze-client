@@ -262,6 +262,8 @@ pub enum ShiftMismatch {
     UnexpectedDepositMemo,
     #[error("the deposit amount changed from {expected} to {actual}")]
     AmountChanged { expected: u64, actual: u64 },
+    #[error("the amount to receive changed from {expected} to {actual}")]
+    SettleAmountChanged { expected: u64, actual: u64 },
     #[error("the deposit amount is outside the shift limits")]
     AmountOutOfRange,
     #[error("the shift amounts are unreadable")]
@@ -339,7 +341,7 @@ pub fn verify_send_shift(check: &SendCheck<'_>, shift: &SideshiftShift) -> Resul
     Ok(VerifiedDeposit { address, amount_units: check.deposit_units, expires_at_ms })
 }
 
-fn common_checks(shift: &SideshiftShift, expected: ShiftType) -> Result<(), ShiftMismatch> {
+pub(super) fn common_checks(shift: &SideshiftShift, expected: ShiftType) -> Result<(), ShiftMismatch> {
     if shift.status != ShiftStatus::Waiting {
         return Err(ShiftMismatch::NotAwaitingDeposit);
     }
@@ -350,7 +352,7 @@ fn common_checks(shift: &SideshiftShift, expected: ShiftType) -> Result<(), Shif
 }
 
 /// `expires_at` in ms, if at least [`MIN_FUNDING_WINDOW_MS`] away.
-fn funding_deadline(shift: &SideshiftShift, now_ms: u64) -> Result<u64, ShiftMismatch> {
+pub(super) fn funding_deadline(shift: &SideshiftShift, now_ms: u64) -> Result<u64, ShiftMismatch> {
     let expires = shift.expires_at.as_deref().and_then(parse_rfc3339_ms).ok_or(ShiftMismatch::ExpiresTooSoon)?;
     if expires < now_ms.saturating_add(MIN_FUNDING_WINDOW_MS) {
         return Err(ShiftMismatch::ExpiresTooSoon);

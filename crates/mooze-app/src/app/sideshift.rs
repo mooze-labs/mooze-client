@@ -1,7 +1,14 @@
-//! Cross-chain stablecoins through SideShift, reached through the Mooze
-//! backend. The wallet only sends: USDT-Liquid out, to one of the routes of
-//! `mooze_core::sideshift::ROUTES`, USDT or USDC. USDT is received on
-//! Liquid, never from another network.
+//! SideShift, reached through the Mooze backend: cross-chain sends and
+//! swaps between the wallet's own chains.
+//!
+//! - Send: USDT-Liquid out, to one of the routes of
+//!   `mooze_core::sideshift::ROUTES`, USDT or USDC. USDT is received on
+//!   Liquid, never from another network.
+//! - Swap: BTC on Bitcoin against USDT or DePix on Liquid, both ways, each
+//!   side a wallet of the user (`mooze_core::sideshift::SwapPair`).
+//!
+//! Both share the store and the tracker: `sideshift_list`, `_restore` and
+//! `_refresh_due` return sends and swaps.
 //!
 //! Mobile only, like the `ops_*` methods: not in `for_each_app_method!`.
 //! Every error message starts with `sideshift <code>`, then `: detail` for
@@ -17,14 +24,14 @@ use mooze_core::adapters::SessionTokens;
 use mooze_core::domain::AppNetwork;
 use mooze_core::ports::Clock;
 use mooze_core::sideshift::{
-    CrossChainError, CrossChainSend, SideshiftClient, SideshiftOrchestrator, SideshiftStore, SideshiftTracker,
-    StableAsset, TransferRecord, ROUTES,
+    CrossChainError, CrossChainSend, SideshiftClient, SideshiftOrchestrator, SideshiftStore, SideshiftSwapper,
+    SideshiftTracker, StableAsset, SwapOrder, SwapPair, TransferRecord, ROUTES,
 };
 use tokio::sync::Mutex;
 
 use super::{auth, App, Inner, SerializedSession};
 use crate::dto::*;
-use crate::glue::CrossChainWalletPort;
+use crate::glue::{CrossChainWalletPort, SwapWalletPort};
 use crate::{AppError, ErrorCode, Platform, Result};
 
 type Tokens<P> = SessionTokens<SerializedSession<P>>;
@@ -37,8 +44,11 @@ type Orchestrator<P> = SideshiftOrchestrator<
     <P as Platform>::Clock,
 >;
 
-/// Tracker of the unfinished transfers, and the lock that runs one send
-/// at a time.
+type Swapper<P> =
+    SideshiftSwapper<<P as Platform>::Http, Tokens<P>, SwapWalletPort<P>, <P as Platform>::Kv, <P as Platform>::Clock>;
+
+/// Tracker of the unfinished transfers, and the lock that runs one send or
+/// swap at a time.
 #[derive(Default)]
 pub(crate) struct SideshiftState {
     pub(crate) tracker: Mutex<SideshiftTracker>,
@@ -86,6 +96,17 @@ async fn orchestrator<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Orchestrator
     let client = client(inner).await?;
     let wallet = CrossChainWalletPort::new(inner);
     Ok(SideshiftOrchestrator::new(client, wallet, inner.platform.kv(), inner.platform.clock(), inner.network))
+}
+
+async fn swapper<P: Platform>(inner: &Arc<Inner<P>>, sideswap_api_key: Option<String>) -> Result<Swapper<P>> {
+    let client = client(inner).await?;
+    let wallet = SwapWalletPort::new(inner, sideswap_api_key);
+    Ok(SideshiftSwapper::new(client, wallet, inner.platform.kv(), inner.platform.clock(), inner.network))
+}
+
+/// The pair of two swap assets, if the app offers it.
+fn swap_pair(pair: SwapPairDto) -> Result<SwapPair> {
+    SwapPair::new(pair.from.into(), pair.to.into()).ok_or_else(|| coded("not_available", "this swap is not offered"))
 }
 
 fn dtos(records: &[TransferRecord]) -> Vec<CrossChainTransferDto> {
@@ -202,6 +223,91 @@ impl<P: Platform> App<P> {
             transfer: (&ex.record).into(),
             txid: ex.txid,
             outcome_unknown: ex.outcome_unknown,
+        })
+    }
+
+    /// Limits and rate of a swap pair, in base units of the asset given.
+    pub async fn sideshift_swap_limits(&self, pair: SwapPairDto) -> Result<SwapLimitsDto> {
+        let pair = swap_pair(pair)?;
+        let limits = swapper(&self.inner, None).await?.limits(pair).await.map_err(sideshift_error)?;
+        Ok(SwapLimitsDto { min_units: limits.min_units, max_units: limits.max_units, rate: limits.rate })
+    }
+
+    /// The largest amount the wallet can give in `pair`, the deposit's fees
+    /// aside: the Bitcoin fee at the deposit rate, or the PayJoin fee of a
+    /// Liquid wallet without L-BTC. `sideswap_api_key` is the app's SideSwap
+    /// key, for a PayJoin.
+    pub async fn sideshift_swap_max(&self, pair: SwapPairDto, sideswap_api_key: Option<String>) -> Result<u64> {
+        let pair = swap_pair(pair)?;
+        swapper(&self.inner, sideswap_api_key).await?.max_deposit(pair).await.map_err(sideshift_error)
+    }
+
+    /// A fixed-rate quote to give `deposit_units` in `pair`, with what the
+    /// deposit costs. Creates nothing.
+    pub async fn sideshift_swap_quote(
+        &self,
+        pair: SwapPairDto,
+        deposit_units: u64,
+        sideswap_api_key: Option<String>,
+    ) -> Result<SwapQuoteDto> {
+        let swap = swap_pair(pair)?;
+        let q =
+            swapper(&self.inner, sideswap_api_key).await?.quote(swap, deposit_units).await.map_err(sideshift_error)?;
+        let mut dto = SwapQuoteDto {
+            quote_id: q.quote_id,
+            pair: q.pair.into(),
+            deposit_units: q.deposit_units,
+            settle_units: q.settle_units,
+            rate: q.rate,
+            expires_at_ms: q.expires_at_ms,
+            network_fee_sat: 0,
+            asset_fee_units: None,
+            fee_rate_sat_per_vbyte: None,
+        };
+        dto.fee(q.fee);
+        Ok(dto)
+    }
+
+    /// Creates the fixed shift of a confirmed swap quote, checks it, records
+    /// it and pays its deposit from the wallet of departure, then tracks it.
+    ///
+    /// Same outcomes as `sideshift_send_execute`: a broadcast without an
+    /// answer is `Ok` with `outcome_unknown`; a shift creation without an
+    /// answer fails with `sideshift outcome_unknown`, nothing paid.
+    pub async fn sideshift_swap_execute(
+        &self,
+        wallet_id: String,
+        order: SwapOrderDto,
+        sideswap_api_key: Option<String>,
+    ) -> Result<SwapExecutionDto> {
+        let inner = &self.inner;
+        let swapper = swapper(inner, sideswap_api_key).await?;
+        let order = SwapOrder {
+            quote_id: order.quote_id,
+            pair: swap_pair(order.pair)?,
+            deposit_units: order.deposit_units,
+            settle_units: order.settle_units,
+            fee_rate_sat_per_vbyte: order.fee_rate_sat_per_vbyte,
+            max_network_fee_sat: order.max_network_fee_sat,
+            max_asset_fee_units: order.max_asset_fee_units,
+        };
+        let executed = {
+            // One deposit at a time: the journal then sees the first one.
+            let _one_at_a_time = inner.sideshift.send.lock().await;
+            swapper.execute(&wallet_id, &order).await
+        };
+        let now = inner.platform.clock().now_ms();
+        let mut tracker = inner.sideshift.tracker.lock().await;
+        // Whatever happened, a recorded shift is followed until it ends.
+        let _ = tracker.restore_from(&store(inner, &wallet_id), now).await;
+        let ex = executed.map_err(sideshift_error)?;
+        tracker.track(&ex.record.shift, now);
+        Ok(SwapExecutionDto {
+            transfer: (&ex.record).into(),
+            txid: ex.txid,
+            outcome_unknown: ex.outcome_unknown,
+            network_fee_sat: ex.fee.network_fee_sat,
+            asset_fee_units: ex.fee.asset_fee_units,
         })
     }
 
@@ -378,6 +484,29 @@ mod tests {
     }
 
     #[test]
+    fn a_swap_pair_outside_the_four_asks_nothing() {
+        let (app, plat) = signed_in();
+        let usdt_depix = SwapPairDto { from: SwapAssetDto::Usdt, to: SwapAssetDto::Depix };
+        let e = block_on(app.sideshift_swap_limits(usdt_depix)).unwrap_err();
+        assert_eq!(code(&e), "not_available");
+        let btc_btc = SwapPairDto { from: SwapAssetDto::Btc, to: SwapAssetDto::Btc };
+        let e = block_on(app.sideshift_swap_quote(btc_btc, 1, None)).unwrap_err();
+        assert_eq!(code(&e), "not_available");
+        assert!(plat.http.requests().is_empty(), "nothing asked");
+    }
+
+    #[test]
+    fn swap_limits_ask_for_the_pair_of_the_two_chains() {
+        let (app, plat) = signed_in();
+        let pair = json!({"min": "5", "max": "60000", "rate": "0.0000203", "depositCoin": "USDT", "settleCoin": "BTC",
+                          "depositNetwork": "liquid", "settleNetwork": "bitcoin"});
+        plat.http.on_json(HttpMethod::Get, &url("/sideshift/pair/usdt-liquid/btc-bitcoin"), 200, ok(pair));
+        let usdt_btc = SwapPairDto { from: SwapAssetDto::Usdt, to: SwapAssetDto::Btc };
+        let got = block_on(app.sideshift_swap_limits(usdt_btc)).unwrap();
+        assert_eq!((got.min_units, got.max_units), (500_000_000, 6_000_000_000_000));
+    }
+
+    #[test]
     fn a_send_is_followed_until_it_ends() {
         let (app, plat) = signed_in();
         stored_send(&plat);
@@ -385,7 +514,10 @@ mod tests {
         let restored = block_on(app.sideshift_restore("w1".into())).unwrap();
         let created = &restored[0];
         assert_eq!(created.id, ID);
-        assert_eq!((created.coin, created.network), (StableCoinDto::Usdt, StableNetworkDto::Tron));
+        assert_eq!(
+            (created.coin, created.network, created.swap),
+            (Some(StableCoinDto::Usdt), Some(StableNetworkDto::Tron), None)
+        );
         assert_eq!((created.phase, created.is_terminal), (TransferPhaseDto::AwaitingDeposit, false));
         assert_eq!(created.counterparty_address, TRON);
         assert_eq!(created.refund_address.as_deref(), Some("lq1-own"));
@@ -459,6 +591,17 @@ mod tests {
             max_fee_sat: 400,
         };
         let e = block_on(testnet.sideshift_send_execute("w1".into(), request.clone())).unwrap_err();
+        assert_eq!(code(&e), "not_available");
+        let order = SwapOrderDto {
+            quote_id: "q-1".into(),
+            pair: SwapPairDto { from: SwapAssetDto::Btc, to: SwapAssetDto::Usdt },
+            deposit_units: 100_000,
+            settle_units: 9_512_000_000,
+            fee_rate_sat_per_vbyte: Some(10),
+            max_network_fee_sat: 1_500,
+            max_asset_fee_units: 0,
+        };
+        let e = block_on(testnet.sideshift_swap_execute("w1".into(), order, None)).unwrap_err();
         assert_eq!(code(&e), "not_available");
         assert!(plat.http.requests().is_empty());
 

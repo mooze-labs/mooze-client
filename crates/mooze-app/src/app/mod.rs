@@ -6,7 +6,7 @@
 
 mod forget;
 mod ops;
-mod payjoin;
+pub(crate) mod payjoin;
 mod pix;
 mod sideshift;
 mod swap;

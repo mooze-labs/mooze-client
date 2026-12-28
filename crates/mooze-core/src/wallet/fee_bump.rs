@@ -34,6 +34,9 @@ pub enum FeeBumpRefusal {
     NotOutgoing,
     /// The transaction funds a peg-in, whose order records its txid.
     PegFunding,
+    /// The transaction pays a SideShift shift, which takes one deposit and
+    /// records its txid.
+    SideshiftDeposit,
     /// Another transaction of the wallet spends one of its outputs, such as
     /// a later send from its change: a bump would cancel that one.
     HasDescendants,
@@ -59,6 +62,7 @@ impl FeeBumpRefusal {
             Self::NotReplaceable => "not_replaceable",
             Self::NotOutgoing => "not_outgoing",
             Self::PegFunding => "peg_funding",
+            Self::SideshiftDeposit => "sideshift_deposit",
             Self::HasDescendants => "has_descendants",
             Self::OperationPending => "operation_pending",
             Self::NoChange => "no_change",
@@ -212,6 +216,7 @@ mod tests {
             FeeBumpRefusal::NotReplaceable,
             FeeBumpRefusal::NotOutgoing,
             FeeBumpRefusal::PegFunding,
+            FeeBumpRefusal::SideshiftDeposit,
             FeeBumpRefusal::HasDescendants,
             FeeBumpRefusal::OperationPending,
             FeeBumpRefusal::NoChange,
@@ -227,6 +232,7 @@ mod tests {
                 "not_replaceable",
                 "not_outgoing",
                 "peg_funding",
+                "sideshift_deposit",
                 "has_descendants",
                 "operation_pending",
                 "no_change",

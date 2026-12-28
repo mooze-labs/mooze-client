@@ -62,10 +62,10 @@ impl OperationKind {
     }
 }
 
-/// What a Liquid send pays for. A Pix withdrawal is a send of DePix to the
-/// deposit address of the withdrawal, and a cross-chain transfer a send of
-/// USDT to the deposit address of a SideShift shift: only the caller knows
-/// it is one.
+/// What a send pays for. A Pix withdrawal is a send of DePix to the
+/// deposit address of the withdrawal, and a SideShift deposit a send to the
+/// deposit address of a shift: only the caller knows it is one. Bitcoin
+/// sends carry a purpose only when they are a SideShift deposit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SendPurpose {
@@ -73,7 +73,9 @@ pub enum SendPurpose {
     Payment,
     /// The DePix deposit that funds a Pix withdrawal.
     PixWithdrawal,
-    /// The USDT deposit that funds a cross-chain transfer (SideShift).
+    /// The deposit of a SideShift shift: the USDT of a cross-chain send, or
+    /// what a swap gives (BTC from the Bitcoin wallet, USDT or DePix from
+    /// the Liquid wallet).
     CrossChain,
 }
 
@@ -84,7 +86,7 @@ pub enum SpendKind {
     Send,
     /// The deposit of a Pix withdrawal.
     PixWithdrawal,
-    /// The deposit of a cross-chain transfer.
+    /// The deposit of a SideShift shift: a cross-chain send or a swap.
     CrossChain,
     /// A SideSwap asset swap.
     Swap,
@@ -223,6 +225,7 @@ impl OutgoingOperation {
             return &[];
         }
         match (self.kind, self.purpose) {
+            (OperationKind::BtcSend, Some(SendPurpose::CrossChain)) => &[SpendKind::CrossChain],
             (OperationKind::BtcSend | OperationKind::BtcFeeBump, _) => &[SpendKind::Send],
             (OperationKind::LiquidSend, Some(SendPurpose::Payment)) => &[SpendKind::Send],
             (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal)) => &[SpendKind::PixWithdrawal],
@@ -277,6 +280,12 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     pub async fn begin(&self, kind: OperationKind, summary: OperationSummary) -> Result<OutgoingOperation> {
         let purpose = (kind == OperationKind::LiquidSend).then_some(SendPurpose::Payment);
         self.start(kind, purpose, summary).await
+    }
+
+    /// Records a new Bitcoin send that pays for `purpose`, before anything
+    /// is signed.
+    pub async fn begin_btc_send(&self, purpose: SendPurpose, summary: OperationSummary) -> Result<OutgoingOperation> {
+        self.start(OperationKind::BtcSend, Some(purpose), summary).await
     }
 
     /// Records a new Liquid send that pays for `purpose`, before anything

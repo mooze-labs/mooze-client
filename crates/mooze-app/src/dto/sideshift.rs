@@ -1,11 +1,16 @@
 //! Cross-chain stablecoins through SideShift (`mooze_core::sideshift`), for
 //! the mobile app only: these methods are not in `for_each_app_method!`.
 //!
-//! The wallet only sends: USDT-Liquid out, USDT or USDC on another network
-//! in. Amounts of USDT-Liquid are base units (8 decimals).
-//! Amounts of SideShift are decimal strings, shown as they come.
+//! Two kinds of transfer: a send (USDT-Liquid out, USDT or USDC on another
+//! network in) and a swap between the wallet's Bitcoin and Liquid wallets
+//! (BTC against USDT or DePix). Amounts of the wallet are base units
+//! (8 decimals). Amounts of SideShift are decimal strings, shown as they
+//! come.
 
-use mooze_core::sideshift::{AddressIssue, ShiftType, StableCoin, StableNetwork, TransferPhase, TransferRecord};
+use mooze_core::sideshift::{
+    AddressIssue, DepositFee, ShiftType, StableCoin, StableNetwork, SwapAsset, SwapPair, TransferKind, TransferPhase,
+    TransferRecord,
+};
 use serde::{Deserialize, Serialize};
 
 /// A network that carries a stablecoin.
@@ -214,16 +219,130 @@ pub struct CrossChainSendRequestDto {
     pub max_fee_sat: u64,
 }
 
-/// One send, as stored by the core.
+/// One side of a swap: BTC on Bitcoin, USDT or DePix on Liquid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub enum SwapAssetDto {
+    Btc,
+    Usdt,
+    Depix,
+}
+
+impl From<SwapAsset> for SwapAssetDto {
+    fn from(a: SwapAsset) -> Self {
+        match a {
+            SwapAsset::Btc => Self::Btc,
+            SwapAsset::Usdt => Self::Usdt,
+            SwapAsset::Depix => Self::Depix,
+        }
+    }
+}
+
+impl From<SwapAssetDto> for SwapAsset {
+    fn from(a: SwapAssetDto) -> Self {
+        match a {
+            SwapAssetDto::Btc => Self::Btc,
+            SwapAssetDto::Usdt => Self::Usdt,
+            SwapAssetDto::Depix => Self::Depix,
+        }
+    }
+}
+
+/// What a swap gives and what it gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SwapPairDto {
+    pub from: SwapAssetDto,
+    pub to: SwapAssetDto,
+}
+
+impl From<SwapPair> for SwapPairDto {
+    fn from(p: SwapPair) -> Self {
+        Self { from: p.from.into(), to: p.to.into() }
+    }
+}
+
+/// Limits and rate of a swap pair, in base units of the asset given.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SwapLimitsDto {
+    pub min_units: u64,
+    pub max_units: u64,
+    /// Units received per unit given, as SideShift prints it.
+    pub rate: String,
+}
+
+/// A fixed-rate quote of a swap. Base units, 8 decimals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SwapQuoteDto {
+    pub quote_id: String,
+    pub pair: SwapPairDto,
+    /// What the wallet gives.
+    pub deposit_units: u64,
+    /// What arrives, every SideShift fee taken.
+    pub settle_units: u64,
+    pub rate: String,
+    pub expires_at_ms: u64,
+    /// Network fee of the deposit: sats of BTC, or of L-BTC. 0 when SideSwap
+    /// pays it through a PayJoin.
+    pub network_fee_sat: u64,
+    /// Fee of a PayJoin deposit, in base units of the asset given.
+    pub asset_fee_units: Option<u64>,
+    /// Rate of a Bitcoin deposit, sat/vB: send it back with the order.
+    pub fee_rate_sat_per_vbyte: Option<u64>,
+}
+
+/// What the user confirmed for a swap.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SwapOrderDto {
+    pub quote_id: String,
+    pub pair: SwapPairDto,
+    pub deposit_units: u64,
+    pub settle_units: u64,
+    /// The quote's rate of a Bitcoin deposit.
+    pub fee_rate_sat_per_vbyte: Option<u64>,
+    /// Highest network fee accepted, in sats of BTC or L-BTC.
+    pub max_network_fee_sat: u64,
+    /// Highest PayJoin fee accepted, in base units of the asset given. 0
+    /// when the quote showed none.
+    pub max_asset_fee_units: u64,
+}
+
+/// Result of `sideshift_swap_execute`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SwapExecutionDto {
+    pub transfer: CrossChainTransferDto,
+    pub txid: Option<String>,
+    /// The deposit broadcast got no answer that settles it: it may be on
+    /// the network. Never pay it again; the swap is tracked as funded.
+    pub outcome_unknown: bool,
+    pub network_fee_sat: u64,
+    pub asset_fee_units: Option<u64>,
+}
+
+impl SwapQuoteDto {
+    pub(crate) fn fee(&mut self, fee: DepositFee) {
+        self.network_fee_sat = fee.network_fee_sat;
+        self.asset_fee_units = fee.asset_fee_units;
+        self.fee_rate_sat_per_vbyte = fee.fee_rate_sat_per_vbyte;
+    }
+}
+
+/// One transfer, as stored by the core: a send or a swap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
 pub struct CrossChainTransferDto {
     /// Mooze id of the shift (UUID), never the SideShift id.
     pub id: String,
-    /// The coin of the destination.
-    pub coin: StableCoinDto,
-    /// The network of the destination.
-    pub network: StableNetworkDto,
+    /// The coin of the destination of a send. `None` for a swap.
+    pub coin: Option<StableCoinDto>,
+    /// The network of the destination of a send. `None` for a swap.
+    pub network: Option<StableNetworkDto>,
+    /// The pair of a swap. `None` for a send.
+    pub swap: Option<SwapPairDto>,
     pub phase: TransferPhaseDto,
     /// Raw backend status, for support.
     pub status: String,
@@ -239,11 +358,13 @@ pub struct CrossChainTransferDto {
     pub settle_amount: Option<String>,
     pub rate: Option<String>,
     pub network_fee: Option<String>,
-    /// USDT-Liquid the wallet pays, 8 decimals.
+    /// What the wallet pays, 8 decimals: USDT-Liquid for a send, the asset
+    /// given for a swap.
     pub amount_units: Option<u64>,
-    /// The external destination.
+    /// Where the shift settles: the external destination of a send, the
+    /// wallet's own address of a swap.
     pub counterparty_address: String,
-    /// The wallet's own Liquid address, where SideShift returns a refund.
+    /// The wallet's own address where SideShift returns a refund.
     pub refund_address: Option<String>,
     pub funding_txid: Option<String>,
     pub deposit_hash: Option<String>,
@@ -280,10 +401,15 @@ pub struct CrossChainSendResultDto {
 impl From<&TransferRecord> for CrossChainTransferDto {
     fn from(r: &TransferRecord) -> Self {
         let s = &r.shift;
+        let (coin, network, swap) = match r.kind {
+            TransferKind::Send { to } => (Some(to.coin.into()), Some(to.network.into()), None),
+            TransferKind::Swap { pair } => (None, None, Some(pair.into())),
+        };
         Self {
             id: r.id.clone(),
-            coin: r.coin().into(),
-            network: r.network().into(),
+            coin,
+            network,
+            swap,
             phase: r.phase.into(),
             status: s.status.as_str().to_owned(),
             fixed_rate: s.shift_type == ShiftType::Fixed,

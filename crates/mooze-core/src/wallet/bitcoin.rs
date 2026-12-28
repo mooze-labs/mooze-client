@@ -42,7 +42,9 @@ use crate::domain::{
     TransactionSource, TransactionStatus, WalletCredentials,
 };
 use crate::ports::{Clock, KvStore};
-use crate::store::operations::{At, OperationJournal, OperationKind, OperationState, OperationSummary, SpendKind};
+use crate::store::operations::{
+    At, OperationJournal, OperationKind, OperationState, OperationSummary, SendPurpose, SpendKind,
+};
 use crate::{Error, Result};
 
 mod state;
@@ -706,6 +708,8 @@ enum OpLink<'a> {
     None,
     /// The peg order it funds.
     PegOrder(&'a str),
+    /// A SideShift shift: journaled as a send that pays a SideShift deposit.
+    SideshiftDeposit,
     /// The transaction a fee bump replaces.
     Replaces(Txid),
 }
@@ -1320,6 +1324,20 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         kind: OperationKind,
         peg_order_id: Option<&str>,
     ) -> Result<SignedBitcoinSend> {
+        let link = peg_order_id.map_or(OpLink::None, OpLink::PegOrder);
+        self.sign_linked(request, max_fee_sat, expected_amount_sat, authorize, kind, link).await
+    }
+
+    /// [`Self::sign_journaled`], with the journal record tied to `link`.
+    async fn sign_linked(
+        &mut self,
+        request: &SendRequest,
+        max_fee_sat: u64,
+        expected_amount_sat: Option<u64>,
+        authorize: impl FnOnce() -> Result<()> + Send,
+        kind: OperationKind,
+        link: OpLink<'_>,
+    ) -> Result<SignedBitcoinSend> {
         check_request(request, "sends")?;
         let reserved = self.reserved_outpoints().await?;
         let psbt = build_psbt(&mut self.wallet, request, &reserved)?;
@@ -1335,7 +1353,6 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
         self.persist().await?;
         authorize()?;
-        let link = peg_order_id.map_or(OpLink::None, OpLink::PegOrder);
         self.sign_and_journal(psbt, request, amount, fee, kind, link).await
     }
 
@@ -1356,9 +1373,12 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             amount_sat: request.amount_sat,
             fee_sat: fee,
         };
-        let op = self.ops().begin(kind, summary).await?;
+        let op = match link {
+            OpLink::SideshiftDeposit => self.ops().begin_btc_send(SendPurpose::CrossChain, summary).await?,
+            _ => self.ops().begin(kind, summary).await?,
+        };
         match link {
-            OpLink::None => {}
+            OpLink::None | OpLink::SideshiftDeposit => {}
             OpLink::PegOrder(order_id) => {
                 self.ops().attach(&op.local_id, None, Some(order_id.to_owned())).await?;
             }
@@ -1406,6 +1426,22 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         request.fee_rate_override_sat_per_vbyte = prepared.fee_rate_sat_per_vbyte.map(|r| r as f64);
         let (max_fee, amount) = (prepared.network_fee_sat, Some(prepared.amount_sat));
         self.sign_journaled(&request, max_fee, amount, || Ok(()), OperationKind::PegIn, Some(order_id)).await
+    }
+
+    /// Signs and journals the deposit of a SideShift shift as `prepared`
+    /// quoted it: the transaction is built again, and refused with a higher
+    /// fee or another amount. The journal records it as a SideShift deposit
+    /// ([`SendPurpose::CrossChain`]): while its outcome is unknown no other
+    /// SideShift deposit leaves the wallet, and its fee is never bumped. A
+    /// drain is refused: a shift takes the exact amount it quoted.
+    pub async fn sign_sideshift_deposit(&mut self, prepared: &PreparedBitcoinSend) -> Result<SignedBitcoinSend> {
+        if prepared.drain {
+            return Err(Error::invalid("a SideShift deposit pays an exact amount"));
+        }
+        let mut request = SendRequest::new(CHAIN, prepared.destination.clone(), prepared.amount_sat);
+        request.fee_rate_override_sat_per_vbyte = prepared.fee_rate_sat_per_vbyte.map(|r| r as f64);
+        let (max_fee, amount) = (prepared.network_fee_sat, Some(prepared.amount_sat));
+        self.sign_linked(&request, max_fee, amount, || Ok(()), OperationKind::BtcSend, OpLink::SideshiftDeposit).await
     }
 
     /// Builds `request` for review and keeps the unsigned transaction. The
@@ -1546,12 +1582,19 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         Ok(())
     }
 
-    /// Refuses a fee bump of a peg-in funding: its order records its txid.
+    /// Refuses a fee bump of a peg-in funding or of a SideShift deposit:
+    /// the order or the shift records its txid.
     async fn refuse_peg_funding(&self, txid: &Txid) -> Result<()> {
         let txid = txid.to_string();
         let ops = self.ops().list().await?;
-        if ops.iter().any(|op| op.kind == OperationKind::PegIn && op.txid.as_deref() == Some(txid.as_str())) {
-            return Err(refused(FeeBumpRefusal::PegFunding));
+        for op in ops.iter().filter(|op| op.txid.as_deref() == Some(txid.as_str())) {
+            match (op.kind, op.purpose) {
+                (OperationKind::PegIn, _) => return Err(refused(FeeBumpRefusal::PegFunding)),
+                (OperationKind::BtcSend, Some(SendPurpose::CrossChain)) => {
+                    return Err(refused(FeeBumpRefusal::SideshiftDeposit))
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -3297,6 +3340,33 @@ mod tests {
                 refusal(&block_on(s.w.prepare_fee_bump(&funding, 5.0)).unwrap_err()),
                 Some(FeeBumpRefusal::PegFunding)
             );
+        }
+
+        // A SideShift deposit keeps its txid too: the shift takes one
+        // deposit. It is journaled as one, and blocks another while its
+        // outcome is unknown.
+        #[test]
+        fn a_sideshift_deposit_is_journaled_as_one_and_not_bumped() {
+            let mut s = setup();
+            let prepared = block_on(s.w.prepare_send(DEST, 30_000, false, Some(2))).unwrap();
+            let signed = block_on(s.w.sign_sideshift_deposit(&prepared)).unwrap();
+            let op = block_on(s.w.ops().get(&signed.op_id)).unwrap().unwrap();
+            assert_eq!((op.kind, op.purpose), (OperationKind::BtcSend, Some(SendPurpose::CrossChain)));
+            assert_eq!(op.blocks(), [SpendKind::CrossChain]);
+            let deposit = block_on(s.w.submit_journaled(signed)).unwrap().tx_id;
+
+            let quote = block_on(s.w.fee_bump_quote(&deposit)).unwrap_err();
+            assert_eq!(refusal(&quote), Some(FeeBumpRefusal::SideshiftDeposit));
+            let prepare = block_on(s.w.prepare_fee_bump(&deposit, 5.0)).unwrap_err();
+            assert_eq!(refusal(&prepare), Some(FeeBumpRefusal::SideshiftDeposit));
+
+            // An exact amount only, and never above the quoted fee.
+            let drain = block_on(s.w.prepare_send(DEST, 0, true, Some(2))).unwrap();
+            assert!(block_on(s.w.sign_sideshift_deposit(&drain)).is_err());
+            let mut cheaper = block_on(s.w.prepare_send(DEST, 20_000, false, Some(2))).unwrap();
+            cheaper.network_fee_sat -= 1;
+            let e = block_on(s.w.sign_sideshift_deposit(&cheaper)).unwrap_err();
+            assert!(matches!(e, Error::FeeLimitExceeded { .. }), "{e:?}");
         }
 
         // The extra fee comes from the change only: without change, or with

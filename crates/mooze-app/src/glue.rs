@@ -27,9 +27,12 @@ use mooze_core::peg::{PegError, PegFundingQuote, PegTracker, PegWallet, SignedPe
 use mooze_core::pix::AddressProvider;
 use mooze_core::ports::{Clock, MaybeSend, Spawner, Timer};
 use mooze_core::secret::SecretString;
-use mooze_core::sideshift::{CrossChainWallet, Funding, PreparedFunding};
+use mooze_core::sideshift::{
+    CrossChainWallet, DepositFee, Funding, PreparedDeposit, PreparedFunding, SwapAsset, SwapWallet,
+};
 use mooze_core::sideswap::{Notification, ReconnectPolicy, SwapService, SwapSigner};
 use mooze_core::store::operations::{OperationJournal, OperationKind, OutgoingOperation, SendPurpose};
+use mooze_core::wallet::bitcoin::PreparedBitcoinSend;
 use mooze_core::{Error, Result};
 use tokio::sync::{Mutex, MutexGuard, Notify};
 
@@ -376,14 +379,48 @@ pub(crate) async fn cross_chain_op<P: Platform>(
     destination: &str,
     since_ms: u64,
 ) -> Option<OutgoingOperation> {
+    sideshift_deposit_op(inner, OperationKind::LiquidSend, destination, since_ms).await
+}
+
+/// The newest journal record of a SideShift deposit of `kind` (a Bitcoin
+/// or a Liquid send) to `destination`, started at or after `since_ms`.
+async fn sideshift_deposit_op<P: Platform>(
+    inner: &Inner<P>,
+    kind: OperationKind,
+    destination: &str,
+    since_ms: u64,
+) -> Option<OutgoingOperation> {
     let journal = OperationJournal::new(inner.platform.kv(), inner.platform.clock());
     let ops = journal.list().await.ok()?;
     ops.into_iter().rev().find(|op| {
-        op.kind == OperationKind::LiquidSend
+        op.kind == kind
             && op.purpose == Some(SendPurpose::CrossChain)
             && op.summary.destination == destination
             && op.created_at_ms >= since_ms
     })
+}
+
+/// What a broadcast of a SideShift deposit left: the txid, from the journal
+/// when the broadcast got no answer. `Err` only when nothing went out.
+fn deposit_funding<T>(
+    sent: Result<T>,
+    txid: impl FnOnce(&T) -> String,
+    op: Option<OutgoingOperation>,
+) -> Result<Funding> {
+    match sent {
+        Ok(result) => Ok(Funding { txid: Some(txid(&result)), op_id: op.map(|o| o.local_id), outcome_unknown: false }),
+        Err(Error::SubmissionUnknown { .. }) => Ok(Funding {
+            txid: op.as_ref().and_then(|o| o.txid.clone()),
+            op_id: op.map(|o| o.local_id),
+            outcome_unknown: true,
+        }),
+        // Signed, and the journal cannot tell whether it went out: never
+        // read as "not sent".
+        Err(e) => match op.filter(|o| o.state.outcome_unknown()) {
+            Some(o) => Ok(Funding { txid: o.txid, op_id: Some(o.local_id), outcome_unknown: true }),
+            None => Err(e),
+        },
+    }
 }
 
 impl<P: Platform> CrossChainWallet for CrossChainWalletPort<P> {
@@ -435,21 +472,236 @@ impl<P: Platform> CrossChainWallet for CrossChainWalletPort<P> {
             };
             // The journal knows the txid even when the broadcast got no answer.
             let op = cross_chain_op(&inner, &destination, started).await;
-            match sent {
-                Ok(result) => {
-                    Ok(Funding { txid: Some(result.tx_id), op_id: op.map(|o| o.local_id), outcome_unknown: false })
+            deposit_funding(sent, |r| r.tx_id.clone(), op)
+        }
+    }
+}
+
+// ───────────────────────────── swap wallet port
+
+/// The Bitcoin and Liquid wallets as the two sides of a SideShift swap.
+/// BTC leaves the Bitcoin wallet; USDT and DePix leave the Liquid wallet,
+/// paying the fee in L-BTC, or in the asset through a SideSwap PayJoin when
+/// the wallet has too little L-BTC.
+pub struct SwapWalletPort<P: Platform> {
+    inner: Weak<Inner<P>>,
+    /// The app's SideSwap key, for a PayJoin.
+    sideswap_api_key: Option<String>,
+}
+
+impl<P: Platform> SwapWalletPort<P> {
+    pub(crate) fn new(inner: &Arc<Inner<P>>, sideswap_api_key: Option<String>) -> Self {
+        Self { inner: Arc::downgrade(inner), sideswap_api_key }
+    }
+
+    fn inner(&self) -> Result<Arc<Inner<P>>> {
+        self.inner.upgrade().ok_or_else(gone)
+    }
+}
+
+/// A send of `units` of the Liquid `asset` to `destination`.
+fn liquid_asset_send(asset: SwapAsset, destination: &str, units: u64, drain: bool) -> SendRequest {
+    let mut request = SendRequest::new(ChainId::Liquid, destination, units);
+    request.asset_id = Some(asset.asset_id().to_owned());
+    request.drain = drain;
+    request
+}
+
+/// An address of the Bitcoin wallet, fresh.
+async fn bitcoin_address<P: Platform>(inner: &Inner<P>) -> Result<String> {
+    let mut guard = inner.bitcoin.lock().await;
+    let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+    wallet.next_unused_address().await.map(|a| a.address)
+}
+
+/// The last unused confidential address of the Liquid wallet.
+async fn liquid_address<P: Platform>(inner: &Inner<P>) -> Result<String> {
+    let mut guard = inner.liquid.lock().await;
+    let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+    wallet.receive_address().await
+}
+
+impl<P: Platform> SwapWalletPort<P> {
+    async fn address(&self, asset: SwapAsset) -> Result<String> {
+        let inner = self.inner()?;
+        match asset {
+            SwapAsset::Btc => bitcoin_address(&inner).await,
+            SwapAsset::Usdt | SwapAsset::Depix => liquid_address(&inner).await,
+        }
+    }
+
+    /// A Liquid draft of `request`: an ordinary one paid in L-BTC, or a
+    /// PayJoin when the wallet has too little L-BTC for the fee.
+    async fn liquid_draft(&self, request: &SendRequest) -> Result<mooze_core::domain::SendDraft> {
+        let inner = self.inner()?;
+        let ordinary = {
+            let mut guard = inner.liquid.lock().await;
+            let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+            wallet.prepare_draft(request).await
+        };
+        match ordinary {
+            Err(Error::InsufficientFeeAsset { .. }) => {
+                crate::app::payjoin::prepare_payjoin_draft(&inner, request, self.sideswap_api_key.clone()).await
+            }
+            other => other,
+        }
+    }
+}
+
+fn liquid_fee(draft: &mooze_core::domain::SendDraft) -> DepositFee {
+    match draft.asset_fee_sat {
+        Some(asset_fee) => {
+            DepositFee { network_fee_sat: 0, asset_fee_units: Some(asset_fee), fee_rate_sat_per_vbyte: None }
+        }
+        None => DepositFee { network_fee_sat: draft.fee_sat, asset_fee_units: None, fee_rate_sat_per_vbyte: None },
+    }
+}
+
+impl<P: Platform> SwapWallet for SwapWalletPort<P> {
+    fn settle_address(&self, asset: SwapAsset) -> impl Future<Output = Result<String>> + MaybeSend {
+        self.address(asset)
+    }
+
+    fn refund_address(&self, asset: SwapAsset) -> impl Future<Output = Result<String>> + MaybeSend {
+        self.address(asset)
+    }
+
+    fn deposit_fee_rate(&self) -> impl Future<Output = Result<u64>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            let mut guard = inner.bitcoin.lock().await;
+            let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+            Ok(wallet.fee_estimates().await?.fast_fee_sat_per_vbyte)
+        }
+    }
+
+    fn max_deposit(&self, asset: SwapAsset, rate: Option<u64>) -> impl Future<Output = Result<u64>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            match asset {
+                SwapAsset::Btc => {
+                    let own = bitcoin_address(&inner).await?;
+                    let mut guard = inner.bitcoin.lock().await;
+                    let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+                    Ok(wallet.prepare_send(&own, 0, true, rate).await?.amount_sat)
                 }
-                Err(Error::SubmissionUnknown { .. }) => Ok(Funding {
-                    txid: op.as_ref().and_then(|o| o.txid.clone()),
-                    op_id: op.map(|o| o.local_id),
-                    outcome_unknown: true,
-                }),
-                // Signed, and the journal cannot tell whether it went out:
-                // never read as "not sent".
-                Err(e) => match op.filter(|o| o.state.outcome_unknown()) {
-                    Some(o) => Ok(Funding { txid: o.txid, op_id: Some(o.local_id), outcome_unknown: true }),
-                    None => Err(e),
-                },
+                SwapAsset::Usdt | SwapAsset::Depix => {
+                    let own = liquid_address(&inner).await?;
+                    Ok(self.liquid_draft(&liquid_asset_send(asset, &own, 0, true)).await?.amount_sat)
+                }
+            }
+        }
+    }
+
+    fn estimate_deposit(
+        &self,
+        asset: SwapAsset,
+        units: u64,
+        rate: Option<u64>,
+    ) -> impl Future<Output = Result<DepositFee>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            match asset {
+                SwapAsset::Btc => {
+                    let own = bitcoin_address(&inner).await?;
+                    let mut guard = inner.bitcoin.lock().await;
+                    let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+                    let prepared = wallet.prepare_send(&own, units, false, rate).await?;
+                    Ok(DepositFee {
+                        network_fee_sat: prepared.network_fee_sat,
+                        asset_fee_units: None,
+                        fee_rate_sat_per_vbyte: rate,
+                    })
+                }
+                SwapAsset::Usdt | SwapAsset::Depix => {
+                    let own = liquid_address(&inner).await?;
+                    Ok(liquid_fee(&self.liquid_draft(&liquid_asset_send(asset, &own, units, false)).await?))
+                }
+            }
+        }
+    }
+
+    fn prepare_deposit(
+        &self,
+        asset: SwapAsset,
+        destination: &str,
+        units: u64,
+        rate: Option<u64>,
+    ) -> impl Future<Output = Result<PreparedDeposit>> + MaybeSend {
+        let destination = destination.to_owned();
+        async move {
+            let inner = self.inner()?;
+            match asset {
+                SwapAsset::Btc => {
+                    let mut guard = inner.bitcoin.lock().await;
+                    let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+                    // BDK rejects addresses of other networks.
+                    let prepared = wallet.prepare_send(&destination, units, false, rate).await?;
+                    let fee = DepositFee {
+                        network_fee_sat: prepared.network_fee_sat,
+                        asset_fee_units: None,
+                        fee_rate_sat_per_vbyte: rate,
+                    };
+                    Ok(PreparedDeposit { asset, draft_id: None, destination, amount_units: prepared.amount_sat, fee })
+                }
+                SwapAsset::Usdt | SwapAsset::Depix => {
+                    let draft = self.liquid_draft(&liquid_asset_send(asset, &destination, units, false)).await?;
+                    Ok(PreparedDeposit {
+                        asset,
+                        fee: liquid_fee(&draft),
+                        amount_units: draft.amount_sat,
+                        draft_id: Some(draft.draft_id),
+                        destination,
+                    })
+                }
+            }
+        }
+    }
+
+    fn fund_deposit(&self, deposit: PreparedDeposit) -> impl Future<Output = Result<Funding>> + MaybeSend {
+        async move {
+            let inner = self.inner()?;
+            let started = inner.platform.clock().now_ms();
+            match deposit.asset {
+                SwapAsset::Btc => {
+                    let prepared = PreparedBitcoinSend {
+                        destination: deposit.destination.clone(),
+                        amount_sat: deposit.amount_units,
+                        network_fee_sat: deposit.fee.network_fee_sat,
+                        drain: false,
+                        fee_rate_sat_per_vbyte: deposit.fee.fee_rate_sat_per_vbyte,
+                    };
+                    let sent = {
+                        let mut guard = inner.bitcoin.lock().await;
+                        let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+                        match wallet.sign_sideshift_deposit(&prepared).await {
+                            Ok(signed) => wallet.submit_journaled(signed).await,
+                            Err(e) => Err(e),
+                        }
+                    };
+                    let op = sideshift_deposit_op(&inner, OperationKind::BtcSend, &deposit.destination, started).await;
+                    deposit_funding(sent, |r| r.tx_id.clone(), op)
+                }
+                SwapAsset::Usdt | SwapAsset::Depix => {
+                    let draft_id =
+                        deposit.draft_id.ok_or_else(|| Error::invalid("a Liquid deposit needs its draft"))?;
+                    let mnemonic = mnemonic(&inner).await?;
+                    let payjoin = {
+                        let guard = inner.liquid.lock().await;
+                        let wallet = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
+                        wallet.is_payjoin_draft(&draft_id)
+                    };
+                    let sent = if payjoin {
+                        crate::app::payjoin::confirm_payjoin(&inner, &draft_id, &mnemonic, SendPurpose::CrossChain)
+                            .await
+                    } else {
+                        let mut guard = inner.liquid.lock().await;
+                        let wallet = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+                        wallet.send_draft(&draft_id, &mnemonic, SendPurpose::CrossChain).await
+                    };
+                    let op = cross_chain_op(&inner, &deposit.destination, started).await;
+                    deposit_funding(sent, |r| r.tx_id.clone(), op)
+                }
             }
         }
     }
