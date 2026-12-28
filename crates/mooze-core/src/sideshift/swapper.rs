@@ -247,6 +247,11 @@ where
 
     /// A fixed-rate quote to give `deposit_units` in `pair`, with what the
     /// deposit costs, sized against an own address.
+    ///
+    /// SideShift's quote and the wallet's estimate need nothing from each
+    /// other: both are asked at once, and the quote is checked first, so a
+    /// quote that moved is reported before any error of the wallet. The
+    /// estimate spends nothing.
     pub async fn quote(&self, pair: SwapPair, deposit_units: u64) -> Outcome<SwapQuote> {
         self.ensure_available()?;
         if deposit_units == 0 {
@@ -260,7 +265,13 @@ where
             deposit_amount: Some(format_units(deposit_units, SWAP_DECIMALS)),
             settle_amount: None,
         };
-        let quote = self.client.request_quote(&request).await.map_err(CrossChainError::backend)?;
+        let asked = async { self.client.request_quote(&request).await.map_err(CrossChainError::backend) };
+        let estimated = async {
+            let rate = self.fee_rate(pair.from).await?;
+            self.wallet.estimate_deposit(pair.from, deposit_units, rate).await.map_err(CrossChainError::wallet)
+        };
+        let (quote, fee) = futures::join!(asked, estimated);
+        let quote = quote?;
         let quoted_pair =
             SwapPair::of_sides(&quote.deposit_coin, &quote.deposit_network, &quote.settle_coin, &quote.settle_network);
         if quoted_pair != Some(pair) {
@@ -280,9 +291,7 @@ where
         if expires_at_ms < self.clock.now_ms().saturating_add(MIN_FUNDING_WINDOW_MS) {
             return Err(CrossChainError::QuoteExpired);
         }
-        let rate = self.fee_rate(pair.from).await?;
-        let fee =
-            self.wallet.estimate_deposit(pair.from, deposit_units, rate).await.map_err(CrossChainError::wallet)?;
+        let fee = fee?;
         Ok(SwapQuote { quote_id: quote.id, pair, deposit_units, settle_units, rate: quote.rate, expires_at_ms, fee })
     }
 
@@ -396,6 +405,8 @@ mod tests {
         fee: DepositFee,
         /// Amount the deposit pays, when it is not the asked one.
         deposit_units: Option<u64>,
+        /// What the estimate fails with, if it does.
+        estimate_error: Option<Error>,
         funding: std::result::Result<Funding, Error>,
     }
 
@@ -405,6 +416,7 @@ mod tests {
                 calls: Arc::default(),
                 fee: DepositFee { network_fee_sat: 1_410, asset_fee_units: None, fee_rate_sat_per_vbyte: Some(10) },
                 deposit_units: None,
+                estimate_error: None,
                 funding: Ok(Funding { txid: Some("tx-1".into()), op_id: Some("op-1".into()), outcome_unknown: false }),
             }
         }
@@ -461,7 +473,7 @@ mod tests {
             rate: Option<u64>,
         ) -> impl Future<Output = crate::Result<DepositFee>> + MaybeSend {
             self.log(format!("estimate {asset:?} {units} {rate:?}"));
-            std::future::ready(Ok(self.fee))
+            std::future::ready(self.estimate_error.clone().map_or(Ok(self.fee), Err))
         }
 
         fn prepare_deposit(
@@ -616,8 +628,31 @@ mod tests {
             let s = Setup::new();
             s.http.on_json(HttpMethod::Post, QUOTES, 200, ok(quote(patch.clone())));
             assert_eq!(block_on(s.swapper().quote(BTC_USDT, 100_000)).unwrap_err(), expected, "{patch}");
-            assert!(s.wallet.calls().is_empty(), "{patch}");
+            assert!(!s.wallet.spent(), "{patch}");
         }
+    }
+
+    #[test]
+    fn the_estimate_is_asked_with_the_quote_and_a_moved_quote_is_reported_first() {
+        let mut s = Setup::new();
+        s.wallet.estimate_error = Some(Error::InvalidState("liquid wallet not connected".into()));
+        s.http.on_json(HttpMethod::Post, QUOTES, 200, ok(quote(json!({"settleCoin": "DEPIX"}))));
+        let e = block_on(s.swapper().quote(BTC_USDT, 100_000)).unwrap_err();
+        assert_eq!(e, CrossChainError::ShiftMismatch(ShiftMismatch::PairChanged));
+        // Asked all the same, while SideShift answered.
+        assert_eq!(s.wallet.calls(), ["rate", "estimate Btc 100000 Some(10)"]);
+
+        s.http.on_json(HttpMethod::Post, QUOTES, 200, ok(quote(json!({}))));
+        assert_eq!(block_on(s.swapper().quote(BTC_USDT, 100_000)).unwrap_err().code(), "not_connected");
+    }
+
+    #[test]
+    fn the_deposit_is_estimated_while_sideshift_quotes() {
+        let s = Setup::new();
+        s.http.on_stall(HttpMethod::Post, QUOTES);
+        let swapper = s.swapper();
+        assert!(futures::FutureExt::now_or_never(swapper.quote(DEPIX_BTC, 10_000_000_000)).is_none());
+        assert_eq!(s.wallet.calls(), ["estimate Depix 10000000000 None"]);
     }
 
     #[test]
