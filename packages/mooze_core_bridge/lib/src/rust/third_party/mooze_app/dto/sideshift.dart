@@ -6,7 +6,7 @@
 import '../../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Why a pasted address cannot be used on a network.
 enum AddressIssueDto {
@@ -270,16 +270,19 @@ class CrossChainSendResultDto {
           outcomeUnknown == other.outcomeUnknown;
 }
 
-/// One send, as stored by the core.
+/// One transfer, as stored by the core: a send or a swap.
 class CrossChainTransferDto {
   /// Mooze id of the shift (UUID), never the SideShift id.
   final String id;
 
-  /// The coin of the destination.
-  final StableCoinDto coin;
+  /// The coin of the destination of a send. `None` for a swap.
+  final StableCoinDto? coin;
 
-  /// The network of the destination.
-  final StableNetworkDto network;
+  /// The network of the destination of a send. `None` for a swap.
+  final StableNetworkDto? network;
+
+  /// The pair of a swap. `None` for a send.
+  final SwapPairDto? swap;
   final TransferPhaseDto phase;
 
   /// Raw backend status, for support.
@@ -297,13 +300,15 @@ class CrossChainTransferDto {
   final String? rate;
   final String? networkFee;
 
-  /// USDT-Liquid the wallet pays, 8 decimals.
+  /// What the wallet pays, 8 decimals: USDT-Liquid for a send, the asset
+  /// given for a swap.
   final BigInt? amountUnits;
 
-  /// The external destination.
+  /// Where the shift settles: the external destination of a send, the
+  /// wallet's own address of a swap.
   final String counterpartyAddress;
 
-  /// The wallet's own Liquid address, where SideShift returns a refund.
+  /// The wallet's own address where SideShift returns a refund.
   final String? refundAddress;
   final String? fundingTxid;
   final String? depositHash;
@@ -313,8 +318,9 @@ class CrossChainTransferDto {
 
   const CrossChainTransferDto({
     required this.id,
-    required this.coin,
-    required this.network,
+    this.coin,
+    this.network,
+    this.swap,
     required this.phase,
     required this.status,
     required this.fixedRate,
@@ -344,6 +350,7 @@ class CrossChainTransferDto {
       id.hashCode ^
       coin.hashCode ^
       network.hashCode ^
+      swap.hashCode ^
       phase.hashCode ^
       status.hashCode ^
       fixedRate.hashCode ^
@@ -375,6 +382,7 @@ class CrossChainTransferDto {
           id == other.id &&
           coin == other.coin &&
           network == other.network &&
+          swap == other.swap &&
           phase == other.phase &&
           status == other.status &&
           fixedRate == other.fixedRate &&
@@ -417,6 +425,208 @@ enum StableNetworkDto {
   ton,
   base,
   stellar,
+}
+
+/// One side of a swap: BTC on Bitcoin, USDT or DePix on Liquid.
+enum SwapAssetDto { btc, usdt, depix }
+
+/// Result of `sideshift_swap_execute`.
+class SwapExecutionDto {
+  final CrossChainTransferDto transfer;
+  final String? txid;
+
+  /// The deposit broadcast got no answer that settles it: it may be on
+  /// the network. Never pay it again; the swap is tracked as funded.
+  final bool outcomeUnknown;
+  final BigInt networkFeeSat;
+  final BigInt? assetFeeUnits;
+
+  const SwapExecutionDto({
+    required this.transfer,
+    this.txid,
+    required this.outcomeUnknown,
+    required this.networkFeeSat,
+    this.assetFeeUnits,
+  });
+
+  @override
+  int get hashCode =>
+      transfer.hashCode ^
+      txid.hashCode ^
+      outcomeUnknown.hashCode ^
+      networkFeeSat.hashCode ^
+      assetFeeUnits.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SwapExecutionDto &&
+          runtimeType == other.runtimeType &&
+          transfer == other.transfer &&
+          txid == other.txid &&
+          outcomeUnknown == other.outcomeUnknown &&
+          networkFeeSat == other.networkFeeSat &&
+          assetFeeUnits == other.assetFeeUnits;
+}
+
+/// Limits and rate of a swap pair, in base units of the asset given.
+class SwapLimitsDto {
+  final BigInt minUnits;
+  final BigInt maxUnits;
+
+  /// Units received per unit given, as SideShift prints it.
+  final String rate;
+
+  const SwapLimitsDto({
+    required this.minUnits,
+    required this.maxUnits,
+    required this.rate,
+  });
+
+  @override
+  int get hashCode => minUnits.hashCode ^ maxUnits.hashCode ^ rate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SwapLimitsDto &&
+          runtimeType == other.runtimeType &&
+          minUnits == other.minUnits &&
+          maxUnits == other.maxUnits &&
+          rate == other.rate;
+}
+
+/// What the user confirmed for a swap.
+class SwapOrderDto {
+  final String quoteId;
+  final SwapPairDto pair;
+  final BigInt depositUnits;
+  final BigInt settleUnits;
+
+  /// The quote's rate of a Bitcoin deposit.
+  final BigInt? feeRateSatPerVbyte;
+
+  /// Highest network fee accepted, in sats of BTC or L-BTC.
+  final BigInt maxNetworkFeeSat;
+
+  /// Highest PayJoin fee accepted, in base units of the asset given. 0
+  /// when the quote showed none.
+  final BigInt maxAssetFeeUnits;
+
+  const SwapOrderDto({
+    required this.quoteId,
+    required this.pair,
+    required this.depositUnits,
+    required this.settleUnits,
+    this.feeRateSatPerVbyte,
+    required this.maxNetworkFeeSat,
+    required this.maxAssetFeeUnits,
+  });
+
+  @override
+  int get hashCode =>
+      quoteId.hashCode ^
+      pair.hashCode ^
+      depositUnits.hashCode ^
+      settleUnits.hashCode ^
+      feeRateSatPerVbyte.hashCode ^
+      maxNetworkFeeSat.hashCode ^
+      maxAssetFeeUnits.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SwapOrderDto &&
+          runtimeType == other.runtimeType &&
+          quoteId == other.quoteId &&
+          pair == other.pair &&
+          depositUnits == other.depositUnits &&
+          settleUnits == other.settleUnits &&
+          feeRateSatPerVbyte == other.feeRateSatPerVbyte &&
+          maxNetworkFeeSat == other.maxNetworkFeeSat &&
+          maxAssetFeeUnits == other.maxAssetFeeUnits;
+}
+
+/// What a swap gives and what it gets.
+class SwapPairDto {
+  final SwapAssetDto from;
+  final SwapAssetDto to;
+
+  const SwapPairDto({required this.from, required this.to});
+
+  @override
+  int get hashCode => from.hashCode ^ to.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SwapPairDto &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          to == other.to;
+}
+
+/// A fixed-rate quote of a swap. Base units, 8 decimals.
+class SwapQuoteDto {
+  final String quoteId;
+  final SwapPairDto pair;
+
+  /// What the wallet gives.
+  final BigInt depositUnits;
+
+  /// What arrives, every SideShift fee taken.
+  final BigInt settleUnits;
+  final String rate;
+  final BigInt expiresAtMs;
+
+  /// Network fee of the deposit: sats of BTC, or of L-BTC. 0 when SideSwap
+  /// pays it through a PayJoin.
+  final BigInt networkFeeSat;
+
+  /// Fee of a PayJoin deposit, in base units of the asset given.
+  final BigInt? assetFeeUnits;
+
+  /// Rate of a Bitcoin deposit, sat/vB: send it back with the order.
+  final BigInt? feeRateSatPerVbyte;
+
+  const SwapQuoteDto({
+    required this.quoteId,
+    required this.pair,
+    required this.depositUnits,
+    required this.settleUnits,
+    required this.rate,
+    required this.expiresAtMs,
+    required this.networkFeeSat,
+    this.assetFeeUnits,
+    this.feeRateSatPerVbyte,
+  });
+
+  @override
+  int get hashCode =>
+      quoteId.hashCode ^
+      pair.hashCode ^
+      depositUnits.hashCode ^
+      settleUnits.hashCode ^
+      rate.hashCode ^
+      expiresAtMs.hashCode ^
+      networkFeeSat.hashCode ^
+      assetFeeUnits.hashCode ^
+      feeRateSatPerVbyte.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SwapQuoteDto &&
+          runtimeType == other.runtimeType &&
+          quoteId == other.quoteId &&
+          pair == other.pair &&
+          depositUnits == other.depositUnits &&
+          settleUnits == other.settleUnits &&
+          rate == other.rate &&
+          expiresAtMs == other.expiresAtMs &&
+          networkFeeSat == other.networkFeeSat &&
+          assetFeeUnits == other.assetFeeUnits &&
+          feeRateSatPerVbyte == other.feeRateSatPerVbyte;
 }
 
 /// What the user sees of a transfer. `Completed` only once the payment is

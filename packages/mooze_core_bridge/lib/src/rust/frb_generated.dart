@@ -77,7 +77,7 @@ class MoozeCoreLib
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -2058230155;
+  int get rustContentHash => 713591414;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -585,6 +585,31 @@ abstract class MoozeCoreLibApi extends BaseApi {
     required StableCoinDto coin,
     required StableNetworkDto network,
     required BigInt amountUnits,
+  });
+
+  Future<SwapExecutionDto> crateApiCoreMoozeCoreSideshiftSwapExecute({
+    required MoozeCore that,
+    required String walletId,
+    required SwapOrderDto order,
+    String? sideswapApiKey,
+  });
+
+  Future<SwapLimitsDto> crateApiCoreMoozeCoreSideshiftSwapLimits({
+    required MoozeCore that,
+    required SwapPairDto pair,
+  });
+
+  Future<BigInt> crateApiCoreMoozeCoreSideshiftSwapMax({
+    required MoozeCore that,
+    required SwapPairDto pair,
+    String? sideswapApiKey,
+  });
+
+  Future<SwapQuoteDto> crateApiCoreMoozeCoreSideshiftSwapQuote({
+    required MoozeCore that,
+    required SwapPairDto pair,
+    required BigInt depositUnits,
+    String? sideswapApiKey,
   });
 
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
@@ -4639,6 +4664,168 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       );
 
   @override
+  Future<SwapExecutionDto> crateApiCoreMoozeCoreSideshiftSwapExecute({
+    required MoozeCore that,
+    required String walletId,
+    required SwapOrderDto order,
+    String? sideswapApiKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_String(walletId, serializer);
+          sse_encode_box_autoadd_swap_order_dto(order, serializer);
+          sse_encode_opt_String(sideswapApiKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_swap_execution_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSwapExecuteConstMeta,
+        argValues: [that, walletId, order, sideswapApiKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSwapExecuteConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_swap_execute",
+        argNames: ["that", "walletId", "order", "sideswapApiKey"],
+      );
+
+  @override
+  Future<SwapLimitsDto> crateApiCoreMoozeCoreSideshiftSwapLimits({
+    required MoozeCore that,
+    required SwapPairDto pair,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_swap_pair_dto(pair, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_swap_limits_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSwapLimitsConstMeta,
+        argValues: [that, pair],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSwapLimitsConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_swap_limits",
+        argNames: ["that", "pair"],
+      );
+
+  @override
+  Future<BigInt> crateApiCoreMoozeCoreSideshiftSwapMax({
+    required MoozeCore that,
+    required SwapPairDto pair,
+    String? sideswapApiKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_swap_pair_dto(pair, serializer);
+          sse_encode_opt_String(sideswapApiKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 105,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSwapMaxConstMeta,
+        argValues: [that, pair, sideswapApiKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSwapMaxConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_swap_max",
+        argNames: ["that", "pair", "sideswapApiKey"],
+      );
+
+  @override
+  Future<SwapQuoteDto> crateApiCoreMoozeCoreSideshiftSwapQuote({
+    required MoozeCore that,
+    required SwapPairDto pair,
+    required BigInt depositUnits,
+    String? sideswapApiKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMoozeCore(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_swap_pair_dto(pair, serializer);
+          sse_encode_u_64(depositUnits, serializer);
+          sse_encode_opt_String(sideswapApiKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_swap_quote_dto,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreMoozeCoreSideshiftSwapQuoteConstMeta,
+        argValues: [that, pair, depositUnits, sideswapApiKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreMoozeCoreSideshiftSwapQuoteConstMeta =>
+      const TaskConstMeta(
+        debugName: "MoozeCore_sideshift_swap_quote",
+        argNames: ["that", "pair", "depositUnits", "sideswapApiKey"],
+      );
+
+  @override
   Future<List<SideswapAssetDto>> crateApiCoreMoozeCoreSideswapAssets({
     required MoozeCore that,
   }) {
@@ -4653,7 +4840,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 107,
             port: port_,
           );
         },
@@ -4689,7 +4876,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 108,
             port: port_,
           );
         },
@@ -4729,7 +4916,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 109,
             port: port_,
           );
         },
@@ -4765,7 +4952,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 110,
             port: port_,
           );
         },
@@ -4804,7 +4991,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 107,
+              funcId: 111,
               port: port_,
             );
           },
@@ -4842,7 +5029,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 112,
             port: port_,
           );
         },
@@ -4880,7 +5067,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 113,
             port: port_,
           );
         },
@@ -4916,7 +5103,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 114,
             port: port_,
           );
         },
@@ -4952,7 +5139,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 115,
             port: port_,
           );
         },
@@ -4994,7 +5181,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 116,
             port: port_,
           );
         },
@@ -5030,7 +5217,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 117,
             port: port_,
           );
         },
@@ -5064,7 +5251,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 118,
             port: port_,
           );
         },
@@ -5095,7 +5282,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 119,
           )!;
         },
         codec: SseCodec(
@@ -5137,7 +5324,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 120,
           )!;
         },
         codec: SseCodec(
@@ -5181,7 +5368,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 121,
             port: port_,
           );
         },
@@ -5209,7 +5396,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -5243,7 +5430,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 123,
             port: port_,
           );
         },
@@ -5277,7 +5464,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 124,
           )!;
         },
         codec: SseCodec(
@@ -5306,7 +5493,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 125,
           )!;
         },
         codec: SseCodec(
@@ -5332,7 +5519,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 126,
           )!;
         },
         codec: SseCodec(
@@ -5363,7 +5550,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 123,
+            funcId: 127,
           )!;
         },
         codec: SseCodec(
@@ -5395,7 +5582,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 124,
+            funcId: 128,
           )!;
         },
         codec: SseCodec(
@@ -5429,7 +5616,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 125,
+            funcId: 129,
           )!;
         },
         codec: SseCodec(
@@ -5459,7 +5646,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 126,
+            funcId: 130,
           )!;
         },
         codec: SseCodec(
@@ -5489,7 +5676,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 127,
+            funcId: 131,
           )!;
         },
         codec: SseCodec(
@@ -5518,7 +5705,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 128,
+            funcId: 132,
           )!;
         },
         codec: SseCodec(
@@ -5545,7 +5732,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 129,
+            funcId: 133,
           )!;
         },
         codec: SseCodec(
@@ -5572,7 +5759,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 130,
+            funcId: 134,
           )!;
         },
         codec: SseCodec(
@@ -5599,7 +5786,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 131,
+            funcId: 135,
           )!;
         },
         codec: SseCodec(
@@ -5626,7 +5813,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 132,
+            funcId: 136,
           )!;
         },
         codec: SseCodec(
@@ -5653,7 +5840,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 133,
+            funcId: 137,
           )!;
         },
         codec: SseCodec(
@@ -6142,9 +6329,33 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto dco_decode_box_autoadd_stable_coin_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_stable_coin_dto(raw);
+  }
+
+  @protected
+  StableNetworkDto dco_decode_box_autoadd_stable_network_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_stable_network_dto(raw);
+  }
+
+  @protected
   StatusDto dco_decode_box_autoadd_status_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_status_dto(raw);
+  }
+
+  @protected
+  SwapOrderDto dco_decode_box_autoadd_swap_order_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_swap_order_dto(raw);
+  }
+
+  @protected
+  SwapPairDto dco_decode_box_autoadd_swap_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_swap_pair_dto(raw);
   }
 
   @protected
@@ -6327,34 +6538,35 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   CrossChainTransferDto dco_decode_cross_chain_transfer_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 25)
-      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return CrossChainTransferDto(
       id: dco_decode_String(arr[0]),
-      coin: dco_decode_stable_coin_dto(arr[1]),
-      network: dco_decode_stable_network_dto(arr[2]),
-      phase: dco_decode_transfer_phase_dto(arr[3]),
-      status: dco_decode_String(arr[4]),
-      fixedRate: dco_decode_bool(arr[5]),
-      createdAtMs: dco_decode_u_64(arr[6]),
-      updatedAtMs: dco_decode_u_64(arr[7]),
-      expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[8]),
-      depositAddress: dco_decode_opt_String(arr[9]),
-      depositMemo: dco_decode_opt_String(arr[10]),
-      depositMin: dco_decode_opt_String(arr[11]),
-      depositMax: dco_decode_opt_String(arr[12]),
-      depositAmount: dco_decode_opt_String(arr[13]),
-      settleAmount: dco_decode_opt_String(arr[14]),
-      rate: dco_decode_opt_String(arr[15]),
-      networkFee: dco_decode_opt_String(arr[16]),
-      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[17]),
-      counterpartyAddress: dco_decode_String(arr[18]),
-      refundAddress: dco_decode_opt_String(arr[19]),
-      fundingTxid: dco_decode_opt_String(arr[20]),
-      depositHash: dco_decode_opt_String(arr[21]),
-      settleHash: dco_decode_opt_String(arr[22]),
-      issue: dco_decode_opt_String(arr[23]),
-      isTerminal: dco_decode_bool(arr[24]),
+      coin: dco_decode_opt_box_autoadd_stable_coin_dto(arr[1]),
+      network: dco_decode_opt_box_autoadd_stable_network_dto(arr[2]),
+      swap: dco_decode_opt_box_autoadd_swap_pair_dto(arr[3]),
+      phase: dco_decode_transfer_phase_dto(arr[4]),
+      status: dco_decode_String(arr[5]),
+      fixedRate: dco_decode_bool(arr[6]),
+      createdAtMs: dco_decode_u_64(arr[7]),
+      updatedAtMs: dco_decode_u_64(arr[8]),
+      expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[9]),
+      depositAddress: dco_decode_opt_String(arr[10]),
+      depositMemo: dco_decode_opt_String(arr[11]),
+      depositMin: dco_decode_opt_String(arr[12]),
+      depositMax: dco_decode_opt_String(arr[13]),
+      depositAmount: dco_decode_opt_String(arr[14]),
+      settleAmount: dco_decode_opt_String(arr[15]),
+      rate: dco_decode_opt_String(arr[16]),
+      networkFee: dco_decode_opt_String(arr[17]),
+      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[18]),
+      counterpartyAddress: dco_decode_String(arr[19]),
+      refundAddress: dco_decode_opt_String(arr[20]),
+      fundingTxid: dco_decode_opt_String(arr[21]),
+      depositHash: dco_decode_opt_String(arr[22]),
+      settleHash: dco_decode_opt_String(arr[23]),
+      issue: dco_decode_opt_String(arr[24]),
+      isTerminal: dco_decode_bool(arr[25]),
     );
   }
 
@@ -6917,9 +7129,27 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto? dco_decode_opt_box_autoadd_stable_coin_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_stable_coin_dto(raw);
+  }
+
+  @protected
+  StableNetworkDto? dco_decode_opt_box_autoadd_stable_network_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_stable_network_dto(raw);
+  }
+
+  @protected
   StatusDto? dco_decode_opt_box_autoadd_status_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_status_dto(raw);
+  }
+
+  @protected
+  SwapPairDto? dco_decode_opt_box_autoadd_swap_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_swap_pair_dto(raw);
   }
 
   @protected
@@ -7360,6 +7590,88 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   StatusDto dco_decode_status_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return StatusDto.values[raw as int];
+  }
+
+  @protected
+  SwapAssetDto dco_decode_swap_asset_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SwapAssetDto.values[raw as int];
+  }
+
+  @protected
+  SwapExecutionDto dco_decode_swap_execution_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SwapExecutionDto(
+      transfer: dco_decode_cross_chain_transfer_dto(arr[0]),
+      txid: dco_decode_opt_String(arr[1]),
+      outcomeUnknown: dco_decode_bool(arr[2]),
+      networkFeeSat: dco_decode_u_64(arr[3]),
+      assetFeeUnits: dco_decode_opt_box_autoadd_u_64(arr[4]),
+    );
+  }
+
+  @protected
+  SwapLimitsDto dco_decode_swap_limits_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SwapLimitsDto(
+      minUnits: dco_decode_u_64(arr[0]),
+      maxUnits: dco_decode_u_64(arr[1]),
+      rate: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SwapOrderDto dco_decode_swap_order_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return SwapOrderDto(
+      quoteId: dco_decode_String(arr[0]),
+      pair: dco_decode_swap_pair_dto(arr[1]),
+      depositUnits: dco_decode_u_64(arr[2]),
+      settleUnits: dco_decode_u_64(arr[3]),
+      feeRateSatPerVbyte: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      maxNetworkFeeSat: dco_decode_u_64(arr[5]),
+      maxAssetFeeUnits: dco_decode_u_64(arr[6]),
+    );
+  }
+
+  @protected
+  SwapPairDto dco_decode_swap_pair_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SwapPairDto(
+      from: dco_decode_swap_asset_dto(arr[0]),
+      to: dco_decode_swap_asset_dto(arr[1]),
+    );
+  }
+
+  @protected
+  SwapQuoteDto dco_decode_swap_quote_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return SwapQuoteDto(
+      quoteId: dco_decode_String(arr[0]),
+      pair: dco_decode_swap_pair_dto(arr[1]),
+      depositUnits: dco_decode_u_64(arr[2]),
+      settleUnits: dco_decode_u_64(arr[3]),
+      rate: dco_decode_String(arr[4]),
+      expiresAtMs: dco_decode_u_64(arr[5]),
+      networkFeeSat: dco_decode_u_64(arr[6]),
+      assetFeeUnits: dco_decode_opt_box_autoadd_u_64(arr[7]),
+      feeRateSatPerVbyte: dco_decode_opt_box_autoadd_u_64(arr[8]),
+    );
   }
 
   @protected
@@ -7834,9 +8146,41 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto sse_decode_box_autoadd_stable_coin_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_stable_coin_dto(deserializer));
+  }
+
+  @protected
+  StableNetworkDto sse_decode_box_autoadd_stable_network_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_stable_network_dto(deserializer));
+  }
+
+  @protected
   StatusDto sse_decode_box_autoadd_status_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_status_dto(deserializer));
+  }
+
+  @protected
+  SwapOrderDto sse_decode_box_autoadd_swap_order_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_swap_order_dto(deserializer));
+  }
+
+  @protected
+  SwapPairDto sse_decode_box_autoadd_swap_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_swap_pair_dto(deserializer));
   }
 
   @protected
@@ -8048,8 +8392,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
-    var var_coin = sse_decode_stable_coin_dto(deserializer);
-    var var_network = sse_decode_stable_network_dto(deserializer);
+    var var_coin = sse_decode_opt_box_autoadd_stable_coin_dto(deserializer);
+    var var_network = sse_decode_opt_box_autoadd_stable_network_dto(
+      deserializer,
+    );
+    var var_swap = sse_decode_opt_box_autoadd_swap_pair_dto(deserializer);
     var var_phase = sse_decode_transfer_phase_dto(deserializer);
     var var_status = sse_decode_String(deserializer);
     var var_fixedRate = sse_decode_bool(deserializer);
@@ -8076,6 +8423,7 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       id: var_id,
       coin: var_coin,
       network: var_network,
+      swap: var_swap,
       phase: var_phase,
       status: var_status,
       fixedRate: var_fixedRate,
@@ -8956,6 +9304,32 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  StableCoinDto? sse_decode_opt_box_autoadd_stable_coin_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_stable_coin_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  StableNetworkDto? sse_decode_opt_box_autoadd_stable_network_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_stable_network_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   StatusDto? sse_decode_opt_box_autoadd_status_dto(
     SseDeserializer deserializer,
   ) {
@@ -8963,6 +9337,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_status_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SwapPairDto? sse_decode_opt_box_autoadd_swap_pair_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_swap_pair_dto(deserializer));
     } else {
       return null;
     }
@@ -9533,6 +9920,97 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return StatusDto.values[inner];
+  }
+
+  @protected
+  SwapAssetDto sse_decode_swap_asset_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SwapAssetDto.values[inner];
+  }
+
+  @protected
+  SwapExecutionDto sse_decode_swap_execution_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_transfer = sse_decode_cross_chain_transfer_dto(deserializer);
+    var var_txid = sse_decode_opt_String(deserializer);
+    var var_outcomeUnknown = sse_decode_bool(deserializer);
+    var var_networkFeeSat = sse_decode_u_64(deserializer);
+    var var_assetFeeUnits = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return SwapExecutionDto(
+      transfer: var_transfer,
+      txid: var_txid,
+      outcomeUnknown: var_outcomeUnknown,
+      networkFeeSat: var_networkFeeSat,
+      assetFeeUnits: var_assetFeeUnits,
+    );
+  }
+
+  @protected
+  SwapLimitsDto sse_decode_swap_limits_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_minUnits = sse_decode_u_64(deserializer);
+    var var_maxUnits = sse_decode_u_64(deserializer);
+    var var_rate = sse_decode_String(deserializer);
+    return SwapLimitsDto(
+      minUnits: var_minUnits,
+      maxUnits: var_maxUnits,
+      rate: var_rate,
+    );
+  }
+
+  @protected
+  SwapOrderDto sse_decode_swap_order_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_quoteId = sse_decode_String(deserializer);
+    var var_pair = sse_decode_swap_pair_dto(deserializer);
+    var var_depositUnits = sse_decode_u_64(deserializer);
+    var var_settleUnits = sse_decode_u_64(deserializer);
+    var var_feeRateSatPerVbyte = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_maxNetworkFeeSat = sse_decode_u_64(deserializer);
+    var var_maxAssetFeeUnits = sse_decode_u_64(deserializer);
+    return SwapOrderDto(
+      quoteId: var_quoteId,
+      pair: var_pair,
+      depositUnits: var_depositUnits,
+      settleUnits: var_settleUnits,
+      feeRateSatPerVbyte: var_feeRateSatPerVbyte,
+      maxNetworkFeeSat: var_maxNetworkFeeSat,
+      maxAssetFeeUnits: var_maxAssetFeeUnits,
+    );
+  }
+
+  @protected
+  SwapPairDto sse_decode_swap_pair_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_from = sse_decode_swap_asset_dto(deserializer);
+    var var_to = sse_decode_swap_asset_dto(deserializer);
+    return SwapPairDto(from: var_from, to: var_to);
+  }
+
+  @protected
+  SwapQuoteDto sse_decode_swap_quote_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_quoteId = sse_decode_String(deserializer);
+    var var_pair = sse_decode_swap_pair_dto(deserializer);
+    var var_depositUnits = sse_decode_u_64(deserializer);
+    var var_settleUnits = sse_decode_u_64(deserializer);
+    var var_rate = sse_decode_String(deserializer);
+    var var_expiresAtMs = sse_decode_u_64(deserializer);
+    var var_networkFeeSat = sse_decode_u_64(deserializer);
+    var var_assetFeeUnits = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_feeRateSatPerVbyte = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return SwapQuoteDto(
+      quoteId: var_quoteId,
+      pair: var_pair,
+      depositUnits: var_depositUnits,
+      settleUnits: var_settleUnits,
+      rate: var_rate,
+      expiresAtMs: var_expiresAtMs,
+      networkFeeSat: var_networkFeeSat,
+      assetFeeUnits: var_assetFeeUnits,
+      feeRateSatPerVbyte: var_feeRateSatPerVbyte,
+    );
   }
 
   @protected
@@ -10135,12 +10613,48 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_stable_coin_dto(
+    StableCoinDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_stable_coin_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_stable_network_dto(
+    StableNetworkDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_stable_network_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_status_dto(
     StatusDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_status_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_swap_order_dto(
+    SwapOrderDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_swap_order_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_swap_pair_dto(
+    SwapPairDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_swap_pair_dto(self, serializer);
   }
 
   @protected
@@ -10309,8 +10823,9 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
-    sse_encode_stable_coin_dto(self.coin, serializer);
-    sse_encode_stable_network_dto(self.network, serializer);
+    sse_encode_opt_box_autoadd_stable_coin_dto(self.coin, serializer);
+    sse_encode_opt_box_autoadd_stable_network_dto(self.network, serializer);
+    sse_encode_opt_box_autoadd_swap_pair_dto(self.swap, serializer);
     sse_encode_transfer_phase_dto(self.phase, serializer);
     sse_encode_String(self.status, serializer);
     sse_encode_bool(self.fixedRate, serializer);
@@ -11094,6 +11609,32 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_stable_coin_dto(
+    StableCoinDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_stable_coin_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_stable_network_dto(
+    StableNetworkDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_stable_network_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_status_dto(
     StatusDto? self,
     SseSerializer serializer,
@@ -11103,6 +11644,19 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_status_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_swap_pair_dto(
+    SwapPairDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_swap_pair_dto(self, serializer);
     }
   }
 
@@ -11517,6 +12071,69 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   void sse_encode_status_dto(StatusDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_asset_dto(SwapAssetDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_execution_dto(
+    SwapExecutionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cross_chain_transfer_dto(self.transfer, serializer);
+    sse_encode_opt_String(self.txid, serializer);
+    sse_encode_bool(self.outcomeUnknown, serializer);
+    sse_encode_u_64(self.networkFeeSat, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.assetFeeUnits, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_limits_dto(
+    SwapLimitsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.minUnits, serializer);
+    sse_encode_u_64(self.maxUnits, serializer);
+    sse_encode_String(self.rate, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_order_dto(SwapOrderDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.quoteId, serializer);
+    sse_encode_swap_pair_dto(self.pair, serializer);
+    sse_encode_u_64(self.depositUnits, serializer);
+    sse_encode_u_64(self.settleUnits, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.feeRateSatPerVbyte, serializer);
+    sse_encode_u_64(self.maxNetworkFeeSat, serializer);
+    sse_encode_u_64(self.maxAssetFeeUnits, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_pair_dto(SwapPairDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_swap_asset_dto(self.from, serializer);
+    sse_encode_swap_asset_dto(self.to, serializer);
+  }
+
+  @protected
+  void sse_encode_swap_quote_dto(SwapQuoteDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.quoteId, serializer);
+    sse_encode_swap_pair_dto(self.pair, serializer);
+    sse_encode_u_64(self.depositUnits, serializer);
+    sse_encode_u_64(self.settleUnits, serializer);
+    sse_encode_String(self.rate, serializer);
+    sse_encode_u_64(self.expiresAtMs, serializer);
+    sse_encode_u_64(self.networkFeeSat, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.assetFeeUnits, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.feeRateSatPerVbyte, serializer);
   }
 
   @protected
@@ -12429,7 +13046,7 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     transferId: transferId,
   );
 
-  /// Stored sends of `wallet_id`, most recent first.
+  /// Stored sends and swaps of `wallet_id`, most recent first.
   Future<List<CrossChainTransferDto>> sideshiftList({
     required String walletId,
   }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftList(
@@ -12508,6 +13125,55 @@ class MoozeCoreImpl extends RustOpaque implements MoozeCore {
     coin: coin,
     network: network,
     amountUnits: amountUnits,
+  );
+
+  /// Creates the shift of a confirmed swap quote, checks it, stores it and
+  /// pays its deposit from the wallet of departure. Call only after the
+  /// user confirmed `order`. Never retry on `sideshift outcome_unknown` or
+  /// on a result with `outcomeUnknown`.
+  Future<SwapExecutionDto> sideshiftSwapExecute({
+    required String walletId,
+    required SwapOrderDto order,
+    String? sideswapApiKey,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSwapExecute(
+    that: this,
+    walletId: walletId,
+    order: order,
+    sideswapApiKey: sideswapApiKey,
+  );
+
+  /// Limits and rate of a swap pair, in base units of the asset given. A
+  /// pair the app does not offer fails with `sideshift not_available`.
+  Future<SwapLimitsDto> sideshiftSwapLimits({required SwapPairDto pair}) =>
+      MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSwapLimits(
+        that: this,
+        pair: pair,
+      );
+
+  /// The largest amount the wallet can give in `pair`, the deposit's fees
+  /// aside. `sideswap_api_key` is the app's SideSwap key, for a PayJoin
+  /// of a Liquid wallet without L-BTC.
+  Future<BigInt> sideshiftSwapMax({
+    required SwapPairDto pair,
+    String? sideswapApiKey,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSwapMax(
+    that: this,
+    pair: pair,
+    sideswapApiKey: sideswapApiKey,
+  );
+
+  /// A fixed-rate quote to give `deposit_units` in `pair`, with what the
+  /// deposit costs: the Bitcoin fee at the fast rate, the L-BTC fee, or
+  /// the PayJoin fee in the asset. Creates nothing.
+  Future<SwapQuoteDto> sideshiftSwapQuote({
+    required SwapPairDto pair,
+    required BigInt depositUnits,
+    String? sideswapApiKey,
+  }) => MoozeCoreLib.instance.api.crateApiCoreMoozeCoreSideshiftSwapQuote(
+    that: this,
+    pair: pair,
+    depositUnits: depositUnits,
+    sideswapApiKey: sideswapApiKey,
   );
 
   /// SideSwap assets.

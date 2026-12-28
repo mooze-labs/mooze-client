@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2058230155;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 713591414;
 
 // Section: executor
 
@@ -4921,6 +4921,213 @@ fn wire__crate__api__core__MoozeCore_sideshift_send_quote_impl(
         },
     )
 }
+fn wire__crate__api__core__MoozeCore_sideshift_swap_execute_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_sideshift_swap_execute",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_wallet_id = <String>::sse_decode(&mut deserializer);
+            let api_order = <mooze_app::dto::sideshift::SwapOrderDto>::sse_decode(&mut deserializer);
+            let api_sideswap_api_key = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::core::MoozeCore::sideshift_swap_execute(
+                            &*api_that_guard,
+                            api_wallet_id,
+                            api_order,
+                            api_sideswap_api_key,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__MoozeCore_sideshift_swap_limits_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_sideshift_swap_limits",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_pair = <mooze_app::dto::sideshift::SwapPairDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::core::MoozeCore::sideshift_swap_limits(&*api_that_guard, api_pair).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__MoozeCore_sideshift_swap_max_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_sideshift_swap_max",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_pair = <mooze_app::dto::sideshift::SwapPairDto>::sse_decode(&mut deserializer);
+            let api_sideswap_api_key = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::core::MoozeCore::sideshift_swap_max(
+                            &*api_that_guard,
+                            api_pair,
+                            api_sideswap_api_key,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__MoozeCore_sideshift_swap_quote_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_sideshift_swap_quote",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_pair = <mooze_app::dto::sideshift::SwapPairDto>::sse_decode(&mut deserializer);
+            let api_deposit_units = <u64>::sse_decode(&mut deserializer);
+            let api_sideswap_api_key = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::CoreError>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                        ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::core::MoozeCore::sideshift_swap_quote(
+                            &*api_that_guard,
+                            api_pair,
+                            api_deposit_units,
+                            api_sideswap_api_key,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__core__MoozeCore_sideswap_assets_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -6090,8 +6297,9 @@ const _: fn() = || {
     {
         let CrossChainTransferDto = None::<mooze_app::dto::sideshift::CrossChainTransferDto>.unwrap();
         let _: String = CrossChainTransferDto.id;
-        let _: mooze_app::dto::sideshift::StableCoinDto = CrossChainTransferDto.coin;
-        let _: mooze_app::dto::sideshift::StableNetworkDto = CrossChainTransferDto.network;
+        let _: Option<mooze_app::dto::sideshift::StableCoinDto> = CrossChainTransferDto.coin;
+        let _: Option<mooze_app::dto::sideshift::StableNetworkDto> = CrossChainTransferDto.network;
+        let _: Option<mooze_app::dto::sideshift::SwapPairDto> = CrossChainTransferDto.swap;
         let _: mooze_app::dto::sideshift::TransferPhaseDto = CrossChainTransferDto.phase;
         let _: String = CrossChainTransferDto.status;
         let _: bool = CrossChainTransferDto.fixed_rate;
@@ -6419,6 +6627,47 @@ const _: fn() = || {
         let _: Option<u64> = StartQuoteDto.quote_sub_id;
         let _: Option<String> = StartQuoteDto.base_asset_id;
         let _: Option<String> = StartQuoteDto.quote_asset_id;
+    }
+    {
+        let SwapExecutionDto = None::<mooze_app::dto::sideshift::SwapExecutionDto>.unwrap();
+        let _: mooze_app::dto::sideshift::CrossChainTransferDto = SwapExecutionDto.transfer;
+        let _: Option<String> = SwapExecutionDto.txid;
+        let _: bool = SwapExecutionDto.outcome_unknown;
+        let _: u64 = SwapExecutionDto.network_fee_sat;
+        let _: Option<u64> = SwapExecutionDto.asset_fee_units;
+    }
+    {
+        let SwapLimitsDto = None::<mooze_app::dto::sideshift::SwapLimitsDto>.unwrap();
+        let _: u64 = SwapLimitsDto.min_units;
+        let _: u64 = SwapLimitsDto.max_units;
+        let _: String = SwapLimitsDto.rate;
+    }
+    {
+        let SwapOrderDto = None::<mooze_app::dto::sideshift::SwapOrderDto>.unwrap();
+        let _: String = SwapOrderDto.quote_id;
+        let _: mooze_app::dto::sideshift::SwapPairDto = SwapOrderDto.pair;
+        let _: u64 = SwapOrderDto.deposit_units;
+        let _: u64 = SwapOrderDto.settle_units;
+        let _: Option<u64> = SwapOrderDto.fee_rate_sat_per_vbyte;
+        let _: u64 = SwapOrderDto.max_network_fee_sat;
+        let _: u64 = SwapOrderDto.max_asset_fee_units;
+    }
+    {
+        let SwapPairDto = None::<mooze_app::dto::sideshift::SwapPairDto>.unwrap();
+        let _: mooze_app::dto::sideshift::SwapAssetDto = SwapPairDto.from;
+        let _: mooze_app::dto::sideshift::SwapAssetDto = SwapPairDto.to;
+    }
+    {
+        let SwapQuoteDto = None::<mooze_app::dto::sideshift::SwapQuoteDto>.unwrap();
+        let _: String = SwapQuoteDto.quote_id;
+        let _: mooze_app::dto::sideshift::SwapPairDto = SwapQuoteDto.pair;
+        let _: u64 = SwapQuoteDto.deposit_units;
+        let _: u64 = SwapQuoteDto.settle_units;
+        let _: String = SwapQuoteDto.rate;
+        let _: u64 = SwapQuoteDto.expires_at_ms;
+        let _: u64 = SwapQuoteDto.network_fee_sat;
+        let _: Option<u64> = SwapQuoteDto.asset_fee_units;
+        let _: Option<u64> = SwapQuoteDto.fee_rate_sat_per_vbyte;
     }
     {
         let SyncOutcomeDto = None::<mooze_app::dto::wallet::SyncOutcomeDto>.unwrap();
@@ -6979,8 +7228,9 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainTransferDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
-        let mut var_coin = <mooze_app::dto::sideshift::StableCoinDto>::sse_decode(deserializer);
-        let mut var_network = <mooze_app::dto::sideshift::StableNetworkDto>::sse_decode(deserializer);
+        let mut var_coin = <Option<mooze_app::dto::sideshift::StableCoinDto>>::sse_decode(deserializer);
+        let mut var_network = <Option<mooze_app::dto::sideshift::StableNetworkDto>>::sse_decode(deserializer);
+        let mut var_swap = <Option<mooze_app::dto::sideshift::SwapPairDto>>::sse_decode(deserializer);
         let mut var_phase = <mooze_app::dto::sideshift::TransferPhaseDto>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
         let mut var_fixedRate = <bool>::sse_decode(deserializer);
@@ -7007,6 +7257,7 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainTransferDto {
             id: var_id,
             coin: var_coin,
             network: var_network,
+            swap: var_swap,
             phase: var_phase,
             status: var_status,
             fixed_rate: var_fixedRate,
@@ -7905,11 +8156,44 @@ impl SseDecode for Option<mooze_app::dto::wallet::SourceDto> {
     }
 }
 
+impl SseDecode for Option<mooze_app::dto::sideshift::StableCoinDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<mooze_app::dto::sideshift::StableCoinDto>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<mooze_app::dto::sideshift::StableNetworkDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<mooze_app::dto::sideshift::StableNetworkDto>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<mooze_app::dto::wallet::StatusDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<mooze_app::dto::wallet::StatusDto>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<mooze_app::dto::sideshift::SwapPairDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<mooze_app::dto::sideshift::SwapPairDto>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -8564,6 +8848,108 @@ impl SseDecode for mooze_app::dto::wallet::StatusDto {
     }
 }
 
+impl SseDecode for mooze_app::dto::sideshift::SwapAssetDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => mooze_app::dto::sideshift::SwapAssetDto::Btc,
+            1 => mooze_app::dto::sideshift::SwapAssetDto::Usdt,
+            2 => mooze_app::dto::sideshift::SwapAssetDto::Depix,
+            _ => unreachable!("Invalid variant for SwapAssetDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for mooze_app::dto::sideshift::SwapExecutionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_transfer = <mooze_app::dto::sideshift::CrossChainTransferDto>::sse_decode(deserializer);
+        let mut var_txid = <Option<String>>::sse_decode(deserializer);
+        let mut var_outcomeUnknown = <bool>::sse_decode(deserializer);
+        let mut var_networkFeeSat = <u64>::sse_decode(deserializer);
+        let mut var_assetFeeUnits = <Option<u64>>::sse_decode(deserializer);
+        return mooze_app::dto::sideshift::SwapExecutionDto {
+            transfer: var_transfer,
+            txid: var_txid,
+            outcome_unknown: var_outcomeUnknown,
+            network_fee_sat: var_networkFeeSat,
+            asset_fee_units: var_assetFeeUnits,
+        };
+    }
+}
+
+impl SseDecode for mooze_app::dto::sideshift::SwapLimitsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_minUnits = <u64>::sse_decode(deserializer);
+        let mut var_maxUnits = <u64>::sse_decode(deserializer);
+        let mut var_rate = <String>::sse_decode(deserializer);
+        return mooze_app::dto::sideshift::SwapLimitsDto {
+            min_units: var_minUnits,
+            max_units: var_maxUnits,
+            rate: var_rate,
+        };
+    }
+}
+
+impl SseDecode for mooze_app::dto::sideshift::SwapOrderDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_quoteId = <String>::sse_decode(deserializer);
+        let mut var_pair = <mooze_app::dto::sideshift::SwapPairDto>::sse_decode(deserializer);
+        let mut var_depositUnits = <u64>::sse_decode(deserializer);
+        let mut var_settleUnits = <u64>::sse_decode(deserializer);
+        let mut var_feeRateSatPerVbyte = <Option<u64>>::sse_decode(deserializer);
+        let mut var_maxNetworkFeeSat = <u64>::sse_decode(deserializer);
+        let mut var_maxAssetFeeUnits = <u64>::sse_decode(deserializer);
+        return mooze_app::dto::sideshift::SwapOrderDto {
+            quote_id: var_quoteId,
+            pair: var_pair,
+            deposit_units: var_depositUnits,
+            settle_units: var_settleUnits,
+            fee_rate_sat_per_vbyte: var_feeRateSatPerVbyte,
+            max_network_fee_sat: var_maxNetworkFeeSat,
+            max_asset_fee_units: var_maxAssetFeeUnits,
+        };
+    }
+}
+
+impl SseDecode for mooze_app::dto::sideshift::SwapPairDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_from = <mooze_app::dto::sideshift::SwapAssetDto>::sse_decode(deserializer);
+        let mut var_to = <mooze_app::dto::sideshift::SwapAssetDto>::sse_decode(deserializer);
+        return mooze_app::dto::sideshift::SwapPairDto { from: var_from, to: var_to };
+    }
+}
+
+impl SseDecode for mooze_app::dto::sideshift::SwapQuoteDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_quoteId = <String>::sse_decode(deserializer);
+        let mut var_pair = <mooze_app::dto::sideshift::SwapPairDto>::sse_decode(deserializer);
+        let mut var_depositUnits = <u64>::sse_decode(deserializer);
+        let mut var_settleUnits = <u64>::sse_decode(deserializer);
+        let mut var_rate = <String>::sse_decode(deserializer);
+        let mut var_expiresAtMs = <u64>::sse_decode(deserializer);
+        let mut var_networkFeeSat = <u64>::sse_decode(deserializer);
+        let mut var_assetFeeUnits = <Option<u64>>::sse_decode(deserializer);
+        let mut var_feeRateSatPerVbyte = <Option<u64>>::sse_decode(deserializer);
+        return mooze_app::dto::sideshift::SwapQuoteDto {
+            quote_id: var_quoteId,
+            pair: var_pair,
+            deposit_units: var_depositUnits,
+            settle_units: var_settleUnits,
+            rate: var_rate,
+            expires_at_ms: var_expiresAtMs,
+            network_fee_sat: var_networkFeeSat,
+            asset_fee_units: var_assetFeeUnits,
+            fee_rate_sat_per_vbyte: var_feeRateSatPerVbyte,
+        };
+    }
+}
+
 impl SseDecode for mooze_app::dto::wallet::SyncOutcomeDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8898,20 +9284,24 @@ fn pde_ffi_dispatcher_primary_impl(
         100 => wire__crate__api__core__MoozeCore_sideshift_restore_impl(port, ptr, rust_vec_len, data_len),
         101 => wire__crate__api__core__MoozeCore_sideshift_send_execute_impl(port, ptr, rust_vec_len, data_len),
         102 => wire__crate__api__core__MoozeCore_sideshift_send_quote_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__core__MoozeCore_sideswap_assets_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__core__MoozeCore_sideswap_close_events_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__core__MoozeCore_sideswap_connect_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__core__MoozeCore_sideswap_disconnect_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__core__MoozeCore_sideswap_events_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__core__MoozeCore_sideswap_events_running_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__core__MoozeCore_sideswap_execute_swap_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__core__MoozeCore_sideswap_is_connected_impl(port, ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__core__MoozeCore_sideshift_swap_execute_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__core__MoozeCore_sideshift_swap_limits_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__core__MoozeCore_sideshift_swap_max_impl(port, ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__core__MoozeCore_sideshift_swap_quote_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__core__MoozeCore_sideswap_assets_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__core__MoozeCore_sideswap_close_events_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__core__MoozeCore_sideswap_connect_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__core__MoozeCore_sideswap_disconnect_impl(port, ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__core__MoozeCore_sideswap_events_impl(port, ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__core__MoozeCore_sideswap_events_running_impl(port, ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__core__MoozeCore_sideswap_execute_swap_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__core__MoozeCore_sideswap_is_connected_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -8924,23 +9314,23 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        115 => wire__crate__api__core__bitcoin_min_send_sat_impl(ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__sideshift__sideshift_candidate_networks_impl(ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__sideshift__sideshift_check_address_impl(ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__sideshift__sideshift_format_units_impl(ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__sideshift__sideshift_parse_units_impl(ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
-        129 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__core__bitcoin_min_send_sat_impl(ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__sideshift__sideshift_candidate_networks_impl(ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__sideshift__sideshift_check_address_impl(ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__sideshift__sideshift_format_units_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__sideshift__sideshift_parse_units_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9418,6 +9808,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::Cro
             self.0.id.into_into_dart().into_dart(),
             self.0.coin.into_into_dart().into_dart(),
             self.0.network.into_into_dart().into_dart(),
+            self.0.swap.into_into_dart().into_dart(),
             self.0.phase.into_into_dart().into_dart(),
             self.0.status.into_into_dart().into_dart(),
             self.0.fixed_rate.into_into_dart().into_dart(),
@@ -10704,6 +11095,145 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::wallet::Status
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapAssetDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self.0 {
+            mooze_app::dto::sideshift::SwapAssetDto::Btc => 0.into_dart(),
+            mooze_app::dto::sideshift::SwapAssetDto::Usdt => 1.into_dart(),
+            mooze_app::dto::sideshift::SwapAssetDto::Depix => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapAssetDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapAssetDto>>
+    for mooze_app::dto::sideshift::SwapAssetDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapAssetDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapExecutionDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.transfer.into_into_dart().into_dart(),
+            self.0.txid.into_into_dart().into_dart(),
+            self.0.outcome_unknown.into_into_dart().into_dart(),
+            self.0.network_fee_sat.into_into_dart().into_dart(),
+            self.0.asset_fee_units.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapExecutionDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapExecutionDto>>
+    for mooze_app::dto::sideshift::SwapExecutionDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapExecutionDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapLimitsDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.min_units.into_into_dart().into_dart(),
+            self.0.max_units.into_into_dart().into_dart(),
+            self.0.rate.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapLimitsDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapLimitsDto>>
+    for mooze_app::dto::sideshift::SwapLimitsDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapLimitsDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapOrderDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.quote_id.into_into_dart().into_dart(),
+            self.0.pair.into_into_dart().into_dart(),
+            self.0.deposit_units.into_into_dart().into_dart(),
+            self.0.settle_units.into_into_dart().into_dart(),
+            self.0.fee_rate_sat_per_vbyte.into_into_dart().into_dart(),
+            self.0.max_network_fee_sat.into_into_dart().into_dart(),
+            self.0.max_asset_fee_units.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapOrderDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapOrderDto>>
+    for mooze_app::dto::sideshift::SwapOrderDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapOrderDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapPairDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.0.from.into_into_dart().into_dart(), self.0.to.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapPairDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapPairDto>>
+    for mooze_app::dto::sideshift::SwapPairDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapPairDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::SwapQuoteDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.quote_id.into_into_dart().into_dart(),
+            self.0.pair.into_into_dart().into_dart(),
+            self.0.deposit_units.into_into_dart().into_dart(),
+            self.0.settle_units.into_into_dart().into_dart(),
+            self.0.rate.into_into_dart().into_dart(),
+            self.0.expires_at_ms.into_into_dart().into_dart(),
+            self.0.network_fee_sat.into_into_dart().into_dart(),
+            self.0.asset_fee_units.into_into_dart().into_dart(),
+            self.0.fee_rate_sat_per_vbyte.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::sideshift::SwapQuoteDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::sideshift::SwapQuoteDto>>
+    for mooze_app::dto::sideshift::SwapQuoteDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::sideshift::SwapQuoteDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::wallet::SyncOutcomeDto> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -11232,8 +11762,9 @@ impl SseEncode for mooze_app::dto::sideshift::CrossChainTransferDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
-        <mooze_app::dto::sideshift::StableCoinDto>::sse_encode(self.coin, serializer);
-        <mooze_app::dto::sideshift::StableNetworkDto>::sse_encode(self.network, serializer);
+        <Option<mooze_app::dto::sideshift::StableCoinDto>>::sse_encode(self.coin, serializer);
+        <Option<mooze_app::dto::sideshift::StableNetworkDto>>::sse_encode(self.network, serializer);
+        <Option<mooze_app::dto::sideshift::SwapPairDto>>::sse_encode(self.swap, serializer);
         <mooze_app::dto::sideshift::TransferPhaseDto>::sse_encode(self.phase, serializer);
         <String>::sse_encode(self.status, serializer);
         <bool>::sse_encode(self.fixed_rate, serializer);
@@ -12027,12 +12558,42 @@ impl SseEncode for Option<mooze_app::dto::wallet::SourceDto> {
     }
 }
 
+impl SseEncode for Option<mooze_app::dto::sideshift::StableCoinDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <mooze_app::dto::sideshift::StableCoinDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<mooze_app::dto::sideshift::StableNetworkDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <mooze_app::dto::sideshift::StableNetworkDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<mooze_app::dto::wallet::StatusDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <mooze_app::dto::wallet::StatusDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<mooze_app::dto::sideshift::SwapPairDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <mooze_app::dto::sideshift::SwapPairDto>::sse_encode(value, serializer);
         }
     }
 }
@@ -12539,6 +13100,79 @@ impl SseEncode for mooze_app::dto::wallet::StatusDto {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapAssetDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                mooze_app::dto::sideshift::SwapAssetDto::Btc => 0,
+                mooze_app::dto::sideshift::SwapAssetDto::Usdt => 1,
+                mooze_app::dto::sideshift::SwapAssetDto::Depix => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapExecutionDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <mooze_app::dto::sideshift::CrossChainTransferDto>::sse_encode(self.transfer, serializer);
+        <Option<String>>::sse_encode(self.txid, serializer);
+        <bool>::sse_encode(self.outcome_unknown, serializer);
+        <u64>::sse_encode(self.network_fee_sat, serializer);
+        <Option<u64>>::sse_encode(self.asset_fee_units, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapLimitsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.min_units, serializer);
+        <u64>::sse_encode(self.max_units, serializer);
+        <String>::sse_encode(self.rate, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapOrderDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.quote_id, serializer);
+        <mooze_app::dto::sideshift::SwapPairDto>::sse_encode(self.pair, serializer);
+        <u64>::sse_encode(self.deposit_units, serializer);
+        <u64>::sse_encode(self.settle_units, serializer);
+        <Option<u64>>::sse_encode(self.fee_rate_sat_per_vbyte, serializer);
+        <u64>::sse_encode(self.max_network_fee_sat, serializer);
+        <u64>::sse_encode(self.max_asset_fee_units, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapPairDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <mooze_app::dto::sideshift::SwapAssetDto>::sse_encode(self.from, serializer);
+        <mooze_app::dto::sideshift::SwapAssetDto>::sse_encode(self.to, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::sideshift::SwapQuoteDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.quote_id, serializer);
+        <mooze_app::dto::sideshift::SwapPairDto>::sse_encode(self.pair, serializer);
+        <u64>::sse_encode(self.deposit_units, serializer);
+        <u64>::sse_encode(self.settle_units, serializer);
+        <String>::sse_encode(self.rate, serializer);
+        <u64>::sse_encode(self.expires_at_ms, serializer);
+        <u64>::sse_encode(self.network_fee_sat, serializer);
+        <Option<u64>>::sse_encode(self.asset_fee_units, serializer);
+        <Option<u64>>::sse_encode(self.fee_rate_sat_per_vbyte, serializer);
     }
 }
 

@@ -1,6 +1,13 @@
-//! Cross-chain stablecoins through SideShift, reached through the Mooze
-//! backend. The wallet only sends: USDT-Liquid out, USDT or USDC on another
-//! network in. USDT is received on Liquid, never from another network.
+//! SideShift, reached through the Mooze backend: cross-chain sends and
+//! swaps between the wallet's own chains.
+//!
+//! - Send: USDT-Liquid out, USDT or USDC on another network in. USDT is
+//!   received on Liquid, never from another network.
+//! - Swap: BTC on Bitcoin against USDT or DePix on Liquid, both ways. The
+//!   shift settles to and refunds to the wallet's own addresses.
+//!
+//! Sends and swaps share the list and the tracking: a transfer with `swap`
+//! set is a swap.
 //!
 //! Thin wrappers over `mooze_app`. The pure helpers call `mooze_app::rules`
 //! synchronously; the `MoozeCore` methods delegate to the facade.
@@ -98,7 +105,49 @@ impl MoozeCore {
         delegate!(self.sideshift_send_execute(wallet_id, request))
     }
 
-    /// Stored sends of `wallet_id`, most recent first.
+    /// Limits and rate of a swap pair, in base units of the asset given. A
+    /// pair the app does not offer fails with `sideshift not_available`.
+    pub async fn sideshift_swap_limits(&self, pair: SwapPairDto) -> Result<SwapLimitsDto, CoreError> {
+        delegate!(self.sideshift_swap_limits(pair))
+    }
+
+    /// The largest amount the wallet can give in `pair`, the deposit's fees
+    /// aside. `sideswap_api_key` is the app's SideSwap key, for a PayJoin
+    /// of a Liquid wallet without L-BTC.
+    pub async fn sideshift_swap_max(
+        &self,
+        pair: SwapPairDto,
+        sideswap_api_key: Option<String>,
+    ) -> Result<u64, CoreError> {
+        delegate!(self.sideshift_swap_max(pair, sideswap_api_key))
+    }
+
+    /// A fixed-rate quote to give `deposit_units` in `pair`, with what the
+    /// deposit costs: the Bitcoin fee at the fast rate, the L-BTC fee, or
+    /// the PayJoin fee in the asset. Creates nothing.
+    pub async fn sideshift_swap_quote(
+        &self,
+        pair: SwapPairDto,
+        deposit_units: u64,
+        sideswap_api_key: Option<String>,
+    ) -> Result<SwapQuoteDto, CoreError> {
+        delegate!(self.sideshift_swap_quote(pair, deposit_units, sideswap_api_key))
+    }
+
+    /// Creates the shift of a confirmed swap quote, checks it, stores it and
+    /// pays its deposit from the wallet of departure. Call only after the
+    /// user confirmed `order`. Never retry on `sideshift outcome_unknown` or
+    /// on a result with `outcomeUnknown`.
+    pub async fn sideshift_swap_execute(
+        &self,
+        wallet_id: String,
+        order: SwapOrderDto,
+        sideswap_api_key: Option<String>,
+    ) -> Result<SwapExecutionDto, CoreError> {
+        delegate!(self.sideshift_swap_execute(wallet_id, order, sideswap_api_key))
+    }
+
+    /// Stored sends and swaps of `wallet_id`, most recent first.
     pub async fn sideshift_list(&self, wallet_id: String) -> Result<Vec<CrossChainTransferDto>, CoreError> {
         delegate!(self.sideshift_list(wallet_id))
     }

@@ -189,7 +189,19 @@ abstract class MoozeCoreLibApiImplPlatform
   SourceDto dco_decode_box_autoadd_source_dto(dynamic raw);
 
   @protected
+  StableCoinDto dco_decode_box_autoadd_stable_coin_dto(dynamic raw);
+
+  @protected
+  StableNetworkDto dco_decode_box_autoadd_stable_network_dto(dynamic raw);
+
+  @protected
   StatusDto dco_decode_box_autoadd_status_dto(dynamic raw);
+
+  @protected
+  SwapOrderDto dco_decode_box_autoadd_swap_order_dto(dynamic raw);
+
+  @protected
+  SwapPairDto dco_decode_box_autoadd_swap_pair_dto(dynamic raw);
 
   @protected
   TransactionDto dco_decode_box_autoadd_transaction_dto(dynamic raw);
@@ -468,7 +480,16 @@ abstract class MoozeCoreLibApiImplPlatform
   SourceDto? dco_decode_opt_box_autoadd_source_dto(dynamic raw);
 
   @protected
+  StableCoinDto? dco_decode_opt_box_autoadd_stable_coin_dto(dynamic raw);
+
+  @protected
+  StableNetworkDto? dco_decode_opt_box_autoadd_stable_network_dto(dynamic raw);
+
+  @protected
   StatusDto? dco_decode_opt_box_autoadd_status_dto(dynamic raw);
+
+  @protected
+  SwapPairDto? dco_decode_opt_box_autoadd_swap_pair_dto(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -574,6 +595,24 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   StatusDto dco_decode_status_dto(dynamic raw);
+
+  @protected
+  SwapAssetDto dco_decode_swap_asset_dto(dynamic raw);
+
+  @protected
+  SwapExecutionDto dco_decode_swap_execution_dto(dynamic raw);
+
+  @protected
+  SwapLimitsDto dco_decode_swap_limits_dto(dynamic raw);
+
+  @protected
+  SwapOrderDto dco_decode_swap_order_dto(dynamic raw);
+
+  @protected
+  SwapPairDto dco_decode_swap_pair_dto(dynamic raw);
+
+  @protected
+  SwapQuoteDto dco_decode_swap_quote_dto(dynamic raw);
 
   @protected
   SyncOutcomeDto dco_decode_sync_outcome_dto(dynamic raw);
@@ -772,7 +811,27 @@ abstract class MoozeCoreLibApiImplPlatform
   SourceDto sse_decode_box_autoadd_source_dto(SseDeserializer deserializer);
 
   @protected
+  StableCoinDto sse_decode_box_autoadd_stable_coin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  StableNetworkDto sse_decode_box_autoadd_stable_network_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   StatusDto sse_decode_box_autoadd_status_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapOrderDto sse_decode_box_autoadd_swap_order_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SwapPairDto sse_decode_box_autoadd_swap_pair_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TransactionDto sse_decode_box_autoadd_transaction_dto(
@@ -1131,7 +1190,22 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  StableCoinDto? sse_decode_opt_box_autoadd_stable_coin_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  StableNetworkDto? sse_decode_opt_box_autoadd_stable_network_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   StatusDto? sse_decode_opt_box_autoadd_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SwapPairDto? sse_decode_opt_box_autoadd_swap_pair_dto(
     SseDeserializer deserializer,
   );
 
@@ -1255,6 +1329,24 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   StatusDto sse_decode_status_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapAssetDto sse_decode_swap_asset_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapExecutionDto sse_decode_swap_execution_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapLimitsDto sse_decode_swap_limits_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapOrderDto sse_decode_swap_order_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapPairDto sse_decode_swap_pair_dto(SseDeserializer deserializer);
+
+  @protected
+  SwapQuoteDto sse_decode_swap_quote_dto(SseDeserializer deserializer);
 
   @protected
   SyncOutcomeDto sse_decode_sync_outcome_dto(SseDeserializer deserializer);
@@ -1528,8 +1620,32 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_stable_coin_dto(
+    StableCoinDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_stable_network_dto(
+    StableNetworkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_status_dto(
     StatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_swap_order_dto(
+    SwapOrderDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_swap_pair_dto(
+    SwapPairDto self,
     SseSerializer serializer,
   );
 
@@ -1978,8 +2094,26 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_stable_coin_dto(
+    StableCoinDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_stable_network_dto(
+    StableNetworkDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_status_dto(
     StatusDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_swap_pair_dto(
+    SwapPairDto? self,
     SseSerializer serializer,
   );
 
@@ -2135,6 +2269,27 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   void sse_encode_status_dto(StatusDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_swap_asset_dto(SwapAssetDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_swap_execution_dto(
+    SwapExecutionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_swap_limits_dto(SwapLimitsDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_swap_order_dto(SwapOrderDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_swap_pair_dto(SwapPairDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_swap_quote_dto(SwapQuoteDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_outcome_dto(

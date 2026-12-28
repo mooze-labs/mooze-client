@@ -483,7 +483,7 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required String transferId,
   });
 
-  /// Stored sends of `wallet_id`, most recent first.
+  /// Stored sends and swaps of `wallet_id`, most recent first.
   Future<List<CrossChainTransferDto>> sideshiftList({required String walletId});
 
   /// The routes the app offers, in display order: the 9 USDT networks,
@@ -531,6 +531,37 @@ abstract class MoozeCore implements RustOpaqueInterface {
     required StableCoinDto coin,
     required StableNetworkDto network,
     required BigInt amountUnits,
+  });
+
+  /// Creates the shift of a confirmed swap quote, checks it, stores it and
+  /// pays its deposit from the wallet of departure. Call only after the
+  /// user confirmed `order`. Never retry on `sideshift outcome_unknown` or
+  /// on a result with `outcomeUnknown`.
+  Future<SwapExecutionDto> sideshiftSwapExecute({
+    required String walletId,
+    required SwapOrderDto order,
+    String? sideswapApiKey,
+  });
+
+  /// Limits and rate of a swap pair, in base units of the asset given. A
+  /// pair the app does not offer fails with `sideshift not_available`.
+  Future<SwapLimitsDto> sideshiftSwapLimits({required SwapPairDto pair});
+
+  /// The largest amount the wallet can give in `pair`, the deposit's fees
+  /// aside. `sideswap_api_key` is the app's SideSwap key, for a PayJoin
+  /// of a Liquid wallet without L-BTC.
+  Future<BigInt> sideshiftSwapMax({
+    required SwapPairDto pair,
+    String? sideswapApiKey,
+  });
+
+  /// A fixed-rate quote to give `deposit_units` in `pair`, with what the
+  /// deposit costs: the Bitcoin fee at the fast rate, the L-BTC fee, or
+  /// the PayJoin fee in the asset. Creates nothing.
+  Future<SwapQuoteDto> sideshiftSwapQuote({
+    required SwapPairDto pair,
+    required BigInt depositUnits,
+    String? sideswapApiKey,
   });
 
   /// SideSwap assets.
