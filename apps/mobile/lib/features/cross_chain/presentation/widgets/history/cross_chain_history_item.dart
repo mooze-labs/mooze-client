@@ -23,12 +23,12 @@ import '../send/cross_chain_send_format.dart';
 /// Mask that replaces the amount while the balance is hidden.
 const _amountMask = '•••••••';
 
-/// A cross-chain transfer as a row of the transaction lists.
+/// A send to another network as a row of the transaction lists.
 ///
-/// It looks like the other rows: the USDT coin with a direction badge, the
+/// It looks like the other rows: the USDT coin with a network badge, the
 /// title and the phase, and the signed USDT amount with its time on the
-/// right. A pill names the direction and the coin on the other network
-/// ("Para USDC · Base"): the wallet's side is always USDT. The row lives
+/// right. A pill names the coin on the destination network ("Para USDC ·
+/// Base"): the wallet's side is always USDT. The row lives
 /// above the rows of the wallet, as the swaps in progress do, and a tap
 /// opens the details of the transfer.
 class CrossChainHistoryItem extends ConsumerWidget {
@@ -45,10 +45,7 @@ class CrossChainHistoryItem extends ConsumerWidget {
     final color = crossChainPhaseColor(context, phase);
     final phaseLabel = crossChainPhaseLabel(t, phase);
     final asset = crossChainAssetName(transfer.coin, transfer.network);
-    final isSend = transfer.direction == CrossChainDirection.send;
-    final towards = isSend
-        ? t.cross_chain_history_to(asset)
-        : t.cross_chain_history_from(asset);
+    final towards = t.cross_chain_history_to(asset);
     final amount = _amount(ref, t);
     final time = TransactionDates(
       context,
@@ -176,31 +173,19 @@ class CrossChainHistoryItem extends ConsumerWidget {
     );
   }
 
-  /// The signed amount of the transfer in the wallet, always USDT: what a
-  /// send paid, what a receive settled. Null while it is unknown: a receive
-  /// waits for its deposit to know it. An estimate reads "~".
+  /// What the send paid from the wallet, signed, always in USDT. Null while
+  /// it is unknown.
   String? _amount(WidgetRef ref, AppLocalizations t) {
     final units = transfer.amountUnits;
-    String? formatted(int? units) => units == null
-        ? null
+    final paid = units == null
+        ? transfer.depositAmount
         : ref.read(crossChainAddressRulesProvider).formatUnits(units);
-    switch (transfer.direction) {
-      case CrossChainDirection.send:
-        final paid = formatted(units) ?? transfer.depositAmount;
-        return paid == null ? null : '-${localizeDecimal(t, paid)} USDT';
-      case CrossChainDirection.receive:
-        final settled = formatted(units);
-        if (settled != null) return '+${localizeDecimal(t, settled)} USDT';
-        final estimate = transfer.settleAmount;
-        return estimate == null
-            ? null
-            : '~${localizeDecimal(t, estimate)} USDT';
-    }
+    return paid == null ? null : '-${localizeDecimal(t, paid)} USDT';
   }
 }
 
-/// The wallet's USDT with the logo of the other network as its badge. The
-/// sign of the amount and the pill say the direction.
+/// The wallet's USDT with the logo of the destination network as its
+/// badge.
 class _CoinWithNetwork extends StatelessWidget {
   const _CoinWithNetwork({required this.network});
 
@@ -236,8 +221,8 @@ class _CoinWithNetwork extends StatelessWidget {
   }
 }
 
-/// The direction, the coin and the other network, as a quiet pill: "Para
-/// USDC · Base".
+/// The coin and the destination network, as a quiet pill: "Para USDC ·
+/// Base".
 class _NetworkPill extends StatelessWidget {
   const _NetworkPill({required this.label});
 

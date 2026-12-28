@@ -8,36 +8,10 @@ import 'package:mooze_mobile/shared/widgets/stage/stage_palette.dart';
 import '../../domain/entities/cross_chain_network.dart';
 import 'cross_chain_icons.dart';
 
-/// The deposit address being made, as a conversion on the stage: the coin
-/// of the other network, with that network's logo, trades places with the
-/// wallet's USDT, with the Liquid logo. It is the swap scene of the app
-/// ([ConversionScene]) with these two coins.
-///
-/// [animation] runs from 0 to 1; at 1 the scene rests. Under reduced motion
-/// the caller sets it to 1.
-class CrossChainReceiveScene extends StatelessWidget {
-  const CrossChainReceiveScene({
-    super.key,
-    required this.coin,
-    required this.network,
-    required this.animation,
-  });
-
-  final CrossChainCoin coin;
-  final CrossChainNetwork network;
-  final Animation<double> animation;
-
-  @override
-  Widget build(BuildContext context) => _CrossChainConversion(
-    from: (coin, network),
-    to: (CrossChainCoin.usdt, CrossChainNetwork.liquid),
-    animation: animation,
-  );
-}
-
-/// A send to another network, as the same conversion the other way round:
-/// the wallet's USDT, with the Liquid logo, trades places with [coin] of
-/// [network], with that network's logo.
+/// A send to another network, as a conversion on the stage: the wallet's
+/// USDT, with the Liquid logo, trades places with [coin] of [network], with
+/// that network's logo. It is the swap scene of the app ([ConversionScene])
+/// with these two coins.
 ///
 /// [animation] runs from 0 to 1; at 1 the scene rests. Under reduced motion
 /// the caller sets it to 1.

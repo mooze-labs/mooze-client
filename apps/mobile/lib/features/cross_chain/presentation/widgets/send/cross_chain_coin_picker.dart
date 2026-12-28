@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 import '../../../domain/entities/cross_chain_network.dart';
-import '../receive/cross_chain_coin_mark.dart';
+import '../cross_chain_coin_mark.dart';
 import 'cross_chain_choice_option.dart';
 
 /// The coin that arrives, USDT or USDC, as two options side by side.

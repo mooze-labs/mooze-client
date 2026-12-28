@@ -1,39 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:mooze_mobile/features/wallet/presentation/widgets/receive_funds/asset_selector_receive.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../../di/cross_chain_providers.dart';
 import '../../../domain/entities/cross_chain_network.dart';
-import '../../../routes.dart';
-import '../receive/cross_chain_coin_mark.dart';
-
-/// "Receber de outra rede" on the wallet's receive screen, under the
-/// Liquid network of USDT: one card that opens the step-by-step receive.
-/// Nothing shows for another asset, or where the feature is off.
-class CrossChainReceiveOptions extends ConsumerWidget {
-  const CrossChainReceiveOptions({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(selectedReceiveAssetProvider) != Asset.usdt) {
-      return const SizedBox.shrink();
-    }
-    final routes = ref.watch(crossChainNetworksProvider).valueOrNull;
-    if (routes == null || routes.isEmpty) return const SizedBox.shrink();
-    final t = AppLocalizations.of(context);
-    return CrossChainEntryCard(
-      key: const ValueKey('cross_chain_receive_other_card'),
-      title: t.cross_chain_receive_other_card_title,
-      routes: routes,
-      onTap: () => context.push(CrossChainPaths.receive),
-    );
-  }
-}
+import '../cross_chain_coin_mark.dart';
 
 /// A card that opens a step-by-step cross-chain flow from a wallet screen:
 /// a globe, [title], three of the networks of [routes] ("TRON, Solana,
@@ -63,7 +34,7 @@ class CrossChainEntryCard extends StatelessWidget {
     final coins = {for (final route in routes) route.coin}.toList();
     final listed = names.take(shownNetworks).join(', ');
     final description = names.length > shownNetworks
-        ? t.cross_chain_receive_other_card_networks(listed)
+        ? t.cross_chain_entry_card_networks(listed)
         : listed;
     const radius = BorderRadius.all(Radius.circular(16));
 
@@ -145,7 +116,7 @@ class CrossChainEntryCard extends StatelessWidget {
   }
 }
 
-/// The coins that can come in, overlapping: USDT, then USDC.
+/// The coins of the routes, overlapping: USDT, then USDC.
 class _CoinStack extends StatelessWidget {
   const _CoinStack({required this.coins});
 

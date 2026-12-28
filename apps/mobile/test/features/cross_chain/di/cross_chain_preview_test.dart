@@ -27,22 +27,16 @@ void main() {
     );
   });
 
-  test('should hand out deposit addresses no wallet can pay', () async {
+  test('should hand out a deposit address no wallet can pay', () async {
     final repository = PreviewCrossChainRepository(PreviewCrossChainStore());
-    final rules = FakeCrossChainAddressRules();
-    for (final route in previewRoutes) {
-      final created = await repository
-          .createReceive(network: route.network, coin: route.coin)
-          .run();
-      final transfer = created.getOrElse((f) => throw f);
-      expect(transfer.depositAddress, contains('PREVIEW'));
-      expect(
-        rules.check(route.network, transfer.depositAddress!),
-        isNotNull,
-        reason: '${route.network.name} must refuse the preview address',
-      );
-      expect(transfer.depositMemo != null, route.needsMemo);
-    }
+    final sent = (await repository.executeSend(_tronSend).run())
+        .getOrElse((f) => throw f)
+        .transfer;
+    expect(
+      sent.depositAddress,
+      previewDepositAddress(CrossChainNetwork.liquid),
+    );
+    expect(sent.depositAddress, contains('PREVIEW'));
   });
 
   test('should "send" without a wallet and keep the transfer', () async {
@@ -85,12 +79,11 @@ void main() {
     final tracker = PreviewCrossChainTracker(
       store,
       step: const Duration(milliseconds: 5),
-      awaitingReceive: const Duration(milliseconds: 5),
     );
     addTearDown(tracker.dispose);
-    final created =
-        (await repository.createReceive(network: CrossChainNetwork.tron).run())
-            .getOrElse((f) => throw f);
+    final created = (await repository.executeSend(_tronSend).run())
+        .getOrElse((f) => throw f)
+        .transfer;
 
     final seen = <CrossChainPhase>{};
     final sub = tracker.transfers.listen(
@@ -114,46 +107,18 @@ void main() {
     );
   });
 
-  test('should keep a receive waiting for its deposit longer than the other '
-      'phases', () async {
-    final store = PreviewCrossChainStore();
-    final repository = PreviewCrossChainRepository(store);
-    final tracker = PreviewCrossChainTracker(
-      store,
-      step: const Duration(milliseconds: 5),
-      awaitingReceive: const Duration(seconds: 5),
-    );
-    addTearDown(tracker.dispose);
-    final receive =
-        (await repository.createReceive(network: CrossChainNetwork.tron).run())
-            .getOrElse((f) => throw f);
-    final send =
-        (await repository
-                .executeSend(
-                  const CrossChainSendRequest(
-                    quoteId: 'q',
-                    network: CrossChainNetwork.tron,
-                    destination: 'T-dest',
-                    depositUnits: 10000000000,
-                    maxFeeSat: 100,
-                  ),
-                )
-                .run())
-            .getOrElse((f) => throw f)
-            .transfer;
-
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-
-    CrossChainPhase phaseOf(String id) =>
-        tracker.current.firstWhere((t) => t.id == id).phase;
-    // The send went its way; the receive still shows its address.
-    expect(phaseOf(send.id), CrossChainPhase.completed);
-    expect(phaseOf(receive.id), CrossChainPhase.awaitingDeposit);
-  });
-
   test('should never round through a double', () {
     expect(previewSettleAmount(2000000000), '19.62');
     expect(previewSettleAmount(1), '0.00');
     expect(previewSettleAmount(6000000000000), '58860.00');
   });
 }
+
+/// A send of 100 USDT to TRON, as the review confirms it.
+const _tronSend = CrossChainSendRequest(
+  quoteId: 'q',
+  network: CrossChainNetwork.tron,
+  destination: 'T-dest',
+  depositUnits: 10000000000,
+  maxFeeSat: 100,
+);

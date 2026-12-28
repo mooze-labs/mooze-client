@@ -2650,18 +2650,6 @@ abstract class AppLocalizations {
   /// **'Demonstração entre redes'**
   String get developer_section_cross_chain_demo;
 
-  /// No description provided for @developer_action_cross_chain_demo_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'Receber de outra rede'**
-  String get developer_action_cross_chain_demo_receive;
-
-  /// No description provided for @developer_action_cross_chain_demo_receive_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'Até o QR code, com dados falsos'**
-  String get developer_action_cross_chain_demo_receive_subtitle;
-
   /// No description provided for @developer_action_cross_chain_demo_send.
   ///
   /// In pt, this message translates to:
@@ -2709,18 +2697,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'USDT e USDC em 7 redes, em etapas diferentes'**
   String get developer_action_cross_chain_sends_subtitle;
-
-  /// No description provided for @developer_action_cross_chain_receives.
-  ///
-  /// In pt, this message translates to:
-  /// **'Criar recebimentos de exemplo'**
-  String get developer_action_cross_chain_receives;
-
-  /// No description provided for @developer_action_cross_chain_receives_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'USDT e USDC de 8 redes, em etapas diferentes'**
-  String get developer_action_cross_chain_receives_subtitle;
 
   /// No description provided for @developer_action_cross_chain_clear.
   ///
@@ -14440,12 +14416,6 @@ abstract class AppLocalizations {
   /// **'Para {network}'**
   String cross_chain_history_to(String network);
 
-  /// No description provided for @cross_chain_history_from.
-  ///
-  /// In pt, this message translates to:
-  /// **'De {network}'**
-  String cross_chain_history_from(String network);
-
   /// No description provided for @cross_chain_history_open.
   ///
   /// In pt, this message translates to:
@@ -14464,29 +14434,11 @@ abstract class AppLocalizations {
   /// **'Envio para {network} ({coin})'**
   String cross_chain_transfer_direction_send(String network, String coin);
 
-  /// No description provided for @cross_chain_transfer_direction_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'Recebimento de {network} ({coin})'**
-  String cross_chain_transfer_direction_receive(String network, String coin);
-
   /// No description provided for @cross_chain_transfer_hero_sent.
   ///
   /// In pt, this message translates to:
   /// **'Você enviou'**
   String get cross_chain_transfer_hero_sent;
-
-  /// No description provided for @cross_chain_transfer_hero_received.
-  ///
-  /// In pt, this message translates to:
-  /// **'Você recebeu'**
-  String get cross_chain_transfer_hero_received;
-
-  /// No description provided for @cross_chain_transfer_hero_expected.
-  ///
-  /// In pt, this message translates to:
-  /// **'Previsto'**
-  String get cross_chain_transfer_hero_expected;
 
   /// No description provided for @cross_chain_transfer_hero_destination_expected.
   ///
@@ -14536,12 +14488,6 @@ abstract class AppLocalizations {
   /// **'Envio'**
   String get cross_chain_transfer_type_send;
 
-  /// No description provided for @cross_chain_transfer_type_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'Recebimento'**
-  String get cross_chain_transfer_type_receive;
-
   /// No description provided for @cross_chain_transfer_network.
   ///
   /// In pt, this message translates to:
@@ -14577,12 +14523,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Endereço de destino'**
   String get cross_chain_transfer_destination;
-
-  /// No description provided for @cross_chain_transfer_own_address.
-  ///
-  /// In pt, this message translates to:
-  /// **'Seu endereço Liquid'**
-  String get cross_chain_transfer_own_address;
 
   /// No description provided for @cross_chain_transfer_deposit_address.
   ///
@@ -14650,23 +14590,11 @@ abstract class AppLocalizations {
   /// **'O {coin} saiu da SideShift para o destino. Falta a confirmação na rede {network}.'**
   String cross_chain_transfer_note_sending_send(String coin, String network);
 
-  /// No description provided for @cross_chain_transfer_note_sending_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'O USDT está a caminho da sua carteira pela Liquid. Falta a confirmação.'**
-  String get cross_chain_transfer_note_sending_receive;
-
   /// No description provided for @cross_chain_transfer_note_completed_send.
   ///
   /// In pt, this message translates to:
   /// **'O {coin} chegou ao destino na rede {network}.'**
   String cross_chain_transfer_note_completed_send(String coin, String network);
-
-  /// No description provided for @cross_chain_transfer_note_completed_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'O USDT chegou na sua carteira pela Liquid.'**
-  String get cross_chain_transfer_note_completed_receive;
 
   /// No description provided for @cross_chain_transfer_note_refunding.
   ///
@@ -14679,12 +14607,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'O USDT voltou para a sua carteira pela Liquid.'**
   String get cross_chain_transfer_note_refunded_send;
-
-  /// No description provided for @cross_chain_transfer_note_refunded_receive.
-  ///
-  /// In pt, this message translates to:
-  /// **'O depósito voltou para o endereço de reembolso na rede {network}.'**
-  String cross_chain_transfer_note_refunded_receive(String network);
 
   /// No description provided for @cross_chain_transfer_note_expired.
   ///
@@ -14758,126 +14680,6 @@ abstract class AppLocalizations {
   /// **'A SideShift está analisando esta transferência. Se precisar, fale com o suporte.'**
   String get cross_chain_transfer_issue_review;
 
-  /// No description provided for @cross_chain_transfer_refund_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Informe um endereço para reembolso'**
-  String get cross_chain_transfer_refund_title;
-
-  /// No description provided for @cross_chain_transfer_refund_message.
-  ///
-  /// In pt, this message translates to:
-  /// **'A SideShift só devolve o depósito depois que você informar um endereço seu na rede {network}.'**
-  String cross_chain_transfer_refund_message(String network);
-
-  /// No description provided for @cross_chain_transfer_refund_hint.
-  ///
-  /// In pt, this message translates to:
-  /// **'Seu endereço na rede {network}'**
-  String cross_chain_transfer_refund_hint(String network);
-
-  /// No description provided for @cross_chain_transfer_refund_memo_hint.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo (opcional)'**
-  String get cross_chain_transfer_refund_memo_hint;
-
-  /// No description provided for @cross_chain_transfer_refund_memo_help.
-  ///
-  /// In pt, this message translates to:
-  /// **'Se o endereço for de uma corretora, informe o memo dela. Sem ele, o reembolso pode ser perdido.'**
-  String get cross_chain_transfer_refund_memo_help;
-
-  /// No description provided for @cross_chain_transfer_refund_submit.
-  ///
-  /// In pt, this message translates to:
-  /// **'Enviar endereço de reembolso'**
-  String get cross_chain_transfer_refund_submit;
-
-  /// No description provided for @cross_chain_transfer_refund_saved.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço de reembolso enviado.'**
-  String get cross_chain_transfer_refund_saved;
-
-  /// No description provided for @cross_chain_transfer_refund_issue_empty.
-  ///
-  /// In pt, this message translates to:
-  /// **'Informe o endereço.'**
-  String get cross_chain_transfer_refund_issue_empty;
-
-  /// No description provided for @cross_chain_transfer_refund_issue_whitespace.
-  ///
-  /// In pt, this message translates to:
-  /// **'O endereço tem espaços ou quebras de linha. Copie de novo.'**
-  String get cross_chain_transfer_refund_issue_whitespace;
-
-  /// No description provided for @cross_chain_transfer_refund_issue_other_network.
-  ///
-  /// In pt, this message translates to:
-  /// **'Este endereço é de outra rede. Informe um endereço da rede {network}.'**
-  String cross_chain_transfer_refund_issue_other_network(String network);
-
-  /// No description provided for @cross_chain_transfer_refund_issue_malformed.
-  ///
-  /// In pt, this message translates to:
-  /// **'Este endereço não é válido na rede {network}.'**
-  String cross_chain_transfer_refund_issue_malformed(String network);
-
-  /// No description provided for @cross_chain_transfer_refund_issue_liquid.
-  ///
-  /// In pt, this message translates to:
-  /// **'Este é um endereço Liquid. Informe um endereço da rede {network}.'**
-  String cross_chain_transfer_refund_issue_liquid(String network);
-
-  /// No description provided for @cross_chain_transfer_paste.
-  ///
-  /// In pt, this message translates to:
-  /// **'Colar'**
-  String get cross_chain_transfer_paste;
-
-  /// No description provided for @cross_chain_transfer_cancel.
-  ///
-  /// In pt, this message translates to:
-  /// **'Cancelar transferência'**
-  String get cross_chain_transfer_cancel;
-
-  /// No description provided for @cross_chain_transfer_cancel_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Cancelar esta transferência?'**
-  String get cross_chain_transfer_cancel_title;
-
-  /// No description provided for @cross_chain_transfer_cancel_message.
-  ///
-  /// In pt, this message translates to:
-  /// **'O endereço de depósito deixa de valer. Não envie nada para ele depois de cancelar.'**
-  String get cross_chain_transfer_cancel_message;
-
-  /// No description provided for @cross_chain_transfer_cancel_confirm.
-  ///
-  /// In pt, this message translates to:
-  /// **'Sim, cancelar'**
-  String get cross_chain_transfer_cancel_confirm;
-
-  /// No description provided for @cross_chain_transfer_cancel_keep.
-  ///
-  /// In pt, this message translates to:
-  /// **'Manter'**
-  String get cross_chain_transfer_cancel_keep;
-
-  /// No description provided for @cross_chain_transfer_cancel_done.
-  ///
-  /// In pt, this message translates to:
-  /// **'Transferência cancelada.'**
-  String get cross_chain_transfer_cancel_done;
-
-  /// No description provided for @cross_chain_transfer_cancel_too_early.
-  ///
-  /// In pt, this message translates to:
-  /// **'A SideShift só permite cancelar 5 minutos depois da criação. Tente de novo daqui a pouco.'**
-  String get cross_chain_transfer_cancel_too_early;
-
   /// No description provided for @cross_chain_transfer_not_found_title.
   ///
   /// In pt, this message translates to:
@@ -14896,107 +14698,17 @@ abstract class AppLocalizations {
   /// **'Voltar ao início'**
   String get cross_chain_transfer_back_home;
 
-  /// No description provided for @cross_chain_receive_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Receber de outra rede'**
-  String get cross_chain_receive_title;
-
-  /// No description provided for @cross_chain_receive_continue.
+  /// No description provided for @cross_chain_continue.
   ///
   /// In pt, this message translates to:
   /// **'Continuar'**
-  String get cross_chain_receive_continue;
+  String get cross_chain_continue;
 
-  /// No description provided for @cross_chain_receive_step_coin_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Qual moeda '**
-  String get cross_chain_receive_step_coin_title;
-
-  /// No description provided for @cross_chain_receive_step_coin_highlight.
-  ///
-  /// In pt, this message translates to:
-  /// **'você vai receber?'**
-  String get cross_chain_receive_step_coin_highlight;
-
-  /// No description provided for @cross_chain_receive_step_coin_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'Ela chega na sua carteira como USDT (Liquid), pronta para usar.'**
-  String get cross_chain_receive_step_coin_subtitle;
-
-  /// No description provided for @cross_chain_receive_step_network_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'De qual rede '**
-  String get cross_chain_receive_step_network_title;
-
-  /// No description provided for @cross_chain_receive_step_network_highlight.
-  ///
-  /// In pt, this message translates to:
-  /// **'vem o {coin}?'**
-  String cross_chain_receive_step_network_highlight(String coin);
-
-  /// No description provided for @cross_chain_receive_step_network_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'Escolha a mesma rede que a carteira ou a corretora vai usar para enviar. Na rede errada, o dinheiro pode se perder.'**
-  String get cross_chain_receive_step_network_subtitle;
-
-  /// No description provided for @cross_chain_receive_step_refund_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Se algo der errado, '**
-  String get cross_chain_receive_step_refund_title;
-
-  /// No description provided for @cross_chain_receive_step_refund_highlight.
-  ///
-  /// In pt, this message translates to:
-  /// **'para onde devolver?'**
-  String get cross_chain_receive_step_refund_highlight;
-
-  /// No description provided for @cross_chain_receive_step_refund_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'Opcional: um endereço seu na rede {network}. Sem ele, a devolução espera você informar depois.'**
-  String cross_chain_receive_step_refund_subtitle(String network);
-
-  /// No description provided for @cross_chain_receive_making.
-  ///
-  /// In pt, this message translates to:
-  /// **'Criando seu endereço de depósito…'**
-  String get cross_chain_receive_making;
-
-  /// No description provided for @cross_chain_receive_making_done.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço pronto!'**
-  String get cross_chain_receive_making_done;
-
-  /// No description provided for @cross_chain_receive_making_body.
-  ///
-  /// In pt, this message translates to:
-  /// **'O {coin} que chegar pela rede {network} vira USDT na sua carteira.'**
-  String cross_chain_receive_making_body(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_other_card_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Receber de outra rede'**
-  String get cross_chain_receive_other_card_title;
-
-  /// No description provided for @cross_chain_receive_other_card_networks.
+  /// No description provided for @cross_chain_entry_card_networks.
   ///
   /// In pt, this message translates to:
   /// **'{networks} e mais'**
-  String cross_chain_receive_other_card_networks(String networks);
-
-  /// No description provided for @cross_chain_receive_liquid_hint.
-  ///
-  /// In pt, this message translates to:
-  /// **'Pela Liquid, o USDT chega direto na sua carteira. Vindo de outra rede, escolha abaixo.'**
-  String get cross_chain_receive_liquid_hint;
+  String cross_chain_entry_card_networks(String networks);
 
   /// No description provided for @cross_chain_send_other_card_title.
   ///
@@ -15112,120 +14824,6 @@ abstract class AppLocalizations {
   /// **'Recebimento estimado no destino, na rede {network}'**
   String cross_chain_send_review_arriving(String network);
 
-  /// No description provided for @cross_chain_receive_coin_networks.
-  ///
-  /// In pt, this message translates to:
-  /// **'{count, plural, =1{1 rede} other{{count} redes}}'**
-  String cross_chain_receive_coin_networks(int count);
-
-  /// No description provided for @cross_chain_receive_networks_unavailable.
-  ///
-  /// In pt, this message translates to:
-  /// **'Receber de outra rede não está disponível agora.'**
-  String get cross_chain_receive_networks_unavailable;
-
-  /// No description provided for @cross_chain_receive_retry.
-  ///
-  /// In pt, this message translates to:
-  /// **'Tentar de novo'**
-  String get cross_chain_receive_retry;
-
-  /// No description provided for @cross_chain_receive_refund_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço para reembolso (opcional)'**
-  String get cross_chain_receive_refund_label;
-
-  /// No description provided for @cross_chain_receive_refund_help.
-  ///
-  /// In pt, this message translates to:
-  /// **'Se a conversão não puder ser feita, o depósito volta para este endereço. Sem ele, o reembolso espera até você informar um.'**
-  String get cross_chain_receive_refund_help;
-
-  /// No description provided for @cross_chain_receive_refund_memo_note.
-  ///
-  /// In pt, this message translates to:
-  /// **'Nesta rede, use um endereço que não precise de memo, como o da sua própria carteira.'**
-  String get cross_chain_receive_refund_memo_note;
-
-  /// No description provided for @cross_chain_receive_generate.
-  ///
-  /// In pt, this message translates to:
-  /// **'Gerar endereço de depósito'**
-  String get cross_chain_receive_generate;
-
-  /// No description provided for @cross_chain_receive_instructions_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie {coin} pela rede {network}'**
-  String cross_chain_receive_instructions_title(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_warning_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Atenção'**
-  String get cross_chain_receive_warning_title;
-
-  /// No description provided for @cross_chain_receive_warning.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie apenas {coin} pela rede {network}; outro ativo ou outra rede pode ser perdido.'**
-  String cross_chain_receive_warning(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_refund_scope.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie apenas {coin} pela rede {network}. O reembolso não cobre outro ativo nem outra rede.'**
-  String cross_chain_receive_refund_scope(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_single_use_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço de uso único'**
-  String get cross_chain_receive_single_use_title;
-
-  /// No description provided for @cross_chain_receive_single_use.
-  ///
-  /// In pt, this message translates to:
-  /// **'Faça um só envio para este endereço. Um segundo envio pode ficar retido para análise. Para receber de novo, gere um novo endereço.'**
-  String get cross_chain_receive_single_use;
-
-  /// No description provided for @cross_chain_receive_single_use_rule.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço de uso único: faça um só envio. Um segundo envio pode ficar retido para análise.'**
-  String get cross_chain_receive_single_use_rule;
-
-  /// No description provided for @cross_chain_receive_address_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço'**
-  String get cross_chain_receive_address_label;
-
-  /// No description provided for @cross_chain_receive_limits_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'Limites'**
-  String get cross_chain_receive_limits_label;
-
-  /// No description provided for @cross_chain_receive_refund_row.
-  ///
-  /// In pt, this message translates to:
-  /// **'Reembolso'**
-  String get cross_chain_receive_refund_row;
-
-  /// No description provided for @cross_chain_receive_share_subtitle.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie para quem vai pagar em {coin}'**
-  String cross_chain_receive_share_subtitle(String coin);
-
-  /// No description provided for @cross_chain_receive_refund_add.
-  ///
-  /// In pt, this message translates to:
-  /// **'Adicionar'**
-  String get cross_chain_receive_refund_add;
-
   /// No description provided for @cross_chain_common_notes_show.
   ///
   /// In pt, this message translates to:
@@ -15238,134 +14836,23 @@ abstract class AppLocalizations {
   /// **'Ocultar avisos'**
   String get cross_chain_common_notes_hide;
 
-  /// No description provided for @cross_chain_receive_notes_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie só {coin} pela rede {network}'**
-  String cross_chain_receive_notes_title(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_notes_title_memo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie só {coin} pela rede {network}, com o memo'**
-  String cross_chain_receive_notes_title_memo(String coin, String network);
-
-  /// No description provided for @cross_chain_receive_arrives_as.
-  ///
-  /// In pt, this message translates to:
-  /// **'Chega na sua carteira como USDT (Liquid).'**
-  String get cross_chain_receive_arrives_as;
-
-  /// No description provided for @cross_chain_receive_memo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo'**
-  String get cross_chain_receive_memo;
-
-  /// No description provided for @cross_chain_receive_memo_warning.
-  ///
-  /// In pt, this message translates to:
-  /// **'Inclua este memo no envio. O QR code tem só o endereço. Sem o memo, o depósito pode ser perdido.'**
-  String get cross_chain_receive_memo_warning;
-
-  /// No description provided for @cross_chain_receive_memo_missing.
-  ///
-  /// In pt, this message translates to:
-  /// **'Este endereço veio sem o memo que a rede exige. Não envie nada para ele. Gere um novo endereço.'**
-  String get cross_chain_receive_memo_missing;
-
-  /// No description provided for @cross_chain_receive_min.
-  ///
-  /// In pt, this message translates to:
-  /// **'Mínimo'**
-  String get cross_chain_receive_min;
-
-  /// No description provided for @cross_chain_receive_max.
-  ///
-  /// In pt, this message translates to:
-  /// **'Máximo'**
-  String get cross_chain_receive_max;
-
-  /// No description provided for @cross_chain_receive_valid_for.
-  ///
-  /// In pt, this message translates to:
-  /// **'Válido por'**
-  String get cross_chain_receive_valid_for;
-
-  /// No description provided for @cross_chain_receive_expired_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Este endereço expirou'**
-  String get cross_chain_receive_expired_title;
-
-  /// No description provided for @cross_chain_receive_expired_message.
-  ///
-  /// In pt, this message translates to:
-  /// **'Não envie nada para ele. Gere um novo endereço para receber.'**
-  String get cross_chain_receive_expired_message;
-
-  /// No description provided for @cross_chain_receive_new_address.
-  ///
-  /// In pt, this message translates to:
-  /// **'Gerar novo endereço'**
-  String get cross_chain_receive_new_address;
-
-  /// No description provided for @cross_chain_receive_share.
-  ///
-  /// In pt, this message translates to:
-  /// **'Compartilhar endereço'**
-  String get cross_chain_receive_share;
-
-  /// No description provided for @cross_chain_receive_share_text.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nEndereço de uso único: faça um só envio.'**
-  String cross_chain_receive_share_text(
-    String coin,
-    String network,
-    String address,
-  );
-
-  /// No description provided for @cross_chain_receive_share_text_memo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Envie apenas {coin} pela rede {network} para este endereço:\n{address}\nMemo (obrigatório): {memo}\nEndereço de uso único: faça um só envio.'**
-  String cross_chain_receive_share_text_memo(
-    String coin,
-    String network,
-    String address,
-    String memo,
-  );
-
-  /// No description provided for @cross_chain_receive_address_copied.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço de depósito copiado'**
-  String get cross_chain_receive_address_copied;
-
-  /// No description provided for @cross_chain_receive_qr_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'QR code do endereço de depósito'**
-  String get cross_chain_receive_qr_label;
-
-  /// No description provided for @cross_chain_receive_countdown_days.
+  /// No description provided for @cross_chain_countdown_days.
   ///
   /// In pt, this message translates to:
   /// **'{days} d {hours} h'**
-  String cross_chain_receive_countdown_days(int days, int hours);
+  String cross_chain_countdown_days(int days, int hours);
 
-  /// No description provided for @cross_chain_receive_countdown_hours.
+  /// No description provided for @cross_chain_countdown_hours.
   ///
   /// In pt, this message translates to:
   /// **'{hours} h {minutes} min'**
-  String cross_chain_receive_countdown_hours(int hours, int minutes);
+  String cross_chain_countdown_hours(int hours, int minutes);
 
-  /// No description provided for @cross_chain_receive_countdown_minutes.
+  /// No description provided for @cross_chain_countdown_minutes.
   ///
   /// In pt, this message translates to:
   /// **'{minutes} min {seconds} s'**
-  String cross_chain_receive_countdown_minutes(int minutes, int seconds);
+  String cross_chain_countdown_minutes(int minutes, int seconds);
 }
 
 class _AppLocalizationsDelegate

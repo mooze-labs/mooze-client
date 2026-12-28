@@ -1,14 +1,5 @@
 import 'cross_chain_network.dart';
 
-/// Direction of a transfer, seen from the wallet.
-enum CrossChainDirection {
-  /// USDT leaves the wallet on Liquid and arrives on another network.
-  send,
-
-  /// USDT comes from another network and arrives in the wallet on Liquid.
-  receive,
-}
-
 /// What the user sees of a transfer.
 enum CrossChainPhase {
   /// "Aguardando depósito".
@@ -35,8 +26,8 @@ enum CrossChainPhase {
   /// "Expirado": ended without a deposit.
   expired,
 
-  /// "Requer atenção": review, several deposits, a refund without an
-  /// address, a late deposit or a state the app does not know.
+  /// "Requer atenção": review, several deposits, a late deposit or a state
+  /// the app does not know.
   needsAttention,
 
   /// Refused before SideShift created anything. No funds moved.
@@ -49,7 +40,8 @@ enum CrossChainPhase {
   };
 }
 
-/// One cross-chain transfer, as the core stores and tracks it.
+/// One send of USDT-Liquid to another network, as the core stores and
+/// tracks it. The app sends only: USDT is received on Liquid.
 ///
 /// Amounts in [amountUnits] are USDT-Liquid base units (8 decimals). The
 /// decimal strings ([depositAmount], [settleAmount], [depositMin],
@@ -57,7 +49,6 @@ enum CrossChainPhase {
 class CrossChainTransfer {
   const CrossChainTransfer({
     required this.id,
-    required this.direction,
     required this.network,
     required this.phase,
     required this.status,
@@ -81,15 +72,13 @@ class CrossChainTransfer {
     this.depositHash,
     this.settleHash,
     this.issue,
-    this.needsRefundAddress = false,
     this.isTerminal = false,
   });
 
   /// Mooze id of the shift. Never the SideShift id, which must not be shown.
   final String id;
-  final CrossChainDirection direction;
 
-  /// The other network: destination of a send, origin of a receive.
+  /// The destination network.
   final CrossChainNetwork network;
 
   /// The coin on [network]. The Liquid side is always USDT.
@@ -103,8 +92,7 @@ class CrossChainTransfer {
   final DateTime updatedAt;
   final DateTime? expiresAt;
 
-  /// Send: SideShift's Liquid deposit address. Receive: the address on
-  /// [network] the sender pays.
+  /// SideShift's Liquid deposit address, paid from the wallet.
   final String? depositAddress;
 
   /// Memo the deposit must carry, when present.
@@ -116,12 +104,13 @@ class CrossChainTransfer {
   final String? rate;
   final String? networkFee;
 
-  /// Send: USDT paid from the wallet. Receive: USDT settled, once known.
+  /// USDT paid from the wallet.
   final int? amountUnits;
 
-  /// Send: the external destination. Receive: the wallet's own Liquid
-  /// address.
+  /// The external destination.
   final String counterpartyAddress;
+
+  /// The wallet's own Liquid address, where SideShift returns a refund.
   final String? refundAddress;
 
   /// Liquid transaction that funded a send.
@@ -133,8 +122,5 @@ class CrossChainTransfer {
 
   /// Problem SideShift reports, for example "incorrect amount".
   final String? issue;
-
-  /// SideShift waits for a refund address before it can refund.
-  final bool needsRefundAddress;
   final bool isTerminal;
 }

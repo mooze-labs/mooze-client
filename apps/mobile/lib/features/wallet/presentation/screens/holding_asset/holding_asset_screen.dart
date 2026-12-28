@@ -186,7 +186,7 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
   }
 
   Widget _buildActionButtons(BuildContext context) {
-    // As on the home screen: the cross-chain choice only where it is on.
+    // As on the home screen: the cross-chain send only where it is on.
     final networks =
         ref.watch(crossChainNetworksProvider).valueOrNull ?? const [];
     return HomeActionRow(
@@ -194,7 +194,7 @@ class _HoldingsAsseetScreenState extends ConsumerState<HoldingsAsseetScreen> {
         openSendEntry(context, networks);
       },
       onReceive: () {
-        openReceiveEntry(context, networks);
+        context.push('/receive-asset');
       },
       onSwap: () {
         context.go('/swap');

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:mooze_mobile/app/di/v2_providers.dart' show clockProvider;
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
@@ -17,7 +16,6 @@ import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
-import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
 
@@ -25,19 +23,14 @@ import '../../../di/cross_chain_dev_samples.dart';
 import '../../../di/cross_chain_providers.dart';
 import '../../../domain/entities/cross_chain_failure.dart';
 import '../../../domain/entities/cross_chain_transfer.dart';
-import '../../cross_chain_error_text.dart';
-import '../../providers/transfer/cross_chain_transfer_actions.dart';
+import '../../providers/transfer/cross_chain_stored_transfer_provider.dart';
 import '../../widgets/transfer/cross_chain_countdown.dart';
-import '../../widgets/transfer/cross_chain_refund_form.dart';
 import '../../widgets/send/cross_chain_send_format.dart';
 import '../../widgets/cross_chain_icons.dart';
 import '../../widgets/transfer/cross_chain_timeline.dart';
 import '../../widgets/transfer/cross_chain_transfer_labels.dart';
 
-/// How long after its creation SideShift refuses to cancel a transfer.
-const crossChainCancelLockout = Duration(minutes: 5);
-
-/// The details of one cross-chain transfer, live.
+/// The details of one send to another network, live.
 ///
 /// It reads the transfer by its Mooze id: from the tracker, which follows
 /// it, or from the store before the tracker restored it. It asks the
@@ -104,11 +97,6 @@ class _DetailsView extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final phase = transfer.phase;
     final color = crossChainPhaseColor(context, phase);
-    final isReceive = transfer.direction == CrossChainDirection.receive;
-    final canCancel = isReceive && phase == CrossChainPhase.awaitingDeposit;
-    // A send always gives SideShift the wallet's own address for a refund,
-    // so only a receive can wait for one.
-    final asksRefund = isReceive && transfer.needsRefundAddress;
     final expiresAt = transfer.expiresAt;
     final created = t.cross_chain_transfer_created_at(
       _dateTime(context, transfer.createdAt),
@@ -148,32 +136,18 @@ class _DetailsView extends ConsumerWidget {
           padding: const EdgeInsets.only(top: 12),
           child: _Note(transfer: transfer),
         ),
-        if (asksRefund)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: CrossChainRefundForm(
-              transferId: transfer.id,
-              network: transfer.network,
-            ),
-          ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: _Details(transfer: transfer),
         ),
-        if (canCancel)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: _CancelButton(transfer: transfer),
-          ),
       ],
     );
   }
 }
 
-/// The USDT coin with the direction, the other network and its coin, and
-/// the amount the wallet moved, or will move, in USDT. A send also says
-/// what the destination gets in the coin of its network: "O destino recebe
-/// ~96,2 USDC na rede Base".
+/// The USDT coin with the destination network and its coin, and the amount
+/// the wallet paid in USDT. It also says what the destination gets in the
+/// coin of its network: "O destino recebe ~96,2 USDC na rede Base".
 class _Hero extends ConsumerWidget {
   const _Hero({required this.transfer});
 
@@ -182,23 +156,9 @@ class _Hero extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final isSend = transfer.direction == CrossChainDirection.send;
     final amounts = _Amounts.of(ref, transfer);
-    final destination = isSend ? _destinationLine(t, amounts) : null;
-    final (label, digits) = switch (transfer.direction) {
-      CrossChainDirection.send => (
-        t.cross_chain_transfer_hero_sent,
-        amounts.sent,
-      ),
-      CrossChainDirection.receive when amounts.settled != null => (
-        t.cross_chain_transfer_hero_received,
-        amounts.settled,
-      ),
-      CrossChainDirection.receive => (
-        t.cross_chain_transfer_hero_expected,
-        amounts.expected,
-      ),
-    };
+    final destination = _destinationLine(t, amounts);
+    final digits = amounts.sent;
     final quiet = context.textTheme.bodyMedium?.copyWith(
       color: context.colors.textSecondary,
       fontWeight: FontWeight.w500,
@@ -216,13 +176,17 @@ class _Hero extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         Text(
-          crossChainDirectionLabel(t, transfer),
+          crossChainTransferLabel(t, transfer),
           textAlign: TextAlign.center,
           style: quiet,
         ),
         const SizedBox(height: 6),
         if (digits != null) ...[
-          Text(label, textAlign: TextAlign.center, style: quiet),
+          Text(
+            t.cross_chain_transfer_hero_sent,
+            textAlign: TextAlign.center,
+            style: quiet,
+          ),
           const SizedBox(height: 2),
           SendHeroAmount(
             digits: localizeDecimal(t, digits),
@@ -243,9 +207,9 @@ class _Hero extends ConsumerWidget {
     );
   }
 
-  /// What the destination of a send gets on the other network, once
-  /// completed, or what it should get while the transfer runs. Nothing
-  /// once the transfer ended any other way.
+  /// What the destination gets on the other network, once completed, or
+  /// what it should get while the transfer runs. Nothing once the transfer
+  /// ended any other way.
   String? _destinationLine(AppLocalizations t, _Amounts amounts) {
     final network = crossChainNetworkName(transfer.network);
     String amount(String digits) =>
@@ -276,9 +240,8 @@ class _Hero extends ConsumerWidget {
 /// wallet's own amounts are USDT-Liquid units, formatted by the core's
 /// rules; the other ones come from SideShift as they are.
 ///
-/// The Liquid side is always USDT; the other side is the coin of the
-/// transfer. A send pays USDT and the destination gets the coin; a receive
-/// takes the coin and settles USDT in the wallet.
+/// The wallet pays USDT on Liquid; the destination gets the coin of the
+/// transfer.
 class _Amounts {
   const _Amounts({
     required this.sentTicker,
@@ -297,11 +260,10 @@ class _Amounts {
   /// Ticker of [settled] and [expected].
   final String receivedTicker;
 
-  /// What left the sender: the wallet for a send, the other network for a
-  /// receive.
+  /// What left the wallet.
   final String? sent;
 
-  /// What arrived, once SideShift settled it in the wallet.
+  /// What arrived, once the transfer completed.
   final String? settled;
 
   /// What should arrive, before it did.
@@ -312,25 +274,15 @@ class _Amounts {
     final own = units == null
         ? null
         : ref.read(crossChainAddressRulesProvider).formatUnits(units);
-    final coin = transfer.coin.ticker;
-    return switch (transfer.direction) {
-      CrossChainDirection.send => _Amounts(
-        sentTicker: walletTicker,
-        receivedTicker: coin,
-        sent: own ?? transfer.depositAmount,
-        settled: transfer.phase == CrossChainPhase.completed
-            ? transfer.settleAmount
-            : null,
-        expected: transfer.settleAmount,
-      ),
-      CrossChainDirection.receive => _Amounts(
-        sentTicker: coin,
-        receivedTicker: walletTicker,
-        sent: transfer.depositAmount,
-        settled: own,
-        expected: transfer.settleAmount,
-      ),
-    };
+    return _Amounts(
+      sentTicker: walletTicker,
+      receivedTicker: transfer.coin.ticker,
+      sent: own ?? transfer.depositAmount,
+      settled: transfer.phase == CrossChainPhase.completed
+          ? transfer.settleAmount
+          : null,
+      expected: transfer.settleAmount,
+    );
   }
 }
 
@@ -345,7 +297,6 @@ class _Note extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final network = crossChainNetworkName(transfer.network);
     final coin = transfer.coin.ticker;
-    final isSend = transfer.direction == CrossChainDirection.send;
     SendNotice info(String message) =>
         SendNotice(icon: PixIcons.info, message: message);
 
@@ -363,30 +314,6 @@ class _Note extends StatelessWidget {
           ),
         ),
       ),
-      // As on the deposit page: a refund covers neither another coin nor
-      // another network, and the address takes one payment.
-      CrossChainPhase.awaitingDeposit when !isSend => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (transfer.refundAddress?.isNotEmpty ?? false)
-            info(t.cross_chain_receive_refund_scope(coin, network))
-          else
-            SendNotice(
-              icon: PixIcons.warning,
-              tone: PixTone.warning,
-              title: t.cross_chain_receive_warning_title,
-              message: t.cross_chain_receive_warning(coin, network),
-            ),
-          const SizedBox(height: 12),
-          SendNotice(
-            key: const ValueKey('cross_chain_transfer_single_use'),
-            icon: PixIcons.warning,
-            tone: PixTone.warning,
-            title: t.cross_chain_receive_single_use_title,
-            message: t.cross_chain_receive_single_use,
-          ),
-        ],
-      ),
       CrossChainPhase.awaitingDeposit => info(
         t.cross_chain_transfer_note_awaiting_send,
       ),
@@ -397,22 +324,16 @@ class _Note extends StatelessWidget {
         t.cross_chain_transfer_note_processing,
       ),
       CrossChainPhase.sending => info(
-        isSend
-            ? t.cross_chain_transfer_note_sending_send(coin, network)
-            : t.cross_chain_transfer_note_sending_receive,
+        t.cross_chain_transfer_note_sending_send(coin, network),
       ),
       CrossChainPhase.completed => SendNotice(
         icon: PixIcons.success,
         tone: PixTone.positive,
-        message: isSend
-            ? t.cross_chain_transfer_note_completed_send(coin, network)
-            : t.cross_chain_transfer_note_completed_receive,
+        message: t.cross_chain_transfer_note_completed_send(coin, network),
       ),
       CrossChainPhase.refunding => info(t.cross_chain_transfer_note_refunding),
       CrossChainPhase.refunded => info(
-        isSend
-            ? t.cross_chain_transfer_note_refunded_send
-            : t.cross_chain_transfer_note_refunded_receive(network),
+        t.cross_chain_transfer_note_refunded_send,
       ),
       CrossChainPhase.expired => info(t.cross_chain_transfer_note_expired),
       CrossChainPhase.failed => info(t.cross_chain_transfer_note_failed),
@@ -430,7 +351,6 @@ class _Details extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final isSend = transfer.direction == CrossChainDirection.send;
     final amounts = _Amounts.of(ref, transfer);
     final received = amounts.settled;
     final expected = amounts.expected;
@@ -448,12 +368,7 @@ class _Details extends ConsumerWidget {
 
     return TxMetaPanel(
       cells: [
-        MetaCell(
-          t.cross_chain_transfer_type,
-          isSend
-              ? t.cross_chain_transfer_type_send
-              : t.cross_chain_transfer_type_receive,
-        ),
+        MetaCell(t.cross_chain_transfer_type, t.cross_chain_transfer_type_send),
         MetaCell(
           t.cross_chain_transfer_network,
           crossChainNetworkName(transfer.network),
@@ -478,9 +393,7 @@ class _Details extends ConsumerWidget {
       ],
       ids: [
         copyable(
-          isSend
-              ? t.cross_chain_transfer_destination
-              : t.cross_chain_transfer_own_address,
+          t.cross_chain_transfer_destination,
           transfer.counterpartyAddress,
         ),
         if (transfer.depositAddress case final deposit?)
@@ -501,89 +414,6 @@ class _Details extends ConsumerWidget {
             settle,
           ),
       ],
-    );
-  }
-}
-
-/// Cancels a receive that never got its deposit, after a confirmation.
-/// SideShift refuses it in the first 5 minutes: the transfer stays, and the
-/// screen says why.
-class _CancelButton extends ConsumerWidget {
-  const _CancelButton({required this.transfer});
-
-  final CrossChainTransfer transfer;
-
-  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
-    final t = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => GlassAlertDialog(
-        title: Text(t.cross_chain_transfer_cancel_title),
-        content: Text(t.cross_chain_transfer_cancel_message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t.cross_chain_transfer_cancel_keep),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: dialogContext.colors.negativeColor,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t.cross_chain_transfer_cancel_confirm),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final result = await ref
-        .read(crossChainTransferActionsProvider(transfer.id).notifier)
-        .cancel();
-    if (!context.mounted) return;
-    switch (result) {
-      case CrossChainActionDone():
-        AppSnackBar.success(context, t.cross_chain_transfer_cancel_done);
-      case CrossChainActionRefused(:final failure):
-        final age = ref
-            .read(clockProvider)
-            .now()
-            .difference(transfer.createdAt);
-        AppSnackBar.error(
-          context,
-          age < crossChainCancelLockout
-              ? t.cross_chain_transfer_cancel_too_early
-              : crossChainErrorText(t, failure),
-        );
-      case CrossChainActionInvalid() || null:
-        break;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = AppLocalizations.of(context);
-    final cancelling = ref.watch(
-      crossChainTransferActionsProvider(
-        transfer.id,
-      ).select((s) => s.cancelling),
-    );
-    final color = context.colors.negativeColor;
-    return Center(
-      child: TextButton.icon(
-        key: const ValueKey('cross_chain_cancel'),
-        onPressed: cancelling ? null : () => _cancel(context, ref),
-        style: TextButton.styleFrom(
-          foregroundColor: color,
-          minimumSize: const Size(48, 48),
-        ),
-        icon: cancelling
-            ? SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: color),
-              )
-            : PixIcon(PixIcons.close, size: 16, color: color),
-        label: Text(t.cross_chain_transfer_cancel),
-      ),
     );
   }
 }

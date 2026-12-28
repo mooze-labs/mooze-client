@@ -9,11 +9,11 @@ import '../../../domain/entities/cross_chain_transfer.dart';
 
 /// The steps of [transfer], from the first to the one it reached.
 ///
-/// The happy path is the same for a send and a receive: waiting for the
-/// deposit, deposit detected, conversion, sending, completed. "Completed"
-/// is reached only in [CrossChainPhase.completed]. A refund branches off
-/// after the deposit; an expiry ends the wait for it; a problem stops the
-/// track where it happened.
+/// The happy path: waiting for the deposit, deposit detected, conversion,
+/// sending, completed. "Completed" is reached only in
+/// [CrossChainPhase.completed]. A refund branches off after the deposit; an
+/// expiry ends the wait for it; a problem stops the track where it
+/// happened.
 List<TxStep> crossChainTimelineSteps(
   AppLocalizations t,
   CrossChainTransfer transfer,

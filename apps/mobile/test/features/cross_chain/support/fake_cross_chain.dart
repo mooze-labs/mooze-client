@@ -50,7 +50,6 @@ const stellarAddress =
 /// A transfer with sensible defaults; override what the test needs.
 CrossChainTransfer fakeTransfer({
   String id = '6f1c3a4e-1b2c-4d5e-8f90-123456789abc',
-  CrossChainDirection direction = CrossChainDirection.send,
   CrossChainNetwork network = CrossChainNetwork.tron,
   CrossChainCoin coin = CrossChainCoin.usdt,
   CrossChainPhase phase = CrossChainPhase.awaitingDeposit,
@@ -70,12 +69,10 @@ CrossChainTransfer fakeTransfer({
   String? fundingTxid,
   String? settleHash,
   String? issue,
-  bool needsRefundAddress = false,
 }) {
   final created = createdAt ?? DateTime.utc(2026, 12, 5, 2);
   return CrossChainTransfer(
     id: id,
-    direction: direction,
     network: network,
     coin: coin,
     phase: phase,
@@ -98,7 +95,6 @@ CrossChainTransfer fakeTransfer({
     fundingTxid: fundingTxid,
     settleHash: settleHash,
     issue: issue,
-    needsRefundAddress: needsRefundAddress,
     isTerminal: phase.isTerminal,
   );
 }
@@ -114,9 +110,6 @@ class FakeCrossChainRepository implements CrossChainRepository {
   );
   Either<CrossChainFailure, CrossChainQuote>? quote;
   Either<CrossChainFailure, CrossChainSendResult>? sendResult;
-  Either<CrossChainFailure, CrossChainTransfer>? receiveResult;
-  Either<CrossChainFailure, CrossChainTransfer>? refundResult;
-  Either<CrossChainFailure, CrossChainTransfer>? cancelResult;
   List<CrossChainTransfer> stored = [];
 
   /// Completes [executeSend] only when the test completes it, to hold the
@@ -136,14 +129,10 @@ class FakeCrossChainRepository implements CrossChainRepository {
 
   @override
   TaskEither<CrossChainFailure, CrossChainPairLimits> pairLimits({
-    required CrossChainDirection direction,
     required CrossChainNetwork network,
     CrossChainCoin coin = CrossChainCoin.usdt,
     String? amount,
-  }) => _answer(
-    'pairLimits:${direction.name}:${network.name}${_coin(coin)}',
-    limits,
-  );
+  }) => _answer('pairLimits:${network.name}${_coin(coin)}', limits);
 
   /// Suffix of a call for USDC; USDT calls keep their plain names.
   static String _coin(CrossChainCoin coin) =>
@@ -194,59 +183,12 @@ class FakeCrossChainRepository implements CrossChainRepository {
   }
 
   @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> createReceive({
-    required CrossChainNetwork network,
-    CrossChainCoin coin = CrossChainCoin.usdt,
-    String? refundAddress,
-  }) => _answer(
-    'createReceive:${network.name}${_coin(coin)}',
-    receiveResult ??
-        Right(
-          fakeTransfer(
-            direction: CrossChainDirection.receive,
-            network: network,
-            coin: coin,
-            fixedRate: false,
-            depositAddress: tronAddress,
-            depositAmount: null,
-            counterpartyAddress: liquidAddress,
-            refundAddress: refundAddress,
-            amountUnits: null,
-          ),
-        ),
-  );
-
-  @override
   TaskEither<CrossChainFailure, List<CrossChainTransfer>> list() =>
       _answer('list', Right(stored));
 
   @override
   TaskEither<CrossChainFailure, CrossChainTransfer?> get(String id) =>
       _answer('get:$id', Right(stored.where((t) => t.id == id).firstOrNull));
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> setRefundAddress({
-    required String id,
-    required String address,
-    String? memo,
-  }) => _answer(
-    'setRefundAddress:$id',
-    refundResult ?? Right(fakeTransfer(id: id, refundAddress: address)),
-  );
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> cancel(String id) =>
-      _answer(
-        'cancel:$id',
-        cancelResult ??
-            Right(
-              fakeTransfer(
-                id: id,
-                phase: CrossChainPhase.expired,
-                status: 'expired',
-              ),
-            ),
-      );
 
   TaskEither<CrossChainFailure, T> _answer<T>(
     String call,

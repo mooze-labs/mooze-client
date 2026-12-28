@@ -16,11 +16,10 @@ abstract class CrossChainRepository {
   /// The networks the app offers, in display order.
   TaskEither<CrossChainFailure, List<CrossChainNetworkInfo>> networks();
 
-  /// Limits and rate between USDT-Liquid and [coin] on [network] in
-  /// [direction]. [amount] is a decimal deposit amount; without it SideShift
-  /// assumes 500 USD.
+  /// Limits and rate of a send of USDT-Liquid as [coin] on [network].
+  /// [amount] is a decimal deposit amount; without it SideShift assumes
+  /// 500 USD.
   TaskEither<CrossChainFailure, CrossChainPairLimits> pairLimits({
-    required CrossChainDirection direction,
     required CrossChainNetwork network,
     CrossChainCoin coin = CrossChainCoin.usdt,
     String? amount,
@@ -42,32 +41,11 @@ abstract class CrossChainRepository {
     CrossChainSendRequest request,
   );
 
-  /// Creates a transfer of [coin] on [network] to the wallet (it arrives as
-  /// USDT-Liquid) and returns the deposit instructions. [refundAddress] is
-  /// the user's address on [network] for refunds, if they gave one.
-  TaskEither<CrossChainFailure, CrossChainTransfer> createReceive({
-    required CrossChainNetwork network,
-    CrossChainCoin coin = CrossChainCoin.usdt,
-    String? refundAddress,
-  });
-
   /// Every stored transfer of the wallet, most recent first.
   TaskEither<CrossChainFailure, List<CrossChainTransfer>> list();
 
   /// One stored transfer.
   TaskEither<CrossChainFailure, CrossChainTransfer?> get(String id);
-
-  /// Tells SideShift where to return the deposit. The address must be on the
-  /// deposit network.
-  TaskEither<CrossChainFailure, CrossChainTransfer> setRefundAddress({
-    required String id,
-    required String address,
-    String? memo,
-  });
-
-  /// Expires a transfer without a deposit. SideShift refuses it in the first
-  /// 5 minutes.
-  TaskEither<CrossChainFailure, CrossChainTransfer> cancel(String id);
 }
 
 /// Pure checks of the core, synchronous.

@@ -17,7 +17,7 @@ import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cros
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cross_chain_send_review_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cross_chain_send_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_conversion_scene.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/widgets/receive/cross_chain_network_option.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_network_option.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_copy_field.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/send/cross_chain_choice_option.dart';
 import 'package:mooze_mobile/features/cross_chain/routes.dart';

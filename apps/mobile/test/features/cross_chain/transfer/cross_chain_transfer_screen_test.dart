@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fpdart/fpdart.dart';
-import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_failure.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_transfer.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/cross_chain_error_text.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/transfer/cross_chain_transfer_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/transfer/cross_chain_timeline.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/transfer/cross_chain_transfer_labels.dart';
@@ -21,37 +18,17 @@ import '../support/tracking_harness.dart';
 
 final _t = lookupAppLocalizations(const Locale('pt'));
 const _id = '6f1c3a4e-1b2c-4d5e-8f90-123456789abc';
-final _cancel = find.byKey(const ValueKey('cross_chain_cancel'));
-final _refundField = find.byKey(const ValueKey('cross_chain_refund_address'));
-final _refundMemoField = find.byKey(const ValueKey('cross_chain_refund_memo'));
-
-/// The fake repository, keeping the memo of each refund address.
-class _MemoRecordingRepository extends FakeCrossChainRepository {
-  final memos = <String?>[];
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> setRefundAddress({
-    required String id,
-    required String address,
-    String? memo,
-  }) {
-    memos.add(memo);
-    return super.setRefundAddress(id: id, address: address, memo: memo);
-  }
-}
 
 /// [transfer] with a new [phase], as the tracker would bring it.
 CrossChainTransfer _inPhase(
   CrossChainTransfer transfer,
   CrossChainPhase phase, {
   String? issue,
-  bool needsRefundAddress = false,
   String? depositHash,
   String? settleHash,
   int? amountUnits,
 }) => CrossChainTransfer(
   id: transfer.id,
-  direction: transfer.direction,
   network: transfer.network,
   coin: transfer.coin,
   phase: phase,
@@ -74,7 +51,6 @@ CrossChainTransfer _inPhase(
   depositHash: depositHash,
   settleHash: settleHash,
   issue: issue,
-  needsRefundAddress: needsRefundAddress,
   isTerminal: phase.isTerminal,
 );
 
@@ -96,45 +72,36 @@ void main() {
       _t.cross_chain_phase_completed,
     ];
 
-    List<TxStep> stepsOf(
-      CrossChainPhase phase, {
-      CrossChainDirection direction = CrossChainDirection.send,
-      String? depositHash,
-    }) => crossChainTimelineSteps(
-      _t,
-      _inPhase(
-        fakeTransfer(direction: direction),
-        phase,
-        depositHash: depositHash,
-      ),
-    );
+    List<TxStep> stepsOf(CrossChainPhase phase, {String? depositHash}) =>
+        crossChainTimelineSteps(
+          _t,
+          _inPhase(fakeTransfer(), phase, depositHash: depositHash),
+        );
 
-    test('walks the same five steps for a send and a receive', () {
-      for (final direction in CrossChainDirection.values) {
-        final expected = {
-          CrossChainPhase.awaitingDeposit: [
-            active,
-            upcoming,
-            upcoming,
-            upcoming,
-            upcoming,
-          ],
-          CrossChainPhase.depositDetected: [
-            done,
-            active,
-            upcoming,
-            upcoming,
-            upcoming,
-          ],
-          CrossChainPhase.processing: [done, done, active, upcoming, upcoming],
-          CrossChainPhase.sending: [done, done, done, active, upcoming],
-          CrossChainPhase.completed: [done, done, done, done, done],
-        };
-        for (final MapEntry(key: phase, value: want) in expected.entries) {
-          final steps = stepsOf(phase, direction: direction);
-          expect(labels(steps), path, reason: '$direction $phase');
-          expect(states(steps), want, reason: '$direction $phase');
-        }
+    test('walks five steps', () {
+      final expected = {
+        CrossChainPhase.awaitingDeposit: [
+          active,
+          upcoming,
+          upcoming,
+          upcoming,
+          upcoming,
+        ],
+        CrossChainPhase.depositDetected: [
+          done,
+          active,
+          upcoming,
+          upcoming,
+          upcoming,
+        ],
+        CrossChainPhase.processing: [done, done, active, upcoming, upcoming],
+        CrossChainPhase.sending: [done, done, done, active, upcoming],
+        CrossChainPhase.completed: [done, done, done, done, done],
+      };
+      for (final MapEntry(key: phase, value: want) in expected.entries) {
+        final steps = stepsOf(phase);
+        expect(labels(steps), path, reason: '$phase');
+        expect(states(steps), want, reason: '$phase');
       }
     });
 
@@ -191,16 +158,10 @@ void main() {
   });
 
   test('a SideShift issue reads in the user\'s words, never as it came', () {
-    String textOf(String? issue, {bool needsRefund = false}) =>
-        crossChainIssueText(
-          _t,
-          _inPhase(
-            fakeTransfer(direction: CrossChainDirection.receive),
-            CrossChainPhase.needsAttention,
-            issue: issue,
-            needsRefundAddress: needsRefund,
-          ),
-        );
+    String textOf(String? issue) => crossChainIssueText(
+      _t,
+      _inPhase(fakeTransfer(), CrossChainPhase.needsAttention, issue: issue),
+    );
 
     expect(textOf('amount over max'), _t.cross_chain_transfer_issue_over_max);
     expect(textOf('Amount under min'), _t.cross_chain_transfer_issue_under_min);
@@ -222,48 +183,24 @@ void main() {
       textOf('refund required'),
       _t.cross_chain_transfer_issue_refund_required,
     );
-    expect(
-      textOf(null, needsRefund: true),
-      _t.cross_chain_transfer_issue_refund_required,
-    );
     expect(textOf('something new'), _t.cross_chain_transfer_issue_review);
     expect(textOf(null), _t.cross_chain_transfer_issue_review);
   });
 
   group('the screen', () {
-    late _MemoRecordingRepository repository;
+    late FakeCrossChainRepository repository;
     late FakeCrossChainTracker tracker;
     late FakeClock clock;
 
     setUp(() {
-      repository = _MemoRecordingRepository();
+      repository = FakeCrossChainRepository();
       clock = FakeClock();
     });
 
-    /// A receive of [coin] from [network] created [age] ago, still waiting
-    /// for its deposit.
-    CrossChainTransfer receive({
-      Duration age = const Duration(minutes: 1),
-      CrossChainNetwork network = CrossChainNetwork.tron,
-      CrossChainCoin coin = CrossChainCoin.usdt,
-      String? refundAddress,
-    }) => fakeTransfer(
-      direction: CrossChainDirection.receive,
-      network: network,
-      coin: coin,
-      fixedRate: false,
-      createdAt: clock.now().subtract(age),
-      expiresAt: clock.now().add(const Duration(days: 6)),
-      depositAddress: switch (network) {
-        CrossChainNetwork.stellar => stellarAddress,
-        CrossChainNetwork.base => evmAddress,
-        _ => tronAddress,
-      },
-      depositAmount: null,
-      settleAmount: null,
-      amountUnits: null,
-      counterpartyAddress: liquidAddress,
-      refundAddress: refundAddress,
+    /// A send to TRON created a minute ago, its Liquid deposit not seen yet.
+    CrossChainTransfer waiting() => fakeTransfer(
+      createdAt: clock.now().subtract(const Duration(minutes: 1)),
+      expiresAt: clock.now().add(const Duration(minutes: 14)),
     );
 
     Future<TestApp> open(
@@ -329,9 +266,6 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      // Nothing to cancel or to refund on a send.
-      expect(_cancel, findsNothing);
-      expect(_refundField, findsNothing);
       await app.close(tester);
     });
 
@@ -352,10 +286,10 @@ void main() {
           null,
         ),
       );
-      final app = await open(tester, tracked: [receive()]);
+      final app = await open(tester, tracked: [waiting()]);
 
       final row = find.ancestor(
-        of: find.text(_t.cross_chain_transfer_deposit_address),
+        of: find.text(_t.cross_chain_transfer_destination),
         matching: find.byType(DetailRow),
       );
       final copy = find.descendant(
@@ -396,12 +330,12 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('a receive waiting for its deposit warns to send only USDT '
-        'on its network and counts down', (tester) async {
-      final app = await open(tester, tracked: [receive()]);
+    testWidgets('a send waiting for its deposit counts down to its '
+        'expiry', (tester) async {
+      final app = await open(tester, tracked: [waiting()]);
 
       expect(
-        find.text(_t.cross_chain_transfer_direction_receive('TRON', 'USDT')),
+        find.text(_t.cross_chain_transfer_direction_send('TRON', 'USDT')),
         findsOneWidget,
       );
       expect(
@@ -409,30 +343,17 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(_t.cross_chain_receive_warning('USDT', 'TRON')),
+        find.text(_t.cross_chain_transfer_note_awaiting_send),
         findsOneWidget,
       );
-      expect(
-        find.text(_t.cross_chain_receive_refund_scope('USDT', 'TRON')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('cross_chain_transfer_single_use')),
-          matching: find.text(_t.cross_chain_receive_single_use_title),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text(_t.cross_chain_transfer_amount_unknown), findsOneWidget);
       expect(
         find.text(
           _t.cross_chain_transfer_expires_in(
-            _t.cross_chain_receive_countdown_days(6, 0),
+            _t.cross_chain_countdown_minutes(14, 0),
           ),
         ),
         findsOneWidget,
       );
-      expect(_cancel, findsOneWidget);
       await app.close(tester);
     });
 
@@ -489,77 +410,6 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('a USDC receive names its coin and shows the USDT settled in '
-        'the wallet', (tester) async {
-      final app = await open(
-        tester,
-        tracked: [
-          _inPhase(
-            receive(network: CrossChainNetwork.base, coin: CrossChainCoin.usdc),
-            CrossChainPhase.completed,
-            depositHash: 'dd' * 32,
-            settleHash: 'ef' * 32,
-            amountUnits: 9620000000,
-          ).withDeposit('100'),
-        ],
-      );
-
-      expect(
-        find.text(_t.cross_chain_transfer_direction_receive('Base', 'USDC')),
-        findsOneWidget,
-      );
-      expect(find.text(_t.cross_chain_transfer_hero_received), findsOneWidget);
-      // The settled USDT: the hero and the panel.
-      expect(find.text('96,2 USDT'), findsNWidgets(2));
-      // What the sender paid on Base, in USDC.
-      expect(find.text('100 USDC'), findsOneWidget);
-      // No destination line on a receive: the wallet is the destination.
-      expect(find.textContaining('USDC na rede'), findsNothing);
-      expect(
-        find.text(_t.cross_chain_transfer_note_completed_receive),
-        findsOneWidget,
-      );
-      await app.close(tester);
-    });
-
-    testWidgets('a receive with a refund address shows a neutral line in '
-        'place of the warning, and still takes one payment', (tester) async {
-      final app = await open(
-        tester,
-        tracked: [receive(refundAddress: 'TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC')],
-      );
-
-      expect(
-        find.text(_t.cross_chain_receive_warning('USDT', 'TRON')),
-        findsNothing,
-      );
-      expect(
-        find.text(_t.cross_chain_receive_refund_scope('USDT', 'TRON')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('cross_chain_transfer_single_use')),
-        findsOneWidget,
-      );
-      await app.close(tester);
-    });
-
-    testWidgets('a USDC receive waiting for its deposit warns to send only '
-        'USDC on its network', (tester) async {
-      final app = await open(
-        tester,
-        tracked: [
-          receive(network: CrossChainNetwork.base, coin: CrossChainCoin.usdc),
-        ],
-      );
-
-      expect(
-        find.text(_t.cross_chain_receive_warning('USDC', 'Base')),
-        findsOneWidget,
-      );
-      await app.close(tester);
-    });
-
     testWidgets('a problem shows SideShift\'s issue in the user\'s words', (
       tester,
     ) async {
@@ -567,7 +417,7 @@ void main() {
         tester,
         tracked: [
           _inPhase(
-            receive(),
+            waiting(),
             CrossChainPhase.needsAttention,
             issue: 'amount under min',
             depositHash: 'dd' * 32,
@@ -585,8 +435,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('amount under min'), findsNothing);
-      // No refund form while SideShift does not ask for an address.
-      expect(_refundField, findsNothing);
 
       await tester.ensureVisible(find.text(_t.support_contact_button));
 
@@ -597,285 +445,9 @@ void main() {
       await app.close(tester);
     });
 
-    group('a refund that waits for an address', () {
-      CrossChainTransfer waiting() => _inPhase(
-        receive(),
-        CrossChainPhase.needsAttention,
-        issue: 'refund required',
-        needsRefundAddress: true,
-        depositHash: 'dd' * 32,
-      );
-
-      Future<void> submit(WidgetTester tester, TestApp app, String text) async {
-        await tester.ensureVisible(_refundField);
-        await tester.pump();
-        await tester.enterText(_refundField, text);
-        final button = find.text(_t.cross_chain_transfer_refund_submit);
-        await tester.ensureVisible(button);
-        await tester.pump();
-        await tester.tap(button);
-        await app.settle(tester);
-      }
-
-      testWidgets('checks the address on the deposit network first', (
-        tester,
-      ) async {
-        final app = await open(tester, tracked: [waiting()]);
-        // On the details, the form stands in its own panel, with its title.
-        expect(find.text(_t.cross_chain_transfer_refund_title), findsOneWidget);
-        expect(
-          find.text(_t.cross_chain_transfer_refund_message('TRON')),
-          findsOneWidget,
-        );
-
-        await submit(tester, app, solanaAddress);
-        expect(
-          find.text(_t.cross_chain_transfer_refund_issue_other_network('TRON')),
-          findsOneWidget,
-        );
-        await submit(tester, app, '');
-        expect(
-          find.text(_t.cross_chain_transfer_refund_issue_empty),
-          findsOneWidget,
-        );
-        expect(
-          repository.calls.where((c) => c.startsWith('setRefundAddress')),
-          isEmpty,
-        );
-        await app.close(tester);
-      });
-
-      testWidgets('sends a valid address and shows the transfer SideShift '
-          'returns', (tester) async {
-        repository.refundResult = Right(
-          _inPhase(waiting(), CrossChainPhase.refunding),
-        );
-        final app = await open(tester, tracked: [waiting()]);
-
-        await submit(tester, app, tronAddress);
-
-        expect(repository.calls, contains('setRefundAddress:$_id'));
-        expect(find.text(_t.cross_chain_transfer_refund_saved), findsOneWidget);
-        expect(tracker.current.single.phase, CrossChainPhase.refunding);
-        expect(statusTitle(_t.cross_chain_phase_refunding), findsOneWidget);
-        expect(_refundField, findsNothing);
-        await app.close(tester);
-      });
-
-      testWidgets('a refused address shows its translated text', (
-        tester,
-      ) async {
-        repository.refundResult = const Left(
-          CrossChainFailure(
-            CrossChainErrorCode.invalidAddress,
-            rawMessage: 'sideshift invalid_address: TR7NHq refused',
-          ),
-        );
-        final app = await open(tester, tracked: [waiting()]);
-
-        await submit(tester, app, tronAddress);
-
-        expect(
-          find.text(
-            crossChainErrorCodeText(_t, CrossChainErrorCode.invalidAddress),
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('refused'), findsNothing);
-        expect(tracker.current.single.needsRefundAddress, isTrue);
-        await app.close(tester);
-      });
-
-      testWidgets('takes no memo on a network without one', (tester) async {
-        final app = await open(tester, tracked: [waiting()]);
-
-        expect(_refundField, findsOneWidget);
-        expect(_refundMemoField, findsNothing);
-        await submit(tester, app, tronAddress);
-        expect(repository.memos, [null]);
-        await app.close(tester);
-      });
-
-      group('on Stellar', () {
-        CrossChainTransfer stellar() => _inPhase(
-          receive(
-            network: CrossChainNetwork.stellar,
-            coin: CrossChainCoin.usdc,
-          ),
-          CrossChainPhase.needsAttention,
-          issue: 'refund required',
-          needsRefundAddress: true,
-          depositHash: 'dd' * 32,
-        );
-
-        Future<void> typeMemo(WidgetTester tester, String memo) async {
-          await tester.ensureVisible(_refundMemoField);
-          await tester.pump();
-          await tester.enterText(_refundMemoField, memo);
-        }
-
-        testWidgets('offers an optional memo and refuses an EVM address', (
-          tester,
-        ) async {
-          final app = await open(tester, tracked: [stellar()]);
-
-          expect(
-            find.text(_t.cross_chain_transfer_refund_message('Stellar')),
-            findsOneWidget,
-          );
-          expect(_refundMemoField, findsOneWidget);
-          expect(
-            find.text(_t.cross_chain_transfer_refund_memo_help),
-            findsOneWidget,
-          );
-
-          await typeMemo(tester, '12345');
-          await submit(tester, app, evmAddress);
-          expect(
-            find.text(
-              _t.cross_chain_transfer_refund_issue_other_network('Stellar'),
-            ),
-            findsOneWidget,
-          );
-          expect(repository.memos, isEmpty);
-          await app.close(tester);
-        });
-
-        testWidgets('sends a Stellar address with its memo', (tester) async {
-          final app = await open(tester, tracked: [stellar()]);
-
-          await typeMemo(tester, '12345');
-          await submit(tester, app, stellarAddress);
-
-          expect(repository.calls, contains('setRefundAddress:$_id'));
-          expect(repository.memos, ['12345']);
-          expect(
-            find.text(_t.cross_chain_transfer_refund_saved),
-            findsOneWidget,
-          );
-          await app.close(tester);
-        });
-
-        testWidgets('sends no memo when the user gave none', (tester) async {
-          final app = await open(tester, tracked: [stellar()]);
-
-          await submit(tester, app, stellarAddress);
-
-          expect(repository.memos, [null]);
-          await app.close(tester);
-        });
-      });
-
-      testWidgets('is never asked on a send: its refund goes to the wallet', (
-        tester,
-      ) async {
-        final app = await open(
-          tester,
-          tracked: [
-            _inPhase(
-              fakeTransfer(createdAt: clock.now()),
-              CrossChainPhase.needsAttention,
-              needsRefundAddress: true,
-            ),
-          ],
-        );
-        expect(_refundField, findsNothing);
-        await app.close(tester);
-      });
-    });
-
-    group('the cancel of a receive', () {
-      Future<void> cancel(WidgetTester tester, TestApp app) async {
-        await tester.ensureVisible(_cancel);
-        await tester.pump();
-        await tester.tap(_cancel);
-        await app.settle(tester);
-        expect(find.text(_t.cross_chain_transfer_cancel_title), findsOneWidget);
-        await tester.tap(find.text(_t.cross_chain_transfer_cancel_confirm));
-        await app.settle(tester);
-      }
-
-      testWidgets('refused in the first minutes says why and keeps the '
-          'transfer', (tester) async {
-        repository.cancelResult = const Left(
-          CrossChainFailure(CrossChainErrorCode.providerRejected),
-        );
-        final app = await open(tester, tracked: [receive()]);
-
-        await cancel(tester, app);
-
-        expect(repository.calls, contains('cancel:$_id'));
-        expect(
-          find.text(_t.cross_chain_transfer_cancel_too_early),
-          findsOneWidget,
-        );
-        expect(tracker.current.single.phase, CrossChainPhase.awaitingDeposit);
-        expect(
-          statusTitle(_t.cross_chain_phase_awaiting_deposit),
-          findsOneWidget,
-        );
-        expect(_cancel, findsOneWidget);
-        await app.close(tester);
-      });
-
-      testWidgets('refused later shows the text of the failure', (
-        tester,
-      ) async {
-        repository.cancelResult = const Left(
-          CrossChainFailure(CrossChainErrorCode.network),
-        );
-        final app = await open(
-          tester,
-          tracked: [receive(age: const Duration(minutes: 6))],
-        );
-
-        await cancel(tester, app);
-
-        expect(
-          find.text(crossChainErrorCodeText(_t, CrossChainErrorCode.network)),
-          findsOneWidget,
-        );
-        expect(
-          find.text(_t.cross_chain_transfer_cancel_too_early),
-          findsNothing,
-        );
-        await app.close(tester);
-      });
-
-      testWidgets('accepted ends the transfer as expired', (tester) async {
-        final app = await open(
-          tester,
-          tracked: [receive(age: const Duration(minutes: 6))],
-        );
-
-        await cancel(tester, app);
-
-        expect(find.text(_t.cross_chain_transfer_cancel_done), findsOneWidget);
-        expect(tracker.current.single.phase, CrossChainPhase.expired);
-        expect(statusTitle(_t.cross_chain_phase_expired), findsOneWidget);
-        expect(_cancel, findsNothing);
-        await app.close(tester);
-      });
-
-      testWidgets('kept when the user changes their mind', (tester) async {
-        final app = await open(tester, tracked: [receive()]);
-
-        await tester.ensureVisible(_cancel);
-
-        await tester.pump();
-        await tester.tap(_cancel);
-        await app.settle(tester);
-        await tester.tap(find.text(_t.cross_chain_transfer_cancel_keep));
-        await app.settle(tester);
-
-        expect(repository.calls.where((c) => c.startsWith('cancel')), isEmpty);
-        await app.close(tester);
-      });
-    });
-
     testWidgets('reads a transfer the tracker does not know yet from the '
         'store', (tester) async {
-      repository.stored = [receive()];
+      repository.stored = [waiting()];
       final app = await open(tester);
 
       expect(repository.calls, contains('get:$_id'));
@@ -908,51 +480,19 @@ void main() {
     }
     expect(
       crossChainTimeLeft(_t, const Duration(days: 2, hours: 3, minutes: 4)),
-      _t.cross_chain_receive_countdown_days(2, 3),
+      _t.cross_chain_countdown_days(2, 3),
     );
     expect(
       crossChainTimeLeft(_t, const Duration(hours: 5, minutes: 6)),
-      _t.cross_chain_receive_countdown_hours(5, 6),
+      _t.cross_chain_countdown_hours(5, 6),
     );
     expect(
       crossChainTimeLeft(_t, const Duration(minutes: 7, seconds: 8)),
-      _t.cross_chain_receive_countdown_minutes(7, 8),
+      _t.cross_chain_countdown_minutes(7, 8),
     );
     expect(
       crossChainTimeLeft(_t, const Duration(seconds: -3)),
-      _t.cross_chain_receive_countdown_minutes(0, 0),
+      _t.cross_chain_countdown_minutes(0, 0),
     );
   });
-}
-
-extension on CrossChainTransfer {
-  /// This transfer with the amount SideShift saw in the deposit.
-  CrossChainTransfer withDeposit(String amount) => CrossChainTransfer(
-    id: id,
-    direction: direction,
-    network: network,
-    coin: coin,
-    phase: phase,
-    status: status,
-    fixedRate: fixedRate,
-    createdAt: createdAt,
-    updatedAt: updatedAt,
-    expiresAt: expiresAt,
-    depositAddress: depositAddress,
-    depositMemo: depositMemo,
-    depositMin: depositMin,
-    depositMax: depositMax,
-    depositAmount: amount,
-    settleAmount: settleAmount,
-    networkFee: networkFee,
-    amountUnits: amountUnits,
-    counterpartyAddress: counterpartyAddress,
-    refundAddress: refundAddress,
-    fundingTxid: fundingTxid,
-    depositHash: depositHash,
-    settleHash: settleHash,
-    issue: issue,
-    needsRefundAddress: needsRefundAddress,
-    isTerminal: isTerminal,
-  );
 }

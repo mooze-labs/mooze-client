@@ -3,8 +3,6 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 
-import 'domain/entities/cross_chain_network.dart';
-import 'presentation/screens/receive/cross_chain_receive_screen.dart';
 import 'presentation/screens/send/cross_chain_send_result_screen.dart';
 import 'presentation/screens/send/cross_chain_send_review_screen.dart';
 import 'presentation/screens/send/cross_chain_send_scan_screen.dart';
@@ -30,19 +28,6 @@ abstract final class CrossChainPaths {
   /// Outcome of a confirmed send.
   static const sendResult = '/cross-chain/send/result';
 
-  /// Receive USDT from another network into the wallet on Liquid.
-  static const receive = '/cross-chain/receive';
-
-  /// [receive] with the coin, and the network, already chosen. Unknown or
-  /// absent values leave the choice to the user.
-  static String receiveFor({
-    required CrossChainCoin coin,
-    CrossChainNetwork? network,
-  }) => Uri(
-    path: receive,
-    queryParameters: {'coin': coin.name, 'network': ?network?.name},
-  ).toString();
-
   /// Details of one transfer. The parameter is the Mooze id of the transfer,
   /// never the SideShift id.
   static const transfer = '/cross-chain/transfer/:id';
@@ -54,8 +39,8 @@ abstract final class CrossChainPaths {
 
 /// Routes of the cross-chain screens, registered in `lib/routes.dart`.
 ///
-/// The send front owns the send routes. The receive front adds
-/// [CrossChainPaths.receive] and [CrossChainPaths.transfer] here.
+/// The app sends to other networks only: USDT is received on Liquid, on
+/// the wallet's own receive screen.
 final List<RouteBase> crossChainRoutes = [
   GoRoute(
     path: CrossChainPaths.send,
@@ -94,16 +79,6 @@ final List<RouteBase> crossChainRoutes = [
           ),
           child: child,
         ),
-      );
-    },
-  ),
-  GoRoute(
-    path: CrossChainPaths.receive,
-    builder: (context, state) {
-      final query = state.uri.queryParameters;
-      return CrossChainReceiveScreen(
-        initialCoin: CrossChainCoin.values.asNameMap()[query['coin']],
-        initialNetwork: CrossChainNetwork.values.asNameMap()[query['network']],
       );
     },
   ),

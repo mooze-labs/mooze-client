@@ -58,13 +58,12 @@ class CoreCrossChainRepository implements CrossChainRepository {
 
   @override
   TaskEither<CrossChainFailure, CrossChainPairLimits> pairLimits({
-    required CrossChainDirection direction,
     required CrossChainNetwork network,
     CrossChainCoin coin = CrossChainCoin.usdt,
     String? amount,
   }) => _guard('pair', (core) async {
     final dto = await core.sideshiftPair(
-      direction: crossChainDirectionToDto(direction),
+      direction: TransferDirectionDto.send,
       coin: crossChainCoinToDto(coin),
       network: crossChainNetworkToDto(network),
       amount: amount,
@@ -108,25 +107,10 @@ class CoreCrossChainRepository implements CrossChainRepository {
   });
 
   @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> createReceive({
-    required CrossChainNetwork network,
-    CrossChainCoin coin = CrossChainCoin.usdt,
-    String? refundAddress,
-  }) => _guard('receive create', (core) async {
-    final dto = await core.sideshiftReceiveCreate(
-      walletId: await _walletId,
-      coin: crossChainCoinToDto(coin),
-      network: crossChainNetworkToDto(network),
-      refundAddress: refundAddress,
-    );
-    return crossChainTransferFromDto(dto);
-  });
-
-  @override
   TaskEither<CrossChainFailure, List<CrossChainTransfer>> list() =>
       _guard('list', (core) async {
         final list = await core.sideshiftList(walletId: await _walletId);
-        return list.map(crossChainTransferFromDto).toList(growable: false);
+        return crossChainSendsFromDtos(list);
       });
 
   @override
@@ -136,32 +120,7 @@ class CoreCrossChainRepository implements CrossChainRepository {
           walletId: await _walletId,
           transferId: id,
         );
-        return dto == null ? null : crossChainTransferFromDto(dto);
-      });
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> setRefundAddress({
-    required String id,
-    required String address,
-    String? memo,
-  }) => _guard('refund address', (core) async {
-    final dto = await core.sideshiftSetRefundAddress(
-      walletId: await _walletId,
-      transferId: id,
-      address: address,
-      memo: memo,
-    );
-    return crossChainTransferFromDto(dto);
-  });
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> cancel(String id) =>
-      _guard('cancel', (core) async {
-        final dto = await core.sideshiftCancel(
-          walletId: await _walletId,
-          transferId: id,
-        );
-        return crossChainTransferFromDto(dto);
+        return dto == null ? null : crossChainSendFromDto(dto);
       });
 
   /// Runs [body] on the core and maps its error. The log keeps the code and

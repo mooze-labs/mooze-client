@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
-import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_transfer.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/transfer/cross_chain_transfer_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/history/cross_chain_history_item.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_icons.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/widgets/receive/cross_chain_coin_mark.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_coin_mark.dart';
 
 import '../../../support/pump_app.dart';
 import '../support/fake_cross_chain.dart';
@@ -101,11 +100,8 @@ void main() {
     tester,
   ) async {
     final transfer = fakeTransfer(
-      direction: CrossChainDirection.receive,
       network: CrossChainNetwork.ton,
-      depositAddress: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs',
-      depositMemo: '12345',
-      counterpartyAddress: liquidAddress,
+      counterpartyAddress: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs',
     );
     final tracker = FakeCrossChainTracker([transfer]);
     await pumpApp(

@@ -583,11 +583,7 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
     final request = ++_limitsRequest;
     state = state.copyWith(limitsLoading: true, clearLimitsFailure: true);
     final result = await _repository
-        .pairLimits(
-          direction: CrossChainDirection.send,
-          network: network.network,
-          coin: network.coin,
-        )
+        .pairLimits(network: network.network, coin: network.coin)
         .run();
     if (!mounted || request != _limitsRequest) return;
     result.match(

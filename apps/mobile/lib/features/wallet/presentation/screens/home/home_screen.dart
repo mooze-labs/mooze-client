@@ -545,9 +545,9 @@ Widget _buildActionButtons(
   BuildContext context, {
   required VoidCallback onMore,
 }) {
-  // Send and Receive offer the cross-chain flows only where they are on;
-  // elsewhere they open the Liquid flows, as before. Only the row rebuilds
-  // when the networks load.
+  // Send offers the cross-chain flow only where it is on; elsewhere it opens
+  // the Liquid flow, as before. Only the row rebuilds when the networks
+  // load.
   return Consumer(
     builder: (context, ref, _) {
       final networks =
@@ -557,7 +557,7 @@ Widget _buildActionButtons(
           openSendEntry(context, networks);
         },
         onReceive: () {
-          openReceiveEntry(context, networks);
+          context.push('/receive-asset');
         },
         onSwap: () {
           context.go('/swap');

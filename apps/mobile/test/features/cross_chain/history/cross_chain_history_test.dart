@@ -39,13 +39,11 @@ void main() {
     String id,
     CrossChainPhase phase, {
     Duration age = Duration.zero,
-    CrossChainDirection direction = CrossChainDirection.send,
     CrossChainNetwork network = CrossChainNetwork.tron,
     CrossChainCoin coin = CrossChainCoin.usdt,
   }) => fakeTransfer(
     id: id,
     phase: phase,
-    direction: direction,
     network: network,
     coin: coin,
     createdAt: clock.now().subtract(age),
@@ -210,13 +208,12 @@ void main() {
     }
 
     testWidgets('shows a transfer as its own row, with the coin, the '
-        'network, the direction, the amount and the phase', (tester) async {
+        'network, the amount and the phase', (tester) async {
       final app = await open(tester, [
         transfer('send-1', CrossChainPhase.processing),
         transfer(
-          'receive-1',
+          'send-2',
           CrossChainPhase.awaitingDeposit,
-          direction: CrossChainDirection.receive,
           network: CrossChainNetwork.solana,
         ).withoutAmounts(),
       ]);
@@ -228,11 +225,12 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(_t.cross_chain_history_from('USDT · Solana')),
+        find.text(_t.cross_chain_history_to('USDT · Solana')),
         findsOneWidget,
       );
       expect(find.text(_t.cross_chain_phase_processing), findsOneWidget);
       expect(find.text(_t.cross_chain_phase_awaiting_deposit), findsOneWidget);
+      // No amount on the row whose amount is not known yet.
       expect(find.text('-100 USDT'), findsOneWidget);
       // The rows take the place of the empty state.
       expect(find.byType(EmptyTransactionList), findsNothing);
@@ -249,19 +247,17 @@ void main() {
           coin: CrossChainCoin.usdc,
         ),
         transfer(
-          'receive-usdc',
+          'send-usdc-stellar',
           CrossChainPhase.completed,
-          direction: CrossChainDirection.receive,
           network: CrossChainNetwork.stellar,
           coin: CrossChainCoin.usdc,
-        ).withSettled(9620000000),
+        ).withPaid(9620000000),
         transfer(
-          'receive-usdc-waiting',
+          'send-usdc-solana',
           CrossChainPhase.depositDetected,
-          direction: CrossChainDirection.receive,
           network: CrossChainNetwork.solana,
           coin: CrossChainCoin.usdc,
-        ).withSettled(null),
+        ).withPaid(null),
       ]);
 
       expect(
@@ -269,18 +265,17 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(_t.cross_chain_history_from('USDC · Stellar')),
+        find.text(_t.cross_chain_history_to('USDC · Stellar')),
         findsOneWidget,
       );
       expect(
-        find.text(_t.cross_chain_history_from('USDC · Solana')),
+        find.text(_t.cross_chain_history_to('USDC · Solana')),
         findsOneWidget,
       );
-      // What the wallet paid and got: USDT on Liquid, never USDC.
-      expect(find.text('-100 USDT'), findsOneWidget);
-      expect(find.text('+96,2 USDT'), findsOneWidget);
-      // An estimate before the settlement.
-      expect(find.text('~96,2 USDT'), findsOneWidget);
+      // What the wallet paid: USDT on Liquid, never USDC. Without the units
+      // of the core, the deposit SideShift asked for.
+      expect(find.text('-100 USDT'), findsNWidgets(2));
+      expect(find.text('-96,2 USDT'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\d USDC')), findsNothing);
       await app.close(tester);
     });
@@ -378,10 +373,9 @@ void main() {
 }
 
 extension on CrossChainTransfer {
-  /// This receive before its deposit: no amount is known yet.
+  /// This send before any amount is known.
   CrossChainTransfer withoutAmounts() => CrossChainTransfer(
     id: id,
-    direction: direction,
     network: network,
     coin: coin,
     phase: phase,
@@ -394,10 +388,9 @@ extension on CrossChainTransfer {
     counterpartyAddress: counterpartyAddress,
   );
 
-  /// This receive with [units] of USDT settled in the wallet, or none yet.
-  CrossChainTransfer withSettled(int? units) => CrossChainTransfer(
+  /// This send with [units] of USDT paid from the wallet, or none known.
+  CrossChainTransfer withPaid(int? units) => CrossChainTransfer(
     id: id,
-    direction: direction,
     network: network,
     coin: coin,
     phase: phase,

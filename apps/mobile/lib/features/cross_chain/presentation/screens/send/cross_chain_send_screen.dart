@@ -97,10 +97,10 @@ class _SendForm extends ConsumerStatefulWidget {
   ConsumerState<_SendForm> createState() => _SendFormState();
 }
 
-/// The send split in four steps, one choice each, like the receive and the
-/// check of the recovery phrase: the coin that arrives, the network, the
-/// address (with the memo where the network needs one) and the amount. The
-/// last step opens the review, which holds the quote and the slide.
+/// The send split in four steps, one choice each, like the check of the
+/// recovery phrase: the coin that arrives, the network, the address (with
+/// the memo where the network needs one) and the amount. The last step
+/// opens the review, which holds the quote and the slide.
 class _SendFormState extends ConsumerState<_SendForm> {
   final TextEditingController _memo = TextEditingController();
   _SendStep _step = _SendStep.coin;
@@ -258,7 +258,7 @@ class _SendFormState extends ConsumerState<_SendForm> {
     final Widget action = switch (_step) {
       _SendStep.coin => PrimaryButton(
         key: const ValueKey('cross_chain_send_next'),
-        text: t.cross_chain_receive_continue,
+        text: t.cross_chain_continue,
         isEnabled: coin != null,
         onPressed: coin == null
             ? null
@@ -269,13 +269,13 @@ class _SendFormState extends ConsumerState<_SendForm> {
       ),
       _SendStep.network => PrimaryButton(
         key: const ValueKey('cross_chain_send_next'),
-        text: t.cross_chain_receive_continue,
+        text: t.cross_chain_continue,
         isEnabled: network != null,
         onPressed: network == null ? null : _next,
       ),
       _SendStep.address => PrimaryButton(
         key: const ValueKey('cross_chain_send_next'),
-        text: t.cross_chain_receive_continue,
+        text: t.cross_chain_continue,
         isEnabled:
             network != null &&
             state.addressStatus == CrossChainAddressStatus.valid,
@@ -381,7 +381,7 @@ class _SendFormState extends ConsumerState<_SendForm> {
                 total: _SendStep.values.length,
               ),
               const SizedBox(height: 20),
-              // The next step comes in from the side, as in the receive.
+              // The next step comes in from the side.
               AnimatedSwitcher(
                 duration: switchDuration,
                 switchInCurve: Motion.curveEnter,

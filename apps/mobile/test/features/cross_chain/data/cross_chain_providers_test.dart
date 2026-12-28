@@ -11,6 +11,7 @@ import 'package:mooze_mobile/features/cross_chain/di/cross_chain_dev_samples.dar
 import 'package:mooze_mobile/features/cross_chain/di/cross_chain_preview_data.dart';
 import 'package:mooze_mobile/features/cross_chain/di/cross_chain_providers.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
+import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_quote.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/providers/send/cross_chain_send_providers.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 
@@ -130,9 +131,17 @@ void main() {
       demo(c, true);
       final made = await c
           .read(crossChainRepositoryProvider)
-          .createReceive(network: CrossChainNetwork.tron)
+          .executeSend(
+            const CrossChainSendRequest(
+              quoteId: 'q-1',
+              network: CrossChainNetwork.tron,
+              destination: tronAddress,
+              depositUnits: 10000000000,
+              maxFeeSat: 100,
+            ),
+          )
           .run();
-      final id = made.getOrElse((f) => throw f).id;
+      final id = made.getOrElse((f) => throw f).transfer.id;
 
       demo(c, false);
       await c.read(crossChainTrackerProvider.future);

@@ -28,9 +28,10 @@ CrossChainTransferDto transferDto({
   bool isTerminal = false,
   StableCoinDto coin = StableCoinDto.usdt,
   StableNetworkDto network = StableNetworkDto.tron,
+  TransferDirectionDto direction = TransferDirectionDto.send,
 }) => CrossChainTransferDto(
   id: id,
-  direction: TransferDirectionDto.send,
+  direction: direction,
   coin: coin,
   network: network,
   phase: phase,
@@ -116,25 +117,21 @@ void main() {
       ]);
     });
 
-    test('the limits of a pair', () async {
+    test('the limits of a pair, always for a send', () async {
       core.returns<CrossChainPairDto>(
         #sideshiftPair,
         const CrossChainPairDto(min: '22.44', max: '60000', rate: '0.9623'),
       );
       final limits =
           (await repository
-                  .pairLimits(
-                    direction: CrossChainDirection.receive,
-                    network: CrossChainNetwork.solana,
-                    amount: '100',
-                  )
+                  .pairLimits(network: CrossChainNetwork.solana, amount: '100')
                   .run())
               .toNullable()!;
 
       final call = core.callsTo(#sideshiftPair).single;
       expect(
         call.arg<TransferDirectionDto>('direction'),
-        TransferDirectionDto.receive,
+        TransferDirectionDto.send,
       );
       expect(call.arg<StableCoinDto>('coin'), StableCoinDto.usdt);
       expect(call.arg<StableNetworkDto>('network'), StableNetworkDto.solana);
@@ -152,7 +149,6 @@ void main() {
       );
       await repository
           .pairLimits(
-            direction: CrossChainDirection.send,
             network: CrossChainNetwork.base,
             coin: CrossChainCoin.usdc,
           )
@@ -270,7 +266,6 @@ void main() {
       expect(call.arg<String>('walletId'), _walletId);
       expect(call.arg<String>('transferId'), 't-1');
       expect(t.id, 't-1');
-      expect(t.direction, CrossChainDirection.send);
       expect(t.network, CrossChainNetwork.tron);
       expect(t.coin, CrossChainCoin.usdt);
       expect(t.phase, CrossChainPhase.awaitingDeposit);
@@ -291,7 +286,6 @@ void main() {
       expect(t.depositHash, 'cd' * 32);
       expect(t.settleHash, isNull);
       expect(t.issue, 'incorrect amount');
-      expect(t.needsRefundAddress, isFalse);
       expect(t.isTerminal, isFalse);
     });
 
@@ -354,41 +348,24 @@ void main() {
       expect((await repository.get('x').run()).toNullable(), isNull);
     });
 
-    test('receive, refund address and cancel go with the wallet id', () async {
-      core.returns<CrossChainTransferDto>(
-        #sideshiftReceiveCreate,
-        transferDto(),
+    // The core also records receives from other networks, which the app
+    // does not offer; a test build may have stored some.
+    test('a receive the core kept stays out of the list and reads as '
+        'missing', () async {
+      final receive = transferDto(
+        id: 'r-1',
+        direction: TransferDirectionDto.receive,
       );
-      core.returns<CrossChainTransferDto>(
-        #sideshiftSetRefundAddress,
-        transferDto(),
-      );
-      core.returns<CrossChainTransferDto>(#sideshiftCancel, transferDto());
+      core.returns<List<CrossChainTransferDto>>(#sideshiftList, [
+        transferDto(id: 's-1'),
+        receive,
+        transferDto(id: 's-2'),
+      ]);
+      core.returns<CrossChainTransferDto?>(#sideshiftGet, receive);
 
-      await repository
-          .createReceive(network: CrossChainNetwork.solana, refundAddress: 'r')
-          .run();
-      await repository
-          .setRefundAddress(id: 't-1', address: 'a', memo: 'm')
-          .run();
-      await repository.cancel('t-1').run();
-
-      final receive = core.callsTo(#sideshiftReceiveCreate).single;
-      expect(receive.arg<String>('walletId'), _walletId);
-      expect(receive.arg<StableCoinDto>('coin'), StableCoinDto.usdt);
-      expect(receive.arg<StableNetworkDto>('network'), StableNetworkDto.solana);
-      expect(receive.arg<String?>('refundAddress'), 'r');
-      final refund = core.callsTo(#sideshiftSetRefundAddress).single;
-      expect(refund.named, {
-        'walletId': _walletId,
-        'transferId': 't-1',
-        'address': 'a',
-        'memo': 'm',
-      });
-      expect(core.callsTo(#sideshiftCancel).single.named, {
-        'walletId': _walletId,
-        'transferId': 't-1',
-      });
+      final list = (await repository.list().run()).toNullable()!;
+      expect(list.map((t) => t.id), ['s-1', 's-2']);
+      expect((await repository.get('r-1').run()).toNullable(), isNull);
     });
   });
 

@@ -129,7 +129,7 @@ void main() {
       controller = build(networks: const [solanaInfo]);
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.network, solanaInfo);
-      expect(repository.calls, contains('pairLimits:send:solana'));
+      expect(repository.calls, contains('pairLimits:solana'));
       expect(controller.state.minUnits, 20 * 100000000);
       expect(controller.state.maxUnits, 60000 * 100000000);
     });
@@ -606,7 +606,7 @@ void main() {
       controller.selectNetwork(CrossChainNetwork.base);
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.network, usdcBaseInfo);
-      expect(repository.calls, contains('pairLimits:send:base:usdc'));
+      expect(repository.calls, contains('pairLimits:base:usdc'));
       expect(controller.state.minUnits, 20 * 100000000);
 
       controller.selectCoin(CrossChainCoin.usdt);
@@ -630,7 +630,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.network, _usdcSolanaInfo);
       expect(controller.state.addressStatus, CrossChainAddressStatus.valid);
-      expect(repository.calls, contains('pairLimits:send:solana:usdc'));
+      expect(repository.calls, contains('pairLimits:solana:usdc'));
     });
 
     test('a coin with a single route chooses it', () async {
@@ -639,7 +639,7 @@ void main() {
       controller.selectCoin(CrossChainCoin.usdc);
       await Future<void>.delayed(Duration.zero);
       expect(controller.state.network, usdcBaseInfo);
-      expect(repository.calls, contains('pairLimits:send:base:usdc'));
+      expect(repository.calls, contains('pairLimits:base:usdc'));
     });
 
     test('an EVM address under USDC offers Base among its networks', () {
@@ -798,7 +798,6 @@ class _HeldLimitsRepository extends FakeCrossChainRepository {
 
   @override
   TaskEither<CrossChainFailure, CrossChainPairLimits> pairLimits({
-    required CrossChainDirection direction,
     required CrossChainNetwork network,
     CrossChainCoin coin = CrossChainCoin.usdt,
     String? amount,

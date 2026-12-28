@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/cross_chain_network.dart';
-import 'receive/cross_chain_network_option.dart';
+import 'cross_chain_network_option.dart';
 
 /// The networks of the chosen coin as a choice, two per row; one per row
-/// where a large text leaves no room for two. Used by the send and the
-/// receive steps.
+/// where a large text leaves no room for two. Used by the send steps.
 class CrossChainNetworkGrid extends StatelessWidget {
   const CrossChainNetworkGrid({
     super.key,

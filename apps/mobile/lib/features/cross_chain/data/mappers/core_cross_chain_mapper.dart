@@ -54,18 +54,6 @@ StableCoinDto crossChainCoinToDto(CrossChainCoin coin) => switch (coin) {
   CrossChainCoin.usdc => StableCoinDto.usdc,
 };
 
-TransferDirectionDto crossChainDirectionToDto(CrossChainDirection direction) =>
-    switch (direction) {
-      CrossChainDirection.send => TransferDirectionDto.send,
-      CrossChainDirection.receive => TransferDirectionDto.receive,
-    };
-
-CrossChainDirection crossChainDirectionFromDto(TransferDirectionDto dto) =>
-    switch (dto) {
-      TransferDirectionDto.send => CrossChainDirection.send,
-      TransferDirectionDto.receive => CrossChainDirection.receive,
-    };
-
 CrossChainPhase crossChainPhaseFromDto(TransferPhaseDto dto) => switch (dto) {
   TransferPhaseDto.awaitingDeposit => CrossChainPhase.awaitingDeposit,
   TransferPhaseDto.depositDetected => CrossChainPhase.depositDetected,
@@ -136,10 +124,24 @@ CrossChainSendResult crossChainSendResultFromDto(CrossChainSendResultDto dto) =>
       outcomeUnknown: dto.outcomeUnknown,
     );
 
+/// [dto] as a send, or null for a receive. The core also records transfers
+/// from other networks into the wallet, which the app does not offer: a
+/// test build may have stored some, and they stay out of the app.
+CrossChainTransfer? crossChainSendFromDto(CrossChainTransferDto dto) =>
+    dto.direction == TransferDirectionDto.send
+    ? crossChainTransferFromDto(dto)
+    : null;
+
+/// The sends of [dtos], in their order. See [crossChainSendFromDto].
+List<CrossChainTransfer> crossChainSendsFromDtos(
+  Iterable<CrossChainTransferDto> dtos,
+) => dtos.map(crossChainSendFromDto).nonNulls.toList(growable: false);
+
+/// [dto] as a transfer, whatever its direction. Use it where the core
+/// answers with a send, such as the result of [CrossChainSendResultDto].
 CrossChainTransfer crossChainTransferFromDto(CrossChainTransferDto dto) =>
     CrossChainTransfer(
       id: dto.id,
-      direction: crossChainDirectionFromDto(dto.direction),
       network: crossChainNetworkFromDto(dto.network),
       coin: crossChainCoinFromDto(dto.coin),
       phase: crossChainPhaseFromDto(dto.phase),
@@ -163,7 +165,6 @@ CrossChainTransfer crossChainTransferFromDto(CrossChainTransferDto dto) =>
       depositHash: dto.depositHash,
       settleHash: dto.settleHash,
       issue: dto.issue,
-      needsRefundAddress: dto.needsRefundAddress,
       isTerminal: dto.isTerminal,
     );
 

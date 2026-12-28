@@ -25,7 +25,7 @@ import '../../providers/send/cross_chain_send_providers.dart';
 import '../../widgets/cross_chain_icons.dart';
 import '../../widgets/cross_chain_notes.dart';
 import '../../widgets/cross_chain_powered_by.dart';
-import '../../widgets/receive/cross_chain_coin_mark.dart';
+import '../../widgets/cross_chain_coin_mark.dart';
 import '../../widgets/send/cross_chain_send_format.dart';
 
 /// Review step of a cross-chain send, as compact as the wallet's own:

@@ -1,7 +1,6 @@
 /// A stablecoin on the other side of a transfer. The wallet itself always
 /// holds USDT on Liquid: sending USDC converts USDT-Liquid into USDC on the
-/// chosen network, and USDC received from another network arrives as
-/// USDT-Liquid.
+/// chosen network.
 enum CrossChainCoin {
   usdt,
   usdc;
@@ -13,11 +12,10 @@ enum CrossChainCoin {
   };
 }
 
-/// A network on which SideShift moves a stablecoin to or from the Liquid
-/// wallet.
+/// A network to which SideShift moves a stablecoin from the Liquid wallet.
 ///
 /// The wallet itself stays on Liquid: the other networks exist only as the
-/// destination of a send or the origin of a receive.
+/// destination of a send.
 enum CrossChainNetwork {
   liquid,
   ethereum,

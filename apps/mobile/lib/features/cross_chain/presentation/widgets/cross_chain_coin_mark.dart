@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../../domain/entities/cross_chain_network.dart';
-import '../cross_chain_icons.dart';
+import '../../domain/entities/cross_chain_network.dart';
+import 'cross_chain_icons.dart';
 
 /// The coin of a stablecoin on the other network, at [size]: the wallet's
 /// own USDT artwork, or the USDC coin. Decorative: the ticker always stands

@@ -30,8 +30,7 @@ final crossChainDevSamplesProvider =
 /// On while the demo of the developer screen runs: the cross-chain screens
 /// then work on the fake data of the preview ([PreviewCrossChainRepository]
 /// and [PreviewCrossChainTracker]) on any network, with 1,000 USDT, so the
-/// whole send and receive can be walked, animations included, without the
-/// backend. Nothing leaves the phone and the wallet is never touched. Off
+/// whole send can be walked, animations included, without the backend. Nothing leaves the phone and the wallet is never touched. Off
 /// at every start; the app shows the "PRÉVIA" ribbon while it is on.
 final crossChainDemoProvider = StateProvider<bool>((ref) => false);
 
@@ -58,7 +57,7 @@ List<CrossChainTransfer> withCrossChainDevSamples(
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 }
 
-/// Adds, changes and removes the examples of the developer screen.
+/// Adds and removes the examples of the developer screen.
 class CrossChainDevSamples extends Notifier<List<CrossChainTransfer>> {
   var _batch = 0;
 
@@ -68,37 +67,8 @@ class CrossChainDevSamples extends Notifier<List<CrossChainTransfer>> {
   /// Adds one send per row of [crossChainDevSendSamples].
   void addSends() => _add(crossChainDevSendSamples);
 
-  /// Adds one receive per row of [crossChainDevReceiveSamples].
-  void addReceives() => _add(crossChainDevReceiveSamples);
-
   /// Removes every example.
   void clear() => state = const [];
-
-  /// Expires the example [id], as SideShift does with a cancelled
-  /// receive. Null when there is no such example.
-  CrossChainTransfer? cancel(String id) => _change(
-    id,
-    (t, now) => _sampleWith(
-      t,
-      now: now,
-      phase: CrossChainPhase.expired,
-      status: 'expired',
-    ),
-  );
-
-  /// Starts the refund of the example [id] to [address]. Null when there is
-  /// no such example.
-  CrossChainTransfer? setRefundAddress(String id, String address) => _change(
-    id,
-    (t, now) => _sampleWith(
-      t,
-      now: now,
-      phase: CrossChainPhase.refunding,
-      status: 'refunding',
-      refundAddress: address,
-      needsRefundAddress: false,
-    ),
-  );
 
   void _add(
     List<CrossChainTransfer> Function(DateTime now, String Function() id) make,
@@ -108,20 +78,6 @@ class CrossChainDevSamples extends Notifier<List<CrossChainTransfer>> {
     final now = ref.read(clockProvider).now();
     final added = make(now, () => '$_idPrefix$batch-${next++}');
     state = withCrossChainDevSamples(added, state);
-  }
-
-  CrossChainTransfer? _change(
-    String id,
-    CrossChainTransfer Function(CrossChainTransfer, DateTime now) change,
-  ) {
-    final current = state.where((t) => t.id == id).firstOrNull;
-    if (current == null) return null;
-    final changed = change(current, ref.read(clockProvider).now());
-    state = [
-      for (final t in state)
-        if (t.id == id) changed else t,
-    ];
-    return changed;
   }
 }
 
@@ -152,7 +108,6 @@ List<CrossChainTransfer> crossChainDevSendSamples(
     final createdAt = now.subtract(ago);
     return CrossChainTransfer(
       id: id(),
-      direction: CrossChainDirection.send,
       network: network,
       coin: coin,
       phase: phase,
@@ -247,167 +202,3 @@ List<CrossChainTransfer> crossChainDevSendSamples(
     ),
   ];
 }
-
-/// Receives of USDT and USDC from other networks into USDT-Liquid, one per
-/// phase the lists show, created before [now].
-@visibleForTesting
-List<CrossChainTransfer> crossChainDevReceiveSamples(
-  DateTime now,
-  String Function() id,
-) {
-  CrossChainTransfer receive({
-    required CrossChainNetwork network,
-    required CrossChainCoin coin,
-    required CrossChainPhase phase,
-    required String status,
-    required Duration ago,
-    String? deposited,
-    String? estimate,
-    int? settledUsdt,
-    String? memo,
-    String? refundAddress,
-    String? issue,
-    bool needsRefundAddress = false,
-  }) {
-    final createdAt = now.subtract(ago);
-    return CrossChainTransfer(
-      id: id(),
-      direction: CrossChainDirection.receive,
-      network: network,
-      coin: coin,
-      phase: phase,
-      status: status,
-      fixedRate: false,
-      createdAt: createdAt,
-      updatedAt: createdAt.add(const Duration(minutes: 2)),
-      expiresAt: createdAt.add(const Duration(days: 7)),
-      depositAddress: _fake('NAO-ENVIE', network),
-      depositMemo: memo,
-      depositMin: '3',
-      depositMax: '30000',
-      depositAmount: deposited,
-      settleAmount: estimate,
-      rate: '0.981',
-      networkFee: deposited == null ? null : '0.8',
-      amountUnits: settledUsdt == null ? null : settledUsdt * _unitsPerUsdt,
-      counterpartyAddress: _fake('CARTEIRA', CrossChainNetwork.liquid),
-      refundAddress: refundAddress,
-      depositHash: deposited == null ? null : _fake('TX-DEPOSITO', network),
-      settleHash: settledUsdt == null ? null : _fake('TX-FINAL', network),
-      issue: issue,
-      needsRefundAddress: needsRefundAddress,
-      isTerminal: phase.isTerminal,
-    );
-  }
-
-  return [
-    receive(
-      network: CrossChainNetwork.tron,
-      coin: CrossChainCoin.usdt,
-      phase: CrossChainPhase.awaitingDeposit,
-      status: 'waiting',
-      ago: const Duration(minutes: 1),
-    ),
-    receive(
-      network: CrossChainNetwork.solana,
-      coin: CrossChainCoin.usdc,
-      phase: CrossChainPhase.depositDetected,
-      status: 'pending',
-      ago: const Duration(minutes: 5),
-      deposited: '80',
-      estimate: '78.48',
-    ),
-    receive(
-      network: CrossChainNetwork.arbitrum,
-      coin: CrossChainCoin.usdc,
-      phase: CrossChainPhase.sending,
-      status: 'settling',
-      ago: const Duration(minutes: 9),
-      deposited: '150',
-      estimate: '147.15',
-    ),
-    receive(
-      network: CrossChainNetwork.stellar,
-      coin: CrossChainCoin.usdc,
-      phase: CrossChainPhase.awaitingDeposit,
-      status: 'waiting',
-      ago: const Duration(minutes: 20),
-      memo: '4815162342',
-    ),
-    receive(
-      network: CrossChainNetwork.bsc,
-      coin: CrossChainCoin.usdt,
-      phase: CrossChainPhase.needsAttention,
-      status: 'refund',
-      ago: const Duration(minutes: 50),
-      deposited: '2',
-      issue: 'under min',
-      needsRefundAddress: true,
-    ),
-    receive(
-      network: CrossChainNetwork.optimism,
-      coin: CrossChainCoin.usdc,
-      phase: CrossChainPhase.refunding,
-      status: 'refunding',
-      ago: const Duration(hours: 3),
-      deposited: '45000',
-      issue: 'over max',
-      refundAddress: _fake('REEMBOLSO', CrossChainNetwork.optimism),
-    ),
-    receive(
-      network: CrossChainNetwork.ethereum,
-      coin: CrossChainCoin.usdt,
-      phase: CrossChainPhase.completed,
-      status: 'settled',
-      ago: const Duration(days: 1, hours: 3),
-      deposited: '1000',
-      estimate: '981',
-      settledUsdt: 981,
-    ),
-    receive(
-      network: CrossChainNetwork.polygon,
-      coin: CrossChainCoin.usdc,
-      phase: CrossChainPhase.expired,
-      status: 'expired',
-      ago: const Duration(days: 2),
-    ),
-  ];
-}
-
-/// [t] with what an action of the details screen changes, at [now].
-CrossChainTransfer _sampleWith(
-  CrossChainTransfer t, {
-  required DateTime now,
-  required CrossChainPhase phase,
-  required String status,
-  String? refundAddress,
-  bool? needsRefundAddress,
-}) => CrossChainTransfer(
-  id: t.id,
-  direction: t.direction,
-  network: t.network,
-  coin: t.coin,
-  phase: phase,
-  status: status,
-  fixedRate: t.fixedRate,
-  createdAt: t.createdAt,
-  updatedAt: now,
-  expiresAt: t.expiresAt,
-  depositAddress: t.depositAddress,
-  depositMemo: t.depositMemo,
-  depositMin: t.depositMin,
-  depositMax: t.depositMax,
-  depositAmount: t.depositAmount,
-  settleAmount: t.settleAmount,
-  rate: t.rate,
-  networkFee: t.networkFee,
-  amountUnits: t.amountUnits,
-  counterpartyAddress: t.counterpartyAddress,
-  refundAddress: refundAddress ?? t.refundAddress,
-  fundingTxid: t.fundingTxid,
-  depositHash: t.depositHash,
-  settleHash: t.settleHash,
-  issue: t.issue,
-  needsRefundAddress: needsRefundAddress ?? t.needsRefundAddress,
-  isTerminal: phase.isTerminal,
-);

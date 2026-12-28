@@ -160,14 +160,11 @@ class PreviewCrossChainRepository implements CrossChainRepository {
 
   @override
   TaskEither<CrossChainFailure, CrossChainPairLimits> pairLimits({
-    required CrossChainDirection direction,
     required CrossChainNetwork network,
     CrossChainCoin coin = CrossChainCoin.usdt,
     String? amount,
   }) => TaskEither.right(
-    direction == CrossChainDirection.send
-        ? const CrossChainPairLimits(min: '20', max: '60000', rate: _rate)
-        : const CrossChainPairLimits(min: '3', max: '30000', rate: _rate),
+    const CrossChainPairLimits(min: '20', max: '60000', rate: _rate),
   );
 
   @override
@@ -197,7 +194,6 @@ class PreviewCrossChainRepository implements CrossChainRepository {
     final now = DateTime.now();
     final transfer = CrossChainTransfer(
       id: _store.newId(),
-      direction: CrossChainDirection.send,
       network: request.network,
       coin: request.coin,
       phase: CrossChainPhase.awaitingDeposit,
@@ -221,85 +217,21 @@ class PreviewCrossChainRepository implements CrossChainRepository {
   });
 
   @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> createReceive({
-    required CrossChainNetwork network,
-    CrossChainCoin coin = CrossChainCoin.usdt,
-    String? refundAddress,
-  }) => TaskEither(() async {
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    final now = DateTime.now();
-    final memo = previewRoutes.any(
-      (r) => r.network == network && r.coin == coin && r.needsMemo,
-    );
-    final transfer = CrossChainTransfer(
-      id: _store.newId(),
-      direction: CrossChainDirection.receive,
-      network: network,
-      coin: coin,
-      phase: CrossChainPhase.awaitingDeposit,
-      status: 'waiting',
-      fixedRate: false,
-      createdAt: now,
-      updatedAt: now,
-      expiresAt: now.add(const Duration(days: 7)),
-      depositAddress: previewDepositAddress(network),
-      depositMemo: memo ? 'PREVIEW' : null,
-      depositMin: '3',
-      depositMax: '30000',
-      rate: _rate,
-      counterpartyAddress: 'PREVIEW-LIQUID-OWN-ADDRESS',
-      refundAddress: refundAddress,
-    );
-    _store.put(transfer);
-    return Right(transfer);
-  });
-
-  @override
   TaskEither<CrossChainFailure, List<CrossChainTransfer>> list() =>
       TaskEither.right(_store.transfers);
 
   @override
   TaskEither<CrossChainFailure, CrossChainTransfer?> get(String id) =>
       TaskEither.right(_store.get(id));
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> setRefundAddress({
-    required String id,
-    required String address,
-    String? memo,
-  }) => _update(id, (t) => _copy(t, refundAddress: address));
-
-  @override
-  TaskEither<CrossChainFailure, CrossChainTransfer> cancel(String id) =>
-      _update(
-        id,
-        (t) => _copy(t, phase: CrossChainPhase.expired, status: 'expired'),
-      );
-
-  TaskEither<CrossChainFailure, CrossChainTransfer> _update(
-    String id,
-    CrossChainTransfer Function(CrossChainTransfer) change,
-  ) => TaskEither(() async {
-    final current = _store.get(id);
-    if (current == null) {
-      return const Left(CrossChainFailure(CrossChainErrorCode.notFound));
-    }
-    final next = change(current);
-    _store.put(next);
-    return Right(next);
-  });
 }
 
 /// [CrossChainTracker] of the preview: it moves every unfinished transfer
 /// one phase forward once it spent its time in the phase it is in, up to
-/// "Concluído". A phase lasts [step]; a receive waits [awaitingReceive]
-/// for its deposit, so its QR code and address stay on screen long enough
-/// to look at them.
+/// "Concluído". A phase lasts [step].
 class PreviewCrossChainTracker implements CrossChainTracker {
   PreviewCrossChainTracker(
     this._store, {
     this.step = const Duration(seconds: 8),
-    this.awaitingReceive = const Duration(seconds: 45),
   }) {
     // Checks often enough for the shortest phase, at least every second.
     const second = Duration(seconds: 1);
@@ -311,16 +243,6 @@ class PreviewCrossChainTracker implements CrossChainTracker {
 
   /// Time a transfer spends in each phase.
   final Duration step;
-
-  /// Time a receive waits for its deposit.
-  final Duration awaitingReceive;
-
-  /// Time [transfer] spends in the phase it is in.
-  Duration _dwell(CrossChainTransfer transfer) =>
-      transfer.direction == CrossChainDirection.receive &&
-          transfer.phase == CrossChainPhase.awaitingDeposit
-      ? awaitingReceive
-      : step;
 
   static const _path = [
     (CrossChainPhase.awaitingDeposit, 'waiting'),
@@ -335,7 +257,7 @@ class PreviewCrossChainTracker implements CrossChainTracker {
     for (final t in _store.transfers) {
       final at = _path.indexWhere((p) => p.$1 == t.phase);
       if (at < 0 || at == _path.length - 1) continue;
-      if (now.difference(t.updatedAt) < _dwell(t)) continue;
+      if (now.difference(t.updatedAt) < step) continue;
       final (phase, status) = _path[at + 1];
       final settled = phase == CrossChainPhase.completed;
       _store.put(
@@ -343,9 +265,6 @@ class PreviewCrossChainTracker implements CrossChainTracker {
           t,
           phase: phase,
           status: status,
-          amountUnits: t.direction == CrossChainDirection.receive && settled
-              ? 100 * _unitsPerUsdt
-              : t.amountUnits,
           settleHash: settled ? 'PREVIEW-SETTLE-TX' : t.settleHash,
         ),
       );
@@ -389,14 +308,11 @@ CrossChainTransfer _copy(
   CrossChainTransfer t, {
   CrossChainPhase? phase,
   String? status,
-  int? amountUnits,
-  String? refundAddress,
   String? settleHash,
 }) {
   final next = phase ?? t.phase;
   return CrossChainTransfer(
     id: t.id,
-    direction: t.direction,
     network: t.network,
     coin: t.coin,
     phase: next,
@@ -413,9 +329,9 @@ CrossChainTransfer _copy(
     settleAmount: t.settleAmount,
     rate: t.rate,
     networkFee: t.networkFee,
-    amountUnits: amountUnits ?? t.amountUnits,
+    amountUnits: t.amountUnits,
     counterpartyAddress: t.counterpartyAddress,
-    refundAddress: refundAddress ?? t.refundAddress,
+    refundAddress: t.refundAddress,
     fundingTxid: t.fundingTxid,
     depositHash: t.depositHash,
     settleHash: settleHash ?? t.settleHash,

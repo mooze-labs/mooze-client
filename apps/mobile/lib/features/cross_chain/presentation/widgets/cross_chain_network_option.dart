@@ -3,12 +3,12 @@ import 'package:mooze_mobile/themes/app_surfaces.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
-import '../../../domain/entities/cross_chain_network.dart';
+import '../../domain/entities/cross_chain_network.dart';
 import 'cross_chain_coin_mark.dart';
 
-/// One route the coin can come from, as a choice of a group: the coin
-/// mark, the network name, the coin with the token standard that exchanges
-/// print ("USDT · TRC-20"), and a mark when chosen.
+/// One route the coin can go to, as a choice of a group: the coin mark,
+/// the network name, the coin with the token standard that exchanges print
+/// ("USDT · TRC-20"), and a mark when chosen.
 ///
 /// The chosen tile takes a brand rim and a check, so the choice never
 /// depends on color alone.

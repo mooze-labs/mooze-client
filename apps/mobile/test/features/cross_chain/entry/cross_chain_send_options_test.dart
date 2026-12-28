@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_send_options.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/widgets/receive/cross_chain_coin_mark.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_coin_mark.dart';
 import 'package:mooze_mobile/features/cross_chain/routes.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/selected_asset_provider.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';

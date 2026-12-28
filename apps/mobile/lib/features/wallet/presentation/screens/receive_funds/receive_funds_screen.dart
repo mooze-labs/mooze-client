@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/widgets/entry/cross_chain_receive_options.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_screen_scaffold.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
@@ -59,8 +58,6 @@ class ReceiveFundsScreen extends ConsumerWidget {
           AssetSelectorReceive(),
           SizedBox(height: 14),
           NetworkSelector(),
-          // USDT from another network: only for USDT, where available.
-          CrossChainReceiveOptions(),
           SizedBox(height: 32),
           AmountFieldReceive(),
           SizedBox(height: 24),

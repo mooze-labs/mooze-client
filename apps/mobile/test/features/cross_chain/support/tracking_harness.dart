@@ -6,7 +6,7 @@ import 'package:mooze_mobile/shared/analytics/providers.dart';
 
 import 'fake_cross_chain.dart';
 
-/// The cross-chain providers of the receive, details and history tests, on
+/// The cross-chain providers of the details and history tests, on
 /// the fakes: mainnet, [repository], the core's rules and [tracker].
 List<Override> trackingOverrides({
   required FakeCrossChainRepository repository,

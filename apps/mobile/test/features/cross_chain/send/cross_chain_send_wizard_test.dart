@@ -13,7 +13,7 @@ import 'package:mooze_mobile/features/cross_chain/presentation/providers/send/cr
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cross_chain_send_result_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cross_chain_send_review_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/send/cross_chain_send_screen.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/widgets/receive/cross_chain_network_option.dart';
+import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_network_option.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/send/cross_chain_address_input.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/send/cross_chain_choice_option.dart';
 import 'package:mooze_mobile/features/cross_chain/routes.dart';

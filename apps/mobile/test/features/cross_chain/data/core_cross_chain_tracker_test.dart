@@ -79,6 +79,30 @@ void main() {
     expect(tracker.hasScheduledRefresh, isFalse);
   });
 
+  // The core also records receives from other networks, which the app
+  // does not offer; a test build may have stored some.
+  trackerTest('publishes the sends only, never a receive the core kept', (
+    tester,
+  ) async {
+    final receive = transferDto(
+      id: 'receive',
+      direction: TransferDirectionDto.receive,
+    );
+    core.returns<List<CrossChainTransferDto>>(#sideshiftRestore, [
+      receive,
+      newer,
+    ]);
+    core.returns<CrossChainRefreshDto>(
+      #sideshiftRefreshDue,
+      _refresh([newer, receive, older]),
+    );
+
+    await tracker.restore();
+
+    expect(published.first.map((t) => t.id), ['new']);
+    expect(tracker.current.map((t) => t.id), ['new', 'old']);
+  });
+
   trackerTest('polls again at the wakeup the core asks for', (tester) async {
     core.returns<List<CrossChainTransferDto>>(#sideshiftRestore, [newer]);
     core.returns<CrossChainRefreshDto>(

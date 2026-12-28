@@ -7,7 +7,7 @@ import 'package:mooze_mobile/shared/entities/asset.dart';
 
 import '../../../di/cross_chain_providers.dart';
 import '../../../routes.dart';
-import 'cross_chain_receive_options.dart';
+import 'cross_chain_entry_card.dart';
 
 /// "Enviar para outra rede" on the wallet's send screen, under the asset
 /// when it is USDT: one card that opens the step-by-step send. Nothing

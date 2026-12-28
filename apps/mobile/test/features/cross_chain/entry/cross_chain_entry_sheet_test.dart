@@ -14,12 +14,11 @@ import '../support/fake_cross_chain.dart';
 
 final _t = lookupAppLocalizations(const Locale('pt'));
 
-const _stubs = [
-  liquidSendPath,
-  liquidReceivePath,
-  CrossChainPaths.send,
-  CrossChainPaths.receive,
-];
+/// The wallet's receive screen, the only receive of the app: USDT arrives
+/// on Liquid.
+const _liquidReceivePath = '/receive-asset';
+
+const _stubs = [liquidSendPath, _liquidReceivePath, CrossChainPaths.send];
 
 void main() {
   /// The wallet buttons on the home screen, with the cross-chain feature
@@ -55,9 +54,10 @@ void main() {
     await app.settle(tester);
   }
 
-  // The choice between Liquid and another network lives on the send and
-  // receive screens, as a card under USDT: the wallet buttons open those
-  // screens straight away, with or without cross-chain networks.
+  // The choice between Liquid and another network lives on the send screen,
+  // as a card under USDT: the Send button opens that screen straight away,
+  // with or without cross-chain networks. Receive opens the Liquid receive
+  // screen: the app receives from no other network.
   for (final (label, networks, onNetwork) in [
     ('with cross-chain networks', const [tronInfo, solanaInfo], true),
     ('without cross-chain networks', const <CrossChainNetworkInfo>[], true),
@@ -78,23 +78,21 @@ void main() {
         await app.close(tester);
       });
 
-      testWidgets('Receive opens the receive screen, with no choice first', (
-        tester,
-      ) async {
+      testWidgets('Receive opens the Liquid receive screen', (tester) async {
         final app = await open(
           tester,
           networks: networks,
           onNetwork: onNetwork,
         );
         await tapAndSettle(tester, app, find.text(_t.wallet_action_receive));
-        expect(app.stubs.locations, [liquidReceivePath]);
+        expect(app.stubs.locations, [_liquidReceivePath]);
         expect(find.byType(BottomSheet), findsNothing);
         await app.close(tester);
       });
     });
   }
 
-  group('the entry functions push the wallet screens', () {
+  group('the entry function pushes the wallet screen', () {
     Future<(TestApp, BuildContext)> pumpHost(WidgetTester tester) async {
       late BuildContext context;
       final app = await pumpApp(
@@ -115,14 +113,6 @@ void main() {
       openSendEntry(context, const [tronInfo, usdcBaseInfo]);
       await app.settle(tester);
       expect(app.stubs.locations, [liquidSendPath]);
-      await app.close(tester);
-    });
-
-    testWidgets('openReceiveEntry opens the receive screen', (tester) async {
-      final (app, context) = await pumpHost(tester);
-      openReceiveEntry(context, const [tronInfo, usdcBaseInfo]);
-      await app.settle(tester);
-      expect(app.stubs.locations, [liquidReceivePath]);
       await app.close(tester);
     });
   });

@@ -11,10 +11,10 @@ import 'package:mooze_mobile/shared/widgets/app_snackbar.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 /// "Demonstração entre redes" on the developer screen, debug and profile
-/// builds only: opens the receive and the send to another network on the
-/// fake data of the preview, so every step and animation can be seen, up
-/// to the QR code of a receive and the result of a send. Nothing leaves the
-/// phone and the wallet is never touched: see [crossChainDemoProvider].
+/// builds only: opens the send to another network on the fake data of the
+/// preview, so every step and animation can be seen, up to the result of
+/// the send. Nothing leaves the phone and the wallet is never touched: see
+/// [crossChainDemoProvider].
 /// The demo stays on, with its ribbon, until "Sair da demonstração".
 class CrossChainDemoSection extends ConsumerWidget {
   const CrossChainDemoSection({super.key});
@@ -35,16 +35,6 @@ class CrossChainDemoSection extends ConsumerWidget {
       title: t.developer_section_cross_chain_demo,
       child: Column(
         children: [
-          DeveloperActionRow(
-            key: const ValueKey('developer_cross_chain_demo_receive'),
-            icon: Icons.qr_code_2_rounded,
-            label: t.developer_action_cross_chain_demo_receive,
-            subtitle: t.developer_action_cross_chain_demo_receive_subtitle,
-            tooltip: t.developer_action_cross_chain_demo_tooltip,
-            showChevron: true,
-            onPressed: () => open(CrossChainPaths.receive),
-          ),
-          divider,
           DeveloperActionRow(
             key: const ValueKey('developer_cross_chain_demo_send'),
             icon: Icons.send_rounded,
@@ -73,9 +63,9 @@ class CrossChainDemoSection extends ConsumerWidget {
 }
 
 /// "Entre redes" on the developer screen, debug and profile builds only:
-/// adds example sends and receives of USDT and USDC on other networks to
-/// the transaction lists, and removes them. Nothing is sent and the wallet
-/// is never touched: see [crossChainDevSamplesProvider].
+/// adds example sends of USDT and USDC to other networks to the
+/// transaction lists, and removes them. Nothing is sent and the wallet is
+/// never touched: see [crossChainDevSamplesProvider].
 class CrossChainSamplesSection extends ConsumerWidget {
   const CrossChainSamplesSection({super.key});
 
@@ -115,18 +105,6 @@ class CrossChainSamplesSection extends ConsumerWidget {
             tooltip: t.developer_action_cross_chain_tooltip,
             onPressed: () {
               samples.addSends();
-              _added(context);
-            },
-          ),
-          divider,
-          DeveloperActionRow(
-            key: const ValueKey('developer_cross_chain_receives'),
-            icon: Icons.call_received_rounded,
-            label: t.developer_action_cross_chain_receives,
-            subtitle: t.developer_action_cross_chain_receives_subtitle,
-            tooltip: t.developer_action_cross_chain_tooltip,
-            onPressed: () {
-              samples.addReceives();
               _added(context);
             },
           ),

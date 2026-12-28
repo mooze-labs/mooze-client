@@ -8,9 +8,7 @@ import 'package:mooze_mobile/features/cross_chain/di/cross_chain_preview.dart';
 import 'package:mooze_mobile/features/cross_chain/di/cross_chain_providers.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_transfer.dart';
-import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_failure.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/providers/history/cross_chain_history_provider.dart';
-import 'package:mooze_mobile/features/cross_chain/presentation/providers/transfer/cross_chain_transfer_actions.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/transfer/cross_chain_transfer_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/routes.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/developer/cross_chain_samples_section.dart';
@@ -76,7 +74,6 @@ void main() {
       final sends = container.read(crossChainDevSamplesProvider);
 
       expect(sends, hasLength(7));
-      expect(sends.map((t) => t.direction).toSet(), {CrossChainDirection.send});
       expect(sends.map((t) => t.network).toSet(), hasLength(7));
       expect(sends.map((t) => t.coin).toSet(), {
         CrossChainCoin.usdt,
@@ -107,63 +104,9 @@ void main() {
       }
     });
 
-    test('of receives bring USDT and USDC from 8 networks into the wallet, '
-        'one per phase the lists show', () {
-      final container = containerWith();
-      samplesOf(container).addReceives();
-      final receives = container.read(crossChainDevSamplesProvider);
-
-      expect(receives, hasLength(8));
-      expect(receives.map((t) => t.direction).toSet(), {
-        CrossChainDirection.receive,
-      });
-      expect(receives.map((t) => t.network).toSet(), hasLength(8));
-      expect(receives.map((t) => t.coin).toSet(), {
-        CrossChainCoin.usdt,
-        CrossChainCoin.usdc,
-      });
-      expect(
-        receives.map((t) => t.phase).toSet(),
-        containsAll([
-          CrossChainPhase.awaitingDeposit,
-          CrossChainPhase.depositDetected,
-          CrossChainPhase.sending,
-          CrossChainPhase.needsAttention,
-          CrossChainPhase.refunding,
-          CrossChainPhase.completed,
-          CrossChainPhase.expired,
-        ]),
-      );
-      for (final receive in receives) {
-        expect(receive.isTerminal, receive.phase.isTerminal);
-        switch (receive.phase) {
-          case CrossChainPhase.awaitingDeposit || CrossChainPhase.expired:
-            // Nothing came in: no amount yet.
-            expect(receive.depositAmount, isNull, reason: receive.id);
-            expect(receive.amountUnits, isNull, reason: receive.id);
-          case CrossChainPhase.completed:
-            expect(receive.amountUnits, 981 * _unitsPerUsdt);
-          case CrossChainPhase.needsAttention:
-            // The refund waits for an address: the details ask for one.
-            expect(receive.needsRefundAddress, isTrue);
-          default:
-            expect(receive.amountUnits, isNull, reason: receive.id);
-        }
-      }
-      // A memo network shows its memo.
-      expect(
-        receives
-            .singleWhere((t) => t.network == CrossChainNetwork.stellar)
-            .depositMemo,
-        isNotNull,
-      );
-    });
-
     test('name places that no network accepts', () {
       final container = containerWith();
-      samplesOf(container)
-        ..addSends()
-        ..addReceives();
+      samplesOf(container).addSends();
       final rules = FakeCrossChainAddressRules();
 
       for (final transfer in container.read(crossChainDevSamplesProvider)) {
@@ -178,12 +121,11 @@ void main() {
       final container = containerWith();
       samplesOf(container)
         ..addSends()
-        ..addSends()
-        ..addReceives();
+        ..addSends();
       final all = container.read(crossChainDevSamplesProvider);
 
-      expect(all, hasLength(22));
-      expect(all.map((t) => t.id).toSet(), hasLength(22));
+      expect(all, hasLength(14));
+      expect(all.map((t) => t.id).toSet(), hasLength(14));
       expect(all.every((t) => isCrossChainDevSample(t.id)), isTrue);
       for (var i = 1; i < all.length; i++) {
         expect(
@@ -195,38 +137,6 @@ void main() {
 
       samplesOf(container).clear();
       expect(container.read(crossChainDevSamplesProvider), isEmpty);
-    });
-
-    test('change only the example an action names', () {
-      final container = containerWith();
-      samplesOf(container).addReceives();
-      CrossChainTransfer inPhase(CrossChainPhase phase) => container
-          .read(crossChainDevSamplesProvider)
-          .firstWhere((t) => t.phase == phase);
-      final waiting = inPhase(CrossChainPhase.awaitingDeposit);
-      final stuck = inPhase(CrossChainPhase.needsAttention);
-      clock.advance(const Duration(minutes: 1));
-
-      final cancelled = samplesOf(container).cancel(waiting.id)!;
-      expect(cancelled.phase, CrossChainPhase.expired);
-      expect(cancelled.isTerminal, isTrue);
-      expect(cancelled.updatedAt, clock.now());
-
-      final refunding = samplesOf(
-        container,
-      ).setRefundAddress(stuck.id, evmAddress)!;
-      expect(refunding.phase, CrossChainPhase.refunding);
-      expect(refunding.refundAddress, evmAddress);
-      expect(refunding.needsRefundAddress, isFalse);
-
-      final now = container.read(crossChainDevSamplesProvider);
-      expect(now, hasLength(8));
-      expect(
-        now.where((t) => t.id == waiting.id).single.phase,
-        CrossChainPhase.expired,
-      );
-      expect(samplesOf(container).cancel('dev-sample-missing'), isNull);
-      expect(samplesOf(container).cancel(tronAddress), isNull);
     });
   });
 
@@ -271,9 +181,9 @@ void main() {
       container.listen(crossChainHistoryProvider, (_, _) {});
       expect(container.read(crossChainHistoryProvider), isEmpty);
 
-      samplesOf(container).addReceives();
+      samplesOf(container).addSends();
       final rows = container.read(crossChainHistoryProvider);
-      expect(rows, hasLength(8));
+      expect(rows, hasLength(7));
 
       final id = rows.first.id;
       expect(container.read(crossChainTransferProvider(id))?.id, id);
@@ -282,88 +192,8 @@ void main() {
     });
   });
 
-  group('the actions of the details on an example', () {
-    late FakeCrossChainRepository repository;
-    late FakeCrossChainTracker tracker;
-    late ProviderContainer container;
-
-    setUp(() {
-      repository = FakeCrossChainRepository();
-      tracker = FakeCrossChainTracker();
-      container = containerWith(repository: repository, tracker: tracker);
-      samplesOf(container).addReceives();
-    });
-
-    CrossChainTransfer inPhase(CrossChainPhase phase) => container
-        .read(crossChainDevSamplesProvider)
-        .firstWhere((t) => t.phase == phase);
-
-    CrossChainTransferActions actionsOf(String id) {
-      container.listen(crossChainTransferActionsProvider(id), (_, _) {});
-      return container.read(crossChainTransferActionsProvider(id).notifier);
-    }
-
-    test('a cancel expires it, without the repository or the '
-        'tracker', () async {
-      final id = inPhase(CrossChainPhase.awaitingDeposit).id;
-
-      final result = await actionsOf(id).cancel();
-
-      expect(result, isA<CrossChainActionDone>());
-      expect(
-        (result! as CrossChainActionDone).transfer.phase,
-        CrossChainPhase.expired,
-      );
-      expect(
-        container.read(crossChainTransferProvider(id))?.phase,
-        CrossChainPhase.expired,
-      );
-      expect(repository.calls, isEmpty);
-      expect(tracker.current, isEmpty);
-    });
-
-    test('a refund address is checked on its network, then starts the '
-        'refund, without the repository', () async {
-      final stuck = inPhase(CrossChainPhase.needsAttention);
-      final actions = actionsOf(stuck.id);
-
-      final refused = await actions.sendRefundAddress(
-        network: stuck.network,
-        address: tronAddress,
-      );
-      expect(refused, isA<CrossChainActionInvalid>());
-
-      final done = await actions.sendRefundAddress(
-        network: stuck.network,
-        address: evmAddress,
-      );
-      expect(done, isA<CrossChainActionDone>());
-      expect(
-        container.read(crossChainTransferProvider(stuck.id))?.phase,
-        CrossChainPhase.refunding,
-      );
-      expect(repository.calls, isEmpty);
-      expect(tracker.current, isEmpty);
-    });
-
-    test('a removed example is refused as unknown', () async {
-      final id = inPhase(CrossChainPhase.awaitingDeposit).id;
-      final actions = actionsOf(id);
-      samplesOf(container).clear();
-
-      final result = await actions.cancel();
-
-      expect(result, isA<CrossChainActionRefused>());
-      expect(
-        (result! as CrossChainActionRefused).failure.code,
-        CrossChainErrorCode.notFound,
-      );
-      expect(repository.calls, isEmpty);
-    });
-  });
-
-  testWidgets('the details of an example open without asking the tracker, '
-      'and its cancel ends it as expired', (tester) async {
+  testWidgets('the details of an example open without asking the tracker '
+      'or the repository', (tester) async {
     final repository = FakeCrossChainRepository();
     final tracker = FakeCrossChainTracker();
     late String id;
@@ -379,29 +209,18 @@ void main() {
       home: const SizedBox.shrink(),
       overrides: trackingOverrides(repository: repository, tracker: tracker),
       before: (container) {
-        container.read(crossChainDevSamplesProvider.notifier).addReceives();
+        container.read(crossChainDevSamplesProvider.notifier).addSends();
         id = container
             .read(crossChainDevSamplesProvider)
-            .firstWhere((t) => t.phase == CrossChainPhase.awaitingDeposit)
+            .firstWhere((t) => t.phase == CrossChainPhase.processing)
             .id;
       },
     );
     app.router.push('/transfer');
     await app.settle(tester);
 
-    expect(find.text(_t.cross_chain_phase_awaiting_deposit), findsWidgets);
+    expect(find.text(_t.cross_chain_phase_processing), findsWidgets);
     expect(tracker.refreshes, 0);
-
-    final cancel = find.byKey(const ValueKey('cross_chain_cancel'));
-    await tester.ensureVisible(cancel);
-    await tester.pump();
-    await tester.tap(cancel);
-    await app.settle(tester);
-    await tester.tap(find.text(_t.cross_chain_transfer_cancel_confirm));
-    await app.settle(tester);
-
-    expect(find.text(_t.cross_chain_transfer_cancel_done), findsOneWidget);
-    expect(find.text(_t.cross_chain_phase_expired), findsWidgets);
     expect(repository.calls, isEmpty);
     await app.close(tester);
   });
@@ -423,24 +242,23 @@ void main() {
     Finder row(String key) =>
         find.byKey(ValueKey('developer_cross_chain_$key'));
 
-    testWidgets('adds sends and receives, and opens the history', (
-      tester,
-    ) async {
+    testWidgets('adds sends, and opens the history', (tester) async {
       final app = await open(tester);
       expect(
         find.text(_t.developer_action_cross_chain_clear_subtitle(0)),
         findsOneWidget,
       );
+      // The app receives from no other network: no examples of receives.
+      expect(row('receives'), findsNothing);
 
       await tester.tap(row('sends'));
       await tester.pump();
       expect(find.text(_t.developer_cross_chain_samples_added), findsOneWidget);
-      await tester.tap(row('receives'));
       await app.settle(tester);
 
-      expect(app.read(crossChainDevSamplesProvider), hasLength(15));
+      expect(app.read(crossChainDevSamplesProvider), hasLength(7));
       expect(
-        find.text(_t.developer_action_cross_chain_clear_subtitle(15)),
+        find.text(_t.developer_action_cross_chain_clear_subtitle(7)),
         findsOneWidget,
       );
 
@@ -480,7 +298,7 @@ void main() {
         home: const Scaffold(
           body: SingleChildScrollView(child: CrossChainDemoSection()),
         ),
-        stubs: [CrossChainPaths.receive, CrossChainPaths.send],
+        stubs: [CrossChainPaths.send],
       );
       await app.settle(tester);
       return app;
@@ -489,23 +307,14 @@ void main() {
     Finder row(String key) =>
         find.byKey(ValueKey('developer_cross_chain_demo_$key'));
 
-    testWidgets('starts the demo before it opens the receive', (tester) async {
-      final app = await open(tester);
-      expect(app.read(crossChainDemoProvider), isFalse);
-      expect(row('stop'), findsNothing);
-
-      await tester.tap(row('receive'));
-      await app.settle(tester);
-
-      expect(app.read(crossChainDemoProvider), isTrue);
-      expect(app.stubs.last, CrossChainPaths.receive);
-      await app.close(tester);
-    });
-
     testWidgets('starts the demo before it opens the send, and stops it', (
       tester,
     ) async {
       final app = await open(tester);
+      expect(app.read(crossChainDemoProvider), isFalse);
+      expect(row('stop'), findsNothing);
+      // The app receives from no other network: no demo of a receive.
+      expect(row('receive'), findsNothing);
 
       await tester.tap(row('send'));
       await app.settle(tester);

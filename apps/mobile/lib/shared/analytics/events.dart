@@ -49,16 +49,6 @@ AnalyticsEvent? sanitizeEvent(String name, Map<String, Object> properties) {
   }
   // Mobile only. The network and the coin are categories; the addresses,
   // the amounts and the ids of a transfer never leave the app.
-  if ({
-    'cross_chain_receive_started',
-    'cross_chain_receive_created',
-    'cross_chain_receive_failed',
-  }.contains(name)) {
-    final network = properties['network'];
-    return _crossChainNetworks.contains(network)
-        ? AnalyticsEvent(name, _crossChainProperties(network!, properties))
-        : null;
-  }
   if (name == 'cross_chain_send_started' ||
       name == 'cross_chain_send_submission_succeeded') {
     final network = properties['network'];
@@ -161,7 +151,6 @@ String? screenForPath(String location) {
     '/cross-chain/send/review': 'send_review',
     '/receive-asset': 'receive',
     '/receive-qr': 'receive',
-    '/cross-chain/receive': 'receive',
     '/swap': 'swap',
     '/pix': 'pix',
     '/settings': 'settings',
