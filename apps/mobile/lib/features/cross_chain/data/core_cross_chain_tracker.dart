@@ -102,7 +102,7 @@ class CoreCrossChainTracker implements CrossChainTracker {
       final core = await _core;
       final result = await core.sideshiftRefreshDue(walletId: await _walletId);
       if (_disposed) return;
-      _publish(crossChainSendsFromDtos(result.transfers));
+      _publish(result.transfers.map(crossChainTransferFromDto).toList());
       final next = result.nextWakeupMs;
       if (next != null) {
         final delayMs = next.toInt() - _now().millisecondsSinceEpoch;
@@ -123,7 +123,7 @@ class CoreCrossChainTracker implements CrossChainTracker {
       final restored = await core.sideshiftRestore(walletId: await _walletId);
       if (_disposed) return false;
       _restored = true;
-      _publish(crossChainSendsFromDtos(restored));
+      _publish(restored.map(crossChainTransferFromDto).toList());
       return true;
     } catch (e, st) {
       // The list keeps what it had; the retry restores again.

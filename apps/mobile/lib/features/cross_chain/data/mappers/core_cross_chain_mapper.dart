@@ -124,21 +124,6 @@ CrossChainSendResult crossChainSendResultFromDto(CrossChainSendResultDto dto) =>
       outcomeUnknown: dto.outcomeUnknown,
     );
 
-/// [dto] as a send, or null for a receive. The core also records transfers
-/// from other networks into the wallet, which the app does not offer: a
-/// test build may have stored some, and they stay out of the app.
-CrossChainTransfer? crossChainSendFromDto(CrossChainTransferDto dto) =>
-    dto.direction == TransferDirectionDto.send
-    ? crossChainTransferFromDto(dto)
-    : null;
-
-/// The sends of [dtos], in their order. See [crossChainSendFromDto].
-List<CrossChainTransfer> crossChainSendsFromDtos(
-  Iterable<CrossChainTransferDto> dtos,
-) => dtos.map(crossChainSendFromDto).nonNulls.toList(growable: false);
-
-/// [dto] as a transfer, whatever its direction. Use it where the core
-/// answers with a send, such as the result of [CrossChainSendResultDto].
 CrossChainTransfer crossChainTransferFromDto(CrossChainTransferDto dto) =>
     CrossChainTransfer(
       id: dto.id,

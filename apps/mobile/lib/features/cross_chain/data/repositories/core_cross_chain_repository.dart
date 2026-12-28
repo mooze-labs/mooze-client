@@ -63,7 +63,6 @@ class CoreCrossChainRepository implements CrossChainRepository {
     String? amount,
   }) => _guard('pair', (core) async {
     final dto = await core.sideshiftPair(
-      direction: TransferDirectionDto.send,
       coin: crossChainCoinToDto(coin),
       network: crossChainNetworkToDto(network),
       amount: amount,
@@ -110,7 +109,7 @@ class CoreCrossChainRepository implements CrossChainRepository {
   TaskEither<CrossChainFailure, List<CrossChainTransfer>> list() =>
       _guard('list', (core) async {
         final list = await core.sideshiftList(walletId: await _walletId);
-        return crossChainSendsFromDtos(list);
+        return list.map(crossChainTransferFromDto).toList(growable: false);
       });
 
   @override
@@ -120,7 +119,7 @@ class CoreCrossChainRepository implements CrossChainRepository {
           walletId: await _walletId,
           transferId: id,
         );
-        return dto == null ? null : crossChainSendFromDto(dto);
+        return dto == null ? null : crossChainTransferFromDto(dto);
       });
 
   /// Runs [body] on the core and maps its error. The log keeps the code and

@@ -28,10 +28,8 @@ CrossChainTransferDto transferDto({
   bool isTerminal = false,
   StableCoinDto coin = StableCoinDto.usdt,
   StableNetworkDto network = StableNetworkDto.tron,
-  TransferDirectionDto direction = TransferDirectionDto.send,
 }) => CrossChainTransferDto(
   id: id,
-  direction: direction,
   coin: coin,
   network: network,
   phase: phase,
@@ -55,7 +53,6 @@ CrossChainTransferDto transferDto({
   depositHash: 'cd' * 32,
   settleHash: null,
   issue: 'incorrect amount',
-  needsRefundAddress: false,
   isTerminal: isTerminal,
 );
 
@@ -117,7 +114,7 @@ void main() {
       ]);
     });
 
-    test('the limits of a pair, always for a send', () async {
+    test('the limits of a pair', () async {
       core.returns<CrossChainPairDto>(
         #sideshiftPair,
         const CrossChainPairDto(min: '22.44', max: '60000', rate: '0.9623'),
@@ -129,10 +126,6 @@ void main() {
               .toNullable()!;
 
       final call = core.callsTo(#sideshiftPair).single;
-      expect(
-        call.arg<TransferDirectionDto>('direction'),
-        TransferDirectionDto.send,
-      );
       expect(call.arg<StableCoinDto>('coin'), StableCoinDto.usdt);
       expect(call.arg<StableNetworkDto>('network'), StableNetworkDto.solana);
       expect(call.arg<String?>('amount'), '100');
@@ -346,26 +339,6 @@ void main() {
     test('a missing transfer is null', () async {
       core.returns<CrossChainTransferDto?>(#sideshiftGet, null);
       expect((await repository.get('x').run()).toNullable(), isNull);
-    });
-
-    // The core also records receives from other networks, which the app
-    // does not offer; a test build may have stored some.
-    test('a receive the core kept stays out of the list and reads as '
-        'missing', () async {
-      final receive = transferDto(
-        id: 'r-1',
-        direction: TransferDirectionDto.receive,
-      );
-      core.returns<List<CrossChainTransferDto>>(#sideshiftList, [
-        transferDto(id: 's-1'),
-        receive,
-        transferDto(id: 's-2'),
-      ]);
-      core.returns<CrossChainTransferDto?>(#sideshiftGet, receive);
-
-      final list = (await repository.list().run()).toNullable()!;
-      expect(list.map((t) => t.id), ['s-1', 's-2']);
-      expect((await repository.get('r-1').run()).toNullable(), isNull);
     });
   });
 
