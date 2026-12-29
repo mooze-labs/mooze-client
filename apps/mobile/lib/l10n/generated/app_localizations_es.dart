@@ -593,9 +593,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get pin_mismatch => 'Los PIN no coinciden';
 
   @override
-  String get pin_validate_title => 'Validar PIN';
-
-  @override
   String get pin_validate_security => 'Validación de seguridad';
 
   @override

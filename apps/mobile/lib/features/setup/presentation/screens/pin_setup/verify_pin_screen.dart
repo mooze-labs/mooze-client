@@ -465,9 +465,10 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     return PopScope(
       canPop: canGoBack,
       child: PinScreenScaffold(
-        appBarTitle: _mode == _AuthMode.pin
-            ? t.pin_validate_security
-            : t.pin_validate_title,
+        // One title for every mode: the screen opens loading and may go on
+        // to biometrics or the PIN, and a title that changed with it would
+        // read as a glitch.
+        appBarTitle: t.pin_validate_security,
         onBack: canGoBack ? () => context.pop() : null,
         // Each mode change cross-fades, so the view never snaps from the
         // loading state to the PIN or biometric view.

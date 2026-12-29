@@ -1162,12 +1162,6 @@ abstract class AppLocalizations {
   /// **'PINs não coincidem'**
   String get pin_mismatch;
 
-  /// No description provided for @pin_validate_title.
-  ///
-  /// In pt, this message translates to:
-  /// **'Validar PIN'**
-  String get pin_validate_title;
-
   /// No description provided for @pin_validate_security.
   ///
   /// In pt, this message translates to:

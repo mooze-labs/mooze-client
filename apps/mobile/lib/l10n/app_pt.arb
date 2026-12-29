@@ -233,7 +233,6 @@
   "pin_confirm_instruction_3": "que você acabou de criar.",
   "pin_change_unauthorized": "Confirme o PIN atual para trocar o PIN. Nada foi alterado.",
   "pin_mismatch": "PINs não coincidem",
-  "pin_validate_title": "Validar PIN",
   "pin_validate_security": "Validação de segurança",
   "pin_validate_action": "Validar ",
   "pin_validate_body": "Digite seu PIN para continuar com segurança.",

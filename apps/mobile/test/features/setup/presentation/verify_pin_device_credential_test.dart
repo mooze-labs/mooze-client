@@ -96,13 +96,15 @@ void main() {
   /// Opens the PIN check for [purpose], as its callers push it. [allowed]
   /// null leaves the setting unchosen. With biometrics on, the prompt the
   /// screen opens is dismissed and the user goes to the PIN. Under the hard
-  /// lock, only the opening of the app opens a prompt.
+  /// lock, only the opening of the app opens a prompt. [onFirstFrame] runs
+  /// on the first frame of the screen, while it still loads.
   Future<void> open(
     WidgetTester tester, {
     required PinCheckPurpose purpose,
     required bool? allowed,
     bool biometricsOn = false,
     bool hardLocked = false,
+    void Function()? onFirstFrame,
   }) async {
     await givenPin(hardLocked: hardLocked);
     biometrics = _Biometrics(enabled: biometricsOn);
@@ -140,6 +142,15 @@ void main() {
         purpose: purpose,
       ),
     );
+    if (onFirstFrame != null) {
+      // The router builds the route a few frames after the push, with no
+      // time passing.
+      for (var i = 0; i < 5; i++) {
+        if (find.byType(VerifyPinScreen).evaluate().isNotEmpty) break;
+        await tester.pump();
+      }
+      onFirstFrame();
+    }
     await settle(tester);
     container = ProviderScope.containerOf(
       tester.element(find.byType(VerifyPinScreen)),
@@ -162,6 +173,29 @@ void main() {
 
   Future<bool> stillHardLocked() async =>
       (await container.read(pinServiceProvider).status()).hardLocked;
+
+  group('the app bar', () {
+    Finder title() => find.text(t.pin_validate_security);
+
+    for (final biometricsOn in [false, true]) {
+      testWidgets('opening the app says the security check from the first '
+          'frame to the PIN, biometrics ${biometricsOn ? 'on' : 'off'}', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          purpose: PinCheckPurpose.unlockApp,
+          allowed: true,
+          biometricsOn: biometricsOn,
+          onFirstFrame: () => expect(title(), findsOneWidget),
+        );
+
+        // The PIN shows, with the device passcode next to it.
+        expect(devicePasscode(), findsOneWidget);
+        expect(title(), findsOneWidget);
+      });
+    }
+  });
 
   group('opening the app, with the setting on', () {
     testWidgets('offers the device passcode with biometrics off', (
