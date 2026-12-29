@@ -5266,29 +5266,29 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_body =>
-      'Para enviar L-BTC, a taxa da rede é paga em L-BTC. Para enviar DePIX ou USDT sem L-BTC na carteira, a taxa é paga no próprio ativo, pela SideSwap.';
+      'Na rede Liquid, a taxa de envio é paga em L-BTC.';
 
   @override
-  String get wallet_send_lbtc_network_fees_title => 'Taxas de rede';
+  String get wallet_send_lbtc_network_fees_title => 'Sem L-BTC na carteira';
 
   @override
   String get wallet_send_lbtc_network_fees_desc =>
-      'O saldo de L-BTC é usado para pagar as taxas dos mineradores da rede Liquid.';
+      'Você ainda pode enviar DePIX ou USDT usando o PayJoin, via SideSwap. A taxa é cobrada no próprio ativo e sai mais cara.';
 
   @override
-  String get wallet_send_lbtc_obtain_title => 'Como obter L-BTC';
+  String get wallet_send_lbtc_obtain_title => 'Quer pagar menos taxa?';
 
   @override
   String get wallet_send_lbtc_obtain_desc_disclaimer =>
-      'Use a função SWAP ou receba L-BTC pela rede Liquid.';
+      'Use a função SWAP para obter L-BTC, ou receba L-BTC pela rede Liquid.';
 
   @override
   String get wallet_send_lbtc_obtain_desc_info =>
-      'Use a função SWAP para converter Bitcoin on-chain em L-BTC diretamente no aplicativo.';
+      'Use a função SWAP para obter L-BTC no próprio aplicativo. Com L-BTC na carteira, a taxa sai mais barata.';
 
   @override
   String get wallet_send_lbtc_disclaimer_tip =>
-      'Com um pequeno saldo de L-BTC, a taxa ao enviar DePIX ou USDT sai mais barata.';
+      'Com um pequeno saldo de L-BTC, você paga a menor taxa ao enviar DePIX ou USDT.';
 
   @override
   String wallet_send_lbtc_disclaimer_understood_countdown(int seconds) {
@@ -5303,7 +5303,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_info_step1_desc =>
-      'A rede Liquid cobra a taxa em L-BTC (Liquid Bitcoin). Ao enviar DePIX ou USDT sem L-BTC na carteira, a SideSwap paga essa taxa e cobra uma pequena taxa no próprio ativo.';
+      'A rede Liquid cobra a taxa em L-BTC (Liquid Bitcoin). Sem L-BTC na carteira, você ainda pode enviar DePIX ou USDT usando o PayJoin, via SideSwap: a taxa é cobrada no próprio ativo e sai mais cara.';
 
   @override
   String get wallet_send_lbtc_info_step3_title => 'Receba via Liquid';
@@ -5357,7 +5357,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_banner_body =>
-      'Ao enviar DePIX ou USDT, a taxa da rede é paga no próprio ativo, pela SideSwap. Com L-BTC ela sai mais barata.';
+      'Você ainda pode enviar DePIX ou USDT usando o PayJoin, via SideSwap, mas a taxa sai mais cara. Para pagar menos, obtenha L-BTC no SWAP.';
 
   @override
   String get wallet_send_lbtc_banner_action => 'Obter via SWAP';

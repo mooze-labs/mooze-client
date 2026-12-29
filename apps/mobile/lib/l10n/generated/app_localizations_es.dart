@@ -5276,29 +5276,29 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_body =>
-      'Al enviar L-BTC, la tarifa de red se paga en L-BTC. Al enviar DePIX o USDT sin L-BTC en la billetera, la tarifa se paga en el propio activo, a través de SideSwap.';
+      'En la red Liquid, la tarifa de envío se paga en L-BTC.';
 
   @override
-  String get wallet_send_lbtc_network_fees_title => 'Tarifas de red';
+  String get wallet_send_lbtc_network_fees_title => 'Sin L-BTC en la billetera';
 
   @override
   String get wallet_send_lbtc_network_fees_desc =>
-      'El saldo de L-BTC se utiliza para pagar las tarifas de los mineros de la red Liquid.';
+      'Aún puedes enviar DePIX o USDT usando PayJoin, a través de SideSwap. La tarifa se cobra en el propio activo y es más cara.';
 
   @override
-  String get wallet_send_lbtc_obtain_title => 'Cómo obtener L-BTC';
+  String get wallet_send_lbtc_obtain_title => '¿Quieres pagar menos tarifa?';
 
   @override
   String get wallet_send_lbtc_obtain_desc_disclaimer =>
-      'Usa la función SWAP o recibe L-BTC por la red Liquid.';
+      'Usa la función SWAP para obtener L-BTC, o recibe L-BTC por la red Liquid.';
 
   @override
   String get wallet_send_lbtc_obtain_desc_info =>
-      'Usa la función SWAP para convertir Bitcoin on-chain en L-BTC directamente en la app.';
+      'Usa la función SWAP para obtener L-BTC en la propia app. Con L-BTC en la billetera, la tarifa es más baja.';
 
   @override
   String get wallet_send_lbtc_disclaimer_tip =>
-      'Con un pequeño saldo de L-BTC, la tarifa para enviar DePIX o USDT es más baja.';
+      'Con un pequeño saldo de L-BTC, pagas la tarifa más baja al enviar DePIX o USDT.';
 
   @override
   String wallet_send_lbtc_disclaimer_understood_countdown(int seconds) {
@@ -5313,7 +5313,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_info_step1_desc =>
-      'La red Liquid cobra la tarifa en L-BTC (Liquid Bitcoin). Al enviar DePIX o USDT sin L-BTC en la billetera, SideSwap paga esa tarifa y cobra una pequeña tarifa en el propio activo.';
+      'La red Liquid cobra la tarifa en L-BTC (Liquid Bitcoin). Sin L-BTC en la billetera, aún puedes enviar DePIX o USDT usando PayJoin, a través de SideSwap: la tarifa se cobra en el propio activo y es más cara.';
 
   @override
   String get wallet_send_lbtc_info_step3_title => 'Recibe por Liquid';
@@ -5367,7 +5367,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_banner_body =>
-      'Al enviar DePIX o USDT, la tarifa de red se paga en el propio activo, a través de SideSwap. Con L-BTC es más baja.';
+      'Aún puedes enviar DePIX o USDT usando PayJoin, a través de SideSwap, pero la tarifa es más cara. Para pagar menos, obtén L-BTC en SWAP.';
 
   @override
   String get wallet_send_lbtc_banner_action => 'Obtener vía SWAP';

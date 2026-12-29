@@ -10,8 +10,9 @@ import 'package:mooze_mobile/themes/theme_context_x.dart';
 /// Info button of the send screen app bar. It is always visible.
 ///
 /// It opens a floating glass sheet, as the info button of the receive
-/// screen does. The sheet tells why a send needs L-BTC for the network
-/// fee and has a shortcut to the swap screen.
+/// screen does. The sheet tells that the network fee is paid in L-BTC,
+/// that DePIX or USDT go out without it through a SideSwap PayJoin for a
+/// higher fee, and has a shortcut to the swap screen to get L-BTC.
 ///
 /// Its last step tells about the custom fee of a Bitcoin on-chain send. A
 /// second action opens the fee settings to turn it on, or to configure it

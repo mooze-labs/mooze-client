@@ -13,7 +13,8 @@ import '../glass_info_sheet.dart';
 import 'send_flow_parts.dart';
 
 /// One-time notice shown on the first access to the Send screen: L-BTC
-/// pays the network mining fees.
+/// pays the network fee; without it, DePIX or USDT go out through a
+/// SideSwap PayJoin for a higher fee, and SWAP gets L-BTC to pay less.
 ///
 /// A floating glass sheet. The user reads it before going on: a tap
 /// outside or a drag does not close it, and the confirm button unlocks

@@ -5232,29 +5232,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_disclaimer_body =>
-      'Sending L-BTC pays the network fee in L-BTC. Sending DePIX or USDT without L-BTC in the wallet pays the fee in the asset itself, through SideSwap.';
+      'On the Liquid network, the send fee is paid in L-BTC.';
 
   @override
-  String get wallet_send_lbtc_network_fees_title => 'Network fees';
+  String get wallet_send_lbtc_network_fees_title => 'No L-BTC in the wallet';
 
   @override
   String get wallet_send_lbtc_network_fees_desc =>
-      'The L-BTC balance is used to pay Liquid network miners\' fees.';
+      'You can still send DePIX or USDT with a PayJoin through SideSwap. The fee is charged in the asset itself and costs more.';
 
   @override
-  String get wallet_send_lbtc_obtain_title => 'How to get L-BTC';
+  String get wallet_send_lbtc_obtain_title => 'Want to pay a lower fee?';
 
   @override
   String get wallet_send_lbtc_obtain_desc_disclaimer =>
-      'Use the SWAP feature or receive L-BTC on the Liquid network.';
+      'Use the SWAP feature to get L-BTC, or receive L-BTC on the Liquid network.';
 
   @override
   String get wallet_send_lbtc_obtain_desc_info =>
-      'Use the SWAP feature to convert on-chain Bitcoin into L-BTC directly in the app.';
+      'Use the SWAP feature to get L-BTC right in the app. With L-BTC in the wallet, the fee is lower.';
 
   @override
   String get wallet_send_lbtc_disclaimer_tip =>
-      'With a small L-BTC balance, the fee to send DePIX or USDT is lower.';
+      'With a small L-BTC balance, you pay the lowest fee to send DePIX or USDT.';
 
   @override
   String wallet_send_lbtc_disclaimer_understood_countdown(int seconds) {
@@ -5269,7 +5269,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_info_step1_desc =>
-      'The Liquid network charges its fee in L-BTC (Liquid Bitcoin). When you send DePIX or USDT without L-BTC in the wallet, SideSwap pays that fee and charges a small fee in the asset itself.';
+      'The Liquid network charges its fee in L-BTC (Liquid Bitcoin). Without L-BTC in the wallet, you can still send DePIX or USDT with a PayJoin through SideSwap: the fee is charged in the asset itself and costs more.';
 
   @override
   String get wallet_send_lbtc_info_step3_title => 'Receive via Liquid';
@@ -5322,7 +5322,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_send_lbtc_banner_body =>
-      'When you send DePIX or USDT, the network fee is paid in the asset itself, through SideSwap. With L-BTC it is lower.';
+      'You can still send DePIX or USDT with a PayJoin through SideSwap, but the fee costs more. To pay less, get L-BTC in SWAP.';
 
   @override
   String get wallet_send_lbtc_banner_action => 'Get via SWAP';
