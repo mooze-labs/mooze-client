@@ -131,16 +131,16 @@ void main() {
     find.widgetWithText(PinTextAction, t.pin_use_pin),
   );
 
-  testWidgets('the seal comes in once the page is in place, and scans '
-      'while the prompt is up', (tester) async {
+  testWidgets('the seal is there whole with the prompt, without waiting for '
+      'the page, and scans while the prompt is up', (tester) async {
     await push(tester);
-    // The prompt is up at once; the seal waits for the page.
+    // The prompt is up at once, and so is the seal, while the page still
+    // comes in.
     expect(biometrics.prompts, hasLength(1));
     expect(scene(tester).finale, finale);
-    expect(motion(tester).ambient, 0);
+    expect(motion(tester).entrance, 1);
 
-    await advance(tester, const Duration(milliseconds: 600));
-    expect(motion(tester).ambient, greaterThan(0));
+    await advance(tester, const Duration(milliseconds: 400));
     expect(motion(tester).scan, 1);
     final sweep = motion(tester).sweep;
     await advance(tester, const Duration(milliseconds: 200));
@@ -246,29 +246,19 @@ void main() {
     expect(motion(tester).success, 1);
   });
 
-  testWidgets('a success while the seal is still coming in lets it finish '
-      'its entrance, then rest: it never stays half shown', (tester) async {
-    await open(tester);
-    // The page is in place, and the seal has only begun to come in.
-    expect(motion(tester).entrance, inExclusiveRange(0, 1));
-
+  testWidgets('a success right away finds the seal whole, and it rests', (
+    tester,
+  ) async {
+    await push(tester);
     biometrics.prompts.single.complete(const Right(true));
+
     await advance(tester, const Duration(seconds: 3));
     expect(motion(tester).entrance, 1);
     expect(BiometricScene.sealAt(motion(tester), finale: finale).opacity, 1);
-    // It rests: no sway after the entrance.
-    expect(motion(tester).ambient, BiometricMotion.enteredAt);
-  });
-
-  testWidgets('a success before the seal comes in lets it come in whole once '
-      'the page is in place, and rest', (tester) async {
-    await push(tester);
-    expect(motion(tester).ambient, 0);
-    biometrics.prompts.single.complete(const Right(true));
-
-    await advance(tester, const Duration(seconds: 3));
-    expect(motion(tester).entrance, 1);
-    expect(motion(tester).ambient, BiometricMotion.enteredAt);
+    // It rests: no sway once the success plays.
+    final rest = motion(tester).ambient;
+    await advance(tester, const Duration(seconds: 1));
+    expect(motion(tester).ambient, rest);
   });
 
   testWidgets('after the biometric, while the system keeps the app '
@@ -308,7 +298,7 @@ void main() {
     expect([for (final (type, _) in haptics) type], [light]);
   });
 
-  testWidgets('from the PIN, the fingerprint key brings the seal back in, '
+  testWidgets('from the PIN, the fingerprint key brings the seal back whole, '
       'and it scans again', (tester) async {
     await open(tester);
     biometrics.prompts.single.complete(const Right(false));
@@ -320,9 +310,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.fingerprint_rounded));
     await advance(tester, step);
     expect(biometrics.prompts, hasLength(2));
-    expect(motion(tester).ambient, lessThan(0.05));
+    expect(motion(tester).entrance, 1);
     await advance(tester, const Duration(milliseconds: 400));
-    expect(motion(tester).ambient, greaterThan(0.05));
     expect(motion(tester).scan, 1);
   });
 }

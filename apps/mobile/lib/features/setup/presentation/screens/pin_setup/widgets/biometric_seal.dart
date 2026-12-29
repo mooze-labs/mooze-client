@@ -90,6 +90,17 @@ class BiometricSeal {
     }
   }
 
+  /// The seal shows whole at once and sways from there, until it rests:
+  /// for a check of the user, which waits for no entrance. With reduced
+  /// motion it rests at once.
+  void show() {
+    if (still) {
+      _ambient.value = 1;
+    } else {
+      _ambient.forward(from: BiometricMotion.enteredAt);
+    }
+  }
+
   /// The system prompt is up: the seal scans.
   void scan() {
     if (still) {

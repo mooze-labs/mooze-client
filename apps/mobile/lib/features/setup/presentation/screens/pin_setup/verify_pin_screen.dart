@@ -25,7 +25,6 @@ import 'package:mooze_mobile/shared/key_management/pin/pin_service.dart';
 import 'package:mooze_mobile/shared/key_management/providers/pin_service_provider.dart';
 import 'package:mooze_mobile/utils/store_mode.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
-import 'package:mooze_mobile/shared/widgets/motion/route_entrance.dart';
 import 'package:mooze_mobile/shared/widgets/stage/stage_haptics.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -160,9 +159,25 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
   Future<void> _checkSession() async {
     BootTracer.mark('pin.check_session.begin');
     final pins = ref.read(pinServiceProvider);
-    final hasValidSession = await _authService.hasValidSession();
-    final isPinSetup = await pins.hasPin();
-    final isStoreMode = await StoreModeHandler().isStoreMode();
+    final biometricService = ref.read(biometricServiceProvider);
+    // Read at once: none needs another, and the screen shows nothing until
+    // they are all in. The biometric ones only read, so reading them for a
+    // check that ends at once costs nothing.
+    final (
+      hasValidSession,
+      isPinSetup,
+      isStoreMode,
+      capabilities,
+      isEnabled,
+      lockout,
+    ) = await (
+      _authService.hasValidSession(),
+      pins.hasPin(),
+      StoreModeHandler().isStoreMode(),
+      biometricService.capabilities().run(),
+      biometricService.isEnabled().run(),
+      pins.status(),
+    ).wait;
     BootTracer.mark('pin.check_session.done', {
       'has_session': hasValidSession,
       'pin_setup': isPinSetup,
@@ -179,11 +194,6 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
 
     // Pick the auth mode before any UI is shown so we never build the PIN form
     // just to immediately hide it behind a biometric prompt.
-    final biometricService = ref.read(biometricServiceProvider);
-    final capabilities = await biometricService.capabilities().run();
-    final isEnabled = await biometricService.isEnabled().run();
-    final lockout = await pins.status();
-
     if (!mounted) return;
 
     // Auto-trigger biometrics only when the user opted in and a biometric is
@@ -203,9 +213,9 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
     });
 
     if (shouldUseBiometric) {
-      // The seal comes in once the page is in place. On the lock of the
-      // app, which is no route, at once.
-      afterRouteEntrance(context, _seal.enter);
+      // The seal is there with the prompt, whole: a check of the user waits
+      // for no entrance.
+      _seal.show();
       _authWithBiometrics();
     }
   }
@@ -568,7 +578,7 @@ class VerifyPinScreenState extends ConsumerState<VerifyPinScreen>
                   ? null
                   : () {
                       setState(() => _mode = _AuthMode.biometric);
-                      _seal.enter();
+                      _seal.show();
                       _authWithBiometrics();
                     },
             )
