@@ -9241,7 +9241,7 @@ abstract class AppLocalizations {
   /// No description provided for @wallet_send_fee_payjoin_note.
   ///
   /// In pt, this message translates to:
-  /// **'Sem L-BTC na carteira: a taxa é paga em {ticker} pela SideSwap.'**
+  /// **'Sem L-BTC na carteira: envio por PayJoin, via SideSwap, com a taxa paga em {ticker}.'**
   String wallet_send_fee_payjoin_note(String ticker);
 
   /// No description provided for @wallet_send_drain_ready_payjoin.

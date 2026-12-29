@@ -542,7 +542,8 @@ void main() {
       expect(find.textContaining('sats (L-BTC)'), findsNothing);
       expect(
         find.text(
-          'No L-BTC in the wallet: the fee is paid in DePix through SideSwap.',
+          'No L-BTC in the wallet: sent with a PayJoin through SideSwap, the fee '
+          'paid in DePix.',
         ),
         findsOneWidget,
       );

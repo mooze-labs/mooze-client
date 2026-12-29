@@ -5253,7 +5253,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String wallet_send_fee_payjoin_note(String ticker) {
-    return 'Sin L-BTC en la billetera: la tarifa se paga en $ticker a través de SideSwap.';
+    return 'Sin L-BTC en la billetera: envío por PayJoin, a través de SideSwap, con la tarifa pagada en $ticker.';
   }
 
   @override

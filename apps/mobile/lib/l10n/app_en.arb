@@ -1801,7 +1801,7 @@
   "wallet_send_drain_ready": "Ready to review — fees will be deducted from the total amount",
   "wallet_send_drain_ready_token": "Ready to review — the whole balance is sent, and the network fee is paid in L-BTC",
   "wallet_send_fee_estimated": "Estimated fee",
-  "wallet_send_fee_payjoin_note": "No L-BTC in the wallet: the fee is paid in {ticker} through SideSwap.",
+  "wallet_send_fee_payjoin_note": "No L-BTC in the wallet: sent with a PayJoin through SideSwap, the fee paid in {ticker}.",
   "wallet_send_drain_ready_payjoin": "Ready to review — the whole balance is sent, minus the fee, paid in {ticker} through SideSwap",
   "wallet_send_fee_calculating": "Calculating fee...",
   "wallet_send_fee_calc_error": "Failed to calculate fee",

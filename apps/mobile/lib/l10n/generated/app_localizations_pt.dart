@@ -5243,7 +5243,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String wallet_send_fee_payjoin_note(String ticker) {
-    return 'Sem L-BTC na carteira: a taxa é paga em $ticker pela SideSwap.';
+    return 'Sem L-BTC na carteira: envio por PayJoin, via SideSwap, com a taxa paga em $ticker.';
   }
 
   @override

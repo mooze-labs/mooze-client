@@ -1801,7 +1801,7 @@
   "wallet_send_drain_ready": "Listo para revisar - las tarifas se descontarán del monto total",
   "wallet_send_drain_ready_token": "Listo para revisar - se enviará todo el saldo, y la tarifa de la red se paga en L-BTC",
   "wallet_send_fee_estimated": "Tarifa estimada",
-  "wallet_send_fee_payjoin_note": "Sin L-BTC en la billetera: la tarifa se paga en {ticker} a través de SideSwap.",
+  "wallet_send_fee_payjoin_note": "Sin L-BTC en la billetera: envío por PayJoin, a través de SideSwap, con la tarifa pagada en {ticker}.",
   "wallet_send_drain_ready_payjoin": "Listo para revisar - se enviará todo el saldo, menos la tarifa, que se paga en {ticker} a través de SideSwap",
   "wallet_send_fee_calculating": "Calculando tarifa...",
   "wallet_send_fee_calc_error": "Error al calcular la tarifa",

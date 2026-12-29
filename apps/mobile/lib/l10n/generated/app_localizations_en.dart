@@ -5210,7 +5210,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wallet_send_fee_payjoin_note(String ticker) {
-    return 'No L-BTC in the wallet: the fee is paid in $ticker through SideSwap.';
+    return 'No L-BTC in the wallet: sent with a PayJoin through SideSwap, the fee paid in $ticker.';
   }
 
   @override
