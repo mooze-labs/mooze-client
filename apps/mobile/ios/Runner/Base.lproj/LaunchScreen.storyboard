@@ -3,6 +3,7 @@
     <dependencies>
         <deployment identifier="iOS"/>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="12089"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
     </dependencies>
     <scenes>
         <!--View Controller-->
@@ -16,11 +17,25 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
+                            <!-- The ribbons over the whole screen, filling it as the first
+                                 Flutter frame does, composed over the background of each mode. -->
+                            <imageView opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LaunchRibbons" translatesAutoresizingMaskIntoConstraints="NO" id="Rb1-Lc-Fil">
+                            </imageView>
+                            <!-- The logo in the middle of the screen, as the first Flutter
+                                 frame draws it: see lib/features/splash/presentation/splash_look.dart. -->
+                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="179.32075" id="Wd3-Lg-Spl"/>
+                                    <constraint firstAttribute="height" constant="36" id="Ht3-Lg-Spl"/>
+                                </constraints>
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
+                            <constraint firstItem="Rb1-Lc-Fil" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Rb1-Ld-Cst"/>
+                            <constraint firstItem="Rb1-Lc-Fil" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Rb1-Tr-Cst"/>
+                            <constraint firstItem="Rb1-Lc-Fil" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="Rb1-Tp-Cst"/>
+                            <constraint firstItem="Rb1-Lc-Fil" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="Rb1-Bt-Cst"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
                         </constraints>
@@ -32,6 +47,10 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchImage" width="168" height="185"/>
+        <image name="LaunchImage" width="179.5" height="36"/>
+        <image name="LaunchRibbons" width="533.5" height="956"/>
+        <namedColor name="LaunchBackground">
+            <color red="0.88627450980392153" green="0.89411764705882357" blue="0.91764705882352937" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
     </resources>
 </document>

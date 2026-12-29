@@ -18,6 +18,7 @@ import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dar
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/theme_mode_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/locale_provider.dart';
+import 'package:mooze_mobile/features/splash/presentation/splash_look.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:mooze_mobile/shared/connectivity/providers/connectivity_provider.dart';
@@ -88,6 +89,10 @@ void main() async {
   ScreenSecurityController.instance.reset();
   BootTracer.mark('main.screen_security_reset');
 
+  // The splash draws the art of the native launch screen from its first
+  // frame, so the handover is unseen. Decoded while the preferences load.
+  final splashArt = SplashArt.preload();
+
   // The move of the secure items to this-device-only Keychain options and
   // the reinstall check both read the preferences.
   final preferences = SharedPreferences.getInstance();
@@ -116,6 +121,8 @@ void main() async {
   // Before anything writes the preferences: what they hold now tells a
   // reinstall from an update.
   await PreviousInstall(sharedPreferences).recordLaunch();
+  await splashArt;
+  BootTracer.mark('main.splash_art_ready');
 
   runApp(
     ProviderScope(

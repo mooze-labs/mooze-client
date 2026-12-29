@@ -3,14 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/features/merchant/presentation/providers/usecase_providers.dart';
 import 'package:mooze_mobile/shared/utils/result.dart';
-import 'package:mooze_mobile/themes/theme_context_x.dart';
 import '../../../shared/key_management/providers/mnemonic_provider.dart';
 import '../../../shared/key_management/providers/has_pin_provider.dart';
 import '../../../shared/key_management/providers/key_store_provider.dart';
@@ -19,8 +17,11 @@ import '../../settings/presentation/actions/navigation_action.dart';
 import '../../setup/presentation/screens/pin_setup/pin_check_purpose.dart';
 import '../../setup/presentation/providers/onboarding_provider.dart';
 import '../../../routes.dart';
-import 'widgets/splash_background.dart';
+import 'splash_look.dart';
 
+/// The first route: it draws what the native launch screen shows, so the
+/// handover is unseen, and sends the user on to the PIN, the onboarding or
+/// the wallet left by an earlier installation as soon as it knows which.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -28,62 +29,8 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _logoController;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _fadeAnimation;
-
-  bool _showLoader = false;
-
+class _SplashScreenState extends ConsumerState<SplashScreen> {
   bool _navigationStarted = false;
-
-  static const _animationDuration = Duration(milliseconds: 800);
-  static const _delayBeforeLoader = Duration(milliseconds: 300);
-  static const double _logoWidth = 256.0;
-  static const double _logoHeight = 52.0;
-  static const double _spacingBetweenElements = 24.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _initAnimations();
-    _startAnimationSequence();
-  }
-
-  @override
-  void dispose() {
-    _logoController.dispose();
-    super.dispose();
-  }
-
-  /// Initializes the animation controllers and tweens.
-  void _initAnimations() {
-    _logoController = AnimationController(
-      vsync: this,
-      duration: _animationDuration,
-    );
-
-    _scaleAnimation = Tween(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _logoController, curve: Curves.easeOutBack),
-    );
-
-    _fadeAnimation = Tween(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _logoController, curve: Curves.easeIn));
-  }
-
-  /// Starts the logo animation, then triggers the loader display with a delay.
-  void _startAnimationSequence() {
-    _logoController.forward().whenComplete(() {
-      Future.delayed(_delayBeforeLoader, () {
-        if (mounted) {
-          setState(() => _showLoader = true);
-        }
-      });
-    });
-  }
 
   /// Handles navigation based on mnemonic state
   void _handleNavigation(Option<String> mnemonic) async {
@@ -121,7 +68,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       debugPrint("[SplashScreen] Was in merchant mode: $wasInMerchantMode");
     }
 
-    // Use WidgetsBinding to ensure navigation happens after build
+    // Use WidgetsBinding to ensure navigation happens after build. The
+    // splash does not animate, so nothing else asks for that frame.
+    WidgetsBinding.instance.scheduleFrame();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final auth = ref.read(appAuthStateProvider);
@@ -304,7 +253,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     // Watch the mnemonic provider and handle navigation
-    if (_showLoader && !_navigationStarted) {
+    if (!_navigationStarted) {
       final currentLocation = GoRouterState.of(context).uri.toString();
       if (currentLocation.startsWith('/setup/')) {
         return _buildScaffold();
@@ -330,40 +279,20 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     return _buildScaffold();
   }
 
+  /// The native launch screen, in the mode of the system as it is: the
+  /// theme chosen in the app applies from the next screen on.
   Widget _buildScaffold() {
+    final brightness = MediaQuery.platformBrightnessOf(context);
     return Scaffold(
+      backgroundColor: SplashLook.background(brightness),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const SplashBackground(),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildLogoAnimation(),
-                SizedBox(height: _spacingBetweenElements),
-              ],
-            ),
+          const SplashRibbons(),
+          SplashDisplayCenter(
+            child: SplashLogoMark(color: SplashLook.logo(brightness)),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLogoAnimation() {
-    return ScaleTransition(
-      scale: _scaleAnimation,
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: SvgPicture.asset(
-          'assets/logos/logo_primary.svg',
-          width: _logoWidth,
-          height: _logoHeight,
-          colorFilter: ColorFilter.mode(
-            context.colors.logoColor,
-            BlendMode.srcIn,
-          ),
-        ),
       ),
     );
   }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen in the dark mode of the system. Keep them in step
+     with lib/features/splash/presentation/splash_look.dart. -->
+<resources>
+    <color name="splash_background">#FF000000</color>
+    <color name="splash_logo">#FFFFFFFF</color>
+</resources>
