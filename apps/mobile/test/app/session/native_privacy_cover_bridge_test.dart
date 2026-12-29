@@ -10,8 +10,11 @@ import 'package:mooze_mobile/app/session/lock_seal_provider.dart';
 import 'package:mooze_mobile/app/session/widgets/privacy_shield_overlay.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/shared/clipboard/clipboard_reader.dart';
+import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   /// A channel the test calls right after a prompt starts, as the plugin of
@@ -51,13 +54,22 @@ void main() {
     return Uint8List.fromList([1, 2, 3]);
   }
 
-  Future<void> pump(WidgetTester tester, {bool snapshot = false}) async {
+  /// The bridge in an app. [settings] are the stored preferences, the
+  /// security settings among them.
+  Future<void> pump(
+    WidgetTester tester, {
+    bool snapshot = false,
+    Map<String, Object> settings = const {},
+  }) async {
     addTearDown(ClipboardReader.debugReset);
     record(tester);
     painted = [];
     mode = ThemeMode.light;
+    SharedPreferences.setMockInitialValues(settings);
+    final preferences = await SharedPreferences.getInstance();
     providers = ProviderContainer(
       overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
         lockSealKindProvider.overrideWith((ref) async => BiometricKind.face),
       ],
     );
@@ -84,6 +96,59 @@ void main() {
       ),
     );
   }
+
+  group('whether iOS covers the app', () {
+    // The keys of the settings "Protect App Switcher" and "Use Biometric/PIN
+    // Lock".
+    const shield = 'privacyShieldEnabled';
+    const lock = 'sessionLockEnabled';
+
+    testWidgets('it covers it by default: both settings start on', (
+      tester,
+    ) async {
+      await pump(tester);
+
+      expect(calls, contains('setEnabled(true)'));
+    }, variant: ios);
+
+    for (final (shieldOn, lockOn) in [(true, false), (false, true)]) {
+      testWidgets('it covers it with only the '
+          '${shieldOn ? 'app switcher protected' : 'lock on'}', (tester) async {
+        await pump(tester, settings: {shield: shieldOn, lock: lockOn});
+
+        expect(calls, contains('setEnabled(true)'));
+        expect(calls, isNot(contains('setEnabled(false)')));
+      }, variant: ios);
+    }
+
+    testWidgets('with both off it covers nothing, and covers again once the '
+        'app switcher is protected', (tester) async {
+      await pump(tester, settings: {shield: false, lock: false});
+      expect(calls, contains('setEnabled(false)'));
+      expect(calls, isNot(contains('setEnabled(true)')));
+      calls.clear();
+
+      await providers
+          .read(privacyShieldEnabledProvider.notifier)
+          .setEnabled(true);
+      await tester.pump();
+
+      expect(calls, ['setEnabled(true)']);
+    }, variant: ios);
+
+    testWidgets('on Android it only tells whether the recent apps show the '
+        'app blank', (tester) async {
+      await pump(tester, settings: {shield: false, lock: false});
+      expect(calls, ['setEnabled(false)']);
+
+      await providers
+          .read(sessionLockEnabledProvider.notifier)
+          .setEnabled(true);
+      await tester.pump();
+
+      expect(calls, ['setEnabled(false)', 'setEnabled(true)']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 
   testWidgets('tells iOS the color of the backdrop, and again when the '
       'theme changes', (tester) async {
@@ -240,14 +305,17 @@ void main() {
     }, variant: ios);
   });
 
-  testWidgets('does nothing on Android', (tester) async {
+  testWidgets('on Android it sends nothing of the cover of iOS', (
+    tester,
+  ) async {
     await pump(tester, snapshot: true);
     providers.read(authPromptActiveProvider.notifier).begin();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump(NativePrivacyCoverBridge.snapshotDelay);
     await tester.pump();
-    expect(calls, isEmpty);
+    // Only whether the recent apps show the app blank.
+    expect(calls, ['setEnabled(true)']);
     expect(painted, isEmpty);
   });
 }

@@ -312,11 +312,13 @@ final class PaymentLinkBridge: NSObject, FlutterSceneLifeCycleDelegate {
 /// is a view of the window, so iOS draws it at once, inside the very
 /// notification that the scene is leaving.
 ///
-/// The Dart side (`NativePrivacyCoverBridge`) sets its look, keeps it down
-/// while one of our own system prompts is up (Face ID, the alert of a
-/// clipboard read), which deactivates the app without leaving it, and
-/// releases it once Flutter has drawn the app back. Should that never come,
-/// the cover leaves on its own after a moment.
+/// The Dart side (`NativePrivacyCoverBridge`) tells it whether to cover at
+/// all, as the privacy shield of Flutter: only while the user protects the
+/// app switcher or locks the app. It sets its look, keeps it down while one
+/// of our own system prompts is up (Face ID, the alert of a clipboard
+/// read), which deactivates the app without leaving it, and releases it
+/// once Flutter has drawn the app back. Should that never come, the cover
+/// leaves on its own after a moment.
 ///
 /// It listens to the notifications of the scene rather than overriding the
 /// scene delegate, so the lifecycle of Flutter stays as it is.
@@ -337,6 +339,9 @@ final class PrivacyCover {
   private let decoder = DispatchQueue(
     label: "com.mooze.privacy_cover.decode", qos: .userInitiated)
   private var suppressed = false
+  /// Whether it covers the app at all. Covered until Flutter tells
+  /// otherwise: a trip out of the app before Flutter starts stays covered.
+  private var enabled = true
   private var cover: UIView?
   private var picture: UIImageView?
   private var fallback: DispatchWorkItem?
@@ -353,14 +358,15 @@ final class PrivacyCover {
     center.addObserver(
       forName: UIScene.willDeactivateNotification, object: nil, queue: nil
     ) { [weak self] note in
-      guard let self, !self.suppressed else { return }
+      guard let self, self.enabled, !self.suppressed else { return }
       self.raise(over: note.object as? UIWindowScene)
     }
     // A real trip out of the app: covered even under a prompt of ours.
     center.addObserver(
       forName: UIScene.didEnterBackgroundNotification, object: nil, queue: nil
     ) { [weak self] note in
-      self?.raise(over: note.object as? UIWindowScene)
+      guard let self, self.enabled else { return }
+      self.raise(over: note.object as? UIWindowScene)
     }
     center.addObserver(
       forName: UIScene.didActivateNotification, object: nil, queue: nil
@@ -391,6 +397,10 @@ final class PrivacyCover {
         result(nil)
       case "setSuppressed":
         self.suppressed = (call.arguments as? Bool) ?? false
+        result(nil)
+      case "setEnabled":
+        self.enabled = (call.arguments as? Bool) ?? true
+        if !self.enabled { self.release() }
         result(nil)
       case "release":
         self.release()

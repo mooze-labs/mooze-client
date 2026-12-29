@@ -10,6 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "com.mooze.deviceinfo/boot_time"
+    private val PRIVACY_COVER_CHANNEL = "com.mooze/privacy_cover"
 
     private lateinit var credentialBridge: CredentialAuthBridge
 
@@ -26,8 +27,16 @@ class MainActivity : FlutterFragmentActivity() {
         // shield of Flutter needs a new frame, which Android may not wait
         // for before it takes the picture of the recent apps. Screenshots
         // stay allowed. Before Android 13, the shield of Flutter covers it.
+        // Blank until Flutter tells whether the app is covered at all.
+        coverInRecents(true)
+    }
+
+    // Keeps the app blank in the recent apps while covered, from Android 13.
+    // Flutter turns it off when the user protects neither the app switcher
+    // nor the app with a lock.
+    private fun coverInRecents(covered: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setRecentsScreenshotEnabled(false)
+            setRecentsScreenshotEnabled(!covered)
         }
     }
 
@@ -49,6 +58,17 @@ class MainActivity : FlutterFragmentActivity() {
         paymentLinks.register(flutterEngine)
 
         CrashReportBridge(applicationContext).register(flutterEngine)
+
+        // Answers NativePrivacyCoverBridge: only whether the app is covered.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_COVER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "setEnabled") {
+                    coverInRecents(call.arguments as? Boolean ?: true)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 
     // Payment links come through PaymentLinkBridge only. The activity is

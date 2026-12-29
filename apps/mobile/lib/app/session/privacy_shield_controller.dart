@@ -12,10 +12,10 @@ import 'privacy_shield_state.dart';
 /// Deliberately minimal and dependency-light so it can render in the very first
 /// lifecycle frame:
 ///   - no authentication, no VerifyPinScreen, no secure storage;
-///   - the only providers it reads ([privacyShieldEnabledProvider],
-///     [sessionLockEnabledProvider]) are synchronous SharedPreferences-backed
-///     `Notifier<bool>`s, so [onLeavingForeground] resolves and flips state
-///     within a single synchronous callback.
+///   - the only provider it reads, [appCoveredProvider], derives from
+///     synchronous SharedPreferences-backed `Notifier<bool>`s, so
+///     [onLeavingForeground] resolves and flips state within a single
+///     synchronous callback.
 ///
 /// Separation of concerns: this controller decides *whether to cover*; the
 /// [SessionLockController] independently decides *whether to require auth*. The
@@ -41,11 +41,7 @@ class PrivacyShieldController extends Notifier<PrivacyShieldState> {
     // "Use PIN" fallback (and, on a remount, loop biometrics). Skip it.
     if (ref.read(authPromptActiveProvider)) return;
 
-    final privacyShieldEnabled = ref.read(privacyShieldEnabledProvider);
-    final sessionLockEnabled = ref.read(sessionLockEnabledProvider);
-    if (privacyShieldEnabled || sessionLockEnabled) {
-      state = PrivacyShieldState.visible;
-    }
+    if (ref.read(appCoveredProvider)) state = PrivacyShieldState.visible;
   }
 
   /// Raises the shield on `inactive`, unless a paste alert may cause it.

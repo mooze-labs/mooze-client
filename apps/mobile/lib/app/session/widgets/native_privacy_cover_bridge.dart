@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:mooze_mobile/features/settings/presentation/providers/security_settings_provider.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/pin_setup/widgets/biometric_scene.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/clipboard/clipboard_reader.dart';
@@ -28,6 +29,9 @@ import 'privacy_shield_overlay.dart';
 /// iOS itself, at once, so neither can happen.
 ///
 /// The bridge tells the cover:
+/// - whether it covers the app at all, as the privacy shield of Flutter
+///   does: only while the user protects the app switcher or locks the app
+///   ([appCoveredProvider]);
 /// - its look: a picture of the privacy shield of Flutter, painted off the
 ///   screen while the app is idle, so the cover of iOS is the same as ours;
 ///   until the first picture, the base of the backdrop of the theme;
@@ -39,6 +43,8 @@ import 'privacy_shield_overlay.dart';
 ///   never shows in between; not when the app left the foreground again
 ///   before that frame.
 ///
+/// On Android it only tells whether the recent apps may show the app, which
+/// `MainActivity.kt` keeps blank from Android 13 while the app is covered.
 /// It does nothing on other platforms. Put it in the `builder` of the app,
 /// where the theme is known.
 /// Paints [shield] at [size] and [pixelRatio] into a PNG, off the screen.
@@ -104,8 +110,10 @@ class _NativePrivacyCoverBridgeState
     extends ConsumerState<NativePrivacyCoverBridge>
     with WidgetsBindingObserver {
   bool? _suppressed;
+  bool? _covers;
   int? _color;
   ProviderSubscription<bool>? _prompt;
+  ProviderSubscription<bool>? _covered;
   ProviderSubscription<AsyncValue<BiometricKind?>>? _sealKind;
   Timer? _snapshotTimer;
 
@@ -118,9 +126,21 @@ class _NativePrivacyCoverBridgeState
   late final bool _enabled =
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// Whether the platform keeps the app out of the recent apps while it is
+  /// covered: Android.
+  late final bool _recents =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   @override
   void initState() {
     super.initState();
+    if (_enabled || _recents) {
+      _covered = ref.listenManual(
+        appCoveredProvider,
+        (_, _) => _pushCovers(),
+        fireImmediately: true,
+      );
+    }
     if (!_enabled) return;
     WidgetsBinding.instance.addObserver(this);
     _prompt = ref.listenManual(
@@ -151,6 +171,7 @@ class _NativePrivacyCoverBridgeState
 
   @override
   void dispose() {
+    _covered?.close();
     if (_enabled) {
       WidgetsBinding.instance.removeObserver(this);
       _prompt?.close();
@@ -234,6 +255,15 @@ class _NativePrivacyCoverBridgeState
     if (!mounted || png == null) return;
     _snapshotOf = of;
     _invoke('setImage', {'png': png, 'scale': media.devicePixelRatio});
+  }
+
+  /// Sends the cover whether it covers the app at all. Off, it also takes
+  /// down a cover still up.
+  void _pushCovers() {
+    final covers = ref.read(appCoveredProvider);
+    if (covers == _covers) return;
+    _covers = covers;
+    _invoke('setEnabled', covers);
   }
 
   /// Sends the cover whether it stays down. The message goes before the

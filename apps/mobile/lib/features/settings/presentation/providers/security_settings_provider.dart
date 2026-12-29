@@ -94,6 +94,16 @@ final privacyShieldEnabledProvider =
       PrivacyShieldEnabledNotifier.new,
     );
 
+/// Whether the app is covered as it leaves the foreground: while the user
+/// protects the app switcher, or while the session lock is on, which needs
+/// a cover already in place to show its lock over on the way back. With
+/// both off, nothing covers it, the native cover of iOS included.
+final appCoveredProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(privacyShieldEnabledProvider) ||
+      ref.watch(sessionLockEnabledProvider),
+);
+
 /// "Lock After" — the grace period before a backgrounded session must
 /// re-authenticate.
 class SessionLockTimeoutNotifier extends Notifier<SessionLockTimeout> {
