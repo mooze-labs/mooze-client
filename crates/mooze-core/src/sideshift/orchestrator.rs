@@ -6,7 +6,8 @@
 //! 1. own Liquid address as refund address;
 //! 2. fixed shift of the confirmed quote;
 //! 3. [`verify_send_shift`]: the shift must be exactly the one asked for;
-//! 4. record, before anything is signed;
+//! 4. record, before anything is signed, and the order reference beside it
+//!    in the encrypted store, to follow the shift live;
 //! 5. USDT-Liquid send of exactly the verified amount to the verified
 //!    address;
 //! 6. fee within the accepted maximum;
@@ -27,6 +28,7 @@ use std::future::Future;
 use super::client::{SideshiftClient, SideshiftFailure};
 use super::entities::{NewQuoteRequest, NewShiftRequest, QuoteAmount, ShiftType, SideshiftPair};
 use super::networks::{check_external_address, StableAsset, ROUTES, USDT_LIQUID};
+use super::order_ref::{OrderRef, OrderRefStore};
 use super::rules::{
     format_units, parse_rfc3339_ms, parse_units, verify_send_shift, SendCheck, ShiftMismatch, MIN_FUNDING_WINDOW_MS,
     USDT_LIQUID_DECIMALS,
@@ -34,7 +36,7 @@ use super::rules::{
 use super::store::{SideshiftStore, TransferRecord};
 use crate::domain::{AppNetwork, ChainId};
 use crate::pix::TokenProvider;
-use crate::ports::{Clock, HttpClient, KvStore, MaybeSend, MaybeSync};
+use crate::ports::{Clock, HttpClient, KvStore, MaybeSend, MaybeSync, SecureStore};
 use crate::store::operations::{At, OperationJournal, SpendKind};
 use crate::Error;
 
@@ -256,25 +258,28 @@ pub struct SendExecution {
 
 /// Quotes, creates and funds transfers.
 #[derive(Debug)]
-pub struct SideshiftOrchestrator<H: HttpClient, T: TokenProvider, W, K, C> {
+pub struct SideshiftOrchestrator<H: HttpClient, T: TokenProvider, W, K, S, C> {
     client: SideshiftClient<H, T>,
     wallet: W,
     kv: K,
+    /// Encrypted store of the order references.
+    secure: S,
     clock: C,
     /// Network of the app: the feature runs on mainnet only.
     network: AppNetwork,
 }
 
-impl<H, T, W, K, C> SideshiftOrchestrator<H, T, W, K, C>
+impl<H, T, W, K, S, C> SideshiftOrchestrator<H, T, W, K, S, C>
 where
     H: HttpClient,
     T: TokenProvider,
     W: CrossChainWallet,
     K: KvStore + Clone,
+    S: SecureStore + Clone,
     C: Clock,
 {
-    pub fn new(client: SideshiftClient<H, T>, wallet: W, kv: K, clock: C, network: AppNetwork) -> Self {
-        Self { client, wallet, kv, clock, network }
+    pub fn new(client: SideshiftClient<H, T>, wallet: W, kv: K, secure: S, clock: C, network: AppNetwork) -> Self {
+        Self { client, wallet, kv, secure, clock, network }
     }
 
     /// The backend client.
@@ -400,6 +405,7 @@ where
             now_ms: now,
         };
         let verified = verify_send_shift(&check, &shift).map_err(CrossChainError::mismatch)?;
+        let order = OrderRef::of(&shift);
         let record = TransferRecord::new(
             wallet_id,
             send.asset,
@@ -411,6 +417,10 @@ where
         );
         // Recorded before anything is signed: a restart finds the deposit.
         let record = store.create(record).await.map_err(CrossChainError::storage)?;
+        if let Some(order) = order {
+            // Not kept, the first poll gets it from the backend.
+            let _ = OrderRefStore::new(self.secure.clone(), wallet_id).save(&record.id, &order).await;
+        }
 
         let prepared = self
             .wallet
@@ -546,11 +556,12 @@ mod tests {
         }
     }
 
-    type Orchestrator = SideshiftOrchestrator<MockHttp, StaticToken, FakeWallet, MemoryKv, Arc<FixedClock>>;
+    type Orchestrator = SideshiftOrchestrator<MockHttp, StaticToken, FakeWallet, MemoryKv, MemoryKv, Arc<FixedClock>>;
 
     struct Setup {
         http: MockHttp,
         kv: MemoryKv,
+        secure: MemoryKv,
         wallet: FakeWallet,
         clock: Arc<FixedClock>,
     }
@@ -560,6 +571,7 @@ mod tests {
             Self {
                 http: MockHttp::new(),
                 kv: MemoryKv::new(),
+                secure: MemoryKv::new(),
                 wallet: FakeWallet::new(),
                 clock: Arc::new(FixedClock::new(NOW)),
             }
@@ -567,7 +579,14 @@ mod tests {
 
         fn on(&self, network: AppNetwork) -> Orchestrator {
             let client = SideshiftClient::new(self.http.clone(), StaticToken("jwt"), "https://api.test");
-            SideshiftOrchestrator::new(client, self.wallet.clone(), self.kv.clone(), self.clock.clone(), network)
+            SideshiftOrchestrator::new(
+                client,
+                self.wallet.clone(),
+                self.kv.clone(),
+                self.secure.clone(),
+                self.clock.clone(),
+                network,
+            )
         }
 
         fn orchestrator(&self) -> Orchestrator {
@@ -700,7 +719,10 @@ mod tests {
         assert_eq!(stored.funding_op_id.as_deref(), Some("op-1"));
         assert_eq!(stored.counterparty_address, TRON);
         assert_eq!(stored.phase, TransferPhase::AwaitingDeposit);
-        assert_eq!(stored.shift.provider_id, None, "the order reference is never kept");
+        // The order reference is only in the encrypted store.
+        assert_eq!(stored.shift.provider_id, None);
+        let orders = OrderRefStore::new(s.secure.clone(), "w1");
+        assert_eq!(block_on(orders.get(&ex.record.id)).unwrap(), OrderRef::new("c3a4e1b2c4d5"));
     }
 
     #[test]
@@ -792,7 +814,14 @@ mod tests {
         s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(send_shift(json!({"expires_at": "2026-12-05T02:01:01Z"}))));
         let client = SideshiftClient::new(s.http.clone(), StaticToken("jwt"), "https://api.test");
         let wallet = SlowWallet { inner: s.wallet.clone(), clock: s.clock.clone() };
-        let late = SideshiftOrchestrator::new(client, wallet, s.kv.clone(), s.clock.clone(), AppNetwork::Mainnet);
+        let late = SideshiftOrchestrator::new(
+            client,
+            wallet,
+            s.kv.clone(),
+            s.secure.clone(),
+            s.clock.clone(),
+            AppNetwork::Mainnet,
+        );
         let e = block_on(late.execute("w1", &send())).unwrap_err();
         assert_eq!(e.code(), "quote_expired");
         assert!(!s.wallet.calls().iter().any(|c| c.starts_with("fund")));

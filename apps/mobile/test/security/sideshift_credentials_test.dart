@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The app reaches SideShift only through the Mooze backend, which holds
-/// the SideShift credentials and sends the user's IP itself (it reads it
-/// from the connection). Code in lib/ must therefore never name the
-/// credentials, set SideShift's auth headers, call sideshift.ai, or set an
-/// IP header: a value the app sets could be forged, and the backend ignores
-/// it.
+/// The app reaches SideShift through the Mooze backend, which holds the
+/// SideShift credentials and sends the user's IP itself (it reads it from
+/// the connection). Code in lib/ must therefore never name the credentials,
+/// set SideShift's auth headers, call sideshift.ai, or set an IP header: a
+/// value the app sets could be forged, and the backend ignores it.
+///
+/// The one direct call, the public read of a transfer's live status, is in
+/// mooze-core, never here (see its `sideshift_no_provider_credentials`).
 void main() {
   late List<File> dartFiles;
 

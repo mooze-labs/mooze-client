@@ -2,6 +2,7 @@
 
 use mooze_core::pix::FavoritePayerStore;
 use mooze_core::ports::KvStore;
+use mooze_core::sideshift::clear_order_refs;
 use mooze_core::store::{wipe_wallet_data, MNEMONIC_KEY};
 
 use super::App;
@@ -13,8 +14,9 @@ impl<P: Platform> App<P> {
     /// manager, and deletes the
     /// wallet's data from the key-value store, its whole journal of
     /// outgoing operations included (see `mooze_core::store::wallet_data`),
-    /// and the favorite payers from the secure store. Returns the count of
-    /// keys deleted from the key-value store.
+    /// and the favorite payers and the SideShift order references from the
+    /// secure store. Returns the count of keys deleted from the key-value
+    /// store.
     ///
     /// Refuses while the secure store holds a mnemonic: the wallet could
     /// still spend, and its journal of outgoing operations must stay.
@@ -44,6 +46,9 @@ impl<P: Platform> App<P> {
         // The documents of the favorite payers are kept with the secrets.
         if FavoritePayerStore::new(self.inner.platform.secure()).clear_all().await.is_err() {
             failed.push("secure favorite payers".to_owned());
+        }
+        if clear_order_refs(&self.inner.platform.secure()).await.is_err() {
+            failed.push("secure order references".to_owned());
         }
         if !failed.is_empty() {
             return Err(AppError::new(ErrorCode::Storage, format!("could not delete {}", failed.join(", "))));

@@ -100,8 +100,8 @@ pub fn phase_of(shift: &SideshiftShift) -> TransferPhase {
 }
 
 /// Wait before the next status read, in ms. Zero: the shift is final.
-/// Moving states poll at the backend's 15 s refresh; an expired shift keeps
-/// a slow poll, because a late deposit is still processed or refunded.
+/// Moving states poll every 15 s; an expired shift keeps a slow poll, because
+/// a late deposit is still processed or refunded.
 pub fn poll_interval_ms(status: ShiftStatus) -> u64 {
     match status {
         ShiftStatus::Settled | ShiftStatus::Refunded | ShiftStatus::Rejected => 0,
@@ -508,7 +508,7 @@ mod tests {
         for status in ShiftStatus::ALL {
             assert_eq!(poll_interval_ms(status) == 0, status.is_final(), "{status:?}");
         }
-        assert!(poll_interval_ms(ShiftStatus::Settling) >= 15_000, "the backend refreshes after 15 s");
+        assert!(poll_interval_ms(ShiftStatus::Settling) >= 15_000, "SideShift is not asked more often");
     }
 
     #[test]

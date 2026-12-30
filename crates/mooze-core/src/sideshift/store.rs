@@ -8,8 +8,9 @@
 //! never moves back ([`merge_shift`]). Its JSON keeps the direction with the
 //! network only, and the coin beside it: a record written before USDC
 //! existed has no `coin` and reads as USDT. The SideShift order reference
-//! (`provider_id`, `order_url`) is never stored: anyone with it can set the
-//! refund address of a shift that has none.
+//! (`provider_id`, `order_url`) is never stored here, in plain: anyone with
+//! it can open the order. The id goes to the encrypted store
+//! ([`super::order_ref`]).
 //!
 //! Two kinds of transfer share the store and the tracker ([`TransferKind`]):
 //! a send of USDT-Liquid to another network, and a swap between the
@@ -371,7 +372,7 @@ pub struct SideshiftStore<K> {
 
 /// A wallet or transfer id as one key segment: a slash would reach the
 /// records of another wallet.
-fn segment<'a>(kind: &str, value: &'a str) -> Result<&'a str> {
+pub(super) fn segment<'a>(kind: &str, value: &'a str) -> Result<&'a str> {
     if value.is_empty() || value.len() > MAX_SEGMENT_LEN || value.contains('/') {
         return Err(Error::invalid(format!("invalid {kind} for a transfer record")));
     }

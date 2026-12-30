@@ -8,7 +8,8 @@
 //! 2. fixed shift of the confirmed quote;
 //! 3. [`verify_swap_shift`]: the shift must be exactly the one quoted, both
 //!    amounts included;
-//! 4. record, before anything is signed;
+//! 4. record, before anything is signed, and the order reference beside it
+//!    in the encrypted store, to follow the shift live;
 //! 5. deposit of exactly the verified amount to the verified address: a
 //!    Bitcoin send at the reviewed fee rate, or a Liquid send of USDT or
 //!    DePix whose fee is L-BTC, or the asset through a SideSwap PayJoin;
@@ -25,12 +26,13 @@ use std::future::Future;
 use super::client::SideshiftClient;
 use super::entities::{NewQuoteRequest, NewShiftRequest, SideshiftPair};
 use super::orchestrator::{CrossChainError, Funding};
+use super::order_ref::{OrderRef, OrderRefStore};
 use super::rules::{format_units, parse_rfc3339_ms, parse_units, ShiftMismatch, MIN_FUNDING_WINDOW_MS};
 use super::store::{SideshiftStore, TransferRecord};
 use super::swap::{verify_swap_shift, SwapAsset, SwapCheck, SwapPair, SWAP_DECIMALS};
 use crate::domain::AppNetwork;
 use crate::pix::TokenProvider;
-use crate::ports::{Clock, HttpClient, KvStore, MaybeSend, MaybeSync};
+use crate::ports::{Clock, HttpClient, KvStore, MaybeSend, MaybeSync, SecureStore};
 use crate::store::operations::{At, OperationJournal, SpendKind};
 
 /// What a deposit costs the wallet, besides the amount.
@@ -163,10 +165,12 @@ pub struct SwapExecution {
 
 /// Quotes, creates and funds swaps.
 #[derive(Debug)]
-pub struct SideshiftSwapper<H: HttpClient, T: TokenProvider, W, K, C> {
+pub struct SideshiftSwapper<H: HttpClient, T: TokenProvider, W, K, S, C> {
     client: SideshiftClient<H, T>,
     wallet: W,
     kv: K,
+    /// Encrypted store of the order references.
+    secure: S,
     clock: C,
     /// Network of the app: swaps run on mainnet only.
     network: AppNetwork,
@@ -189,16 +193,17 @@ fn limit_units(text: &str, round_up: bool) -> Option<u64> {
     Some(if round_up && inexact { units.checked_add(1)? } else { units })
 }
 
-impl<H, T, W, K, C> SideshiftSwapper<H, T, W, K, C>
+impl<H, T, W, K, S, C> SideshiftSwapper<H, T, W, K, S, C>
 where
     H: HttpClient,
     T: TokenProvider,
     W: SwapWallet,
     K: KvStore + Clone,
+    S: SecureStore + Clone,
     C: Clock,
 {
-    pub fn new(client: SideshiftClient<H, T>, wallet: W, kv: K, clock: C, network: AppNetwork) -> Self {
-        Self { client, wallet, kv, clock, network }
+    pub fn new(client: SideshiftClient<H, T>, wallet: W, kv: K, secure: S, clock: C, network: AppNetwork) -> Self {
+        Self { client, wallet, kv, secure, clock, network }
     }
 
     fn ensure_available(&self) -> Outcome<()> {
@@ -330,10 +335,15 @@ where
             now_ms: now,
         };
         let verified = verify_swap_shift(&check, &shift).map_err(CrossChainError::mismatch)?;
+        let order_ref = OrderRef::of(&shift);
         let record =
             TransferRecord::new(wallet_id, order.pair, settle, Some(refund), Some(verified.amount_units), shift, now);
         // Recorded before anything is signed: a restart finds the deposit.
         let record = store.create(record).await.map_err(|e| CrossChainError::Unexpected(e.to_string()))?;
+        if let Some(order_ref) = order_ref {
+            // Not kept, the first poll gets it from the backend.
+            let _ = OrderRefStore::new(self.secure.clone(), wallet_id).save(&record.id, &order_ref).await;
+        }
 
         let prepared = self
             .wallet
@@ -499,11 +509,12 @@ mod tests {
         }
     }
 
-    type Swapper = SideshiftSwapper<MockHttp, StaticToken, FakeWallet, MemoryKv, Arc<FixedClock>>;
+    type Swapper = SideshiftSwapper<MockHttp, StaticToken, FakeWallet, MemoryKv, MemoryKv, Arc<FixedClock>>;
 
     struct Setup {
         http: MockHttp,
         kv: MemoryKv,
+        secure: MemoryKv,
         wallet: FakeWallet,
         clock: Arc<FixedClock>,
     }
@@ -513,6 +524,7 @@ mod tests {
             Self {
                 http: MockHttp::new(),
                 kv: MemoryKv::new(),
+                secure: MemoryKv::new(),
                 wallet: FakeWallet::new(),
                 clock: Arc::new(FixedClock::new(NOW)),
             }
@@ -520,7 +532,14 @@ mod tests {
 
         fn on(&self, network: AppNetwork) -> Swapper {
             let client = SideshiftClient::new(self.http.clone(), StaticToken("jwt"), "https://api.test");
-            SideshiftSwapper::new(client, self.wallet.clone(), self.kv.clone(), self.clock.clone(), network)
+            SideshiftSwapper::new(
+                client,
+                self.wallet.clone(),
+                self.kv.clone(),
+                self.secure.clone(),
+                self.clock.clone(),
+                network,
+            )
         }
 
         fn swapper(&self) -> Swapper {
@@ -687,6 +706,10 @@ mod tests {
         let stored = block_on(s.store().get(&ex.record.id)).unwrap().unwrap();
         assert_eq!(stored.swap_pair(), Some(BTC_USDT));
         assert_eq!(stored.deposit_units, Some(100_000));
+        // The order reference is only in the encrypted store.
+        assert_eq!(stored.shift.provider_id, None);
+        let orders = OrderRefStore::new(s.secure.clone(), "w1");
+        assert!(block_on(orders.get(&ex.record.id)).unwrap().is_some());
     }
 
     #[test]

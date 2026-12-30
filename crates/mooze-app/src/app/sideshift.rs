@@ -1,5 +1,6 @@
 //! SideShift, reached through the Mooze backend: cross-chain sends and
-//! swaps between the wallet's own chains.
+//! swaps between the wallet's own chains. Only the live status of a
+//! transfer is read from SideShift itself (`mooze_core::sideshift::live`).
 //!
 //! - Send: USDT-Liquid out, to one of the routes of
 //!   `mooze_core::sideshift::ROUTES`, USDT or USDC. USDT is received on
@@ -24,8 +25,9 @@ use mooze_core::adapters::SessionTokens;
 use mooze_core::domain::AppNetwork;
 use mooze_core::ports::Clock;
 use mooze_core::sideshift::{
-    CrossChainError, CrossChainSend, SideshiftClient, SideshiftOrchestrator, SideshiftStore, SideshiftSwapper,
-    SideshiftTracker, StableAsset, SwapOrder, SwapPair, TransferRecord, ROUTES,
+    CrossChainError, CrossChainSend, LiveReader, OrderRefStore, ShiftReserve, SideshiftClient, SideshiftOrchestrator,
+    SideshiftShift, SideshiftStore, SideshiftSwapper, SideshiftTracker, StableAsset, SwapOrder, SwapPair,
+    TransferRecord, ROUTES,
 };
 use tokio::sync::Mutex;
 
@@ -41,11 +43,18 @@ type Orchestrator<P> = SideshiftOrchestrator<
     Tokens<P>,
     CrossChainWalletPort<P>,
     <P as Platform>::Kv,
+    <P as Platform>::Secure,
     <P as Platform>::Clock,
 >;
 
-type Swapper<P> =
-    SideshiftSwapper<<P as Platform>::Http, Tokens<P>, SwapWalletPort<P>, <P as Platform>::Kv, <P as Platform>::Clock>;
+type Swapper<P> = SideshiftSwapper<
+    <P as Platform>::Http,
+    Tokens<P>,
+    SwapWalletPort<P>,
+    <P as Platform>::Kv,
+    <P as Platform>::Secure,
+    <P as Platform>::Clock,
+>;
 
 /// Tracker of the unfinished transfers, and the lock that runs one send or
 /// swap at a time.
@@ -88,6 +97,22 @@ fn store<P: Platform>(inner: &Inner<P>, wallet_id: &str) -> SideshiftStore<P::Kv
     SideshiftStore::new(inner.platform.kv(), wallet_id)
 }
 
+/// Order references of the transfers of `wallet_id`, in the secure store.
+fn orders<P: Platform>(inner: &Inner<P>, wallet_id: &str) -> OrderRefStore<P::Secure> {
+    OrderRefStore::new(inner.platform.secure(), wallet_id)
+}
+
+/// The backend as reserve of the live status. The session is only needed
+/// when it is asked: without one, a transfer is still followed at SideShift.
+struct Reserve<'a, P: Platform>(&'a Arc<Inner<P>>);
+
+impl<P: Platform> ShiftReserve for Reserve<'_, P> {
+    async fn last_seen(&self, ids: &[String]) -> mooze_core::Result<Vec<SideshiftShift>> {
+        let client = client(self.0).await.map_err(|e| mooze_core::Error::InvalidState(e.message))?;
+        client.shifts(ids).await
+    }
+}
+
 /// Client with the current session and base URL.
 async fn client<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Client<P>> {
     let auth = auth(inner).await.map_err(|e| coded("session", &e.message))?;
@@ -97,13 +122,27 @@ async fn client<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Client<P>> {
 async fn orchestrator<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Orchestrator<P>> {
     let client = client(inner).await?;
     let wallet = CrossChainWalletPort::new(inner);
-    Ok(SideshiftOrchestrator::new(client, wallet, inner.platform.kv(), inner.platform.clock(), inner.network))
+    Ok(SideshiftOrchestrator::new(
+        client,
+        wallet,
+        inner.platform.kv(),
+        inner.platform.secure(),
+        inner.platform.clock(),
+        inner.network,
+    ))
 }
 
 async fn swapper<P: Platform>(inner: &Arc<Inner<P>>, sideswap_api_key: Option<String>) -> Result<Swapper<P>> {
     let client = client(inner).await?;
     let wallet = SwapWalletPort::new(inner, sideswap_api_key);
-    Ok(SideshiftSwapper::new(client, wallet, inner.platform.kv(), inner.platform.clock(), inner.network))
+    Ok(SideshiftSwapper::new(
+        client,
+        wallet,
+        inner.platform.kv(),
+        inner.platform.secure(),
+        inner.platform.clock(),
+        inner.network,
+    ))
 }
 
 /// The pair of two swap assets, if the app offers it.
@@ -330,23 +369,23 @@ impl<P: Platform> App<P> {
         let store = store(inner, &wallet_id);
         let now = inner.platform.clock().now_ms();
         inner.sideshift.tracker.lock().await.restore_from(&store, now).await.map_err(storage_error)?;
+        // What ended while the app was closed needs its order no more.
+        let _ = orders(inner, &wallet_id).prune(&store, now).await;
         Ok(dtos(&store.list().await.map_err(storage_error)?))
     }
 
-    /// Polls the tracked transfers whose time has come and stores what
-    /// changed. A phase never goes back. Transport errors only reschedule.
+    /// Reads the live status of the tracked transfers whose time has come
+    /// and stores what changed. A phase never goes back. When neither
+    /// SideShift nor the backend answers, they only wait longer.
     pub async fn sideshift_refresh_due(&self, wallet_id: String) -> Result<CrossChainRefreshDto> {
         let inner = &self.inner;
         let store = store(inner, &wallet_id);
         let now = inner.platform.clock().now_ms();
         let (changed, next_wakeup_ms) = {
             let mut tracker = inner.sideshift.tracker.lock().await;
-            let changed = if tracker.due(now).is_empty() {
-                Vec::new()
-            } else {
-                let client = client(inner).await?;
-                tracker.refresh(&client, &store, now).await.changed
-            };
+            let live = LiveReader::new(inner.platform.http());
+            let orders = orders(inner, &wallet_id);
+            let changed = tracker.refresh(&live, &Reserve(inner), &orders, &store, now).await.changed;
             (changed, tracker.next_wakeup_ms())
         };
         let transfers = store.list().await.map_err(storage_error)?;
@@ -366,7 +405,7 @@ mod tests {
     use crate::testing::{open_test_app, TestPlatform, ABANDON, JWT_1};
     use mooze_core::api::DEFAULT_BASE_URL;
     use mooze_core::ports::{HttpMethod, KvStore};
-    use mooze_core::sideshift::{SideshiftShift, StableNetwork};
+    use mooze_core::sideshift::{OrderRef, StableNetwork, ORDER_REF_PREFIX, PUBLIC_SHIFTS_URL};
     use mooze_core::store::operations::{OperationJournal, OperationSummary, SendPurpose};
     use mooze_core::testing::block_on;
     use serde_json::{json, Value};
@@ -404,8 +443,34 @@ mod tests {
         })
     }
 
-    /// A send to TRON recorded in the store of `w1`, as the orchestrator
-    /// records it before the wallet pays: the facade follows it from there.
+    /// SideShift id of [`send_shift`].
+    const ORDER: &str = "c3a4e1b2c4d5";
+
+    /// SideShift answers `status` for the send, live: camelCase, no envelope,
+    /// and an address that is not the one that was paid.
+    fn live(plat: &TestPlatform, status: &str) {
+        plat.http.on_json(
+            HttpMethod::Get,
+            &format!("{PUBLIC_SHIFTS_URL}/{ORDER}"),
+            200,
+            json!({"id": ORDER, "type": "fixed", "status": status, "depositAddress": "lq1-other",
+                   "settleAddress": TRON, "depositAmount": "100.5", "settleAmount": "96.2", "settleHash": "settle-1"}),
+        );
+    }
+
+    /// The backend answers `status` for the send.
+    fn backend(plat: &TestPlatform, status: &str) {
+        let list = url(&format!("/sideshift/shifts?ids={ID}"));
+        plat.http.on_json(HttpMethod::Get, &list, 200, ok(json!([send_shift(status)])));
+    }
+
+    fn stored_order(plat: &TestPlatform) -> Option<String> {
+        plat.secure_get(&format!("{ORDER_REF_PREFIX}w1/{ID}"))
+    }
+
+    /// A send to TRON recorded in the store of `w1` with its order
+    /// reference, as the orchestrator records it before the wallet pays: the
+    /// facade follows it from there.
     fn stored_send(plat: &TestPlatform) -> TransferRecord {
         let shift: SideshiftShift = serde_json::from_value(send_shift("waiting")).unwrap();
         let record = TransferRecord::new(
@@ -417,6 +482,8 @@ mod tests {
             shift,
             plat.clock.now_ms(),
         );
+        let orders = OrderRefStore::new(plat.secure.clone(), "w1");
+        block_on(orders.save(ID, &OrderRef::new(ORDER).unwrap())).unwrap();
         block_on(SideshiftStore::new(plat.kv.clone(), "w1").create(record)).unwrap()
     }
 
@@ -519,9 +586,9 @@ mod tests {
         assert_eq!(created.amount_units, Some(10_050_000_000), "what the wallet pays");
         assert_eq!(created.expires_at_ms, Some(1_800_000_000_000 + 15 * 60_000));
 
-        // Due at once.
-        let status = url(&format!("/sideshift/shifts?ids={ID}"));
-        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([send_shift("settled")])));
+        // Due at once. The backend saw the shift at its creation only.
+        backend(&plat, "waiting");
+        live(&plat, "settled");
         let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
         assert_eq!(refresh.changed, [ID]);
         assert_eq!(refresh.finished.len(), 1);
@@ -542,7 +609,14 @@ mod tests {
         assert_eq!(block_on(app.sideshift_get("w1".into(), ID.into())).unwrap().as_ref(), Some(done));
         assert_eq!(block_on(app.sideshift_list("w2".into())).unwrap(), []);
 
-        // The order reference never reaches storage.
+        // The backend was not asked, and SideShift was told nothing of the user.
+        let read = plat.http.last_request().unwrap();
+        assert_eq!((sent, read.url), (1, format!("{PUBLIC_SHIFTS_URL}/{ORDER}")));
+        assert_eq!(read.headers.keys().collect::<Vec<_>>(), ["Accept"]);
+
+        // The order reference never reaches the plain store, and leaves the
+        // secure one with the end of the transfer.
+        assert_eq!(stored_order(&plat), None);
         let keys = block_on(plat.kv.list_keys("sideshift/")).unwrap();
         assert_eq!(keys, [format!("sideshift/w1/{ID}")]);
         let raw = String::from_utf8(block_on(plat.kv.get(&keys[0])).unwrap().unwrap()).unwrap();
@@ -556,8 +630,7 @@ mod tests {
 
         // A new app over the same storage: nothing tracked until restored.
         let app2 = block_on(App::open(crate::testing::test_config(), plat.clone())).unwrap();
-        let status = url(&format!("/sideshift/shifts?ids={ID}"));
-        plat.http.on_json(HttpMethod::Get, &status, 200, ok(json!([send_shift("pending")])));
+        live(&plat, "pending");
         assert_eq!(block_on(app2.sideshift_refresh_due("w1".into())).unwrap().next_wakeup_ms, None);
         let restored = block_on(app2.sideshift_restore("w1".into())).unwrap();
         assert_eq!(restored.len(), 1);
@@ -565,8 +638,56 @@ mod tests {
         let refresh = block_on(app2.sideshift_refresh_due("w1".into())).unwrap();
         assert_eq!(refresh.transfers[0].phase, TransferPhaseDto::DepositDetected);
         assert_eq!(refresh.next_wakeup_ms, Some(1_800_000_000_000 + 15_000));
-        let polls = plat.http.requests().iter().filter(|r| r.url == status).count();
-        assert_eq!(polls, 1, "restored once, polled once");
+        assert_eq!(plat.http.requests().len(), 1, "restored once, polled once");
+        assert!(stored_order(&plat).is_some());
+    }
+
+    #[test]
+    fn a_transfer_is_followed_without_a_session() {
+        // No mnemonic and no token: the backend cannot be asked.
+        let (app, plat) = open_test_app();
+        stored_send(&plat);
+        block_on(app.sideshift_restore("w1".into())).unwrap();
+        live(&plat, "processing");
+        let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
+        assert_eq!(refresh.transfers[0].phase, TransferPhaseDto::Processing);
+
+        // SideShift is down too: the last status stays, and it is asked again.
+        plat.http.on_error(
+            HttpMethod::Get,
+            &format!("{PUBLIC_SHIFTS_URL}/{ORDER}"),
+            mooze_core::Error::Network("down".into()),
+        );
+        plat.clock.advance(15_000);
+        let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
+        assert!(refresh.changed.is_empty());
+        assert_eq!(refresh.transfers[0].phase, TransferPhaseDto::Processing);
+        assert_eq!(refresh.next_wakeup_ms, Some(plat.clock.now_ms() + 30_000));
+    }
+
+    #[test]
+    fn the_backend_answers_when_sideshift_does_not() {
+        let (app, plat) = signed_in();
+        stored_send(&plat);
+        block_on(app.sideshift_restore("w1".into())).unwrap();
+        // SideShift has no route here: 404. The backend knows more.
+        backend(&plat, "pending");
+        let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
+        assert_eq!(refresh.changed, [ID]);
+        assert_eq!(refresh.transfers[0].phase, TransferPhaseDto::DepositDetected);
+        assert_eq!(refresh.next_wakeup_ms, Some(plat.clock.now_ms() + 30_000), "twice the interval");
+    }
+
+    #[test]
+    fn restore_forgets_the_order_of_a_transfer_that_ended() {
+        let (app, plat) = open_test_app();
+        stored_send(&plat);
+        let store = SideshiftStore::new(plat.kv.clone(), "w1");
+        let settled: SideshiftShift = serde_json::from_value(send_shift("settled")).unwrap();
+        block_on(store.apply(settled, plat.clock.now_ms())).unwrap();
+        assert!(stored_order(&plat).is_some());
+        block_on(app.sideshift_restore("w1".into())).unwrap();
+        assert_eq!(stored_order(&plat), None);
     }
 
     #[test]
@@ -677,8 +798,11 @@ mod tests {
         stored_send(&plat);
         block_on(app.sideshift_restore("w1".into())).unwrap();
         block_on(app.secure_delete("mnemonic_mainWallet".into())).unwrap();
+        assert!(stored_order(&plat).is_some());
 
         block_on(app.wallet_forget()).unwrap();
+
+        assert_eq!(stored_order(&plat), None);
 
         assert!(block_on(app.sideshift_list("w1".into())).unwrap().is_empty());
         let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();

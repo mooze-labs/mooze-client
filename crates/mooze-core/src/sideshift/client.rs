@@ -202,9 +202,10 @@ impl<H: HttpClient, T: TokenProvider> SideshiftClient<H, T> {
         Err(error)
     }
 
-    /// Shifts of the session user, refreshed by the backend when older than
-    /// 15 s. Unknown ids are absent from the result. At most
-    /// [`MAX_STATUS_IDS`] ids; none sends nothing.
+    /// Shifts of the session user, as the backend saw them last: a paid one
+    /// can stay `waiting` here ([`super::live`] reads the live status).
+    /// Unknown ids are absent from the result. At most [`MAX_STATUS_IDS`]
+    /// ids; none sends nothing.
     pub async fn shifts(&self, ids: &[String]) -> Result<Vec<SideshiftShift>> {
         if ids.is_empty() {
             return Ok(Vec::new());

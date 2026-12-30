@@ -4,22 +4,29 @@
 //! each unfinished transfer and its next poll time; the host calls
 //! [`SideshiftTracker::refresh`] at [`SideshiftTracker::next_wakeup_ms`].
 //!
+//! - The status is read live from SideShift ([`super::live`]). The backend
+//!   ([`ShiftReserve`]) stands in for a read that fails, with the last
+//!   status it saw, which can be old.
 //! - A moving shift is polled at [`poll_interval_ms`] of its status.
-//! - A transport error, or a shift missing from the reply, only reschedules,
-//!   with a growing delay up to [`MAX_BACKOFF_MS`].
+//! - A live read that fails reschedules with a growing delay up to
+//!   [`MAX_BACKOFF_MS`], whatever the backend answered in its place. The
+//!   shift keeps its last status.
 //! - A final status (settled, refunded, rejected) ends the polling.
 //! - An expired shift keeps a slow poll, because a late deposit is still
 //!   processed or refunded, until [`EXPIRED_WATCH_MS`] after `expires_at`.
 //! - A status never moves back ([`merge_shift`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 
 use super::client::{SideshiftClient, MAX_STATUS_IDS};
 use super::entities::{ShiftStatus, SideshiftShift};
+use super::live::LiveReader;
+use super::order_ref::{OrderRef, OrderRefStore};
 use super::rules::{parse_rfc3339_ms, poll_interval_ms};
-use super::store::{merge_shift, SideshiftStore, TransferRecord};
+use super::store::{merge_shift, progress_rank, SideshiftStore, TransferRecord};
 use crate::pix::TokenProvider;
-use crate::ports::{HttpClient, KvStore};
+use crate::ports::{HttpClient, KvStore, MaybeSend, MaybeSync, SecureStore};
 use crate::Result;
 
 /// How long an expired shift is still polled after `expires_at`.
@@ -58,8 +65,31 @@ pub struct RefreshOutcome {
     pub finished: Vec<String>,
 }
 
+/// The backend, as the reserve of the live read.
+pub trait ShiftReserve: MaybeSend + MaybeSync {
+    /// The last status the backend saw of each of `ids` (at most
+    /// [`MAX_STATUS_IDS`]), with their order reference. Unknown ids are
+    /// absent.
+    fn last_seen(&self, ids: &[String]) -> impl Future<Output = Result<Vec<SideshiftShift>>> + MaybeSend;
+}
+
+impl<H: HttpClient, T: TokenProvider> ShiftReserve for SideshiftClient<H, T> {
+    fn last_seen(&self, ids: &[String]) -> impl Future<Output = Result<Vec<SideshiftShift>>> + MaybeSend {
+        self.shifts(ids)
+    }
+}
+
+/// True when the backend's answer can tell more than the record, which a
+/// live read may have moved: a later step, or the same step seen after the
+/// record last changed.
+fn is_news(last_seen: &SideshiftShift, record: &TransferRecord) -> bool {
+    let (seen, known) = (progress_rank(last_seen.status), progress_rank(record.shift.status));
+    seen > known
+        || (seen == known && parse_rfc3339_ms(&last_seen.updated_at).is_some_and(|at| at > record.updated_at_ms))
+}
+
 /// True when a shift needs no more polling at `now_ms`.
-fn watch_ended(shift: &SideshiftShift, now_ms: u64) -> bool {
+pub(super) fn watch_ended(shift: &SideshiftShift, now_ms: u64) -> bool {
     if shift.status.is_final() {
         return true;
     }
@@ -145,6 +175,15 @@ impl SideshiftTracker {
         self.entries.values().map(|e| e.next_poll_at).min()
     }
 
+    /// Merges `shift` into the tracked one, without touching its schedule.
+    /// The merged shift, if that changed it.
+    fn merge(&mut self, shift: SideshiftShift) -> Option<SideshiftShift> {
+        let entry = self.entries.get_mut(&shift.id)?;
+        let merged = merge_shift(&entry.shift, shift)?;
+        entry.shift = merged.clone();
+        Some(merged)
+    }
+
     /// Applies the reply to a status call for `asked`. An asked id missing
     /// from the reply counts as a transport error.
     pub fn apply(&mut self, asked: &[String], shifts: Vec<SideshiftShift>, now_ms: u64) -> TrackerUpdate {
@@ -152,12 +191,9 @@ impl SideshiftTracker {
         let mut answered = BTreeSet::new();
         for shift in shifts {
             let id = shift.id.clone();
+            update.changed.extend(self.merge(shift));
             let Some(entry) = self.entries.get_mut(&id) else { continue };
             answered.insert(id.clone());
-            if let Some(merged) = merge_shift(&entry.shift, shift) {
-                entry.shift = merged.clone();
-                update.changed.push(merged);
-            }
             entry.failures = 0;
             if watch_ended(&entry.shift, now_ms) {
                 self.entries.remove(&id);
@@ -199,28 +235,99 @@ impl SideshiftTracker {
         self.entries.clear();
     }
 
+    /// Asks the backend for `ids`, adds its answers to `seen` and keeps the
+    /// order references they carry.
+    async fn ask_reserve<R: ShiftReserve, S: SecureStore>(
+        reserve: &R,
+        ids: &[String],
+        orders: &OrderRefStore<S>,
+        refs: &mut BTreeMap<String, OrderRef>,
+        seen: &mut BTreeMap<String, SideshiftShift>,
+    ) {
+        if ids.is_empty() {
+            return;
+        }
+        for shift in reserve.last_seen(ids).await.unwrap_or_default() {
+            if !ids.contains(&shift.id) {
+                continue;
+            }
+            if let Some(order) = OrderRef::of(&shift) {
+                if refs.get(&shift.id) != Some(&order) {
+                    // Not kept, it is asked for again.
+                    let _ = orders.save(&shift.id, &order).await;
+                    refs.insert(shift.id.clone(), order);
+                }
+            }
+            seen.insert(shift.id.clone(), shift);
+        }
+    }
+
     /// Polls every due transfer and stores what changed.
+    ///
+    /// Each one is read live from SideShift by its order reference; the
+    /// backend gives the reference of a transfer recorded without one, and
+    /// its last known status when a live read fails.
     ///
     /// The store merges each reply first; only what it accepted moves the
     /// tracker, so a failed write is polled and merged again later. An id
     /// the store does not hold (another wallet) stops being polled.
-    pub async fn refresh<H: HttpClient, T: TokenProvider, K: KvStore>(
+    pub async fn refresh<H: HttpClient, R: ShiftReserve, S: SecureStore, K: KvStore>(
         &mut self,
-        client: &SideshiftClient<H, T>,
+        live: &LiveReader<H>,
+        reserve: &R,
+        orders: &OrderRefStore<S>,
         store: &SideshiftStore<K>,
         now_ms: u64,
     ) -> RefreshOutcome {
         let mut out = RefreshOutcome::default();
         for batch in self.due(now_ms) {
-            let shifts = match client.shifts(&batch).await {
-                Ok(shifts) => shifts,
-                Err(_) => {
-                    out.finished.extend(self.transport_failed(&batch, now_ms));
-                    continue;
+            let mut records = BTreeMap::new();
+            let mut refs = BTreeMap::new();
+            for id in &batch {
+                match store.get(id).await {
+                    Ok(Some(record)) => {
+                        if let Ok(Some(order)) = orders.get(id).await {
+                            refs.insert(id.clone(), order);
+                        }
+                        records.insert(id.clone(), record);
+                    }
+                    Ok(None) => self.untrack(id),
+                    // Polled again after the backoff.
+                    Err(_) => {}
                 }
-            };
+            }
+
+            let mut last_seen = BTreeMap::new();
+            let unnamed: Vec<String> = records.keys().filter(|id| !refs.contains_key(*id)).cloned().collect();
+            Self::ask_reserve(reserve, &unnamed, orders, &mut refs, &mut last_seen).await;
+            let mut read = live.read_all(&refs).await;
+            let silent: Vec<String> =
+                refs.keys().filter(|id| !read.contains_key(*id) && !last_seen.contains_key(*id)).cloned().collect();
+            Self::ask_reserve(reserve, &silent, orders, &mut refs, &mut last_seen).await;
+
+            // Polled at the interval of their status; the others wait longer.
+            let mut on_time = Vec::new();
             let mut stored = Vec::new();
-            for shift in shifts.into_iter().filter(|s| batch.contains(&s.id)) {
+            for (id, record) in &records {
+                let shift = match (read.remove(id), last_seen.remove(id)) {
+                    (Some(status), _) => {
+                        on_time.push(id.clone());
+                        status.onto(&record.shift)
+                    }
+                    (None, Some(shift)) if refs.contains_key(id) => {
+                        if !is_news(&shift, record) {
+                            continue;
+                        }
+                        shift
+                    }
+                    // No order at SideShift that the backend knows of: there
+                    // is only the backend to ask.
+                    (None, Some(shift)) => {
+                        on_time.push(id.clone());
+                        shift
+                    }
+                    (None, None) => continue,
+                };
                 match store.apply(shift.clone(), now_ms).await {
                     Ok(Some(applied)) => {
                         if applied.changed {
@@ -228,12 +335,22 @@ impl SideshiftTracker {
                         }
                         stored.push(shift);
                     }
-                    Ok(None) => self.untrack(&shift.id),
+                    Ok(None) => self.untrack(id),
                     // Polled again after the backoff.
                     Err(_) => {}
                 }
             }
-            out.finished.extend(self.apply(&batch, stored, now_ms).finished);
+            let (answered, stood_in): (Vec<_>, Vec<_>) = stored.into_iter().partition(|s| on_time.contains(&s.id));
+            for shift in stood_in {
+                self.merge(shift);
+            }
+            let late: Vec<String> = batch.into_iter().filter(|id| !on_time.contains(id)).collect();
+            out.finished.extend(self.transport_failed(&late, now_ms));
+            out.finished.extend(self.apply(&on_time, answered, now_ms).finished);
+        }
+        for id in &out.finished {
+            // Kept by a failed delete, it goes with the next prune.
+            let _ = orders.delete(id).await;
         }
         out
     }
@@ -246,6 +363,8 @@ mod tests {
     use super::*;
     use crate::pix::client::tests::StaticToken;
     use crate::ports::HttpMethod;
+    use crate::sideshift::entities::tests::shift_json;
+    use crate::sideshift::live::tests::{live_json, live_url};
     use crate::sideshift::store::tests::{send_record, shift_with, ID};
     use crate::testing::{block_on, MemoryKv, MockHttp};
     use crate::Error;
@@ -366,51 +485,267 @@ mod tests {
         assert!(t.tracked().is_empty());
     }
 
-    fn ok(data: Value) -> Value {
-        json!({"data": data, "error": null})
+    /// The transfers of `w1`, SideShift and the backend, each answering what
+    /// a test set.
+    struct World {
+        http: MockHttp,
+        kv: MemoryKv,
+        secure: MemoryKv,
+        tracker: SideshiftTracker,
+    }
+
+    impl World {
+        fn new() -> Self {
+            Self {
+                http: MockHttp::new(),
+                kv: MemoryKv::new(),
+                secure: MemoryKv::new(),
+                tracker: SideshiftTracker::new(),
+            }
+        }
+
+        fn store(&self) -> SideshiftStore<MemoryKv> {
+            SideshiftStore::new(self.kv.clone(), "w1")
+        }
+
+        fn orders(&self) -> OrderRefStore<MemoryKv> {
+            OrderRefStore::new(self.secure.clone(), "w1")
+        }
+
+        /// Records a send and follows it. `order` is its SideShift id, when
+        /// the app kept it.
+        fn follow(&mut self, id: &str, order: Option<&str>) {
+            let record = block_on(self.store().create(send_record(id, 1))).unwrap();
+            if let Some(order) = order {
+                block_on(self.orders().save(id, &OrderRef::new(order).unwrap())).unwrap();
+            }
+            assert!(self.tracker.track(&record.shift, 0));
+        }
+
+        /// SideShift answers `status` for `order`.
+        fn live(&self, order: &str, status: &str) {
+            self.http.on_json(HttpMethod::Get, &live_url(order), 200, live_json(order, status));
+        }
+
+        /// The backend answers `shifts` when asked for `ids`.
+        fn backend(&self, ids: &[&str], shifts: &[Value]) {
+            self.http.on_json(HttpMethod::Get, &backend_url(ids), 200, json!({"data": shifts, "error": null}));
+        }
+
+        fn refresh(&mut self, now_ms: u64) -> RefreshOutcome {
+            let reserve = SideshiftClient::new(self.http.clone(), StaticToken("jwt"), "https://api.test");
+            let live = LiveReader::new(self.http.clone());
+            let (store, orders) = (self.store(), self.orders());
+            block_on(self.tracker.refresh(&live, &reserve, &orders, &store, now_ms))
+        }
+
+        fn status(&self, id: &str) -> ShiftStatus {
+            block_on(self.store().get(id)).unwrap().unwrap().shift.status
+        }
+
+        /// The URLs asked since the last call.
+        fn asked(&self, seen: &mut usize) -> Vec<String> {
+            let urls: Vec<String> = self.http.requests().into_iter().skip(*seen).map(|r| r.url).collect();
+            *seen += urls.len();
+            urls
+        }
+    }
+
+    fn backend_url(ids: &[&str]) -> String {
+        let query: Vec<String> = ids.iter().map(|id| format!("ids={id}")).collect();
+        format!("https://api.test/sideshift/shifts?{}", query.join("&"))
+    }
+
+    /// A shift as the backend returns it, of the SideShift order `order`.
+    fn seen(id: &str, order: &str, status: &str) -> Value {
+        let mut raw = shift_json();
+        raw["id"] = json!(id);
+        raw["provider_id"] = json!(order);
+        raw["status"] = json!(status);
+        raw
     }
 
     #[test]
-    fn refresh_stores_what_changed_and_reschedules_on_errors() {
-        let kv = MemoryKv::new();
-        let http = MockHttp::new();
-        let client = SideshiftClient::new(http.clone(), StaticToken("jwt"), "https://api.test");
-        let store = SideshiftStore::new(kv.clone(), "w1");
-        let mut t = SideshiftTracker::new();
-        block_on(async {
-            for id in ["a", "b"] {
-                store.create(send_record(id, 1)).await.unwrap();
+    fn a_paid_transfer_is_followed_live_while_the_backend_stays_behind() {
+        let mut w = World::new();
+        w.follow("a", Some("oa"));
+        w.backend(&["a"], &[seen("a", "oa", "waiting")]);
+        let paid_to = block_on(w.store().get("a")).unwrap().unwrap().shift.deposit_address;
+
+        let mut now = 0;
+        for status in ["waiting", "pending", "processing", "settling", "settled"] {
+            w.live("oa", status);
+            let out = w.refresh(now);
+            assert_eq!(w.status("a").as_str(), status);
+            assert_eq!(out.changed.len(), usize::from(status != "waiting"), "{status}");
+            assert_eq!(out.finished.len(), usize::from(status == "settled"), "{status}");
+            let shift = block_on(w.store().get("a")).unwrap().unwrap().shift;
+            assert_eq!(shift.deposit_address, paid_to, "never the address of a later read");
+            if status != "settled" {
+                let next = w.tracker.next_wakeup_ms().unwrap();
+                assert_eq!(next, now + poll_interval_ms(ShiftStatus::from_api_str(status)));
+                now = next;
             }
-            assert_eq!(t.restore_from(&store, 0).await.unwrap(), 2);
-            // Not stored for this wallet: polled once, then dropped.
-            t.track(&shift("z", "waiting"), 0);
+        }
+        assert!(w.http.requests().iter().all(|r| r.url == live_url("oa")), "the backend is not asked");
+        assert_eq!(w.tracker.next_wakeup_ms(), None);
+        assert!(block_on(w.secure.list_keys("")).unwrap().is_empty(), "the reference goes with the end");
+        for key in block_on(w.kv.list_keys("")).unwrap() {
+            let raw = String::from_utf8(block_on(w.kv.get(&key)).unwrap().unwrap()).unwrap();
+            assert!(!raw.contains("\"oa\""), "{raw}");
+        }
+    }
 
-            let url = "https://api.test/sideshift/shifts?ids=a&ids=b&ids=z";
-            http.on_json(
-                HttpMethod::Get,
-                url,
-                200,
-                ok(json!([
-                    serde_json::to_value(shift("a", "settled")).unwrap(),
-                    serde_json::to_value(shift("b", "waiting")).unwrap(),
-                    serde_json::to_value(shift("z", "pending")).unwrap(),
-                ])),
-            );
-            let out = t.refresh(&client, &store, 10).await;
-            assert_eq!(out.changed.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a"]);
-            assert_eq!(out.finished, ["a"]);
-            assert_eq!(store.get("a").await.unwrap().unwrap().shift.status, ShiftStatus::Settled);
-            assert_eq!(t.tracked(), ["b"]);
+    #[test]
+    fn a_new_tracker_goes_on_from_the_stored_transfer_and_reference() {
+        let mut w = World::new();
+        w.follow("a", Some("oa"));
+        w.live("oa", "processing");
+        w.refresh(0);
 
-            let next = t.next_wakeup_ms().unwrap();
-            assert!(t.refresh(&client, &store, next - 1).await.changed.is_empty());
-            assert_eq!(http.requests().len(), 1, "nothing due, nothing sent");
+        // The app was closed and opened again.
+        w.tracker = SideshiftTracker::new();
+        let store = w.store();
+        assert_eq!(block_on(w.tracker.restore_from(&store, 50)).unwrap(), 1);
+        assert_eq!(w.tracker.get("a").unwrap().status, ShiftStatus::Processing);
+        w.live("oa", "settled");
+        assert_eq!(w.refresh(50).finished, ["a"]);
+        assert_eq!(w.status("a"), ShiftStatus::Settled);
+        assert!(w.http.requests().iter().all(|r| r.url == live_url("oa")));
+    }
 
-            http.on_error(HttpMethod::Get, "https://api.test/sideshift/shifts?ids=b", Error::Network("down".into()));
-            let out = t.refresh(&client, &store, next).await;
-            assert_eq!(out, RefreshOutcome::default());
-            assert!(t.next_wakeup_ms().unwrap() > next + poll_interval_ms(ShiftStatus::Waiting));
-            assert_eq!(store.get("b").await.unwrap().unwrap().shift.status, ShiftStatus::Waiting);
-        });
+    #[test]
+    fn without_sideshift_the_last_status_stays_and_the_wait_grows() {
+        let mut w = World::new();
+        w.follow("a", Some("oa"));
+        w.live("oa", "processing");
+        w.refresh(0);
+        let mut asked = 0;
+        w.asked(&mut asked);
+
+        let base = poll_interval_ms(ShiftStatus::Processing);
+        let mut now = w.tracker.next_wakeup_ms().unwrap();
+        // SideShift is down, then asks to wait; the backend is behind.
+        w.backend(&["a"], &[seen("a", "oa", "waiting")]);
+        w.http.on_error(HttpMethod::Get, &live_url("oa"), Error::Network("down".into()));
+        for (n, factor) in [2, 4, 8].into_iter().enumerate() {
+            if n == 1 {
+                w.http.on_json(HttpMethod::Get, &live_url("oa"), 429, json!({}));
+            }
+            assert_eq!(w.refresh(now), RefreshOutcome::default());
+            assert_eq!(w.asked(&mut asked), [live_url("oa"), backend_url(&["a"])], "live first, then the reserve");
+            assert_eq!(w.status("a"), ShiftStatus::Processing, "never back to the backend's status");
+            let next = w.tracker.next_wakeup_ms().unwrap();
+            assert_eq!(next, now + factor * base);
+            now = next;
+        }
+        // The backend fails too: the same.
+        w.http.on_error(HttpMethod::Get, &backend_url(&["a"]), Error::Network("down".into()));
+        assert_eq!(w.refresh(now), RefreshOutcome::default());
+        assert_eq!(w.tracker.next_wakeup_ms(), Some(now + 16 * base));
+
+        // SideShift answers again: back to the interval of the status.
+        now += 16 * base;
+        w.live("oa", "settling");
+        assert_eq!(w.refresh(now).changed.len(), 1);
+        assert_eq!(w.tracker.next_wakeup_ms(), Some(now + poll_interval_ms(ShiftStatus::Settling)));
+    }
+
+    #[test]
+    fn the_backend_stands_in_with_what_the_record_does_not_know() {
+        let mut w = World::new();
+        w.follow("a", Some("oa"));
+        w.http.on_error(HttpMethod::Get, &live_url("oa"), Error::Network("down".into()));
+        // A later step is news.
+        w.backend(&["a"], &[seen("a", "oa", "processing")]);
+        assert_eq!(w.refresh(0).changed.len(), 1);
+        assert_eq!(w.status("a"), ShiftStatus::Processing);
+        let base = poll_interval_ms(ShiftStatus::Processing);
+        assert_eq!(w.tracker.next_wakeup_ms(), Some(2 * base), "SideShift did not answer: the wait grows");
+
+        // Live, SideShift holds it for review. The backend saw the same step
+        // before that, and does not undo it.
+        let at = parse_rfc3339_ms("2026-12-05T02:05:00Z").unwrap();
+        w.live("oa", "review");
+        w.refresh(at);
+        w.http.on_error(HttpMethod::Get, &live_url("oa"), Error::Network("down".into()));
+        let mut old = seen("a", "oa", "processing");
+        old["updated_at"] = json!("2026-12-05T02:04:00Z");
+        w.backend(&["a"], &[old.clone()]);
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        assert!(w.refresh(next).changed.is_empty());
+        assert_eq!(w.status("a"), ShiftStatus::Review);
+        // Seen after it, it counts.
+        old["updated_at"] = json!("2026-12-05T02:06:00Z");
+        w.backend(&["a"], &[old]);
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        assert_eq!(w.refresh(next).changed.len(), 1);
+        assert_eq!(w.status("a"), ShiftStatus::Processing);
+
+        // A final status of the backend ends the watch.
+        w.backend(&["a"], &[seen("a", "oa", "settled")]);
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        assert_eq!(w.refresh(next).finished, ["a"]);
+        assert!(!w.tracker.is_tracked("a"));
+        assert!(block_on(w.orders().get("a")).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_transfer_without_a_reference_gets_it_from_the_backend_once() {
+        let mut w = World::new();
+        // "a" was recorded by a version that kept no reference; "b" by this one.
+        w.follow("a", None);
+        w.follow("b", Some("ob"));
+        w.backend(&["a"], &[seen("a", "oa", "waiting")]);
+        w.live("oa", "settling");
+        w.live("ob", "pending");
+        let mut asked = 0;
+        assert_eq!(w.refresh(0).changed.len(), 2);
+        assert_eq!(w.asked(&mut asked), [backend_url(&["a"]), live_url("oa"), live_url("ob")]);
+        assert_eq!((w.status("a"), w.status("b")), (ShiftStatus::Settling, ShiftStatus::Pending));
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        w.refresh(next);
+        assert_eq!(w.asked(&mut asked), [live_url("oa"), live_url("ob")], "kept from the first reply");
+
+        // The backend knows no order for "c": it is the only one to ask, at
+        // the interval of the status.
+        w.follow("c", None);
+        let mut unnamed = seen("c", "", "waiting");
+        unnamed["provider_id"] = Value::Null;
+        w.backend(&["c"], &[unnamed]);
+        w.refresh(next);
+        assert_eq!(w.asked(&mut asked), [backend_url(&["c"])]);
+        assert_eq!(w.tracker.entries["c"].next_poll_at, next + poll_interval_ms(ShiftStatus::Waiting));
+        assert_eq!(w.tracker.entries["c"].failures, 0);
+    }
+
+    #[test]
+    fn a_reference_sideshift_does_not_know_is_replaced_by_the_one_of_the_backend() {
+        let mut w = World::new();
+        w.follow("a", Some("wrong"));
+        w.backend(&["a"], &[seen("a", "oa", "waiting")]);
+        w.live("oa", "settled");
+        w.refresh(0);
+        assert_eq!(w.status("a"), ShiftStatus::Waiting);
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        assert_eq!(w.refresh(next).finished, ["a"]);
+        assert_eq!(w.status("a"), ShiftStatus::Settled);
+    }
+
+    #[test]
+    fn refresh_asks_only_for_what_is_due_and_stored_for_this_wallet() {
+        let mut w = World::new();
+        w.follow("a", Some("oa"));
+        // Not stored for this wallet: dropped, nothing asked for it.
+        w.tracker.track(&shift("z", "waiting"), 0);
+        w.live("oa", "waiting");
+        let out = w.refresh(10);
+        assert_eq!(out, RefreshOutcome::default());
+        assert_eq!(w.tracker.tracked(), ["a"]);
+        assert_eq!(w.http.requests().len(), 1);
+
+        let next = w.tracker.next_wakeup_ms().unwrap();
+        assert_eq!(w.refresh(next - 1), RefreshOutcome::default());
+        assert_eq!(w.http.requests().len(), 1, "nothing due, nothing sent");
     }
 }
