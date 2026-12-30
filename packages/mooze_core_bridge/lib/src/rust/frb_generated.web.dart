@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 import 'third_party/mooze_app/dto/config.dart';
+import 'third_party/mooze_app/dto/history.dart';
 import 'third_party/mooze_app/dto/ops.dart';
 import 'third_party/mooze_app/dto/pix.dart';
 import 'third_party/mooze_app/dto/sideshift.dart';
@@ -301,6 +302,9 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   FeePriorityDto dco_decode_fee_priority_dto(dynamic raw);
+
+  @protected
+  HistoryRestoreDto dco_decode_history_restore_dto(dynamic raw);
 
   @protected
   HttpMethodDto dco_decode_http_method_dto(dynamic raw);
@@ -955,6 +959,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   FeePriorityDto sse_decode_fee_priority_dto(SseDeserializer deserializer);
+
+  @protected
+  HistoryRestoreDto sse_decode_history_restore_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HttpMethodDto sse_decode_http_method_dto(SseDeserializer deserializer);
@@ -1807,6 +1816,12 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_fee_priority_dto(
     FeePriorityDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_history_restore_dto(
+    HistoryRestoreDto self,
     SseSerializer serializer,
   );
 

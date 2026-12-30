@@ -2,6 +2,7 @@
 
 pub mod core;
 pub mod forget;
+pub mod history;
 pub mod ops;
 pub mod pin;
 pub mod pix;

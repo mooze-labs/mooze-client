@@ -146,16 +146,22 @@ impl<H: HttpClient> LiveReader<H> {
     /// The live status of each order that answered, by the key given with
     /// it. After a 429 the orders not asked yet are left for later.
     pub async fn read_all(&self, orders: &BTreeMap<String, OrderRef>) -> BTreeMap<String, LiveStatus> {
+        self.read_each(orders).await.into_iter().filter_map(|(id, reply)| Some((id, reply.ok()?))).collect()
+    }
+
+    /// [`Self::read_all`], with why an order brought nothing. An order not
+    /// asked after a 429 is [`LiveError::RateLimited`].
+    pub async fn read_each(
+        &self,
+        orders: &BTreeMap<String, OrderRef>,
+    ) -> BTreeMap<String, Result<LiveStatus, LiveError>> {
+        let mut read: BTreeMap<String, Result<LiveStatus, LiveError>> =
+            orders.keys().map(|id| (id.clone(), Err(LiveError::RateLimited))).collect();
         let orders: Vec<(&String, &OrderRef)> = orders.iter().collect();
-        let mut read = BTreeMap::new();
         for group in orders.chunks(MAX_PARALLEL_READS) {
             let replies = join_all(group.iter().map(|(_, order)| self.read(order))).await;
             let limited = replies.contains(&Err(LiveError::RateLimited));
-            for ((id, _), reply) in group.iter().zip(replies) {
-                if let Ok(status) = reply {
-                    read.insert((*id).clone(), status);
-                }
-            }
+            read.extend(group.iter().zip(replies).map(|((id, _), reply)| ((*id).clone(), reply)));
             if limited {
                 break;
             }

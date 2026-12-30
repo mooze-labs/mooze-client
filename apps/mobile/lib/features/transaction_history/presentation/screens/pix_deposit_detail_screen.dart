@@ -27,7 +27,8 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 /// link). While a deposit waits for its payment, the status card counts
 /// down the validity of the Pix, and the panel offers the actions of a
 /// payment link: share the Pix code, or show it as a QR Code. A Pix past
-/// its validity offers neither, as it would only fail for the payer.
+/// its validity offers neither, as it would only fail for the payer, and a
+/// deposit restored after a reinstall has no code to offer.
 class PixDepositDetailScreen extends StatefulWidget {
   final PixDeposit deposit;
 
@@ -50,8 +51,10 @@ class _PixDepositDetailScreenState extends State<PixDepositDetailScreen> {
 
   bool get _isPending => _deposit.status == DepositStatus.pending;
 
-  /// True while the Pix code still pays: pending, within its validity.
-  bool get _canPay => _isPending && _remaining > Duration.zero;
+  /// True while the app has a Pix code that still pays: pending, within
+  /// its validity.
+  bool get _canPay =>
+      _isPending && _deposit.hasCode && _remaining > Duration.zero;
 
   _Stage get _stage => switch (_deposit.status) {
     DepositStatus.depixSent ||
@@ -278,12 +281,13 @@ class _PixDepositDetailScreenState extends State<PixDepositDetailScreen> {
           ),
       ],
       ids: [
-        DetailRow(
-          label: t.pix_deposit_pix_key,
-          value: truncateHashId(_deposit.pixKey),
-          copyable: true,
-          copyValue: _deposit.pixKey,
-        ),
+        if (_deposit.hasCode)
+          DetailRow(
+            label: t.pix_deposit_pix_key,
+            value: truncateHashId(_deposit.pixKey),
+            copyable: true,
+            copyValue: _deposit.pixKey,
+          ),
         DetailRow(
           label: t.pix_deposit_id,
           value: truncateHashId(_deposit.depositId),

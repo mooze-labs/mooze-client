@@ -184,6 +184,21 @@ impl MockHttp {
         self.add(method, url, false, Ok(json_response(status, &body)), true);
     }
 
+    /// Answers `method url` once with `status`, response headers (lower case
+    /// names) and a JSON body.
+    pub fn once_response(
+        &self,
+        method: HttpMethod,
+        url: &str,
+        status: u16,
+        headers: &[(&str, &str)],
+        body: serde_json::Value,
+    ) {
+        let mut response = json_response(status, &body);
+        response.headers.extend(headers.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        self.add(method, url, false, Ok(response), true);
+    }
+
     /// Fails `method url` with a transport error.
     pub fn on_error(&self, method: HttpMethod, url: &str, error: Error) {
         self.add(method, url, false, Err(error), false);

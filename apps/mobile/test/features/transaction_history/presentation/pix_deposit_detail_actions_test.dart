@@ -20,9 +20,10 @@ PixDeposit _deposit(
   DepositStatus status, {
   Duration age = const Duration(minutes: 5),
   String? txid,
+  String code = _code,
 }) => PixDeposit(
   depositId: 'deposit-1',
-  pixKey: _code,
+  pixKey: code,
   asset: Asset.depix,
   amountInCents: 10000,
   network: 'liquid',
@@ -142,6 +143,10 @@ void main() {
     ),
     ('a finished deposit', _deposit(DepositStatus.finished, txid: 'tx-1')),
     ('a failed deposit', _deposit(DepositStatus.failed)),
+    (
+      'a pending deposit restored without its code',
+      _deposit(DepositStatus.pending, code: ''),
+    ),
   ]) {
     testWidgets('$name offers no share and no QR Code', (tester) async {
       await open(tester, deposit);
@@ -151,6 +156,17 @@ void main() {
       expect(find.text(t.pix_deposit_title), findsOneWidget);
     });
   }
+
+  // The backend does not give the code back after a reinstall: no empty row
+  // with a copy of nothing.
+  testWidgets('the code shows only while the app has it', (tester) async {
+    await open(tester, _deposit(DepositStatus.finished));
+    expect(find.text(t.pix_deposit_pix_key), findsOneWidget);
+
+    await open(tester, _deposit(DepositStatus.finished, code: ''));
+    expect(find.text(t.pix_deposit_pix_key), findsNothing);
+    expect(find.text(t.pix_deposit_id), findsOneWidget);
+  });
 
   testWidgets('a finished deposit keeps the explorer link', (tester) async {
     await open(tester, _deposit(DepositStatus.finished, txid: 'tx-1'));

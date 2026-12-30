@@ -10,10 +10,10 @@ use crate::{AppError, ErrorCode, Platform, Result};
 
 impl<P: Platform> App<P> {
     /// Forgets the deleted wallet: drops both wallets, stops the PIX polls,
-    /// the peg tracking and the cross-chain tracking, drops the session
-    /// manager, and deletes the
-    /// wallet's data from the key-value store, its whole journal of
-    /// outgoing operations included (see `mooze_core::store::wallet_data`),
+    /// the peg tracking, the cross-chain tracking and the restore of the
+    /// history, drops the session manager, and deletes the wallet's data
+    /// from the key-value store, its whole journal of outgoing operations
+    /// included (see `mooze_core::store::wallet_data`),
     /// and the favorite payers and the SideShift order references from the
     /// secure store. Returns the count of keys deleted from the key-value
     /// store.
@@ -39,6 +39,8 @@ impl<P: Platform> App<P> {
             }
         }
         self.inner.sideshift.tracker.lock().await.clear();
+        // A restore that runs would write the old wallet's records back.
+        let _no_restore = self.inner.history.hold().await;
         self.inner.reset_auth().await;
 
         let wipe = wipe_wallet_data(&self.inner.platform.kv()).await;

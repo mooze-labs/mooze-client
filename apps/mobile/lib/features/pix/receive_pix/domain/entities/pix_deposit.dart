@@ -252,6 +252,9 @@ extension DepositStatusExtension on DepositStatus {
 
 class PixDeposit {
   final String depositId;
+
+  /// The copy and paste code. Empty for a deposit restored from the
+  /// backend after a reinstall: see [hasCode].
   final String pixKey;
   final Asset asset;
   final int amountInCents;
@@ -272,4 +275,8 @@ class PixDeposit {
     this.blockchainTxid,
     this.assetAmount,
   });
+
+  /// Whether the app still has the code to show or share. The backend does
+  /// not give it back with the history.
+  bool get hasCode => pixKey.isNotEmpty;
 }

@@ -5,6 +5,7 @@
 //! behind its own async mutex, so calls on one wallet run one at a time.
 
 mod forget;
+mod history;
 mod ops;
 pub(crate) mod payjoin;
 mod pix;
@@ -58,6 +59,8 @@ pub(crate) struct Inner<P: Platform> {
     pub(crate) sideswap: Arc<SideSwapState<P>>,
     /// Tracker of the cross-chain transfers (SideShift).
     pub(crate) sideshift: sideshift::SideshiftState,
+    /// The restore of the backend's history.
+    pub(crate) history: history::HistoryState,
     /// The SideSwap order and accepted assets of PayJoin sends, kept a while.
     pub(crate) payjoin: payjoin::PayjoinState,
     /// Event sinks of the hosts.
@@ -221,6 +224,7 @@ impl<P: Platform> App<P> {
                 pix_polls: std::sync::Mutex::new(PixPolls::default()),
                 sideswap: Arc::new(SideSwapState::default()),
                 sideshift: sideshift::SideshiftState::default(),
+                history: history::HistoryState::default(),
                 payjoin: payjoin::PayjoinState::default(),
                 subscribers: Subscribers::default(),
                 runtime: RuntimeState::default(),

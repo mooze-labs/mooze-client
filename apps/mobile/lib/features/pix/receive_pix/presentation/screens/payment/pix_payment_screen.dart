@@ -9,6 +9,7 @@ import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposi
 import 'package:mooze_mobile/features/pix/receive_pix/presentation/controllers/pix_deposit_controller.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_notice_sheet.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/screens/pix_deposit_detail_screen.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
@@ -45,7 +46,11 @@ class PixPaymentScreen extends ConsumerWidget {
             PixDepositLookupErrorCode.failed => t.pix_payment_qr_error,
           },
         ),
-        (deposit) => ValidPixPaymentScreen(deposit: deposit),
+        // Without its code there is nothing to pay here: the deposit was
+        // restored after a reinstall.
+        (deposit) => deposit.hasCode
+            ? ValidPixPaymentScreen(deposit: deposit)
+            : PixDepositDetailScreen(deposit: deposit),
       ),
       error: (err, stackTrace) =>
           ErrorPixPaymentScreen(errorMessage: t.pix_payment_qr_error),

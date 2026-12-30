@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../third_party/mooze_app/dto/config.dart';
+import '../third_party/mooze_app/dto/history.dart';
 import '../third_party/mooze_app/dto/ops.dart';
 import '../third_party/mooze_app/dto/pix.dart';
 import '../third_party/mooze_app/dto/sideshift.dart';
@@ -201,6 +202,16 @@ abstract class MoozeCore implements RustOpaqueInterface {
 
   /// Every favorite payer, newest first.
   Future<List<FavoritePayerDto>> favoritePayersList();
+
+  /// Fills an empty device with the user's PIX deposits and cross-chain
+  /// transfers from the backend: after a reinstall, or on a new device
+  /// with the same seed.
+  ///
+  /// Call it once the wallet is open, and again at `retryAtMs` while
+  /// `done` is false. A call too soon, on a device that had records, or
+  /// after the list is complete asks nothing. A restored deposit has an
+  /// empty PIX code. It throws only when the storage fails.
+  Future<HistoryRestoreDto> historyRestore({required String walletId});
 
   /// Imports the snapshot from `FlutterDataExporter`, once.
   Future<MigrationReportDto> importFlutterSnapshot({

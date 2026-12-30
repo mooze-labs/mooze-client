@@ -48,6 +48,7 @@ import 'package:mooze_mobile/features/cross_chain/presentation/providers/follow_
 import 'package:mooze_mobile/features/sync/data/sync_supervisor.dart';
 import 'package:mooze_mobile/features/sync/presentation/providers/sync_supervisor_provider.dart';
 import 'package:mooze_mobile/features/swap/presentation/widgets/swap_outcome_listener.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/providers/restore/history_restore_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_outcome_listener.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/sync_retry.dart';
 
@@ -225,6 +226,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     // Resumes the cross-chain transfers once the wallet is open, and again
     // back from the background.
     ref.watch(crossChainFollowUpProvider);
+    // Brings back the deposits and the transfers after a reinstall.
+    ref.watch(historyRestoreProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     return LevelChangeListener(

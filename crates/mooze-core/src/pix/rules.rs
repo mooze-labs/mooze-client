@@ -452,12 +452,34 @@ pub const HISTORY_TERMINAL_STATUSES: [DepositStatus; 2] = [DepositStatus::Expire
 /// History page size.
 pub const HISTORY_PAGE_SIZE: u64 = 50;
 
-/// Ids of deposits the history screen refreshes.
+/// Most ids one `GET /transactions/status` accepts. It refuses the whole
+/// call with more.
+pub const MAX_DEPOSIT_STATUS_IDS: usize = 50;
+
+/// Ids of deposits the history screen refreshes, in one status call: past
+/// [`MAX_DEPOSIT_STATUS_IDS`], the ones still on their way come first, then
+/// the first of the list.
 ///
 // NOTE: this refreshes every non-expired, non-refunded deposit,
 // including finished ones.
 pub fn deposits_to_refresh(deposits: &[PixDeposit]) -> Vec<String> {
-    deposits.iter().filter(|d| !HISTORY_TERMINAL_STATUSES.contains(&d.status)).map(|d| d.deposit_id.clone()).collect()
+    let mut refreshed: Vec<&PixDeposit> =
+        deposits.iter().filter(|d| !HISTORY_TERMINAL_STATUSES.contains(&d.status)).collect();
+    if refreshed.len() > MAX_DEPOSIT_STATUS_IDS {
+        let ended = |s: DepositStatus| {
+            matches!(
+                s,
+                DepositStatus::Finished
+                    | DepositStatus::Completed
+                    | DepositStatus::Failed
+                    | DepositStatus::Timeout
+                    | DepositStatus::FinishedRefund
+            )
+        };
+        refreshed.sort_by_key(|d| ended(d.status));
+        refreshed.truncate(MAX_DEPOSIT_STATUS_IDS);
+    }
+    refreshed.into_iter().map(|d| d.deposit_id.clone()).collect()
 }
 
 /// True if a page of `count` items can have a next page.
@@ -910,6 +932,15 @@ mod tests {
             dep("c", DepositStatus::Finished, Asset::Depix, 20),
         ];
         assert_eq!(deposits_to_refresh(&list), vec!["b", "c"]);
+        // More than one status call takes: what still moves goes first.
+        let mut many: Vec<PixDeposit> =
+            (0..60).map(|i| PixDeposit { deposit_id: format!("f{i}"), ..list[0].clone() }).collect();
+        for (i, d) in many.iter_mut().enumerate() {
+            d.status = if i == 59 { DepositStatus::Processing } else { DepositStatus::Finished };
+        }
+        let ids = deposits_to_refresh(&many);
+        assert_eq!(ids.len(), MAX_DEPOSIT_STATUS_IDS);
+        assert_eq!((ids[0].as_str(), ids[1].as_str(), ids[49].as_str()), ("f59", "f0", "f48"));
         assert!(history_has_more(50));
         assert!(!history_has_more(49));
         assert_eq!(history_next_offset(50), 100);

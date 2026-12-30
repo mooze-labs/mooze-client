@@ -23,6 +23,7 @@
 //!   store.
 //! - [`live`]: the public status of an order, read from SideShift.
 //! - [`tracker`]: which transfers to poll, and when.
+//! - [`recover`]: records rebuilt from the backend, after a reinstall.
 //! - [`orchestrator`]: quote and send over the wallet and the journal.
 
 pub mod client;
@@ -31,6 +32,7 @@ pub mod live;
 pub mod networks;
 pub mod orchestrator;
 pub mod order_ref;
+pub mod recover;
 pub mod rules;
 pub mod store;
 pub mod swap;
@@ -54,6 +56,7 @@ pub use orchestrator::{
     SideshiftOrchestrator,
 };
 pub use order_ref::{clear_order_refs, OrderRef, OrderRefStore, ORDER_REF_PREFIX};
+pub use recover::{recover_transfers, RecoverError, Recovered};
 pub use rules::{
     format_units, parse_rfc3339_ms, parse_units, phase_of, poll_interval_ms, send_destination, verify_send_shift,
     AmountError, SendCheck, ShiftMismatch, TransferPhase, VerifiedDeposit, MIN_FUNDING_WINDOW_MS, USDT_LIQUID_DECIMALS,

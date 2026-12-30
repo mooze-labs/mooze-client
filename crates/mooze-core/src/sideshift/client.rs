@@ -204,7 +204,8 @@ impl<H: HttpClient, T: TokenProvider> SideshiftClient<H, T> {
 
     /// Shifts of the session user, as the backend saw them last: a paid one
     /// can stay `waiting` here ([`super::live`] reads the live status).
-    /// Unknown ids are absent from the result. At most [`MAX_STATUS_IDS`]
+    /// Unknown ids are absent from the result, and so is a shift that does
+    /// not decode: it hides none of the others. At most [`MAX_STATUS_IDS`]
     /// ids; none sends nothing.
     pub async fn shifts(&self, ids: &[String]) -> Result<Vec<SideshiftShift>> {
         if ids.is_empty() {
@@ -214,7 +215,8 @@ impl<H: HttpClient, T: TokenProvider> SideshiftClient<H, T> {
             return Err(Error::invalid(format!("at most {MAX_STATUS_IDS} shift ids per call")));
         }
         let query: Vec<String> = ids.iter().map(|id| format!("ids={}", encode_path_segment(id))).collect();
-        parse_data(self.send_get(&format!("{SHIFTS_PATH}?{}", query.join("&"))).await?)
+        let shifts: Vec<Value> = parse_data(self.send_get(&format!("{SHIFTS_PATH}?{}", query.join("&"))).await?)?;
+        Ok(shifts.into_iter().filter_map(|shift| serde_json::from_value(shift).ok()).collect())
     }
 
     /// One shift of the session user. 404 for an unknown or foreign id.
@@ -785,11 +787,15 @@ mod tests {
         let c = client(&http);
         let list = block_on(c.shifts(&[ID.to_owned(), "other".to_owned()])).unwrap();
         assert_eq!(list.len(), 1);
+        // A shift that does not decode hides none of the others.
+        http.once_json(HttpMethod::Get, &url, 200, ok(json!([{"id": "other", "type": "new"}, shift_json()])));
+        let list = block_on(c.shifts(&[ID.to_owned(), "other".to_owned()])).unwrap();
+        assert_eq!(list.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [ID]);
 
         assert!(block_on(c.shifts(&[])).unwrap().is_empty());
         let too_many: Vec<String> = (0..=MAX_STATUS_IDS).map(|i| i.to_string()).collect();
         assert!(matches!(block_on(c.shifts(&too_many)), Err(Error::InvalidInput(_))));
-        assert_eq!(http.requests().len(), 1, "empty and oversized lists send nothing");
+        assert_eq!(http.requests().len(), 2, "empty and oversized lists send nothing");
     }
 
     #[test]

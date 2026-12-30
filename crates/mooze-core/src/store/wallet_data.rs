@@ -23,6 +23,7 @@ use super::notified::{META_PREFIX, NOTIFIED_PREFIX};
 use super::operations::OPERATIONS_PREFIX;
 use super::quarantine::QUARANTINE_PREFIX;
 use super::transactions::TX_PREFIX;
+use crate::history::HISTORY_PREFIX;
 use crate::migration::PREFS_PREFIX;
 use crate::ports::KvStore;
 use crate::sideshift::store::SIDESHIFT_PREFIX;
@@ -30,7 +31,7 @@ use crate::user::STORED_LEVEL_KEY;
 use crate::wallet::lifecycle::{BITCOIN_NAMESPACE, LIQUID_NAMESPACE};
 
 /// Key prefixes that hold data of the wallet.
-pub const WALLET_DATA_PREFIXES: [&str; 14] = [
+pub const WALLET_DATA_PREFIXES: [&str; 15] = [
     // BDK state: descriptors, revealed addresses, history.
     BITCOIN_NAMESPACE,
     // LWK state.
@@ -51,6 +52,9 @@ pub const WALLET_DATA_PREFIXES: [&str; 14] = [
     // Cross-chain transfers (SideShift), under every wallet id, with their
     // addresses.
     SIDESHIFT_PREFIX,
+    // Which part of the backend's history the device has. Without it, the
+    // next wallet asks for its own.
+    HISTORY_PREFIX,
     // The preferences copied by the migration. Nothing reads them, and
     // they hold wallet data: the deposit CPF, the support id, pending
     // transactions.
@@ -223,6 +227,7 @@ mod tests {
             kv.put("cached_price_btc_usd", b"{}".to_vec()).await.unwrap();
             let transfer = crate::sideshift::store::tests::send_record("t1", NOW);
             crate::sideshift::SideshiftStore::new(kv.clone(), "w1").create(transfer).await.unwrap();
+            kv.put(&format!("{HISTORY_PREFIX}restore"), b"{\"done\":true}".to_vec()).await.unwrap();
         });
         kv
     }
