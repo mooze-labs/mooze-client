@@ -250,8 +250,8 @@ pub enum ShiftMismatch {
     PairChanged,
     #[error("the destination address changed")]
     SettleAddressChanged,
-    #[error("the destination memo changed")]
-    SettleMemoChanged,
+    #[error("the shift came with a destination memo")]
+    UnexpectedSettleMemo,
     #[error("the refund address changed")]
     RefundAddressChanged,
     #[error("the shift has no deposit address")]
@@ -280,7 +280,6 @@ pub struct SendCheck<'a> {
     pub shift_type: ShiftType,
     /// The destination address the user confirmed, as sent.
     pub destination: &'a str,
-    pub destination_memo: Option<&'a str>,
     /// The wallet's own Liquid address sent as refund address.
     pub refund_address: &'a str,
     /// USDT base units the user reviewed: the quote's deposit for a fixed
@@ -308,8 +307,9 @@ pub fn verify_send_shift(check: &SendCheck<'_>, shift: &SideshiftShift) -> Resul
     if shift.settle_address != check.destination {
         return Err(ShiftMismatch::SettleAddressChanged);
     }
-    if shift.settle_memo.as_deref() != check.destination_memo {
-        return Err(ShiftMismatch::SettleMemoChanged);
+    // No route takes a memo: the app never sends one.
+    if shift.settle_memo.is_some() {
+        return Err(ShiftMismatch::UnexpectedSettleMemo);
     }
     if shift.refund_address.as_deref() != Some(check.refund_address) {
         return Err(ShiftMismatch::RefundAddressChanged);
@@ -392,7 +392,6 @@ mod tests {
             to: StableAsset::usdt(StableNetwork::Tron),
             shift_type: ShiftType::Fixed,
             destination: TRON,
-            destination_memo: None,
             refund_address: LQ,
             deposit_units: 10_050_000_000,
             network: AppNetwork::Mainnet,
@@ -427,7 +426,7 @@ mod tests {
             (json!({"settle_coin": "BTC"}), ShiftMismatch::PairChanged),
             (json!({"deposit_network": "tron"}), ShiftMismatch::PairChanged),
             (json!({"settle_address": other_tron}), ShiftMismatch::SettleAddressChanged),
-            (json!({"settle_memo": "1"}), ShiftMismatch::SettleMemoChanged),
+            (json!({"settle_memo": "1"}), ShiftMismatch::UnexpectedSettleMemo),
             (json!({"refund_address": null}), ShiftMismatch::RefundAddressChanged),
             (json!({"refund_address": "lq1-attacker"}), ShiftMismatch::RefundAddressChanged),
             (json!({"deposit_memo": "x"}), ShiftMismatch::UnexpectedDepositMemo),
@@ -516,8 +515,8 @@ mod tests {
     fn a_send_destination_is_only_a_route_paid_with_usdt_liquid() {
         let tron = StableAsset::usdt(StableNetwork::Tron);
         assert_eq!(send_destination(&shift(json!({}))), Some(tron));
-        let polygon = shift(json!({"settle_network": "polygon", "settle_coin": "USDT0"}));
-        assert_eq!(send_destination(&polygon), Some(StableAsset::usdt(StableNetwork::Polygon)));
+        let polygon = shift(json!({"settle_network": "polygon", "settle_coin": "USDC"}));
+        assert_eq!(send_destination(&polygon), Some(StableAsset::usdc(StableNetwork::Polygon)));
         let usdc = shift(json!({"settle_coin": "USDC", "settle_network": "base"}));
         assert_eq!(send_destination(&usdc), Some(StableAsset::usdc(StableNetwork::Base)));
         for patch in [
@@ -534,6 +533,9 @@ mod tests {
             json!({"deposit_coin": "USDC", "deposit_network": "ethereum", "settle_coin": "USDC", "settle_network": "base"}),
             json!({"settle_coin": "USDC", "settle_network": "tron"}),
             json!({"settle_coin": "USDT", "settle_network": "base"}),
+            // Refused by the backend.
+            json!({"settle_coin": "USDT0", "settle_network": "polygon"}),
+            json!({"settle_coin": "USDC", "settle_network": "stellar"}),
         ] {
             assert_eq!(send_destination(&shift(patch.clone())), None, "{patch}");
         }

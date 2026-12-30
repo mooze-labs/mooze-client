@@ -6251,7 +6251,6 @@ const _: fn() = || {
         let _: mooze_app::dto::sideshift::StableNetworkDto = CrossChainNetworkDto.network;
         let _: String = CrossChainNetworkDto.display_name;
         let _: Option<String> = CrossChainNetworkDto.token_standard;
-        let _: bool = CrossChainNetworkDto.needs_memo;
     }
     {
         let CrossChainPairDto = None::<mooze_app::dto::sideshift::CrossChainPairDto>.unwrap();
@@ -6284,7 +6283,6 @@ const _: fn() = || {
         let _: mooze_app::dto::sideshift::StableCoinDto = CrossChainSendRequestDto.coin;
         let _: mooze_app::dto::sideshift::StableNetworkDto = CrossChainSendRequestDto.network;
         let _: String = CrossChainSendRequestDto.destination;
-        let _: Option<String> = CrossChainSendRequestDto.destination_memo;
         let _: u64 = CrossChainSendRequestDto.deposit_units;
         let _: u64 = CrossChainSendRequestDto.max_fee_sat;
     }
@@ -6307,7 +6305,6 @@ const _: fn() = || {
         let _: u64 = CrossChainTransferDto.updated_at_ms;
         let _: Option<u64> = CrossChainTransferDto.expires_at_ms;
         let _: Option<String> = CrossChainTransferDto.deposit_address;
-        let _: Option<String> = CrossChainTransferDto.deposit_memo;
         let _: Option<String> = CrossChainTransferDto.deposit_min;
         let _: Option<String> = CrossChainTransferDto.deposit_max;
         let _: Option<String> = CrossChainTransferDto.deposit_amount;
@@ -7125,13 +7122,11 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainNetworkDto {
         let mut var_network = <mooze_app::dto::sideshift::StableNetworkDto>::sse_decode(deserializer);
         let mut var_displayName = <String>::sse_decode(deserializer);
         let mut var_tokenStandard = <Option<String>>::sse_decode(deserializer);
-        let mut var_needsMemo = <bool>::sse_decode(deserializer);
         return mooze_app::dto::sideshift::CrossChainNetworkDto {
             coin: var_coin,
             network: var_network,
             display_name: var_displayName,
             token_standard: var_tokenStandard,
-            needs_memo: var_needsMemo,
         };
     }
 }
@@ -7195,7 +7190,6 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainSendRequestDto {
         let mut var_coin = <mooze_app::dto::sideshift::StableCoinDto>::sse_decode(deserializer);
         let mut var_network = <mooze_app::dto::sideshift::StableNetworkDto>::sse_decode(deserializer);
         let mut var_destination = <String>::sse_decode(deserializer);
-        let mut var_destinationMemo = <Option<String>>::sse_decode(deserializer);
         let mut var_depositUnits = <u64>::sse_decode(deserializer);
         let mut var_maxFeeSat = <u64>::sse_decode(deserializer);
         return mooze_app::dto::sideshift::CrossChainSendRequestDto {
@@ -7203,7 +7197,6 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainSendRequestDto {
             coin: var_coin,
             network: var_network,
             destination: var_destination,
-            destination_memo: var_destinationMemo,
             deposit_units: var_depositUnits,
             max_fee_sat: var_maxFeeSat,
         };
@@ -7238,7 +7231,6 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainTransferDto {
         let mut var_updatedAtMs = <u64>::sse_decode(deserializer);
         let mut var_expiresAtMs = <Option<u64>>::sse_decode(deserializer);
         let mut var_depositAddress = <Option<String>>::sse_decode(deserializer);
-        let mut var_depositMemo = <Option<String>>::sse_decode(deserializer);
         let mut var_depositMin = <Option<String>>::sse_decode(deserializer);
         let mut var_depositMax = <Option<String>>::sse_decode(deserializer);
         let mut var_depositAmount = <Option<String>>::sse_decode(deserializer);
@@ -7265,7 +7257,6 @@ impl SseDecode for mooze_app::dto::sideshift::CrossChainTransferDto {
             updated_at_ms: var_updatedAtMs,
             expires_at_ms: var_expiresAtMs,
             deposit_address: var_depositAddress,
-            deposit_memo: var_depositMemo,
             deposit_min: var_depositMin,
             deposit_max: var_depositMax,
             deposit_amount: var_depositAmount,
@@ -8810,9 +8801,7 @@ impl SseDecode for mooze_app::dto::sideshift::StableNetworkDto {
             6 => mooze_app::dto::sideshift::StableNetworkDto::Arbitrum,
             7 => mooze_app::dto::sideshift::StableNetworkDto::Optimism,
             8 => mooze_app::dto::sideshift::StableNetworkDto::Avalanche,
-            9 => mooze_app::dto::sideshift::StableNetworkDto::Ton,
-            10 => mooze_app::dto::sideshift::StableNetworkDto::Base,
-            11 => mooze_app::dto::sideshift::StableNetworkDto::Stellar,
+            9 => mooze_app::dto::sideshift::StableNetworkDto::Base,
             _ => unreachable!("Invalid variant for StableNetworkDto: {}", inner),
         };
     }
@@ -9664,7 +9653,6 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::Cro
             self.0.network.into_into_dart().into_dart(),
             self.0.display_name.into_into_dart().into_dart(),
             self.0.token_standard.into_into_dart().into_dart(),
-            self.0.needs_memo.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9761,7 +9749,6 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::Cro
             self.0.coin.into_into_dart().into_dart(),
             self.0.network.into_into_dart().into_dart(),
             self.0.destination.into_into_dart().into_dart(),
-            self.0.destination_memo.into_into_dart().into_dart(),
             self.0.deposit_units.into_into_dart().into_dart(),
             self.0.max_fee_sat.into_into_dart().into_dart(),
         ]
@@ -9816,7 +9803,6 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::Cro
             self.0.updated_at_ms.into_into_dart().into_dart(),
             self.0.expires_at_ms.into_into_dart().into_dart(),
             self.0.deposit_address.into_into_dart().into_dart(),
-            self.0.deposit_memo.into_into_dart().into_dart(),
             self.0.deposit_min.into_into_dart().into_dart(),
             self.0.deposit_max.into_into_dart().into_dart(),
             self.0.deposit_amount.into_into_dart().into_dart(),
@@ -11036,9 +11022,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::sideshift::Sta
             mooze_app::dto::sideshift::StableNetworkDto::Arbitrum => 6.into_dart(),
             mooze_app::dto::sideshift::StableNetworkDto::Optimism => 7.into_dart(),
             mooze_app::dto::sideshift::StableNetworkDto::Avalanche => 8.into_dart(),
-            mooze_app::dto::sideshift::StableNetworkDto::Ton => 9.into_dart(),
-            mooze_app::dto::sideshift::StableNetworkDto::Base => 10.into_dart(),
-            mooze_app::dto::sideshift::StableNetworkDto::Stellar => 11.into_dart(),
+            mooze_app::dto::sideshift::StableNetworkDto::Base => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11698,7 +11682,6 @@ impl SseEncode for mooze_app::dto::sideshift::CrossChainNetworkDto {
         <mooze_app::dto::sideshift::StableNetworkDto>::sse_encode(self.network, serializer);
         <String>::sse_encode(self.display_name, serializer);
         <Option<String>>::sse_encode(self.token_standard, serializer);
-        <bool>::sse_encode(self.needs_memo, serializer);
     }
 }
 
@@ -11743,7 +11726,6 @@ impl SseEncode for mooze_app::dto::sideshift::CrossChainSendRequestDto {
         <mooze_app::dto::sideshift::StableCoinDto>::sse_encode(self.coin, serializer);
         <mooze_app::dto::sideshift::StableNetworkDto>::sse_encode(self.network, serializer);
         <String>::sse_encode(self.destination, serializer);
-        <Option<String>>::sse_encode(self.destination_memo, serializer);
         <u64>::sse_encode(self.deposit_units, serializer);
         <u64>::sse_encode(self.max_fee_sat, serializer);
     }
@@ -11772,7 +11754,6 @@ impl SseEncode for mooze_app::dto::sideshift::CrossChainTransferDto {
         <u64>::sse_encode(self.updated_at_ms, serializer);
         <Option<u64>>::sse_encode(self.expires_at_ms, serializer);
         <Option<String>>::sse_encode(self.deposit_address, serializer);
-        <Option<String>>::sse_encode(self.deposit_memo, serializer);
         <Option<String>>::sse_encode(self.deposit_min, serializer);
         <Option<String>>::sse_encode(self.deposit_max, serializer);
         <Option<String>>::sse_encode(self.deposit_amount, serializer);
@@ -13063,9 +13044,7 @@ impl SseEncode for mooze_app::dto::sideshift::StableNetworkDto {
                 mooze_app::dto::sideshift::StableNetworkDto::Arbitrum => 6,
                 mooze_app::dto::sideshift::StableNetworkDto::Optimism => 7,
                 mooze_app::dto::sideshift::StableNetworkDto::Avalanche => 8,
-                mooze_app::dto::sideshift::StableNetworkDto::Ton => 9,
-                mooze_app::dto::sideshift::StableNetworkDto::Base => 10,
-                mooze_app::dto::sideshift::StableNetworkDto::Stellar => 11,
+                mooze_app::dto::sideshift::StableNetworkDto::Base => 9,
                 _ => {
                     unimplemented!("");
                 }

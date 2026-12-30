@@ -100,8 +100,8 @@ void main() {
     tester,
   ) async {
     final transfer = fakeTransfer(
-      network: CrossChainNetwork.ton,
-      counterpartyAddress: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs',
+      network: CrossChainNetwork.avalanche,
+      counterpartyAddress: evmAddress,
     );
     final tracker = FakeCrossChainTracker([transfer]);
     await pumpApp(
@@ -113,6 +113,6 @@ void main() {
       home: CrossChainTransferScreen(transferId: transfer.id),
     );
     await tester.pump(const Duration(milliseconds: 100));
-    expect(logoOf(CrossChainNetwork.ton), findsOneWidget);
+    expect(logoOf(CrossChainNetwork.avalanche), findsOneWidget);
   });
 }

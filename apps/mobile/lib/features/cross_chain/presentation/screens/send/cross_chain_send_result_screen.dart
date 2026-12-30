@@ -162,8 +162,6 @@ class _SentViewState extends State<_SentView>
         info?.displayName ?? crossChainNetworkName(transfer.network);
     final paidUnits = transfer.amountUnits ?? state.quote?.depositUnits;
     final settle = transfer.settleAmount ?? state.quote?.settleAmount;
-    final memo = state.memo.trim();
-    final showsMemo = (info?.needsMemo ?? false) && memo.isNotEmpty;
     // The scene plays on the page of its stage: black in the dark theme,
     // pearl in the light one.
     final palette = StagePalette.of(context);
@@ -234,17 +232,6 @@ class _SentViewState extends State<_SentView>
                                 value: transfer.counterpartyAddress,
                                 icon: PixIcons.send,
                               ),
-                              if (showsMemo) ...[
-                                const SizedBox(height: 10),
-                                PixCopyField(
-                                  key: const ValueKey(
-                                    'cross_chain_result_memo',
-                                  ),
-                                  label: t.cross_chain_send_sent_memo,
-                                  value: memo,
-                                  icon: PixIcons.info,
-                                ),
-                              ],
                               if (txid != null && txid.isNotEmpty) ...[
                                 const SizedBox(height: 10),
                                 PixCopyField(

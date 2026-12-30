@@ -152,7 +152,7 @@ List<CrossChainTransfer> crossChainDevSendSamples(
     ),
     send(
       network: CrossChainNetwork.polygon,
-      coin: CrossChainCoin.usdt,
+      coin: CrossChainCoin.usdc,
       phase: CrossChainPhase.needsAttention,
       status: 'review',
       ago: const Duration(minutes: 40),
@@ -181,7 +181,7 @@ List<CrossChainTransfer> crossChainDevSendSamples(
       settled: true,
     ),
     send(
-      network: CrossChainNetwork.stellar,
+      network: CrossChainNetwork.arbitrum,
       coin: CrossChainCoin.usdc,
       phase: CrossChainPhase.failed,
       status: 'failed',
@@ -191,7 +191,7 @@ List<CrossChainTransfer> crossChainDevSendSamples(
       funded: false,
     ),
     send(
-      network: CrossChainNetwork.ton,
+      network: CrossChainNetwork.avalanche,
       coin: CrossChainCoin.usdt,
       phase: CrossChainPhase.completed,
       status: 'settled',

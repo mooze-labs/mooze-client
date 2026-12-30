@@ -59,7 +59,6 @@ class CrossChainTransfer {
     this.coin = CrossChainCoin.usdt,
     this.expiresAt,
     this.depositAddress,
-    this.depositMemo,
     this.depositMin,
     this.depositMax,
     this.depositAmount,
@@ -95,8 +94,6 @@ class CrossChainTransfer {
   /// SideShift's Liquid deposit address, paid from the wallet.
   final String? depositAddress;
 
-  /// Memo the deposit must carry, when present.
-  final String? depositMemo;
   final String? depositMin;
   final String? depositMax;
   final String? depositAmount;

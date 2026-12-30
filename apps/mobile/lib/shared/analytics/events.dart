@@ -122,9 +122,7 @@ const _crossChainNetworks = {
   'arbitrum',
   'optimism',
   'avalanche',
-  'ton',
   'base',
-  'stellar',
 };
 
 /// The network of a cross-chain event, and its coin when it is a known one.

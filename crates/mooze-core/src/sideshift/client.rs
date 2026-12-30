@@ -359,17 +359,17 @@ mod tests {
         http.on_json(HttpMethod::Get, "https://api.test/sideshift/permissions", 200, ok(json!({"create_shift": true})));
         http.on_json(
             HttpMethod::Get,
-            "https://api.test/sideshift/pair/usdt-liquid/usdt0-polygon?amount=100.5",
+            "https://api.test/sideshift/pair/usdt-liquid/usdc-polygon?amount=100.5",
             200,
-            ok(json!({"min": "20", "max": "30000", "rate": "0.981", "depositCoin": "USDT", "settleCoin": "USDT0",
+            ok(json!({"min": "20", "max": "30000", "rate": "0.981", "depositCoin": "USDT", "settleCoin": "USDC",
                       "depositNetwork": "liquid", "settleNetwork": "polygon"})),
         );
         http.on_json(HttpMethod::Get, "https://api.test/sideshift/coins", 200, ok(json!([{"coin": "USDT"}])));
         let c = client(&http);
         assert!(block_on(c.permissions()).unwrap().create_shift);
-        let polygon = StableAsset::usdt(StableNetwork::Polygon);
+        let polygon = StableAsset::usdc(StableNetwork::Polygon);
         let pair = block_on(c.asset_pair(USDT_LIQUID, polygon, Some("100.5"))).unwrap();
-        assert_eq!(pair.settle_coin, "USDT0");
+        assert_eq!(pair.settle_coin, "USDC");
         assert_eq!(block_on(c.coins()).unwrap()[0].coin, "USDT");
         for request in http.requests() {
             assert_eq!(request.headers["Authorization"], "Bearer jwt-1");

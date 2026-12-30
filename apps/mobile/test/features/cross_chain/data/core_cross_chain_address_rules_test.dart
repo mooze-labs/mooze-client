@@ -70,12 +70,12 @@ void main() {
     expect(rules.candidates('0x'), CrossChainNetwork.values);
   });
 
-  test('checks Base and Stellar on their own networks', () {
+  test('checks Base and Solana on their own networks', () {
     rules.check(CrossChainNetwork.base, evmAddress);
-    rules.check(CrossChainNetwork.stellar, stellarAddress);
+    rules.check(CrossChainNetwork.solana, solanaAddress);
     expect(bridge.checked, [
       (StableNetworkDto.base, evmAddress),
-      (StableNetworkDto.stellar, stellarAddress),
+      (StableNetworkDto.solana, solanaAddress),
     ]);
   });
 

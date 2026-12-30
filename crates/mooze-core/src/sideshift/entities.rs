@@ -378,11 +378,7 @@ pub struct NewShiftRequest {
     pub settle_network: Option<String>,
     pub settle_address: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settle_memo: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub refund_address: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub refund_memo: Option<String>,
 }
 
 impl NewShiftRequest {
@@ -400,16 +396,8 @@ impl NewShiftRequest {
             settle_coin: None,
             settle_network: None,
             settle_address: settle_address.into(),
-            settle_memo: None,
             refund_address,
-            refund_memo: None,
         }
-    }
-
-    /// Same request with a settle memo (networks in `networksWithMemo`).
-    pub fn with_settle_memo(mut self, memo: Option<String>) -> Self {
-        self.settle_memo = memo;
-        self
     }
 }
 
@@ -514,11 +502,11 @@ pub(crate) mod tests {
 
     #[test]
     fn requests_serialize_only_documented_fields() {
-        let polygon = StableAsset::usdt(StableNetwork::Polygon);
+        let polygon = StableAsset::usdc(StableNetwork::Polygon);
         let quote = NewQuoteRequest::between(USDT_LIQUID, polygon, QuoteAmount::Deposit("50".into()));
         assert_eq!(
             serde_json::to_value(&quote).unwrap(),
-            json!({"deposit_coin": "USDT", "deposit_network": "liquid", "settle_coin": "USDT0",
+            json!({"deposit_coin": "USDT", "deposit_network": "liquid", "settle_coin": "USDC",
                    "settle_network": "polygon", "deposit_amount": "50"})
         );
         let fixed = NewShiftRequest::fixed("q-1", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", Some("lq1-refund".into()));
@@ -527,22 +515,15 @@ pub(crate) mod tests {
             json!({"type": "fixed", "quote_id": "q-1", "settle_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                    "refund_address": "lq1-refund"})
         );
-        let ton =
-            NewShiftRequest::fixed("q-2", "EQ-dest", Some("lq1-refund".into())).with_settle_memo(Some("7".into()));
-        assert_eq!(
-            serde_json::to_value(&ton).unwrap(),
-            json!({"type": "fixed", "quote_id": "q-2", "settle_address": "EQ-dest", "settle_memo": "7",
-                   "refund_address": "lq1-refund"})
-        );
         let usdc = NewQuoteRequest::between(
             USDT_LIQUID,
-            StableAsset::usdc(StableNetwork::Stellar),
+            StableAsset::usdc(StableNetwork::Base),
             QuoteAmount::Settle("25".into()),
         );
         assert_eq!(
             serde_json::to_value(&usdc).unwrap(),
             json!({"deposit_coin": "USDT", "deposit_network": "liquid", "settle_coin": "USDC",
-                   "settle_network": "stellar", "settle_amount": "25"})
+                   "settle_network": "base", "settle_amount": "25"})
         );
     }
 }

@@ -13,7 +13,16 @@ import '../support/fake_cross_chain.dart';
 import '../support/tracking_harness.dart';
 
 void main() {
-  const allRoutes = [tronInfo, solanaInfo, usdcBaseInfo, usdcStellarInfo];
+  const allRoutes = [
+    tronInfo,
+    solanaInfo,
+    usdcBaseInfo,
+    CrossChainNetworkInfo(
+      network: CrossChainNetwork.polygon,
+      coin: CrossChainCoin.usdc,
+      displayName: 'Polygon',
+    ),
+  ];
 
   Future<TestApp> pumpOptions(
     WidgetTester tester, {

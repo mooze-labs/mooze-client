@@ -37,7 +37,7 @@ import '../../widgets/send/cross_chain_send_format.dart';
 /// - the destination as on the wallet's send: the address with its middle
 ///   shortened (a tap shows it whole), the copy button, and the coin and
 ///   the network under it;
-/// - one panel with the rate, the fees, the usual time and the memo, and
+/// - one panel with the rate, the fees and the usual time, and
 ///   the notes of the send at its foot, closed: the title of the notes
 ///   always says to check the network and the address, since a send to the
 ///   wrong one cannot be undone;
@@ -194,14 +194,7 @@ class _CrossChainSendReviewScreenState
             badge: _RouteBadge(network: network),
           ),
           const SizedBox(height: 16),
-          _QuoteSummary(
-            quote: quote,
-            network: network,
-            maxFeeSat: maxFee,
-            memo: network.needsMemo && state.memo.isNotEmpty
-                ? state.memo
-                : null,
-          ),
+          _QuoteSummary(quote: quote, network: network, maxFeeSat: maxFee),
           const SizedBox(height: 16),
           const CrossChainPoweredBy(),
         ],
@@ -404,15 +397,11 @@ class _QuoteSummary extends StatelessWidget {
     required this.quote,
     required this.network,
     required this.maxFeeSat,
-    this.memo,
   });
 
   final CrossChainQuote quote;
   final CrossChainNetworkInfo network;
   final int maxFeeSat;
-
-  /// The memo or tag of the destination, on a network that takes one.
-  final String? memo;
 
   @override
   Widget build(BuildContext context) {
@@ -456,11 +445,6 @@ class _QuoteSummary extends StatelessWidget {
           label: t.cross_chain_send_review_time,
           value: crossChainSendTimeText(t, quote.network),
         ),
-        if (memo case final memo?)
-          SendSummaryRow(
-            label: t.cross_chain_send_review_memo_label,
-            value: memo,
-          ),
       ],
     );
   }

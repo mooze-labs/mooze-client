@@ -220,7 +220,6 @@ pub struct CrossChainSend {
     pub asset: StableAsset,
     /// As shown to the user.
     pub destination: String,
-    pub destination_memo: Option<String>,
     pub deposit_units: u64,
     pub max_fee_sat: u64,
 }
@@ -358,10 +357,6 @@ where
         }
         check_external_address(send.asset.network, &send.destination)
             .map_err(|e| CrossChainError::InvalidAddress(e.to_string()))?;
-        let memo = send.destination_memo.as_deref().filter(|m| !m.is_empty());
-        if memo.is_some() && !send.asset.needs_memo() {
-            return Err(CrossChainError::InvalidInput("this network takes no memo".into()));
-        }
         // A deposit that may be out already could be paid twice.
         let journal = OperationJournal::new(self.kv.clone(), At(self.clock.now_ms()));
         let blocking = journal.blocking(ChainId::Liquid, SpendKind::CrossChain).await;
@@ -370,8 +365,7 @@ where
         }
 
         let refund = self.wallet.own_address().await.map_err(CrossChainError::wallet)?;
-        let request = NewShiftRequest::fixed(send.quote_id.clone(), send.destination.clone(), Some(refund.clone()))
-            .with_settle_memo(memo.map(str::to_owned));
+        let request = NewShiftRequest::fixed(send.quote_id.clone(), send.destination.clone(), Some(refund.clone()));
         let shift = self.client.create_shift(&request).await.map_err(CrossChainError::backend)?;
 
         let now = self.clock.now_ms();
@@ -379,7 +373,6 @@ where
             to: send.asset,
             shift_type: ShiftType::Fixed,
             destination: &send.destination,
-            destination_memo: memo,
             refund_address: &refund,
             deposit_units: send.deposit_units,
             network: self.network,
@@ -452,8 +445,6 @@ mod tests {
     const TRON: &str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
     const OTHER_TRON: &str = "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj";
     const EVM: &str = "0x52908400098527886E0F7030069857D2E4169EE7";
-    const TON: &str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
-    const STELLAR: &str = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
     const USDT_TRON: StableAsset = StableAsset::usdt(StableNetwork::Tron);
     const USDC_BASE: StableAsset = StableAsset::usdc(StableNetwork::Base);
     // 2026-12-05T02:00:00Z; the fixture shift expires 15 minutes later.
@@ -588,7 +579,6 @@ mod tests {
             quote_id: "q-1".into(),
             asset: USDT_TRON,
             destination: TRON.into(),
-            destination_memo: None,
             deposit_units: UNITS,
             max_fee_sat: 400,
         }
@@ -864,7 +854,6 @@ mod tests {
             ),
             (AppNetwork::Mainnet, CrossChainSend { asset: USDC_BASE, ..send() }, "invalid_address"),
             (AppNetwork::Mainnet, CrossChainSend { deposit_units: 0, ..send() }, "invalid_input"),
-            (AppNetwork::Mainnet, CrossChainSend { destination_memo: Some("1".into()), ..send() }, "invalid_input"),
         ];
         for (network, request, code) in cases {
             let s = Setup::new();
@@ -913,8 +902,8 @@ mod tests {
         assert_eq!(got.unwrap().min, "20");
         let bad = block_on(s.orchestrator().pair(USDT_TRON, Some("1e3")));
         assert_eq!(bad.unwrap_err().code(), "invalid_input");
-        let usdc_ton = StableAsset::usdc(StableNetwork::Ton);
-        let off = block_on(s.orchestrator().pair(usdc_ton, None));
+        let usdc_tron = StableAsset::usdc(StableNetwork::Tron);
+        let off = block_on(s.orchestrator().pair(usdc_tron, None));
         assert_eq!(off.unwrap_err().code(), "not_available");
         assert_eq!(s.http.requests().len(), 1);
 
@@ -929,9 +918,9 @@ mod tests {
     fn a_route_outside_the_list_is_not_available_and_asks_nothing() {
         let off = [
             StableAsset::usdc(StableNetwork::Tron),
-            StableAsset::usdc(StableNetwork::Ton),
+            StableAsset::usdt(StableNetwork::Polygon),
+            StableAsset::usdt(StableNetwork::Arbitrum),
             StableAsset::usdt(StableNetwork::Base),
-            StableAsset::usdt(StableNetwork::Stellar),
             StableAsset::usdc(StableNetwork::Liquid),
             USDT_LIQUID,
         ];
@@ -1033,34 +1022,5 @@ mod tests {
         s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(usdc_send_shift(json!({"settle_network": "ethereum"}))));
         assert_eq!(block_on(s.orchestrator().execute("w1", &usdt_eth)).unwrap_err().code(), "shift_mismatch");
         assert!(!s.wallet.spent());
-    }
-
-    #[test]
-    fn a_memo_goes_with_a_ton_or_stellar_send_and_nowhere_else() {
-        let cases = [
-            (StableAsset::usdt(StableNetwork::Ton), TON, "USDT", "ton"),
-            (StableAsset::usdc(StableNetwork::Stellar), STELLAR, "USDC", "stellar"),
-        ];
-        for (asset, destination, coin, network) in cases {
-            let s = Setup::new();
-            let shift = json!({"settle_coin": coin, "settle_network": network, "settle_address": destination,
-                               "settle_memo": "42"});
-            s.http.on_json(HttpMethod::Post, SHIFTS, 200, ok(send_shift(shift)));
-            let send = CrossChainSend {
-                asset,
-                destination: destination.into(),
-                destination_memo: Some("42".into()),
-                ..send()
-            };
-            let ex = block_on(s.orchestrator().execute("w1", &send)).unwrap();
-            assert_eq!(ex.record.shift.settle_memo.as_deref(), Some("42"), "{asset:?}");
-            let body: Value = serde_json::from_slice(s.http.last_request().unwrap().body.as_ref().unwrap()).unwrap();
-            assert_eq!(body["settle_memo"], "42", "{asset:?}");
-            assert_eq!(ex.record.send_to(), Some(asset));
-        }
-        let s = Setup::new();
-        let memo_on_base = CrossChainSend { destination_memo: Some("42".into()), ..usdc_send() };
-        assert_eq!(block_on(s.orchestrator().execute("w1", &memo_on_base)).unwrap_err().code(), "invalid_input");
-        assert!(s.http.requests().is_empty());
     }
 }

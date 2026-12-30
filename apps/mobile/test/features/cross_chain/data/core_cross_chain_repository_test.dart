@@ -42,7 +42,6 @@ CrossChainTransferDto transferDto({
   updatedAtMs: (createdAtMs ?? _createdMs) + BigInt.from(1000),
   expiresAtMs: _createdMs + BigInt.from(900000),
   depositAddress: liquidAddress,
-  depositMemo: 'memo',
   depositMin: '20',
   depositMax: '60000',
   depositAmount: '100',
@@ -84,26 +83,22 @@ void main() {
           network: StableNetworkDto.tron,
           displayName: 'TRON',
           tokenStandard: 'TRC-20',
-          needsMemo: false,
         ),
         CrossChainNetworkDto(
           coin: StableCoinDto.usdt,
-          network: StableNetworkDto.ton,
-          displayName: 'TON',
-          tokenStandard: 'Jetton',
-          needsMemo: true,
+          network: StableNetworkDto.avalanche,
+          displayName: 'Avalanche',
         ),
         CrossChainNetworkDto(
           coin: StableCoinDto.usdc,
           network: StableNetworkDto.base,
           displayName: 'Base',
-          needsMemo: false,
         ),
         CrossChainNetworkDto(
           coin: StableCoinDto.usdc,
-          network: StableNetworkDto.stellar,
-          displayName: 'Stellar',
-          needsMemo: true,
+          network: StableNetworkDto.solana,
+          displayName: 'Solana',
+          tokenStandard: 'SPL',
         ),
       ]);
 
@@ -111,9 +106,9 @@ void main() {
       final networks = (await repository.networks().run()).toNullable();
       expect(networks, const [
         tronInfo,
-        tonInfo,
+        avalancheInfo,
         usdcBaseInfo,
-        usdcStellarInfo,
+        usdcSolanaInfo,
       ]);
     });
 
@@ -229,7 +224,7 @@ void main() {
         CrossChainQuoteDto(
           quoteId: 'q-2',
           coin: StableCoinDto.usdc,
-          network: StableNetworkDto.stellar,
+          network: StableNetworkDto.solana,
           depositUnits: BigInt.from(2500000000),
           settleAmount: '24.97',
           rate: '0.9988',
@@ -240,7 +235,7 @@ void main() {
       final quote =
           (await repository
                   .sendQuote(
-                    network: CrossChainNetwork.stellar,
+                    network: CrossChainNetwork.solana,
                     amountUnits: 2500000000,
                     coin: CrossChainCoin.usdc,
                   )
@@ -249,9 +244,9 @@ void main() {
 
       final call = core.callsTo(#sideshiftSendQuote).single;
       expect(call.arg<StableCoinDto>('coin'), StableCoinDto.usdc);
-      expect(call.arg<StableNetworkDto>('network'), StableNetworkDto.stellar);
+      expect(call.arg<StableNetworkDto>('network'), StableNetworkDto.solana);
       expect(quote.coin, CrossChainCoin.usdc);
-      expect(quote.network, CrossChainNetwork.stellar);
+      expect(quote.network, CrossChainNetwork.solana);
     });
 
     test('a transfer, field by field', () async {
@@ -271,7 +266,6 @@ void main() {
       expect(t.updatedAt, DateTime.utc(2026, 12, 5, 2, 0, 1));
       expect(t.expiresAt, DateTime.utc(2026, 12, 5, 2, 15));
       expect(t.depositAddress, liquidAddress);
-      expect(t.depositMemo, 'memo');
       expect((t.depositMin, t.depositMax), ('20', '60000'));
       expect((t.depositAmount, t.settleAmount), ('100', '96.2'));
       expect((t.rate, t.networkFee), ('0.962', '1.2'));
@@ -366,7 +360,6 @@ void main() {
       quoteId: 'q-1',
       network: CrossChainNetwork.tron,
       destination: ' $tronAddress',
-      destinationMemo: '42',
       depositUnits: 10000000000,
       maxFeeSat: 90,
     );
@@ -392,7 +385,6 @@ void main() {
           coin: StableCoinDto.usdt,
           network: StableNetworkDto.tron,
           destination: ' $tronAddress',
-          destinationMemo: '42',
           depositUnits: BigInt.from(10000000000),
           maxFeeSat: BigInt.from(90),
         ),

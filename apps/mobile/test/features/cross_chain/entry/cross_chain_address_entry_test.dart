@@ -35,14 +35,13 @@ const _usdtEthereumInfo = CrossChainNetworkInfo(
   tokenStandard: 'ERC-20',
 );
 
-/// USDT on TRON, Solana, TON and Ethereum; USDC on Base and Stellar.
+/// USDT on TRON, Solana and Ethereum; USDC on Base and Solana.
 const _routes = [
   tronInfo,
   solanaInfo,
-  tonInfo,
   _usdtEthereumInfo,
   usdcBaseInfo,
-  usdcStellarInfo,
+  usdcSolanaInfo,
 ];
 
 /// The form check reads balances; these tests look at where the address
@@ -143,7 +142,6 @@ void main() {
       ('TRON', tronAddress),
       ('EVM', evmAddress),
       ('Solana', solanaAddress),
-      ('Stellar', stellarAddress),
     ]) {
       testWidgets('opens the send to another network for a $label address', (
         tester,
@@ -341,8 +339,9 @@ void main() {
       await pumpRef(tester);
 
       expect(crossChainRoutesForAddress(ref, tronAddress), [tronInfo]);
-      expect(crossChainRoutesForAddress(ref, ' $stellarAddress '), [
-        usdcStellarInfo,
+      expect(crossChainRoutesForAddress(ref, ' $solanaAddress '), [
+        solanaInfo,
+        usdcSolanaInfo,
       ]);
       // An EVM address fits every offered EVM route, of both coins.
       expect(crossChainRoutesForAddress(ref, evmAddress), [
@@ -444,9 +443,9 @@ void main() {
       await tester.tap(next);
       await app.settle(tester);
 
-      // USDC on Base only: Stellar is not EVM. One network: chosen.
+      // USDC on Base only: Solana is not EVM. One network: chosen.
       expect(network(CrossChainNetwork.base), findsOneWidget);
-      expect(network(CrossChainNetwork.stellar), findsNothing);
+      expect(network(CrossChainNetwork.solana), findsNothing);
       expect(
         app.read(crossChainSendControllerProvider).network?.network,
         CrossChainNetwork.base,
@@ -462,19 +461,6 @@ void main() {
       expect(network(CrossChainNetwork.ethereum), findsOneWidget);
       expect(network(CrossChainNetwork.tron), findsNothing);
       expect(network(CrossChainNetwork.base), findsNothing);
-    });
-
-    testWidgets('a Stellar address goes to USDC on Stellar', (tester) async {
-      final app = await openSend(tester, stellarAddress);
-
-      expect(coin(CrossChainCoin.usdc), findsOneWidget);
-      expect(coin(CrossChainCoin.usdt), findsNothing);
-      await tester.tap(next);
-      await app.settle(tester);
-      expect(
-        app.read(crossChainSendControllerProvider).network?.network,
-        CrossChainNetwork.stellar,
-      );
     });
 
     testWidgets('without a given address, every coin and network shows', (

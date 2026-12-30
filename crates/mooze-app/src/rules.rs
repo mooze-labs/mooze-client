@@ -181,12 +181,7 @@ mod tests {
         assert!(evm.len() > 1 && evm.contains(&StableNetworkDto::Ethereum), "{evm:?}");
         assert_eq!(evm.last(), Some(&StableNetworkDto::Base));
         let stellar = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-        assert_eq!(sideshift_candidate_networks(stellar.into()), [StableNetworkDto::Stellar]);
-        assert_eq!(sideshift_check_address(StableNetworkDto::Stellar, stellar.into()), None);
-        assert_eq!(
-            sideshift_check_address(StableNetworkDto::Stellar, stellar[..55].into()),
-            Some(AddressIssueDto::Malformed)
-        );
+        assert!(sideshift_candidate_networks(stellar.into()).is_empty(), "not a network of the app");
 
         assert_eq!(sideshift_parse_units("100.5".into()), Some(10_050_000_000));
         assert_eq!(sideshift_parse_units("0.00000001".into()), Some(1));

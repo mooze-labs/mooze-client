@@ -13966,18 +13966,6 @@ abstract class AppLocalizations {
   /// **'Escolha a rede da carteira ou do cartão que vai receber. Na rede errada, o valor pode se perder.'**
   String get cross_chain_send_several_body;
 
-  /// No description provided for @cross_chain_send_memo_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo ou tag (opcional)'**
-  String get cross_chain_send_memo_label;
-
-  /// No description provided for @cross_chain_send_memo_hint.
-  ///
-  /// In pt, this message translates to:
-  /// **'Só se o destino mostrou um'**
-  String get cross_chain_send_memo_hint;
-
   /// No description provided for @cross_chain_send_amount_label.
   ///
   /// In pt, this message translates to:
@@ -14140,12 +14128,6 @@ abstract class AppLocalizations {
   /// **'Um envio para o endereço ou a rede errada não pode ser desfeito.'**
   String get cross_chain_send_review_notes_irreversible;
 
-  /// No description provided for @cross_chain_send_review_memo_label.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo ou tag'**
-  String get cross_chain_send_review_memo_label;
-
   /// No description provided for @cross_chain_send_review_expires_in.
   ///
   /// In pt, this message translates to:
@@ -14193,12 +14175,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'O USDT saiu da sua carteira e foi para a SideShift, que envia {coin} na rede {network}. A transferência só termina quando o valor for confirmado no destino.'**
   String cross_chain_send_sent_body(String network, String coin);
-
-  /// No description provided for @cross_chain_send_sent_memo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo ou tag'**
-  String get cross_chain_send_sent_memo;
 
   /// No description provided for @cross_chain_send_sent_track.
   ///
@@ -14260,12 +14236,6 @@ abstract class AppLocalizations {
   /// **'Este endereço existe em mais de uma rede. Escolha acima a moeda que ele vai receber.'**
   String get cross_chain_send_address_choose_coin;
 
-  /// No description provided for @cross_chain_send_memo_help.
-  ///
-  /// In pt, this message translates to:
-  /// **'Corretoras e cartões costumam pedir um memo ou tag junto com o endereço. Carteiras pessoais não pedem. Se o destino mostrou um, copie exatamente igual.'**
-  String get cross_chain_send_memo_help;
-
   /// No description provided for @cross_chain_send_review_approx.
   ///
   /// In pt, this message translates to:
@@ -14323,7 +14293,7 @@ abstract class AppLocalizations {
   /// No description provided for @cross_chain_error_too_many_open_shifts.
   ///
   /// In pt, this message translates to:
-  /// **'Você tem muitas transferências aguardando depósito. Conclua ou cancele uma antes de criar outra.'**
+  /// **'Você já tem o máximo de transferências aguardando depósito. Conclua uma ou espere: elas vencem sozinhas em até 15 minutos.'**
   String get cross_chain_error_too_many_open_shifts;
 
   /// No description provided for @cross_chain_error_rate_limited.
@@ -14601,12 +14571,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Endereço de depósito'**
   String get cross_chain_transfer_deposit_address;
-
-  /// No description provided for @cross_chain_transfer_deposit_memo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Memo do depósito'**
-  String get cross_chain_transfer_deposit_memo;
 
   /// No description provided for @cross_chain_transfer_refund_address.
   ///

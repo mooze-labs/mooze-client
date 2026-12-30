@@ -7977,12 +7977,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose the network of the wallet or card that will receive. On the wrong network, the funds can be lost.';
 
   @override
-  String get cross_chain_send_memo_label => 'Memo or tag (optional)';
-
-  @override
-  String get cross_chain_send_memo_hint => 'Only if the destination shows one';
-
-  @override
   String get cross_chain_send_amount_label => 'Amount';
 
   @override
@@ -8088,9 +8082,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'A send to the wrong address or network can\'t be undone.';
 
   @override
-  String get cross_chain_send_review_memo_label => 'Memo or tag';
-
-  @override
   String cross_chain_send_review_expires_in(String time) {
     return 'Quote valid for $time';
   }
@@ -8119,9 +8110,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String cross_chain_send_sent_body(String network, String coin) {
     return 'The USDT left your wallet and went to SideShift, which sends $coin on $network. The transfer ends only when the funds are confirmed at the destination.';
   }
-
-  @override
-  String get cross_chain_send_sent_memo => 'Memo or tag';
 
   @override
   String get cross_chain_send_sent_track => 'Track transfer';
@@ -8161,10 +8149,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cross_chain_send_address_choose_coin =>
       'This address exists on more than one network. Choose above the coin it will receive.';
-
-  @override
-  String get cross_chain_send_memo_help =>
-      'Exchanges and cards usually ask for a memo or tag along with the address. Personal wallets do not. If the destination shows one, copy it exactly.';
 
   @override
   String cross_chain_send_review_approx(String amount) {
@@ -8208,7 +8192,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cross_chain_error_too_many_open_shifts =>
-      'You have too many transfers waiting for a deposit. Finish or cancel one before creating another.';
+      'You already have the maximum number of transfers waiting for a deposit. Finish one or wait: they expire on their own within 15 minutes.';
 
   @override
   String get cross_chain_error_rate_limited =>
@@ -8378,9 +8362,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cross_chain_transfer_deposit_address => 'Deposit address';
-
-  @override
-  String get cross_chain_transfer_deposit_memo => 'Deposit memo';
 
   @override
   String get cross_chain_transfer_refund_address => 'Refund address';

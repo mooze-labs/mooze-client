@@ -8042,12 +8042,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige la red de la billetera o la tarjeta que va a recibir. En la red equivocada, el monto se puede perder.';
 
   @override
-  String get cross_chain_send_memo_label => 'Memo o tag (opcional)';
-
-  @override
-  String get cross_chain_send_memo_hint => 'Solo si el destino muestra uno';
-
-  @override
   String get cross_chain_send_amount_label => 'Monto';
 
   @override
@@ -8153,9 +8147,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Un envío a la dirección o la red equivocada no se puede deshacer.';
 
   @override
-  String get cross_chain_send_review_memo_label => 'Memo o tag';
-
-  @override
   String cross_chain_send_review_expires_in(String time) {
     return 'Cotización válida por $time';
   }
@@ -8184,9 +8175,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String cross_chain_send_sent_body(String network, String coin) {
     return 'El USDT salió de tu billetera y fue a SideShift, que envía $coin en la red $network. La transferencia termina solo cuando el monto se confirme en el destino.';
   }
-
-  @override
-  String get cross_chain_send_sent_memo => 'Memo o etiqueta';
 
   @override
   String get cross_chain_send_sent_track => 'Seguir la transferencia';
@@ -8226,10 +8214,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get cross_chain_send_address_choose_coin =>
       'Esta dirección existe en más de una red. Elige arriba la moneda que va a recibir.';
-
-  @override
-  String get cross_chain_send_memo_help =>
-      'Los exchanges y las tarjetas suelen pedir un memo o tag junto con la dirección. Las billeteras personales no lo piden. Si el destino muestra uno, cópialo tal cual.';
 
   @override
   String cross_chain_send_review_approx(String amount) {
@@ -8273,7 +8257,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cross_chain_error_too_many_open_shifts =>
-      'Tienes demasiadas transferencias esperando depósito. Termina o cancela una antes de crear otra.';
+      'Ya tienes el máximo de transferencias esperando depósito. Termina una o espera: vencen solas en un máximo de 15 minutos.';
 
   @override
   String get cross_chain_error_rate_limited =>
@@ -8443,9 +8427,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cross_chain_transfer_deposit_address => 'Dirección de depósito';
-
-  @override
-  String get cross_chain_transfer_deposit_memo => 'Memo del depósito';
 
   @override
   String get cross_chain_transfer_refund_address => 'Dirección de reembolso';

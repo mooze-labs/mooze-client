@@ -36,7 +36,6 @@ final _next = find.byKey(const ValueKey('cross_chain_send_next'));
 final _continue = find.byKey(const ValueKey('cross_chain_send_continue'));
 final _back = find.byType(BackButton);
 final _addressField = find.byKey(const ValueKey('cross_chain_address_field'));
-final _memoField = find.byKey(const ValueKey('cross_chain_memo_field'));
 final _amountField = find.byKey(const ValueKey('cross_chain_amount_field'));
 final _routeNote = find.byKey(const ValueKey('cross_chain_route_note'));
 final _hero = find.byKey(const ValueKey('cross_chain_review_hero'));
@@ -67,16 +66,16 @@ const _usdcEthereumInfo = CrossChainNetworkInfo(
   tokenStandard: 'ERC-20',
 );
 
-/// Every route of the tests: USDT on TRON, Solana, TON and Ethereum; USDC
-/// on Base, Ethereum and Stellar.
+/// Every route of the tests: USDT on TRON, Solana, Avalanche and
+/// Ethereum; USDC on Base, Ethereum and Solana.
 const _routes = [
   tronInfo,
   solanaInfo,
-  tonInfo,
+  avalancheInfo,
   _usdtEthereumInfo,
   usdcBaseInfo,
   _usdcEthereumInfo,
-  usdcStellarInfo,
+  usdcSolanaInfo,
 ];
 
 /// 1,000 USDT.
@@ -213,15 +212,9 @@ void main() {
     await tapAndSettle(tester, app, _next);
   }
 
-  /// Types [address], and the [memo] when given, on the address step.
-  Future<void> enterAddress(
-    WidgetTester tester,
-    String address, {
-    String? memo,
-  }) async {
-    await type(tester, _addressField, address);
-    if (memo != null) await type(tester, _memoField, memo);
-  }
+  /// Types [address] on the address step.
+  Future<void> enterAddress(WidgetTester tester, String address) =>
+      type(tester, _addressField, address);
 
   /// From the address step to the amount step.
   Future<void> goToAmount(WidgetTester tester, TestApp app) =>
@@ -394,22 +387,21 @@ void main() {
   });
 
   group('going back', () {
-    /// USDC on Stellar, its address and memo, and 100 USDT: the amount
-    /// step.
-    Future<void> fillStellar(WidgetTester tester, TestApp app) async {
+    /// USDC on Solana, its address, and 100 USDT: the amount step.
+    Future<void> fillSolana(WidgetTester tester, TestApp app) async {
       await chooseRoute(
         tester,
         app,
         coin: CrossChainCoin.usdc,
-        network: CrossChainNetwork.stellar,
+        network: CrossChainNetwork.solana,
       );
-      await enterAddress(tester, stellarAddress, memo: '4021337');
+      await enterAddress(tester, solanaAddress);
       await goToAmount(tester, app);
       await type(tester, _amountField, '100');
       expect(_stepOf(4), findsOneWidget);
     }
 
-    /// The choices of [fillStellar], step by step back to the first.
+    /// The choices of [fillSolana], step by step back to the first.
     Future<void> expectStepsBack(
       WidgetTester tester,
       TestApp app,
@@ -417,13 +409,12 @@ void main() {
     ) async {
       await goBack();
       expect(_stepOf(3), findsOneWidget);
-      expect(fieldText(tester, _addressField), stellarAddress);
-      expect(fieldText(tester, _memoField), '4021337');
+      expect(fieldText(tester, _addressField), solanaAddress);
       expect(enabled(tester, _next), isTrue);
 
       await goBack();
       expect(_stepOf(2), findsOneWidget);
-      expect(networkSelected(tester, CrossChainNetwork.stellar), isTrue);
+      expect(networkSelected(tester, CrossChainNetwork.solana), isTrue);
       expect(chosenNetworks(tester), hasLength(1));
       expect(enabled(tester, _next), isTrue);
 
@@ -438,7 +429,7 @@ void main() {
     testWidgets('the back button goes one step back, keeping the choices, '
         'and leaves from the first step', (tester) async {
       final app = await open(tester);
-      await fillStellar(tester, app);
+      await fillSolana(tester, app);
 
       await expectStepsBack(
         tester,
@@ -446,12 +437,11 @@ void main() {
         () => tapAndSettle(tester, app, _back),
       );
 
-      // Forward again: the network, the address and the memo are there.
+      // Forward again: the network and the address are there.
       await tapAndSettle(tester, app, _next);
-      expect(networkSelected(tester, CrossChainNetwork.stellar), isTrue);
+      expect(networkSelected(tester, CrossChainNetwork.solana), isTrue);
       await tapAndSettle(tester, app, _next);
-      expect(fieldText(tester, _addressField), stellarAddress);
-      expect(fieldText(tester, _memoField), '4021337');
+      expect(fieldText(tester, _addressField), solanaAddress);
 
       await tapAndSettle(tester, app, _back);
       await tapAndSettle(tester, app, _back);
@@ -466,7 +456,7 @@ void main() {
     testWidgets('the system back goes one step back too, and leaves from the '
         'first step', (tester) async {
       final app = await open(tester);
-      await fillStellar(tester, app);
+      await fillSolana(tester, app);
 
       await expectStepsBack(tester, app, () async {
         await tester.binding.handlePopRoute();
@@ -557,32 +547,6 @@ void main() {
       findsOneWidget,
     );
     expect(enabled(tester, _next), isFalse);
-    await app.close(tester);
-  });
-
-  testWidgets('asks for a memo only on the networks that take one', (
-    tester,
-  ) async {
-    final app = await open(tester);
-    for (final route in _routes) {
-      await chooseRoute(tester, app, coin: route.coin, network: route.network);
-      expect(_stepOf(3), findsOneWidget);
-      expect(
-        _memoField,
-        route.needsMemo ? findsOneWidget : findsNothing,
-        reason: '${route.coin.ticker} on ${route.displayName}',
-      );
-      expect(
-        find.text(_t.cross_chain_send_memo_label),
-        route.needsMemo ? findsOneWidget : findsNothing,
-      );
-      await tapAndSettle(tester, app, _back);
-      await tapAndSettle(tester, app, _back);
-    }
-    expect(_routes.where((r) => r.needsMemo).map((r) => r.network), [
-      CrossChainNetwork.ton,
-      CrossChainNetwork.stellar,
-    ]);
     await app.close(tester);
   });
 
@@ -938,25 +902,29 @@ void main() {
     const usdtNetworks = [
       CrossChainNetwork.tron,
       CrossChainNetwork.solana,
-      CrossChainNetwork.ton,
+      CrossChainNetwork.avalanche,
       CrossChainNetwork.ethereum,
     ];
 
     var app = await open(tester);
     await tapAndSettle(tester, app, _coin(CrossChainCoin.usdt));
     await tapAndSettle(tester, app, _next);
-    // TRON and Solana share the first row; TON and Ethereum the second.
+    // TRON and Solana share the first row; Avalanche and Ethereum the
+    // second.
     expect(at(CrossChainNetwork.solana).dy, at(CrossChainNetwork.tron).dy);
     expect(
       at(CrossChainNetwork.solana).dx,
       greaterThan(at(CrossChainNetwork.tron).dx),
     );
     expect(
-      at(CrossChainNetwork.ton).dy,
+      at(CrossChainNetwork.avalanche).dy,
       greaterThan(at(CrossChainNetwork.tron).dy),
     );
-    expect(at(CrossChainNetwork.ton).dx, at(CrossChainNetwork.tron).dx);
-    expect(at(CrossChainNetwork.ethereum).dy, at(CrossChainNetwork.ton).dy);
+    expect(at(CrossChainNetwork.avalanche).dx, at(CrossChainNetwork.tron).dx);
+    expect(
+      at(CrossChainNetwork.ethereum).dy,
+      at(CrossChainNetwork.avalanche).dy,
+    );
     expect(at(CrossChainNetwork.ethereum).dx, at(CrossChainNetwork.solana).dx);
     expect(usdtNetworks.every(compact), isTrue);
     expect(tester.takeException(), isNull);

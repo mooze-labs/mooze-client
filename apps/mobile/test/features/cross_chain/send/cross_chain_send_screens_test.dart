@@ -36,7 +36,6 @@ final _t = lookupAppLocalizations(const Locale('pt'));
 
 final _addressField = find.byKey(const ValueKey('cross_chain_address_field'));
 final _amountField = find.byKey(const ValueKey('cross_chain_amount_field'));
-final _memoField = find.byKey(const ValueKey('cross_chain_memo_field'));
 final _next = find.byKey(const ValueKey('cross_chain_send_next'));
 final _continue = find.byKey(const ValueKey('cross_chain_send_continue'));
 final _back = find.byType(BackButton);
@@ -97,16 +96,16 @@ const _usdcEthereumInfo = CrossChainNetworkInfo(
   tokenStandard: 'ERC-20',
 );
 
-/// Routes of both coins: USDT on TRON, Solana, TON and Ethereum; USDC on
-/// Base, Ethereum and Stellar.
+/// Routes of both coins: USDT on TRON, Solana, Avalanche and Ethereum;
+/// USDC on Base, Ethereum and Solana.
 const _routes = [
   tronInfo,
   solanaInfo,
-  tonInfo,
+  avalancheInfo,
   _usdtEthereumInfo,
   usdcBaseInfo,
   _usdcEthereumInfo,
-  usdcStellarInfo,
+  usdcSolanaInfo,
 ];
 
 /// 1,000 USDT.
@@ -224,15 +223,9 @@ void main() {
     await tapAndSettle(tester, app, _next);
   }
 
-  /// Types [address], and the [memo] when given, on the address step.
-  Future<void> enterAddress(
-    WidgetTester tester,
-    String address, {
-    String? memo,
-  }) async {
-    await type(tester, _addressField, address);
-    if (memo != null) await type(tester, _memoField, memo);
-  }
+  /// Types [address] on the address step.
+  Future<void> enterAddress(WidgetTester tester, String address) =>
+      type(tester, _addressField, address);
 
   /// From the address step to the amount step.
   Future<void> goToAmount(WidgetTester tester, TestApp app) =>
@@ -434,9 +427,9 @@ void main() {
       await tapAndSettle(tester, app, _next);
       expect(_network(CrossChainNetwork.base), findsOneWidget);
       expect(_network(CrossChainNetwork.ethereum), findsOneWidget);
-      expect(_network(CrossChainNetwork.stellar), findsOneWidget);
+      expect(_network(CrossChainNetwork.solana), findsOneWidget);
       expect(_network(CrossChainNetwork.tron), findsNothing);
-      expect(_network(CrossChainNetwork.ton), findsNothing);
+      expect(_network(CrossChainNetwork.avalanche), findsNothing);
       expect(find.text('USDC · ERC-20'), findsOneWidget);
       expect(
         find.text(_t.cross_chain_send_route_note_any('USDC')),
@@ -479,35 +472,6 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('the memo field shows only on TON and Stellar', (tester) async {
-      final app = await open(tester, networks: _routes);
-      await chooseRoute(
-        tester,
-        app,
-        coin: CrossChainCoin.usdc,
-        network: CrossChainNetwork.stellar,
-      );
-      expect(_memoField, findsOneWidget);
-      expect(find.text(_t.cross_chain_send_memo_label), findsOneWidget);
-      expect(find.text(_t.cross_chain_send_memo_help), findsOneWidget);
-
-      await tapAndSettle(tester, app, _back);
-      await tapAndSettle(tester, app, _network(CrossChainNetwork.base));
-      await tapAndSettle(tester, app, _next);
-      expect(_memoField, findsNothing);
-
-      await tapAndSettle(tester, app, _back);
-      await tapAndSettle(tester, app, _back);
-      await chooseRoute(tester, app, network: CrossChainNetwork.ton);
-      expect(_memoField, findsOneWidget);
-
-      await tapAndSettle(tester, app, _back);
-      await tapAndSettle(tester, app, _network(CrossChainNetwork.tron));
-      await tapAndSettle(tester, app, _next);
-      expect(_memoField, findsNothing);
-      await app.close(tester);
-    });
-
     testWidgets('an EVM address on another USDC network offers Base and '
         'Ethereum and picks none', (tester) async {
       final app = await open(tester, networks: _routes);
@@ -515,7 +479,7 @@ void main() {
         tester,
         app,
         coin: CrossChainCoin.usdc,
-        network: CrossChainNetwork.stellar,
+        network: CrossChainNetwork.solana,
       );
       await enterAddress(tester, evmAddress);
       expect(find.text(_t.cross_chain_send_several_title), findsOneWidget);
@@ -540,7 +504,7 @@ void main() {
 
       await tapAndSettle(tester, app, _back);
       expect(networkSelected(tester, CrossChainNetwork.base), isTrue);
-      expect(networkSelected(tester, CrossChainNetwork.stellar), isFalse);
+      expect(networkSelected(tester, CrossChainNetwork.solana), isFalse);
       expect(
         find.text(_t.cross_chain_send_route_note('USDC', 'Base')),
         findsOneWidget,
@@ -573,10 +537,15 @@ void main() {
       tester,
     ) async {
       final app = await open(tester, networks: _routes);
-      await chooseRoute(tester, app, network: CrossChainNetwork.tron);
-      await enterAddress(tester, stellarAddress);
+      await chooseRoute(
+        tester,
+        app,
+        coin: CrossChainCoin.usdc,
+        network: CrossChainNetwork.base,
+      );
+      await enterAddress(tester, tronAddress);
       expect(
-        find.text(_t.cross_chain_send_address_other_coin('USDC')),
+        find.text(_t.cross_chain_send_address_other_coin('USDT')),
         findsOneWidget,
       );
       expect(enabled(tester, _next), isFalse);
@@ -628,7 +597,6 @@ void main() {
         find.text(_t.cross_chain_common_minutes_range('5', '30')),
         findsOneWidget,
       );
-      expect(find.text(_t.cross_chain_send_review_memo_label), findsNothing);
 
       await tester.ensureVisible(_slide);
       await slideToConfirm(tester);
@@ -637,7 +605,6 @@ void main() {
       final request = repository.sendRequests.single;
       expect(request.coin, CrossChainCoin.usdc);
       expect(request.network, CrossChainNetwork.base);
-      expect(request.destinationMemo, isNull);
       expect(
         find.text(_t.cross_chain_send_sent_body('Base', 'USDC')),
         findsOneWidget,
@@ -649,13 +616,13 @@ void main() {
       await app.close(tester);
     });
 
-    testWidgets('a Stellar send without a memo shows none at its end', (
+    testWidgets('a USDC send to Solana ends on the scene of its route', (
       tester,
     ) async {
       repository.quote = Right(
         CrossChainQuote(
           quoteId: 'q-1',
-          network: CrossChainNetwork.stellar,
+          network: CrossChainNetwork.solana,
           coin: CrossChainCoin.usdc,
           depositUnits: 100 * 100000000,
           settleAmount: '99.5',
@@ -669,54 +636,13 @@ void main() {
         tester,
         app,
         coin: CrossChainCoin.usdc,
-        network: CrossChainNetwork.stellar,
+        network: CrossChainNetwork.solana,
       );
-      await enterAddress(tester, stellarAddress);
-      await goToAmount(tester, app);
-      await type(tester, _amountField, '100');
-      await tapAndSettle(tester, app, _continue);
-      await tester.ensureVisible(_slide);
-      await slideToConfirm(tester);
-      await app.settle(tester);
-
-      expect(repository.sendRequests.single.destinationMemo, isNull);
-      expect(find.text(_t.cross_chain_send_sent_title), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('cross_chain_result_memo')),
-        findsNothing,
-      );
-      await app.close(tester);
-    });
-
-    testWidgets('a Stellar memo reaches the review and the send', (
-      tester,
-    ) async {
-      repository.quote = Right(
-        CrossChainQuote(
-          quoteId: 'q-1',
-          network: CrossChainNetwork.stellar,
-          coin: CrossChainCoin.usdc,
-          depositUnits: 100 * 100000000,
-          settleAmount: '99.5',
-          rate: '0.995',
-          expiresAt: clock.now().add(const Duration(minutes: 15)),
-          feeEstimateSat: 40,
-        ),
-      );
-      final app = await open(tester, networks: _routes);
-      await chooseRoute(
-        tester,
-        app,
-        coin: CrossChainCoin.usdc,
-        network: CrossChainNetwork.stellar,
-      );
-      await enterAddress(tester, stellarAddress, memo: '4021337');
+      await enterAddress(tester, solanaAddress);
       await goToAmount(tester, app);
       await type(tester, _amountField, '100');
       await tapAndSettle(tester, app, _continue);
 
-      expect(find.text(_t.cross_chain_send_review_memo_label), findsOneWidget);
-      expect(find.text('4021337'), findsOneWidget);
       expect(
         find.text(_t.cross_chain_common_minutes_range('5', '20')),
         findsOneWidget,
@@ -727,19 +653,16 @@ void main() {
 
       final request = repository.sendRequests.single;
       expect(request.coin, CrossChainCoin.usdc);
-      expect(request.network, CrossChainNetwork.stellar);
-      expect(request.destination, stellarAddress);
-      expect(request.destinationMemo, '4021337');
-      // The end plays the wallet's USDT turning into USDC on Stellar, and
-      // keeps the memo at hand.
+      expect(request.network, CrossChainNetwork.solana);
+      expect(request.destination, solanaAddress);
+      // The end plays the wallet's USDT turning into USDC on Solana.
       final scene = tester.widget<CrossChainSendScene>(_sendScene);
       expect(scene.coin, CrossChainCoin.usdc);
-      expect(scene.network, CrossChainNetwork.stellar);
+      expect(scene.network, CrossChainNetwork.solana);
       expect(
-        find.text(_t.cross_chain_send_sent_body('Stellar', 'USDC')),
+        find.text(_t.cross_chain_send_sent_body('Solana', 'USDC')),
         findsOneWidget,
       );
-      expect(_copyValue(tester, 'memo'), '4021337');
       await app.close(tester);
     });
   });
@@ -1002,10 +925,6 @@ void main() {
       );
       expect(_copyValue(tester, 'destination'), tronAddress);
       expect(_copyValue(tester, 'txid'), 'ab' * 32);
-      expect(
-        find.byKey(const ValueKey('cross_chain_result_memo')),
-        findsNothing,
-      );
       expect(tracker.current, hasLength(1));
       expect(analytics.events.map((e) => e.name), [
         'cross_chain_send_started',

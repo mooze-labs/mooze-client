@@ -98,11 +98,9 @@ class _SendForm extends ConsumerStatefulWidget {
 }
 
 /// The send split in four steps, one choice each, like the check of the
-/// recovery phrase: the coin that arrives, the network, the address (with
-/// the memo where the network needs one) and the amount. The last step
-/// opens the review, which holds the quote and the slide.
+/// recovery phrase: the coin that arrives, the network, the address and
+/// the amount. The last step opens the review, which holds the quote and the slide.
 class _SendFormState extends ConsumerState<_SendForm> {
-  final TextEditingController _memo = TextEditingController();
   _SendStep _step = _SendStep.coin;
 
   /// The routes the address of the wallet's send works on, or null when
@@ -112,7 +110,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
   @override
   void initState() {
     super.initState();
-    _memo.text = ref.read(crossChainSendControllerProvider).memo;
     final address = widget.entryAddress;
     if (address != null) {
       final rules = ref.read(crossChainAddressRulesProvider);
@@ -161,12 +158,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
         state.network?.network != routes.single.network) {
       notifier.selectNetwork(routes.single.network);
     }
-  }
-
-  @override
-  void dispose() {
-    _memo.dispose();
-    super.dispose();
   }
 
   /// One step back, or out of the flow from the first step.
@@ -221,13 +212,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
         ? chosen
         : (coins.length == 1 ? coins.single : null);
     final routes = _routesOf(state, coin);
-    // A new network starts without a memo: the field follows the flow.
-    ref.listen(crossChainSendControllerProvider.select((s) => s.memo), (
-      _,
-      memo,
-    ) {
-      if (_memo.text != memo) _memo.text = memo;
-    });
     final switchDuration = Motion.of(context, Motion.durationBase);
     final networkName = network?.displayName ?? '';
     final ticker = coin?.ticker ?? '';
@@ -326,25 +310,7 @@ class _SendFormState extends ConsumerState<_SendForm> {
           _RouteNote(coin: coin, network: network),
         ],
       ],
-      _SendStep.address => [
-        const CrossChainAddressInput(),
-        if (network != null && network.needsMemo) ...[
-          const SizedBox(height: 20),
-          SendSectionLabel(t.cross_chain_send_memo_label),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('cross_chain_memo_field'),
-            controller: _memo,
-            enabled: !state.isBusy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(hintText: t.cross_chain_send_memo_hint),
-            onChanged: notifier.setMemo,
-          ),
-          const SizedBox(height: 8),
-          _Hint(t.cross_chain_send_memo_help),
-        ],
-      ],
+      _SendStep.address => [const CrossChainAddressInput()],
       _SendStep.amount => [
         const CrossChainAmountInput(),
         const SizedBox(height: 32),
@@ -419,23 +385,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A quiet line under a section label.
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: context.textTheme.bodySmall?.copyWith(
-        color: context.colors.textSecondary,
       ),
     );
   }

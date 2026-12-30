@@ -14,18 +14,17 @@
 //! `ethereum`, `aptos`, `bsc` and `solana`, with Polygon and Arbitrum USDT
 //! listed as the coin `USDT0` (same token contracts); USDC on `base`,
 //! `ethereum`, `solana`, `polygon`, `arbitrum`, `optimism`, `avax`, `bsc`
-//! and `stellar`, among others, and not on Liquid. `networksWithMemo`: USDT
-//! `ton`; USDC `stellar` and `algorand`.
+//! and `stellar`, among others, and not on Liquid.
+//!
+//! The app offers only what the backend accepts. It refuses USDT on Polygon
+//! and Arbitrum (`USDT0`), and every memo, so TON and Stellar are not
+//! networks here.
 
 use bdk_wallet::bitcoin::base58;
-use bdk_wallet::bitcoin::base64::engine::general_purpose::{STANDARD, URL_SAFE};
-use bdk_wallet::bitcoin::base64::Engine;
 use serde::{Deserialize, Serialize};
 
 /// SideShift ticker of Tether USD.
 pub const USDT_COIN: &str = "USDT";
-/// SideShift ticker of USDT on Polygon and Arbitrum.
-pub const USDT0_COIN: &str = "USDT0";
 /// SideShift ticker of USD Coin.
 pub const USDC_COIN: &str = "USDC";
 
@@ -42,9 +41,7 @@ pub enum StableNetwork {
     Arbitrum,
     Optimism,
     Avalanche,
-    Ton,
     Base,
-    Stellar,
 }
 
 /// A stablecoin on the other side of a transfer.
@@ -66,13 +63,11 @@ pub enum AddressFamily {
     Evm,
     Tron,
     Solana,
-    Ton,
-    Stellar,
 }
 
 impl StableNetwork {
     /// Every network, Liquid first.
-    pub const ALL: [StableNetwork; 12] = [
+    pub const ALL: [StableNetwork; 10] = [
         StableNetwork::Liquid,
         StableNetwork::Ethereum,
         StableNetwork::Tron,
@@ -82,13 +77,11 @@ impl StableNetwork {
         StableNetwork::Arbitrum,
         StableNetwork::Optimism,
         StableNetwork::Avalanche,
-        StableNetwork::Ton,
         StableNetwork::Base,
-        StableNetwork::Stellar,
     ];
 
     /// The networks on the other side of a transfer.
-    pub const EXTERNAL: [StableNetwork; 11] = [
+    pub const EXTERNAL: [StableNetwork; 9] = [
         StableNetwork::Ethereum,
         StableNetwork::Tron,
         StableNetwork::Bsc,
@@ -97,9 +90,7 @@ impl StableNetwork {
         StableNetwork::Arbitrum,
         StableNetwork::Optimism,
         StableNetwork::Avalanche,
-        StableNetwork::Ton,
         StableNetwork::Base,
-        StableNetwork::Stellar,
     ];
 
     /// SideShift network id.
@@ -114,9 +105,7 @@ impl StableNetwork {
             StableNetwork::Arbitrum => "arbitrum",
             StableNetwork::Optimism => "optimism",
             StableNetwork::Avalanche => "avax",
-            StableNetwork::Ton => "ton",
             StableNetwork::Base => "base",
-            StableNetwork::Stellar => "stellar",
         }
     }
 
@@ -132,29 +121,20 @@ impl StableNetwork {
             StableNetwork::Arbitrum => "Arbitrum",
             StableNetwork::Optimism => "Optimism",
             StableNetwork::Avalanche => "Avalanche",
-            StableNetwork::Ton => "TON",
             StableNetwork::Base => "Base",
-            StableNetwork::Stellar => "Stellar",
         }
     }
 
     /// Token standard that cards and exchanges print next to the network.
-    /// The rollups, Avalanche and Stellar have no name in common use.
+    /// The rollups and Avalanche have no name in common use.
     pub fn token_standard(self) -> Option<&'static str> {
         match self {
             StableNetwork::Ethereum => Some("ERC-20"),
             StableNetwork::Tron => Some("TRC-20"),
             StableNetwork::Bsc => Some("BEP-20"),
             StableNetwork::Solana => Some("SPL"),
-            StableNetwork::Ton => Some("Jetton"),
             _ => None,
         }
-    }
-
-    /// True when a transfer on this network needs a memo (SideShift
-    /// `networksWithMemo`).
-    pub fn needs_memo(self) -> bool {
-        matches!(self, StableNetwork::Ton | StableNetwork::Stellar)
     }
 
     /// Address family of the network.
@@ -163,8 +143,6 @@ impl StableNetwork {
             StableNetwork::Liquid => AddressFamily::Liquid,
             StableNetwork::Tron => AddressFamily::Tron,
             StableNetwork::Solana => AddressFamily::Solana,
-            StableNetwork::Ton => AddressFamily::Ton,
-            StableNetwork::Stellar => AddressFamily::Stellar,
             StableNetwork::Ethereum
             | StableNetwork::Bsc
             | StableNetwork::Polygon
@@ -205,17 +183,15 @@ pub struct StableAsset {
 pub const USDT_LIQUID: StableAsset = StableAsset::usdt(StableNetwork::Liquid);
 
 /// The routes the app offers, in display order: USDT, then USDC. Each pairs
-/// the asset with [`USDT_LIQUID`], both ways.
-pub const ROUTES: [StableAsset; 18] = [
+/// the asset with [`USDT_LIQUID`]. The backend answers `pair_not_allowed`
+/// to any other.
+pub const ROUTES: [StableAsset; 14] = [
     StableAsset::usdt(StableNetwork::Tron),
     StableAsset::usdt(StableNetwork::Solana),
     StableAsset::usdt(StableNetwork::Ethereum),
     StableAsset::usdt(StableNetwork::Bsc),
-    StableAsset::usdt(StableNetwork::Polygon),
-    StableAsset::usdt(StableNetwork::Arbitrum),
     StableAsset::usdt(StableNetwork::Optimism),
     StableAsset::usdt(StableNetwork::Avalanche),
-    StableAsset::usdt(StableNetwork::Ton),
     StableAsset::usdc(StableNetwork::Base),
     StableAsset::usdc(StableNetwork::Ethereum),
     StableAsset::usdc(StableNetwork::Solana),
@@ -224,7 +200,6 @@ pub const ROUTES: [StableAsset; 18] = [
     StableAsset::usdc(StableNetwork::Optimism),
     StableAsset::usdc(StableNetwork::Avalanche),
     StableAsset::usdc(StableNetwork::Bsc),
-    StableAsset::usdc(StableNetwork::Stellar),
 ];
 
 impl StableAsset {
@@ -242,14 +217,10 @@ impl StableAsset {
         Self::new(StableCoin::Usdc, network)
     }
 
-    /// SideShift ticker of the coin on this network: USDT is `USDT0` on
-    /// Polygon and Arbitrum.
+    /// SideShift ticker of the coin, the same on every network of the
+    /// [`ROUTES`].
     pub fn sideshift_coin(self) -> &'static str {
-        match (self.coin, self.network) {
-            (StableCoin::Usdt, StableNetwork::Polygon | StableNetwork::Arbitrum) => USDT0_COIN,
-            (StableCoin::Usdt, _) => USDT_COIN,
-            (StableCoin::Usdc, _) => USDC_COIN,
-        }
+        self.coin.ticker()
     }
 
     /// `coin-network` id of the backend pair route, for example `usdt-tron`
@@ -270,11 +241,6 @@ impl StableAsset {
     /// True for an asset on Liquid.
     pub fn is_liquid(self) -> bool {
         self.network.is_liquid()
-    }
-
-    /// True when a transfer of this asset needs a memo.
-    pub fn needs_memo(self) -> bool {
-        self.network.needs_memo()
     }
 
     /// Token standard printed next to the network, the same for every coin
@@ -312,10 +278,6 @@ pub fn external_family(address: &str) -> Option<AddressFamily> {
         Some(AddressFamily::Tron)
     } else if is_solana(address) {
         Some(AddressFamily::Solana)
-    } else if is_ton(address) {
-        Some(AddressFamily::Ton)
-    } else if is_stellar(address) {
-        Some(AddressFamily::Stellar)
     } else {
         None
     }
@@ -369,88 +331,11 @@ fn is_solana(a: &str) -> bool {
     (32..=44).contains(&a.len()) && base58::decode(a).is_ok_and(|bytes| bytes.len() == 32)
 }
 
-/// Raw `workchain:hex` or the 48-character user-friendly form: base64 of
-/// tag, workchain, 32-byte hash and a CRC16 (XMODEM) of the first 34 bytes.
-fn is_ton(a: &str) -> bool {
-    if let Some((workchain, hash)) = a.split_once(':') {
-        return matches!(workchain, "0" | "-1") && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-    }
-    if a.len() != 48 {
-        return false;
-    }
-    let Ok(bytes) = URL_SAFE.decode(a).or_else(|_| STANDARD.decode(a)) else {
-        return false;
-    };
-    if bytes.len() != 36 {
-        return false;
-    }
-    // 0x11 bounceable, 0x51 non-bounceable, +0x80 testnet only.
-    let tag_ok = matches!(bytes[0], 0x11 | 0x51);
-    let workchain_ok = matches!(bytes[1], 0x00 | 0xff);
-    let crc = u16::from_be_bytes([bytes[34], bytes[35]]);
-    tag_ok && workchain_ok && crc16_xmodem(&bytes[..34]) == crc
-}
-
-/// StrKey version byte of an ed25519 account id (`G…`).
-const STELLAR_ACCOUNT_VERSION: u8 = 6 << 3;
-
-/// A Stellar account id: StrKey `G…`, 56 characters of base32 (RFC 4648,
-/// no padding) of 35 bytes: version byte, 32-byte ed25519 key, and a
-/// CRC16 (XMODEM) of the first 33 bytes, little endian. Secret seeds (`S…`),
-/// muxed accounts (`M…`) and other StrKey types are refused.
-fn is_stellar(a: &str) -> bool {
-    if a.len() != 56 || !a.starts_with('G') {
-        return false;
-    }
-    let Some(bytes) = base32_decode(a) else { return false };
-    if bytes.len() != 35 || bytes[0] != STELLAR_ACCOUNT_VERSION {
-        return false;
-    }
-    let crc = u16::from_le_bytes([bytes[33], bytes[34]]);
-    crc16_xmodem(&bytes[..33]) == crc
-}
-
-/// RFC 4648 base32 without padding, upper case only. `None` for any other
-/// character, or for leftover bits that are not zero (a non-canonical
-/// encoding).
-fn base32_decode(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 5 / 8);
-    let mut buffer: u32 = 0;
-    let mut bits: u32 = 0;
-    for byte in text.bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'2'..=b'7' => byte - b'2' + 26,
-            _ => return None,
-        };
-        buffer = (buffer << 5) | u32::from(value);
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buffer >> bits) as u8);
-            buffer &= (1 << bits) - 1;
-        }
-    }
-    (buffer == 0).then_some(out)
-}
-
-fn crc16_xmodem(data: &[u8]) -> u16 {
-    let mut crc: u16 = 0;
-    for &byte in data {
-        crc ^= u16::from(byte) << 8;
-        for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
-        }
-    }
-    crc
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Public, well-known addresses (token contracts, exchange wallets, and
-    // the USDC issuer on Stellar).
+    // Public, well-known addresses (token contracts and exchange wallets).
     const EVM: &str = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
     const TRON: &str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
     const SOLANA: &str = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -461,35 +346,6 @@ mod tests {
         "lq1qqvxk052kf3qtkxmrakx50a9gc3smqad2ync54hzntjt980kfej9kkfe0247rp5h4yzmdftsahhw64uy8pzfe7cpg4fgykm7cv";
     const BTC: &str = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
 
-    /// RFC 4648 base32 without padding, for building StrKeys in tests.
-    fn base32_encode(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        let mut out = String::new();
-        let (mut buffer, mut bits) = (0u32, 0u32);
-        for &byte in bytes {
-            buffer = (buffer << 8) | u32::from(byte);
-            bits += 8;
-            while bits >= 5 {
-                bits -= 5;
-                out.push(ALPHABET[((buffer >> bits) & 31) as usize] as char);
-            }
-            buffer &= (1 << bits) - 1;
-        }
-        if bits > 0 {
-            out.push(ALPHABET[((buffer << (5 - bits)) & 31) as usize] as char);
-        }
-        out
-    }
-
-    /// A StrKey of `version` over `key`, with a valid checksum.
-    fn strkey(version: u8, key: &[u8; 32]) -> String {
-        let mut bytes = vec![version];
-        bytes.extend_from_slice(key);
-        let crc = crc16_xmodem(&bytes);
-        bytes.extend_from_slice(&crc.to_le_bytes());
-        base32_encode(&bytes)
-    }
-
     #[test]
     fn ids_and_coins_match_the_sideshift_list() {
         assert_eq!(StableNetwork::Avalanche.sideshift_id(), "avax");
@@ -499,11 +355,8 @@ mod tests {
             ("USDT", "usdt-solana"),
             ("USDT", "usdt-ethereum"),
             ("USDT", "usdt-bsc"),
-            ("USDT0", "usdt0-polygon"),
-            ("USDT0", "usdt0-arbitrum"),
             ("USDT", "usdt-optimism"),
             ("USDT", "usdt-avax"),
-            ("USDT", "usdt-ton"),
             ("USDC", "usdc-base"),
             ("USDC", "usdc-ethereum"),
             ("USDC", "usdc-solana"),
@@ -512,7 +365,6 @@ mod tests {
             ("USDC", "usdc-optimism"),
             ("USDC", "usdc-avax"),
             ("USDC", "usdc-bsc"),
-            ("USDC", "usdc-stellar"),
         ];
         assert_eq!(ROUTES.len(), expected.len());
         for (asset, (coin, pair)) in ROUTES.into_iter().zip(expected) {
@@ -523,13 +375,14 @@ mod tests {
         assert_eq!(StableAsset::from_sideshift("USDT", "liquid"), Some(USDT_LIQUID));
         assert_eq!(StableAsset::from_sideshift("usdt", " TRON "), Some(StableAsset::usdt(StableNetwork::Tron)));
         assert_eq!(StableAsset::from_sideshift("usdc", "Base"), Some(StableAsset::usdc(StableNetwork::Base)));
-        assert_eq!(StableAsset::from_sideshift("USDT", "polygon"), None, "Polygon USDT is USDT0");
-        assert_eq!(StableAsset::from_sideshift("USDT0", "polygon"), Some(StableAsset::usdt(StableNetwork::Polygon)));
+        // Refused by the backend.
+        for (coin, network) in [("USDT0", "polygon"), ("USDT0", "arbitrum"), ("USDT", "ton"), ("USDC", "stellar")] {
+            assert_eq!(StableAsset::from_sideshift(coin, network), None, "{coin} {network}");
+        }
+        assert_eq!(StableAsset::from_sideshift("USDT", "polygon"), None);
         assert_eq!(StableAsset::from_sideshift("USDT", "base"), None, "no USDT on Base");
-        assert_eq!(StableAsset::from_sideshift("USDT", "stellar"), None);
         assert_eq!(StableAsset::from_sideshift("USDC", "liquid"), None, "no USDC on Liquid");
         assert_eq!(StableAsset::from_sideshift("USDC", "tron"), None);
-        assert_eq!(StableAsset::from_sideshift("USDC", "ton"), None);
         assert_eq!(StableAsset::from_sideshift("BTC", "liquid"), None);
         assert!(!StableNetwork::EXTERNAL.contains(&StableNetwork::Liquid));
     }
@@ -539,9 +392,9 @@ mod tests {
         let usdt: Vec<_> = ROUTES.iter().filter(|a| a.coin == StableCoin::Usdt).map(|a| a.network).collect();
         let usdc: Vec<_> = ROUTES.iter().filter(|a| a.coin == StableCoin::Usdc).map(|a| a.network).collect();
         use StableNetwork::*;
-        assert_eq!(usdt, [Tron, Solana, Ethereum, Bsc, Polygon, Arbitrum, Optimism, Avalanche, Ton]);
-        assert_eq!(usdc, [Base, Ethereum, Solana, Polygon, Arbitrum, Optimism, Avalanche, Bsc, Stellar]);
-        assert!(ROUTES[..9].iter().all(|a| a.coin == StableCoin::Usdt));
+        assert_eq!(usdt, [Tron, Solana, Ethereum, Bsc, Optimism, Avalanche]);
+        assert_eq!(usdc, [Base, Ethereum, Solana, Polygon, Arbitrum, Optimism, Avalanche, Bsc]);
+        assert!(ROUTES[..6].iter().all(|a| a.coin == StableCoin::Usdt));
         let mut sorted = ROUTES.to_vec();
         sorted.sort();
         sorted.dedup();
@@ -553,12 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn only_ton_and_stellar_need_a_memo() {
-        for n in StableNetwork::ALL {
-            assert_eq!(n.needs_memo(), matches!(n, StableNetwork::Ton | StableNetwork::Stellar), "{n:?}");
-        }
-        assert!(StableAsset::usdc(StableNetwork::Stellar).needs_memo());
-        assert!(!StableAsset::usdc(StableNetwork::Base).needs_memo());
+    fn coins_have_their_tickers() {
         assert_eq!(StableCoin::default(), StableCoin::Usdt);
         assert_eq!((StableCoin::Usdt.ticker(), StableCoin::Usdc.ticker()), ("USDT", "USDC"));
     }
@@ -569,9 +417,10 @@ mod tests {
         assert_eq!(external_family(&EVM.to_ascii_lowercase()), Some(AddressFamily::Evm));
         assert_eq!(external_family(TRON), Some(AddressFamily::Tron));
         assert_eq!(external_family(SOLANA), Some(AddressFamily::Solana));
-        assert_eq!(external_family(TON), Some(AddressFamily::Ton));
-        assert_eq!(external_family(TON_RAW), Some(AddressFamily::Ton));
-        assert_eq!(external_family(STELLAR), Some(AddressFamily::Stellar));
+        // Networks the app does not send to.
+        for other in [TON, TON_RAW, STELLAR] {
+            assert_eq!(external_family(other), None, "{other}");
+        }
         assert_eq!(external_family(LIQUID), None);
         assert_eq!(external_family(BTC), None);
     }
@@ -592,63 +441,9 @@ mod tests {
             ]
         );
         assert_eq!(candidate_networks(TRON), vec![StableNetwork::Tron]);
-        assert_eq!(candidate_networks(STELLAR), vec![StableNetwork::Stellar]);
+        assert!(candidate_networks(STELLAR).is_empty());
         assert!(candidate_networks("hello").is_empty());
         assert_eq!(check_external_address(StableNetwork::Base, EVM), Ok(()));
-    }
-
-    #[test]
-    fn a_stellar_account_passes_its_strkey_check() {
-        assert_eq!(check_external_address(StableNetwork::Stellar, STELLAR), Ok(()));
-        let decoded = base32_decode(STELLAR).unwrap();
-        assert_eq!((decoded.len(), decoded[0]), (35, 0x30));
-        assert_eq!(base32_encode(&decoded), STELLAR, "the decoder round-trips");
-        let built = strkey(STELLAR_ACCOUNT_VERSION, &[7; 32]);
-        assert!(built.starts_with('G') && built.len() == 56);
-        assert_eq!(check_external_address(StableNetwork::Stellar, &built), Ok(()));
-    }
-
-    #[test]
-    fn a_stellar_key_that_is_not_an_account_is_refused() {
-        // A broken checksum: one character of the key changed.
-        let mut broken = STELLAR.to_owned();
-        broken.replace_range(10..11, if &STELLAR[10..11] == "A" { "B" } else { "A" });
-        assert_eq!(check_external_address(StableNetwork::Stellar, &broken), Err(AddressIssue::Malformed));
-        // The right key with the checksum bytes swapped (big endian).
-        let mut swapped = base32_decode(STELLAR).unwrap();
-        swapped.swap(33, 34);
-        assert_ne!(swapped[33], swapped[34]);
-        assert!(!is_stellar(&base32_encode(&swapped)));
-        // A secret seed and a muxed account, with valid checksums.
-        let seed = strkey(18 << 3, &[7; 32]);
-        assert!(seed.starts_with('S'));
-        assert_eq!(check_external_address(StableNetwork::Stellar, &seed), Err(AddressIssue::Malformed));
-        let mut forged = seed.clone();
-        forged.replace_range(0..1, "G");
-        assert_eq!(check_external_address(StableNetwork::Stellar, &forged), Err(AddressIssue::Malformed));
-        // Wrong lengths, lower case, padding, a character outside base32.
-        for bad in [
-            STELLAR[..55].to_owned(),
-            format!("{STELLAR}A"),
-            STELLAR[..54].to_owned(),
-            STELLAR.to_ascii_lowercase(),
-            format!("{}=", &STELLAR[..55]),
-            STELLAR.replace('Z', "1"),
-            STELLAR.replace('Z', "0"),
-        ] {
-            assert_eq!(check_external_address(StableNetwork::Stellar, &bad), Err(AddressIssue::Malformed), "{bad}");
-        }
-        assert_eq!(check_external_address(StableNetwork::Stellar, EVM), Err(AddressIssue::OtherNetwork));
-        assert_eq!(check_external_address(StableNetwork::Base, STELLAR), Err(AddressIssue::OtherNetwork));
-        assert_eq!(check_external_address(StableNetwork::Stellar, TON), Err(AddressIssue::OtherNetwork));
-    }
-
-    #[test]
-    fn base32_refuses_non_canonical_leftover_bits() {
-        assert_eq!(base32_decode("MY"), Some(b"f".to_vec()));
-        assert_eq!(base32_decode("MZ"), None, "leftover bits set");
-        assert_eq!(base32_decode(""), Some(Vec::new()));
-        assert_eq!(base32_decode("my"), None);
     }
 
     #[test]
@@ -656,9 +451,6 @@ mod tests {
         let mut tron = TRON.to_owned();
         tron.replace_range(33..34, "u");
         assert_eq!(check_external_address(StableNetwork::Tron, &tron), Err(AddressIssue::Malformed));
-        let mut ton = TON.to_owned();
-        ton.replace_range(10..11, "A");
-        assert_eq!(check_external_address(StableNetwork::Ton, &ton), Err(AddressIssue::Malformed));
         assert_eq!(check_external_address(StableNetwork::Ethereum, &EVM[..41]), Err(AddressIssue::Malformed));
         assert_eq!(
             check_external_address(StableNetwork::Ethereum, "0xZZ17F958D2ee523a2206206994597C13D831ec7"),
@@ -671,13 +463,9 @@ mod tests {
     fn the_wrong_family_whitespace_and_liquid_are_refused() {
         assert_eq!(check_external_address(StableNetwork::Ethereum, TRON), Err(AddressIssue::OtherNetwork));
         assert_eq!(check_external_address(StableNetwork::Tron, EVM), Err(AddressIssue::OtherNetwork));
-        assert_eq!(check_external_address(StableNetwork::Solana, TON), Err(AddressIssue::OtherNetwork));
+        assert_eq!(check_external_address(StableNetwork::Solana, TON), Err(AddressIssue::Malformed));
         assert_eq!(check_external_address(StableNetwork::Tron, &format!(" {TRON}")), Err(AddressIssue::Whitespace));
         assert_eq!(check_external_address(StableNetwork::Tron, &format!("{TRON}\n")), Err(AddressIssue::Whitespace));
-        assert_eq!(
-            check_external_address(StableNetwork::Stellar, &format!("{STELLAR} ")),
-            Err(AddressIssue::Whitespace)
-        );
         assert_eq!(check_external_address(StableNetwork::Tron, ""), Err(AddressIssue::Empty));
         assert_eq!(check_external_address(StableNetwork::Liquid, LIQUID), Err(AddressIssue::Liquid));
         for n in StableNetwork::EXTERNAL {
@@ -685,7 +473,6 @@ mod tests {
             assert_eq!(check_external_address(n, BTC), Err(AddressIssue::Malformed), "{n:?}");
         }
         assert_eq!(check_external_address(StableNetwork::Polygon, EVM), Ok(()));
-        assert_eq!(check_external_address(StableNetwork::Ton, TON_RAW), Ok(()));
     }
 
     #[test]
@@ -707,12 +494,6 @@ mod tests {
                 let _ = check_external_address(n, input);
             }
             let _ = candidate_networks(input);
-            let _ = base32_decode(input);
         }
-    }
-
-    #[test]
-    fn crc16_matches_the_xmodem_check_value() {
-        assert_eq!(crc16_xmodem(b"123456789"), 0x31C3);
     }
 }

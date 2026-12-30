@@ -38,7 +38,6 @@ CrossChainTransfer _inPhase(
   updatedAt: transfer.updatedAt,
   expiresAt: transfer.expiresAt,
   depositAddress: transfer.depositAddress,
-  depositMemo: transfer.depositMemo,
   depositMin: transfer.depositMin,
   depositMax: transfer.depositMax,
   depositAmount: transfer.depositAmount,

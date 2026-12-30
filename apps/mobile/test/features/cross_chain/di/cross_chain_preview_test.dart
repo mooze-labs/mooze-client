@@ -11,20 +11,10 @@ void main() {
     expect(crossChainPreviewEnabled, isFalse);
   });
 
-  test('should offer the 18 routes of the core, memo on TON and Stellar', () {
+  test('should offer the 14 routes of the core', () {
     final usdt = previewRoutes.where((r) => r.coin == CrossChainCoin.usdt);
     final usdc = previewRoutes.where((r) => r.coin == CrossChainCoin.usdc);
-    expect((usdt.length, usdc.length), (9, 9));
-    expect(
-      {
-        for (final r in previewRoutes)
-          if (r.needsMemo) (r.coin, r.network),
-      },
-      {
-        (CrossChainCoin.usdt, CrossChainNetwork.ton),
-        (CrossChainCoin.usdc, CrossChainNetwork.stellar),
-      },
-    );
+    expect((usdt.length, usdc.length), (6, 8));
   });
 
   test('should hand out a deposit address no wallet can pay', () async {

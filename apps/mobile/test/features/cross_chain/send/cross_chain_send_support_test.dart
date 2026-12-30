@@ -28,13 +28,6 @@ void main() {
         ),
         '0xdAC17F958D2ee523a2206206994597C13D831ec7',
       );
-      expect(
-        addressFromScan(
-          'ton://transfer/UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG'
-          '?amount=1',
-        ),
-        'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG',
-      );
     });
 
     test('another scheme is left to the address check', () {
@@ -71,12 +64,12 @@ void main() {
       }
       expect(
         sanitizeEvent('cross_chain_send_failed', {
-          'network': 'stellar',
+          'network': 'solana',
           'coin': 'usdc',
           'error_code': 'outcome_unknown',
           'transfer_id': 'x',
         })?.properties,
-        {'network': 'stellar', 'coin': 'usdc', 'error_code': 'outcome_unknown'},
+        {'network': 'solana', 'coin': 'usdc', 'error_code': 'outcome_unknown'},
       );
     });
 
@@ -128,11 +121,6 @@ void main() {
     });
 
     test('the networks are named once, the rest counted', () {
-      const usdcSolanaInfo = CrossChainNetworkInfo(
-        network: CrossChainNetwork.solana,
-        coin: CrossChainCoin.usdc,
-        displayName: 'Solana',
-      );
       expect(
         networkNamesText(t, const [tronInfo, solanaInfo, usdcSolanaInfo]),
         'TRON, Solana',
@@ -141,20 +129,24 @@ void main() {
         networkNamesText(t, const [
           tronInfo,
           solanaInfo,
-          tonInfo,
+          avalancheInfo,
           usdcBaseInfo,
         ]),
-        'TRON, Solana, TON, Base',
+        'TRON, Solana, Avalanche, Base',
       );
       expect(
         networkNamesText(t, const [
           tronInfo,
           solanaInfo,
-          tonInfo,
+          avalancheInfo,
           usdcBaseInfo,
-          usdcStellarInfo,
+          CrossChainNetworkInfo(
+            network: CrossChainNetwork.polygon,
+            coin: CrossChainCoin.usdc,
+            displayName: 'Polygon',
+          ),
         ]),
-        'TRON, Solana, TON e mais 2 redes',
+        'TRON, Solana, Avalanche e mais 2 redes',
       );
     });
 
@@ -164,14 +156,9 @@ void main() {
       expect(formatCoinDecimal(t, '96.2', CrossChainCoin.usdc), '96,2 USDC');
     });
 
-    test('Ethereum takes longer; TON, Stellar and Solana are fast', () {
+    test('Ethereum takes longer; TRON and Solana are fast', () {
       expect(crossChainSendMinutes(CrossChainNetwork.ethereum), (10, 45));
-      for (final fast in [
-        CrossChainNetwork.tron,
-        CrossChainNetwork.solana,
-        CrossChainNetwork.ton,
-        CrossChainNetwork.stellar,
-      ]) {
+      for (final fast in [CrossChainNetwork.tron, CrossChainNetwork.solana]) {
         expect(crossChainSendMinutes(fast), (5, 20), reason: fast.name);
       }
       for (final evm in [

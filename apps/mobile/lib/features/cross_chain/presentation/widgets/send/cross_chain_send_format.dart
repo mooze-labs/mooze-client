@@ -95,10 +95,7 @@ String formatCountdown(Duration left) {
 (int, int) crossChainSendMinutes(CrossChainNetwork network) =>
     switch (network) {
       // Fast finality and low fees: SideShift settles at once.
-      CrossChainNetwork.tron ||
-      CrossChainNetwork.solana ||
-      CrossChainNetwork.ton ||
-      CrossChainNetwork.stellar => (5, 20),
+      CrossChainNetwork.tron || CrossChainNetwork.solana => (5, 20),
       // Busy blocks and high fees can delay the payout.
       CrossChainNetwork.ethereum => (10, 45),
       _ => (5, 30),

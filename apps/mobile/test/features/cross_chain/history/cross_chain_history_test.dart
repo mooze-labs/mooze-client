@@ -247,9 +247,9 @@ void main() {
           coin: CrossChainCoin.usdc,
         ),
         transfer(
-          'send-usdc-stellar',
+          'send-usdc-polygon',
           CrossChainPhase.completed,
-          network: CrossChainNetwork.stellar,
+          network: CrossChainNetwork.polygon,
           coin: CrossChainCoin.usdc,
         ).withPaid(9620000000),
         transfer(
@@ -265,7 +265,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(_t.cross_chain_history_to('USDC · Stellar')),
+        find.text(_t.cross_chain_history_to('USDC · Polygon')),
         findsOneWidget,
       );
       expect(

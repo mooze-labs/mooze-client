@@ -25,9 +25,7 @@ CrossChainNetwork crossChainNetworkFromDto(StableNetworkDto dto) =>
       StableNetworkDto.arbitrum => CrossChainNetwork.arbitrum,
       StableNetworkDto.optimism => CrossChainNetwork.optimism,
       StableNetworkDto.avalanche => CrossChainNetwork.avalanche,
-      StableNetworkDto.ton => CrossChainNetwork.ton,
       StableNetworkDto.base => CrossChainNetwork.base,
-      StableNetworkDto.stellar => CrossChainNetwork.stellar,
     };
 
 StableNetworkDto crossChainNetworkToDto(CrossChainNetwork network) =>
@@ -41,9 +39,7 @@ StableNetworkDto crossChainNetworkToDto(CrossChainNetwork network) =>
       CrossChainNetwork.arbitrum => StableNetworkDto.arbitrum,
       CrossChainNetwork.optimism => StableNetworkDto.optimism,
       CrossChainNetwork.avalanche => StableNetworkDto.avalanche,
-      CrossChainNetwork.ton => StableNetworkDto.ton,
       CrossChainNetwork.base => StableNetworkDto.base,
-      CrossChainNetwork.stellar => StableNetworkDto.stellar,
     };
 
 CrossChainCoin crossChainCoinFromDto(StableCoinDto dto) => switch (dto) {
@@ -84,7 +80,6 @@ CrossChainNetworkInfo crossChainNetworkInfoFromDto(CrossChainNetworkDto dto) =>
       coin: crossChainCoinFromDto(dto.coin),
       displayName: dto.displayName,
       tokenStandard: dto.tokenStandard,
-      needsMemo: dto.needsMemo,
     );
 
 CrossChainPairLimits crossChainPairLimitsFromDto(CrossChainPairDto dto) =>
@@ -112,9 +107,8 @@ CrossChainSendRequestDto crossChainSendRequestToDto(
   quoteId: request.quoteId,
   coin: crossChainCoinToDto(request.coin),
   network: crossChainNetworkToDto(request.network),
-  // The address and the memo go exactly as the user confirmed them.
+  // The address goes exactly as the user confirmed it.
   destination: request.destination,
-  destinationMemo: request.destinationMemo,
   depositUnits: BigInt.from(request.depositUnits),
   maxFeeSat: BigInt.from(request.maxFeeSat),
 );
@@ -145,7 +139,6 @@ CrossChainTransfer crossChainTransferFromDto(CrossChainTransferDto dto) =>
       updatedAt: _time(dto.updatedAtMs),
       expiresAt: dto.expiresAtMs == null ? null : _time(dto.expiresAtMs!),
       depositAddress: dto.depositAddress,
-      depositMemo: dto.depositMemo,
       depositMin: dto.depositMin,
       depositMax: dto.depositMax,
       depositAmount: dto.depositAmount,

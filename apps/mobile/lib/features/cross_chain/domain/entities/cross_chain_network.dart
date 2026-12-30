@@ -26,9 +26,7 @@ enum CrossChainNetwork {
   arbitrum,
   optimism,
   avalanche,
-  ton,
   base,
-  stellar,
 }
 
 /// A route the app offers: a stablecoin on a network, with what the screens
@@ -39,7 +37,6 @@ class CrossChainNetworkInfo {
     required this.displayName,
     this.coin = CrossChainCoin.usdt,
     this.tokenStandard,
-    this.needsMemo = false,
   });
 
   final CrossChainNetwork network;
@@ -53,19 +50,14 @@ class CrossChainNetworkInfo {
   /// Token standard that cards and exchanges print, for example "TRC-20".
   final String? tokenStandard;
 
-  /// True when a transfer on this network needs a memo (TON, Stellar).
-  final bool needsMemo;
-
   @override
   bool operator ==(Object other) =>
       other is CrossChainNetworkInfo &&
       other.network == network &&
       other.coin == coin &&
       other.displayName == displayName &&
-      other.tokenStandard == tokenStandard &&
-      other.needsMemo == needsMemo;
+      other.tokenStandard == tokenStandard;
 
   @override
-  int get hashCode =>
-      Object.hash(network, coin, displayName, tokenStandard, needsMemo);
+  int get hashCode => Object.hash(network, coin, displayName, tokenStandard);
 }

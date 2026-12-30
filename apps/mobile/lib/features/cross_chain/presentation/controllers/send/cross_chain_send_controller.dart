@@ -56,7 +56,7 @@ enum CrossChainAddressStatus {
   otherNetwork,
 
   /// An address of a network the app offers only for another coin, for
-  /// example a Stellar address while USDT is chosen. The user changes the
+  /// example a TRON address while USDC is chosen. The user changes the
   /// coin; the app never does it for them.
   otherCoin,
 
@@ -87,7 +87,6 @@ class CrossChainSendState {
     this.address = '',
     this.addressStatus = CrossChainAddressStatus.none,
     this.suggestedNetworks = const [],
-    this.memo = '',
     this.amountText = '',
     this.amountUnits,
     this.amountMalformed = false,
@@ -126,9 +125,6 @@ class CrossChainSendState {
   /// valid. An EVM address fits several: the user picks one. All of one
   /// coin: of [coin] when it is chosen.
   final List<CrossChainNetworkInfo> suggestedNetworks;
-
-  /// Memo for a network that needs one, exactly as typed.
-  final String memo;
 
   /// The typed amount as a plain decimal text (`10.5`).
   final String amountText;
@@ -246,7 +242,6 @@ class CrossChainSendState {
     String? address,
     CrossChainAddressStatus? addressStatus,
     List<CrossChainNetworkInfo>? suggestedNetworks,
-    String? memo,
     String? amountText,
     int? amountUnits,
     bool clearAmountUnits = false,
@@ -276,7 +271,6 @@ class CrossChainSendState {
       address: address ?? this.address,
       addressStatus: addressStatus ?? this.addressStatus,
       suggestedNetworks: suggestedNetworks ?? this.suggestedNetworks,
-      memo: memo ?? this.memo,
       amountText: amountText ?? this.amountText,
       amountUnits: clearAmountUnits ? null : (amountUnits ?? this.amountUnits),
       amountMalformed: amountMalformed ?? this.amountMalformed,
@@ -310,7 +304,6 @@ class CrossChainSendState {
 ///   networks, or networks of several coins, never picks one.
 /// - The address is checked by the core, exactly as typed. Spaces are an
 ///   error, never trimmed.
-/// - A memo goes only to a route that takes one (TON, Stellar).
 /// - A quote is reviewed only when it is for the coin, the network and the
 ///   amount on the form, and only until [expirySafety] before it expires.
 /// - One send at a time: a second confirm during a send does nothing.
@@ -429,15 +422,12 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
   }
 
   void _setRoute(CrossChainCoin coin, CrossChainNetworkInfo? network) {
-    // A memo belongs to one destination: a new network starts without one.
-    final sameNetwork = network?.network == state.network?.network;
     // An answer of the limits of the old route is dropped.
     _limitsRequest++;
     state = state.copyWith(
       coin: coin,
       network: network,
       clearNetwork: network == null,
-      memo: sameNetwork ? null : '',
       phase: CrossChainSendPhase.editing,
       clearLimits: true,
       limitsLoading: false,
@@ -459,17 +449,6 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
       clearFailure: true,
     );
     _checkAddress();
-  }
-
-  /// Stores the memo exactly as typed.
-  void setMemo(String memo) {
-    if (state.isBusy || state.isFinished || memo == state.memo) return;
-    state = state.copyWith(
-      memo: memo,
-      phase: CrossChainSendPhase.editing,
-      clearQuote: true,
-      clearFailure: true,
-    );
   }
 
   /// Stores the amount, as a plain decimal text (`10.5`). The core reads
@@ -717,7 +696,6 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
           address: state.address,
           addressStatus: state.addressStatus,
           suggestedNetworks: state.suggestedNetworks,
-          memo: state.memo,
           amountText: state.amountText,
           amountUnits: state.amountUnits,
           balanceUnits: state.balanceUnits,
@@ -739,15 +717,11 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
   CrossChainSendRequest? get request {
     final quote = state.quote;
     if (quote == null) return null;
-    final memo = state.memo;
     return CrossChainSendRequest(
       quoteId: quote.quoteId,
       network: quote.network,
       coin: quote.coin,
       destination: state.address,
-      destinationMemo: (state.network?.needsMemo ?? false) && memo.isNotEmpty
-          ? memo
-          : null,
       depositUnits: quote.depositUnits,
       maxFeeSat: maxFeeFor(quote.feeEstimateSat),
     );

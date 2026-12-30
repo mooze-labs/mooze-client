@@ -63,7 +63,6 @@ class CrossChainSendRequest {
     required this.depositUnits,
     required this.maxFeeSat,
     this.coin = CrossChainCoin.usdt,
-    this.destinationMemo,
   });
 
   final String quoteId;
@@ -74,7 +73,6 @@ class CrossChainSendRequest {
 
   /// The destination address exactly as the user confirmed it.
   final String destination;
-  final String? destinationMemo;
   final int depositUnits;
 
   /// Highest L-BTC fee the user accepted, in sats.

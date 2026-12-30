@@ -163,7 +163,7 @@ pub fn verify_swap_shift(check: &SwapCheck<'_>, shift: &SideshiftShift) -> Resul
         return Err(ShiftMismatch::SettleAddressChanged);
     }
     if shift.settle_memo.is_some() {
-        return Err(ShiftMismatch::SettleMemoChanged);
+        return Err(ShiftMismatch::UnexpectedSettleMemo);
     }
     if shift.refund_address.as_deref() != Some(check.refund_address) {
         return Err(ShiftMismatch::RefundAddressChanged);
@@ -325,7 +325,7 @@ pub(crate) mod tests {
             (json!({"deposit_network": "liquid"}), ShiftMismatch::PairChanged),
             (json!({"deposit_coin": null}), ShiftMismatch::PairChanged),
             (json!({"settle_address": BC1}), ShiftMismatch::SettleAddressChanged),
-            (json!({"settle_memo": "x"}), ShiftMismatch::SettleMemoChanged),
+            (json!({"settle_memo": "x"}), ShiftMismatch::UnexpectedSettleMemo),
             (json!({"refund_address": BC1_OTHER}), ShiftMismatch::RefundAddressChanged),
             (json!({"refund_address": null}), ShiftMismatch::RefundAddressChanged),
             (json!({"deposit_memo": "1"}), ShiftMismatch::UnexpectedDepositMemo),

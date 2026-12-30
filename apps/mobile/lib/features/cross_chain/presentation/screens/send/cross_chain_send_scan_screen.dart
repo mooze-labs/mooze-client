@@ -68,7 +68,6 @@ const _uriSchemes = {
   'arbitrum',
   'optimism',
   'avalanche',
-  'ton',
 };
 
 /// The address of a scanned code.
@@ -84,8 +83,6 @@ String addressFromScan(String code) {
   if (!_uriSchemes.contains(scheme)) return code;
   var rest = code.substring(colon + 1);
   if (rest.startsWith('//')) rest = rest.substring(2);
-  // `ton://transfer/<address>`.
-  if (rest.startsWith('transfer/')) rest = rest.substring('transfer/'.length);
   final end = rest.indexOf(RegExp('[?@/]'));
   return end < 0 ? rest : rest.substring(0, end);
 }

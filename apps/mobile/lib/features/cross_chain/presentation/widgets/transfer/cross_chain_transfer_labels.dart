@@ -15,9 +15,7 @@ String crossChainNetworkName(CrossChainNetwork network) => switch (network) {
   CrossChainNetwork.arbitrum => 'Arbitrum',
   CrossChainNetwork.optimism => 'Optimism',
   CrossChainNetwork.avalanche => 'Avalanche',
-  CrossChainNetwork.ton => 'TON',
   CrossChainNetwork.base => 'Base',
-  CrossChainNetwork.stellar => 'Stellar',
 };
 
 /// The coin on the other network and the network, as the lists name a

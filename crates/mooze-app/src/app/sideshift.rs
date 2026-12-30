@@ -129,9 +129,8 @@ impl<P: Platform> App<P> {
     }
 
     /// The routes the app offers, in display order: USDT on TRON, Solana,
-    /// Ethereum, BNB Smart Chain, Polygon, Arbitrum, Optimism, Avalanche and
-    /// TON, then USDC on Base, Ethereum, Solana, Polygon, Arbitrum,
-    /// Optimism, Avalanche, BNB Smart Chain and Stellar.
+    /// Ethereum, BNB Smart Chain, Optimism and Avalanche, then USDC on Base, Ethereum, Solana, Polygon, Arbitrum,
+    /// Optimism, Avalanche and BNB Smart Chain.
     pub async fn sideshift_networks(&self) -> Result<Vec<CrossChainNetworkDto>> {
         Ok(ROUTES
             .into_iter()
@@ -140,7 +139,6 @@ impl<P: Platform> App<P> {
                 network: a.network.into(),
                 display_name: a.network.display_name().to_owned(),
                 token_standard: a.token_standard().map(str::to_owned),
-                needs_memo: a.needs_memo(),
             })
             .collect())
     }
@@ -203,7 +201,6 @@ impl<P: Platform> App<P> {
             quote_id: request.quote_id,
             asset: stable_asset(request.coin, request.network),
             destination: request.destination,
-            destination_memo: request.destination_memo,
             deposit_units: request.deposit_units,
             max_fee_sat: request.max_fee_sat,
         };
@@ -434,29 +431,25 @@ mod tests {
         let networks = block_on(app.sideshift_networks()).unwrap();
         let view: Vec<_> = networks
             .iter()
-            .map(|n| (n.coin, n.network, n.display_name.as_str(), n.token_standard.as_deref(), n.needs_memo))
+            .map(|n| (n.coin, n.network, n.display_name.as_str(), n.token_standard.as_deref()))
             .collect();
         assert_eq!(
             view,
             [
-                (Usdt, N::Tron, "TRON", Some("TRC-20"), false),
-                (Usdt, N::Solana, "Solana", Some("SPL"), false),
-                (Usdt, N::Ethereum, "Ethereum", Some("ERC-20"), false),
-                (Usdt, N::Bsc, "BNB", Some("BEP-20"), false),
-                (Usdt, N::Polygon, "Polygon", None, false),
-                (Usdt, N::Arbitrum, "Arbitrum", None, false),
-                (Usdt, N::Optimism, "Optimism", None, false),
-                (Usdt, N::Avalanche, "Avalanche", None, false),
-                (Usdt, N::Ton, "TON", Some("Jetton"), true),
-                (Usdc, N::Base, "Base", None, false),
-                (Usdc, N::Ethereum, "Ethereum", Some("ERC-20"), false),
-                (Usdc, N::Solana, "Solana", Some("SPL"), false),
-                (Usdc, N::Polygon, "Polygon", None, false),
-                (Usdc, N::Arbitrum, "Arbitrum", None, false),
-                (Usdc, N::Optimism, "Optimism", None, false),
-                (Usdc, N::Avalanche, "Avalanche", None, false),
-                (Usdc, N::Bsc, "BNB", Some("BEP-20"), false),
-                (Usdc, N::Stellar, "Stellar", None, true),
+                (Usdt, N::Tron, "TRON", Some("TRC-20")),
+                (Usdt, N::Solana, "Solana", Some("SPL")),
+                (Usdt, N::Ethereum, "Ethereum", Some("ERC-20")),
+                (Usdt, N::Bsc, "BNB", Some("BEP-20")),
+                (Usdt, N::Optimism, "Optimism", None),
+                (Usdt, N::Avalanche, "Avalanche", None),
+                (Usdc, N::Base, "Base", None),
+                (Usdc, N::Ethereum, "Ethereum", Some("ERC-20")),
+                (Usdc, N::Solana, "Solana", Some("SPL")),
+                (Usdc, N::Polygon, "Polygon", None),
+                (Usdc, N::Arbitrum, "Arbitrum", None),
+                (Usdc, N::Optimism, "Optimism", None),
+                (Usdc, N::Avalanche, "Avalanche", None),
+                (Usdc, N::Bsc, "BNB", Some("BEP-20")),
             ]
         );
     }
@@ -586,7 +579,6 @@ mod tests {
             coin: StableCoinDto::Usdt,
             network: StableNetworkDto::Tron,
             destination: TRON.into(),
-            destination_memo: None,
             deposit_units: 10_050_000_000,
             max_fee_sat: 400,
         };

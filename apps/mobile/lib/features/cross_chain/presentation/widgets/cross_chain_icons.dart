@@ -22,9 +22,7 @@ String crossChainNetworkIconPath(CrossChainNetwork network) =>
       CrossChainNetwork.arbitrum => '$_assets/network_arbitrum.svg',
       CrossChainNetwork.optimism => '$_assets/network_optimism.svg',
       CrossChainNetwork.avalanche => '$_assets/network_avalanche.svg',
-      CrossChainNetwork.ton => '$_assets/network_ton.svg',
       CrossChainNetwork.base => '$_assets/network_base.svg',
-      CrossChainNetwork.stellar => '$_assets/network_stellar.svg',
     };
 
 /// The coin artwork of [coin]: the wallet's own USDT, or the USDC coin.
@@ -34,7 +32,7 @@ String crossChainCoinIconPath(CrossChainCoin coin) => switch (coin) {
 };
 
 /// The logo of [network] in a circle, at [size]. A hairline ring keeps the
-/// edge of the dark logos (Ethereum, Stellar) on a dark screen. Decorative:
+/// edge of a dark logo (Ethereum) on a dark screen. Decorative:
 /// the name of the network always stands next to it.
 class CrossChainNetworkIcon extends StatelessWidget {
   const CrossChainNetworkIcon({

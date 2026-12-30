@@ -13,7 +13,6 @@ import 'package:mooze_mobile/shared/analytics/events.dart';
 import '../support/fake_cross_chain.dart';
 
 const _evmAddress = evmAddress;
-const _tonAddress = 'UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG';
 
 const _usdtEthereumInfo = CrossChainNetworkInfo(
   network: CrossChainNetwork.ethereum,
@@ -26,24 +25,17 @@ const _usdcEthereumInfo = CrossChainNetworkInfo(
   displayName: 'Ethereum',
   tokenStandard: 'ERC-20',
 );
-const _usdcSolanaInfo = CrossChainNetworkInfo(
-  network: CrossChainNetwork.solana,
-  coin: CrossChainCoin.usdc,
-  displayName: 'Solana',
-  tokenStandard: 'SPL',
-);
 
-/// USDT on TRON, Solana, TON and Ethereum; USDC on Base, Ethereum, Solana
-/// and Stellar.
+/// USDT on TRON, Solana, Avalanche and Ethereum; USDC on Base, Ethereum and
+/// Solana.
 const _bothCoins = [
   tronInfo,
   solanaInfo,
-  tonInfo,
+  avalancheInfo,
   _usdtEthereumInfo,
   usdcBaseInfo,
   _usdcEthereumInfo,
-  _usdcSolanaInfo,
-  usdcStellarInfo,
+  usdcSolanaInfo,
 ];
 
 /// 100 USDT.
@@ -344,7 +336,6 @@ void main() {
       expect(request.network, CrossChainNetwork.tron);
       expect(request.destination, tronAddress);
       expect(request.depositUnits, _hundred);
-      expect(request.destinationMemo, isNull);
       // 40 sats estimated: 50 sats of margin, the floor.
       expect(request.maxFeeSat, 90);
       expect(controller.state.phase, CrossChainSendPhase.sent);
@@ -509,59 +500,6 @@ void main() {
         {'network': 'tron', 'coin': 'usdt', 'error_code': 'unknown'},
       );
     });
-
-    test('a memo goes only to a network that needs one', () async {
-      controller.setMemo('123');
-      await review();
-      expect(controller.request?.destinationMemo, isNull);
-
-      controller.dispose();
-      controller = build(networks: const [tonInfo]);
-      controller.setAddress(_tonAddress);
-      controller.setAmountText('100');
-      controller.setMemo('123');
-      await Future<void>.delayed(Duration.zero);
-      repository.quote = Right(quote(network: CrossChainNetwork.ton));
-      expect(await controller.requestQuote(), isTrue);
-      expect(controller.request?.destinationMemo, '123');
-
-      controller.setMemo('');
-      repository.quote = Right(quote(network: CrossChainNetwork.ton));
-      expect(await controller.requestQuote(), isTrue);
-      expect(controller.request?.destinationMemo, isNull);
-    });
-
-    test('a Stellar memo goes with the USDC send', () async {
-      controller.dispose();
-      controller = build(networks: _bothCoins);
-      controller.selectCoin(CrossChainCoin.usdc);
-      controller.selectNetwork(CrossChainNetwork.stellar);
-      controller.setAddress(stellarAddress);
-      controller.setMemo('4021337');
-      controller.setAmountText('100');
-      controller.setBalance(1000 * 100000000);
-      await Future<void>.delayed(Duration.zero);
-      repository.quote = Right(
-        quote(network: CrossChainNetwork.stellar, coin: CrossChainCoin.usdc),
-      );
-      expect(await controller.requestQuote(), isTrue);
-      expect(await controller.confirm(), isTrue);
-
-      final request = repository.sendRequests.single;
-      expect(request.coin, CrossChainCoin.usdc);
-      expect(request.network, CrossChainNetwork.stellar);
-      expect(request.destinationMemo, '4021337');
-    });
-
-    test('a new network starts without the memo of the last one', () async {
-      controller.dispose();
-      controller = build(networks: _bothCoins);
-      controller.selectCoin(CrossChainCoin.usdc);
-      controller.selectNetwork(CrossChainNetwork.stellar);
-      controller.setMemo('4021337');
-      controller.selectNetwork(CrossChainNetwork.base);
-      expect(controller.state.memo, isEmpty);
-    });
   });
 
   group('the coin', () {
@@ -596,8 +534,7 @@ void main() {
       expect(controller.state.coinNetworks, [
         usdcBaseInfo,
         _usdcEthereumInfo,
-        _usdcSolanaInfo,
-        usdcStellarInfo,
+        usdcSolanaInfo,
       ]);
       // TRON carries only USDT.
       controller.selectNetwork(CrossChainNetwork.tron);
@@ -613,7 +550,7 @@ void main() {
       expect(controller.state.coinNetworks, [
         tronInfo,
         solanaInfo,
-        tonInfo,
+        avalancheInfo,
         _usdtEthereumInfo,
       ]);
       expect(controller.state.network, isNull);
@@ -628,7 +565,7 @@ void main() {
 
       controller.selectCoin(CrossChainCoin.usdc);
       await Future<void>.delayed(Duration.zero);
-      expect(controller.state.network, _usdcSolanaInfo);
+      expect(controller.state.network, usdcSolanaInfo);
       expect(controller.state.addressStatus, CrossChainAddressStatus.valid);
       expect(repository.calls, contains('pairLimits:solana:usdc'));
     });
@@ -678,33 +615,32 @@ void main() {
     });
 
     test('without a coin, an address of one network suggests its route', () {
-      controller.setAddress(stellarAddress);
+      controller.setAddress(tronAddress);
       expect(
         controller.state.addressStatus,
         CrossChainAddressStatus.chooseNetwork,
       );
-      expect(controller.state.suggestedNetworks, [usdcStellarInfo]);
+      expect(controller.state.suggestedNetworks, [tronInfo]);
       expect(controller.state.coin, isNull);
 
       // The user picks the route; its coin comes with it.
-      controller.selectRoute(usdcStellarInfo);
-      expect(controller.state.coin, CrossChainCoin.usdc);
-      expect(controller.state.network, usdcStellarInfo);
+      controller.selectRoute(tronInfo);
+      expect(controller.state.coin, CrossChainCoin.usdt);
+      expect(controller.state.network, tronInfo);
       expect(controller.state.addressStatus, CrossChainAddressStatus.valid);
     });
 
     test('an address of a network of the other coin never switches it', () {
-      controller.selectCoin(CrossChainCoin.usdt);
-      controller.selectNetwork(CrossChainNetwork.tron);
-      controller.setAddress(stellarAddress);
-      expect(controller.state.addressStatus, CrossChainAddressStatus.otherCoin);
-      expect(controller.state.suggestedNetworks, isEmpty);
-      expect(controller.state.coin, CrossChainCoin.usdt);
-
+      // TRON carries only USDT.
       controller.selectCoin(CrossChainCoin.usdc);
       controller.setAddress(tronAddress);
       expect(controller.state.network, isNull);
       expect(controller.state.addressStatus, CrossChainAddressStatus.otherCoin);
+
+      controller.selectNetwork(CrossChainNetwork.base);
+      expect(controller.state.addressStatus, CrossChainAddressStatus.otherCoin);
+      expect(controller.state.suggestedNetworks, isEmpty);
+      expect(controller.state.coin, CrossChainCoin.usdc);
     });
 
     test('a USDC send quotes and sends USDC on the chosen network', () async {
@@ -726,8 +662,6 @@ void main() {
       expect(request.coin, CrossChainCoin.usdc);
       expect(request.network, CrossChainNetwork.base);
       expect(request.destination, _evmAddress);
-      // Base takes no memo.
-      expect(request.destinationMemo, isNull);
       expect(events.map((e) => e.properties), [
         {'network': 'base', 'coin': 'usdc'},
         {'network': 'base', 'coin': 'usdc'},
@@ -772,21 +706,13 @@ void main() {
 }
 
 /// The fake rules, plus what the core does that they leave out: a Liquid
-/// address is `liquid` on any network, and TON addresses are known.
+/// address is `liquid` on any network.
 class _TestRules extends FakeCrossChainAddressRules {
   @override
   CrossChainAddressIssue? check(CrossChainNetwork network, String address) {
     if (address.startsWith('lq1')) return CrossChainAddressIssue.liquid;
-    if (network == CrossChainNetwork.ton && address.startsWith('UQ')) {
-      return null;
-    }
     return super.check(network, address);
   }
-
-  @override
-  List<CrossChainNetwork> candidates(String address) => address.startsWith('UQ')
-      ? const [CrossChainNetwork.ton]
-      : super.candidates(address);
 }
 
 /// Holds each limits call until the test answers it.

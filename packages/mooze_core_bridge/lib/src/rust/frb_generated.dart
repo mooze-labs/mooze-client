@@ -6445,14 +6445,13 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   CrossChainNetworkDto dco_decode_cross_chain_network_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return CrossChainNetworkDto(
       coin: dco_decode_stable_coin_dto(arr[0]),
       network: dco_decode_stable_network_dto(arr[1]),
       displayName: dco_decode_String(arr[2]),
       tokenStandard: dco_decode_opt_String(arr[3]),
-      needsMemo: dco_decode_bool(arr[4]),
     );
   }
 
@@ -6508,16 +6507,15 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CrossChainSendRequestDto(
       quoteId: dco_decode_String(arr[0]),
       coin: dco_decode_stable_coin_dto(arr[1]),
       network: dco_decode_stable_network_dto(arr[2]),
       destination: dco_decode_String(arr[3]),
-      destinationMemo: dco_decode_opt_String(arr[4]),
-      depositUnits: dco_decode_u_64(arr[5]),
-      maxFeeSat: dco_decode_u_64(arr[6]),
+      depositUnits: dco_decode_u_64(arr[4]),
+      maxFeeSat: dco_decode_u_64(arr[5]),
     );
   }
 
@@ -6538,8 +6536,8 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
   CrossChainTransferDto dco_decode_cross_chain_transfer_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 26)
-      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return CrossChainTransferDto(
       id: dco_decode_String(arr[0]),
       coin: dco_decode_opt_box_autoadd_stable_coin_dto(arr[1]),
@@ -6552,21 +6550,20 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       updatedAtMs: dco_decode_u_64(arr[8]),
       expiresAtMs: dco_decode_opt_box_autoadd_u_64(arr[9]),
       depositAddress: dco_decode_opt_String(arr[10]),
-      depositMemo: dco_decode_opt_String(arr[11]),
-      depositMin: dco_decode_opt_String(arr[12]),
-      depositMax: dco_decode_opt_String(arr[13]),
-      depositAmount: dco_decode_opt_String(arr[14]),
-      settleAmount: dco_decode_opt_String(arr[15]),
-      rate: dco_decode_opt_String(arr[16]),
-      networkFee: dco_decode_opt_String(arr[17]),
-      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[18]),
-      counterpartyAddress: dco_decode_String(arr[19]),
-      refundAddress: dco_decode_opt_String(arr[20]),
-      fundingTxid: dco_decode_opt_String(arr[21]),
-      depositHash: dco_decode_opt_String(arr[22]),
-      settleHash: dco_decode_opt_String(arr[23]),
-      issue: dco_decode_opt_String(arr[24]),
-      isTerminal: dco_decode_bool(arr[25]),
+      depositMin: dco_decode_opt_String(arr[11]),
+      depositMax: dco_decode_opt_String(arr[12]),
+      depositAmount: dco_decode_opt_String(arr[13]),
+      settleAmount: dco_decode_opt_String(arr[14]),
+      rate: dco_decode_opt_String(arr[15]),
+      networkFee: dco_decode_opt_String(arr[16]),
+      amountUnits: dco_decode_opt_box_autoadd_u_64(arr[17]),
+      counterpartyAddress: dco_decode_String(arr[18]),
+      refundAddress: dco_decode_opt_String(arr[19]),
+      fundingTxid: dco_decode_opt_String(arr[20]),
+      depositHash: dco_decode_opt_String(arr[21]),
+      settleHash: dco_decode_opt_String(arr[22]),
+      issue: dco_decode_opt_String(arr[23]),
+      isTerminal: dco_decode_bool(arr[24]),
     );
   }
 
@@ -8283,13 +8280,11 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     var var_network = sse_decode_stable_network_dto(deserializer);
     var var_displayName = sse_decode_String(deserializer);
     var var_tokenStandard = sse_decode_opt_String(deserializer);
-    var var_needsMemo = sse_decode_bool(deserializer);
     return CrossChainNetworkDto(
       coin: var_coin,
       network: var_network,
       displayName: var_displayName,
       tokenStandard: var_tokenStandard,
-      needsMemo: var_needsMemo,
     );
   }
 
@@ -8357,7 +8352,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     var var_coin = sse_decode_stable_coin_dto(deserializer);
     var var_network = sse_decode_stable_network_dto(deserializer);
     var var_destination = sse_decode_String(deserializer);
-    var var_destinationMemo = sse_decode_opt_String(deserializer);
     var var_depositUnits = sse_decode_u_64(deserializer);
     var var_maxFeeSat = sse_decode_u_64(deserializer);
     return CrossChainSendRequestDto(
@@ -8365,7 +8359,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       coin: var_coin,
       network: var_network,
       destination: var_destination,
-      destinationMemo: var_destinationMemo,
       depositUnits: var_depositUnits,
       maxFeeSat: var_maxFeeSat,
     );
@@ -8404,7 +8397,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     var var_updatedAtMs = sse_decode_u_64(deserializer);
     var var_expiresAtMs = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_depositAddress = sse_decode_opt_String(deserializer);
-    var var_depositMemo = sse_decode_opt_String(deserializer);
     var var_depositMin = sse_decode_opt_String(deserializer);
     var var_depositMax = sse_decode_opt_String(deserializer);
     var var_depositAmount = sse_decode_opt_String(deserializer);
@@ -8431,7 +8423,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
       updatedAtMs: var_updatedAtMs,
       expiresAtMs: var_expiresAtMs,
       depositAddress: var_depositAddress,
-      depositMemo: var_depositMemo,
       depositMin: var_depositMin,
       depositMax: var_depositMax,
       depositAmount: var_depositAmount,
@@ -10747,7 +10738,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_stable_network_dto(self.network, serializer);
     sse_encode_String(self.displayName, serializer);
     sse_encode_opt_String(self.tokenStandard, serializer);
-    sse_encode_bool(self.needsMemo, serializer);
   }
 
   @protected
@@ -10800,7 +10790,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_stable_coin_dto(self.coin, serializer);
     sse_encode_stable_network_dto(self.network, serializer);
     sse_encode_String(self.destination, serializer);
-    sse_encode_opt_String(self.destinationMemo, serializer);
     sse_encode_u_64(self.depositUnits, serializer);
     sse_encode_u_64(self.maxFeeSat, serializer);
   }
@@ -10833,7 +10822,6 @@ class MoozeCoreLibApiImpl extends MoozeCoreLibApiImplPlatform
     sse_encode_u_64(self.updatedAtMs, serializer);
     sse_encode_opt_box_autoadd_u_64(self.expiresAtMs, serializer);
     sse_encode_opt_String(self.depositAddress, serializer);
-    sse_encode_opt_String(self.depositMemo, serializer);
     sse_encode_opt_String(self.depositMin, serializer);
     sse_encode_opt_String(self.depositMax, serializer);
     sse_encode_opt_String(self.depositAmount, serializer);

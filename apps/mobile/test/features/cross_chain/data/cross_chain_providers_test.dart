@@ -42,7 +42,6 @@ void main() {
           network: StableNetworkDto.tron,
           displayName: 'TRON',
           tokenStandard: 'TRC-20',
-          needsMemo: false,
         ),
       ]);
   });

@@ -398,8 +398,6 @@ class _Details extends ConsumerWidget {
         ),
         if (transfer.depositAddress case final deposit?)
           copyable(t.cross_chain_transfer_deposit_address, deposit),
-        if (transfer.depositMemo case final memo?)
-          copyable(t.cross_chain_transfer_deposit_memo, memo),
         if (transfer.refundAddress case final refund?)
           copyable(t.cross_chain_transfer_refund_address, refund),
         if (transfer.fundingTxid case final funding?)

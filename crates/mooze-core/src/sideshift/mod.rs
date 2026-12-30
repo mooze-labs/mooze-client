@@ -38,7 +38,7 @@ pub use entities::{
 };
 pub use networks::{
     candidate_networks, check_external_address, external_family, AddressFamily, AddressIssue, StableAsset, StableCoin,
-    StableNetwork, ROUTES, USDC_COIN, USDT0_COIN, USDT_COIN, USDT_LIQUID,
+    StableNetwork, ROUTES, USDC_COIN, USDT_COIN, USDT_LIQUID,
 };
 pub use orchestrator::{
     CrossChainError, CrossChainSend, CrossChainWallet, Funding, PreparedFunding, SendExecution, SendQuote,

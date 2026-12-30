@@ -26,9 +26,7 @@ pub enum StableNetworkDto {
     Arbitrum,
     Optimism,
     Avalanche,
-    Ton,
     Base,
-    Stellar,
 }
 
 impl From<StableNetwork> for StableNetworkDto {
@@ -43,9 +41,7 @@ impl From<StableNetwork> for StableNetworkDto {
             StableNetwork::Arbitrum => Self::Arbitrum,
             StableNetwork::Optimism => Self::Optimism,
             StableNetwork::Avalanche => Self::Avalanche,
-            StableNetwork::Ton => Self::Ton,
             StableNetwork::Base => Self::Base,
-            StableNetwork::Stellar => Self::Stellar,
         }
     }
 }
@@ -62,9 +58,7 @@ impl From<StableNetworkDto> for StableNetwork {
             StableNetworkDto::Arbitrum => Self::Arbitrum,
             StableNetworkDto::Optimism => Self::Optimism,
             StableNetworkDto::Avalanche => Self::Avalanche,
-            StableNetworkDto::Ton => Self::Ton,
             StableNetworkDto::Base => Self::Base,
-            StableNetworkDto::Stellar => Self::Stellar,
         }
     }
 }
@@ -168,7 +162,6 @@ pub struct CrossChainNetworkDto {
     pub display_name: String,
     /// What cards and exchanges print next to the network, like `TRC-20`.
     pub token_standard: Option<String>,
-    pub needs_memo: bool,
 }
 
 /// Limits and rate of a pair, in decimal units of the deposit coin.
@@ -212,7 +205,6 @@ pub struct CrossChainSendRequestDto {
     pub network: StableNetworkDto,
     /// The destination address, as shown to the user.
     pub destination: String,
-    pub destination_memo: Option<String>,
     /// USDT-Liquid of the quote, 8 decimals.
     pub deposit_units: u64,
     /// Highest L-BTC fee the user accepted, in sats.
@@ -351,7 +343,6 @@ pub struct CrossChainTransferDto {
     pub updated_at_ms: u64,
     pub expires_at_ms: Option<u64>,
     pub deposit_address: Option<String>,
-    pub deposit_memo: Option<String>,
     pub deposit_min: Option<String>,
     pub deposit_max: Option<String>,
     pub deposit_amount: Option<String>,
@@ -417,7 +408,6 @@ impl From<&TransferRecord> for CrossChainTransferDto {
             updated_at_ms: r.updated_at_ms,
             expires_at_ms: r.expires_at_ms(),
             deposit_address: s.deposit_address.clone(),
-            deposit_memo: s.deposit_memo.clone(),
             deposit_min: s.deposit_min.clone(),
             deposit_max: s.deposit_max.clone(),
             deposit_amount: s.deposit_amount.clone(),

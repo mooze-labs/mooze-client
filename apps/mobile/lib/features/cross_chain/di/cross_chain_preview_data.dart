@@ -43,26 +43,12 @@ const previewRoutes = [
     tokenStandard: 'BEP-20',
   ),
   CrossChainNetworkInfo(
-    network: CrossChainNetwork.polygon,
-    displayName: 'Polygon',
-  ),
-  CrossChainNetworkInfo(
-    network: CrossChainNetwork.arbitrum,
-    displayName: 'Arbitrum',
-  ),
-  CrossChainNetworkInfo(
     network: CrossChainNetwork.optimism,
     displayName: 'Optimism',
   ),
   CrossChainNetworkInfo(
     network: CrossChainNetwork.avalanche,
     displayName: 'Avalanche',
-  ),
-  CrossChainNetworkInfo(
-    network: CrossChainNetwork.ton,
-    displayName: 'TON',
-    tokenStandard: 'Jetton',
-    needsMemo: true,
   ),
   CrossChainNetworkInfo(
     network: CrossChainNetwork.base,
@@ -106,12 +92,6 @@ const previewRoutes = [
     coin: CrossChainCoin.usdc,
     displayName: 'BNB',
     tokenStandard: 'BEP-20',
-  ),
-  CrossChainNetworkInfo(
-    network: CrossChainNetwork.stellar,
-    coin: CrossChainCoin.usdc,
-    displayName: 'Stellar',
-    needsMemo: true,
   ),
 ];
 
@@ -333,7 +313,6 @@ CrossChainTransfer _copy(
     updatedAt: DateTime.now(),
     expiresAt: t.expiresAt,
     depositAddress: t.depositAddress,
-    depositMemo: t.depositMemo,
     depositMin: t.depositMin,
     depositMax: t.depositMax,
     depositAmount: t.depositAmount,

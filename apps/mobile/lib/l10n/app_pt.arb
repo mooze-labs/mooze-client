@@ -3832,8 +3832,6 @@
   },
   "cross_chain_send_several_title": "Este endereço existe em mais de uma rede",
   "cross_chain_send_several_body": "Escolha a rede da carteira ou do cartão que vai receber. Na rede errada, o valor pode se perder.",
-  "cross_chain_send_memo_label": "Memo ou tag (opcional)",
-  "cross_chain_send_memo_hint": "Só se o destino mostrou um",
   "cross_chain_send_amount_label": "Valor",
   "cross_chain_send_amount_max_tooltip": "Usar o maior valor possível",
   "cross_chain_send_amount_limits": "Mínimo {min} · máximo {max}",
@@ -3916,7 +3914,6 @@
   "cross_chain_send_review_fee_note": "A taxa de rede da SideShift já está incluída na taxa de conversão e no valor estimado recebido.",
   "cross_chain_send_review_notes_title": "Confira a rede e o endereço",
   "cross_chain_send_review_notes_irreversible": "Um envio para o endereço ou a rede errada não pode ser desfeito.",
-  "cross_chain_send_review_memo_label": "Memo ou tag",
   "cross_chain_send_review_expires_in": "Cotação válida por {time}",
   "@cross_chain_send_review_expires_in": {
     "placeholders": {
@@ -3942,7 +3939,6 @@
       }
     }
   },
-  "cross_chain_send_sent_memo": "Memo ou tag",
   "cross_chain_send_sent_track": "Acompanhar transferência",
   "cross_chain_send_unknown_title": "Resultado desconhecido",
   "cross_chain_send_unknown_broadcast_body": "Não sabemos se o pagamento chegou à rede Liquid. Não envie de novo: o app confere sozinho e mostra o resultado no acompanhamento.",
@@ -3977,7 +3973,6 @@
     }
   },
   "cross_chain_send_address_choose_coin": "Este endereço existe em mais de uma rede. Escolha acima a moeda que ele vai receber.",
-  "cross_chain_send_memo_help": "Corretoras e cartões costumam pedir um memo ou tag junto com o endereço. Carteiras pessoais não pedem. Se o destino mostrou um, copie exatamente igual.",
   "cross_chain_send_review_approx": "~{amount}",
   "@cross_chain_send_review_approx": {
     "placeholders": {
@@ -4004,7 +3999,7 @@
   "cross_chain_error_region_blocked": "A SideShift não atende a sua região.",
   "cross_chain_error_not_found": "Transferência não encontrada.",
   "cross_chain_error_provider_rejected": "A SideShift recusou o pedido. Tente outro valor ou mais tarde.",
-  "cross_chain_error_too_many_open_shifts": "Você tem muitas transferências aguardando depósito. Conclua ou cancele uma antes de criar outra.",
+  "cross_chain_error_too_many_open_shifts": "Você já tem o máximo de transferências aguardando depósito. Conclua uma ou espere: elas vencem sozinhas em até 15 minutos.",
   "cross_chain_error_rate_limited": "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
   "cross_chain_error_not_configured": "Transferências entre redes não estão disponíveis agora.",
   "cross_chain_error_unavailable": "A SideShift está indisponível agora. Nada foi criado. Tente mais tarde.",
@@ -4101,7 +4096,6 @@
   "cross_chain_transfer_network_fee": "Taxa da rede",
   "cross_chain_transfer_destination": "Endereço de destino",
   "cross_chain_transfer_deposit_address": "Endereço de depósito",
-  "cross_chain_transfer_deposit_memo": "Memo do depósito",
   "cross_chain_transfer_refund_address": "Endereço de reembolso",
   "cross_chain_transfer_funding_tx": "Transação Liquid do envio",
   "cross_chain_transfer_deposit_tx": "Transação do depósito",

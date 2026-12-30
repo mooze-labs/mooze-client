@@ -31,14 +31,12 @@ class CrossChainNetworkDto {
 
   /// What cards and exchanges print next to the network, like `TRC-20`.
   final String? tokenStandard;
-  final bool needsMemo;
 
   const CrossChainNetworkDto({
     required this.coin,
     required this.network,
     required this.displayName,
     this.tokenStandard,
-    required this.needsMemo,
   });
 
   @override
@@ -46,8 +44,7 @@ class CrossChainNetworkDto {
       coin.hashCode ^
       network.hashCode ^
       displayName.hashCode ^
-      tokenStandard.hashCode ^
-      needsMemo.hashCode;
+      tokenStandard.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -57,8 +54,7 @@ class CrossChainNetworkDto {
           coin == other.coin &&
           network == other.network &&
           displayName == other.displayName &&
-          tokenStandard == other.tokenStandard &&
-          needsMemo == other.needsMemo;
+          tokenStandard == other.tokenStandard;
 }
 
 /// Limits and rate of a pair, in decimal units of the deposit coin.
@@ -199,7 +195,6 @@ class CrossChainSendRequestDto {
 
   /// The destination address, as shown to the user.
   final String destination;
-  final String? destinationMemo;
 
   /// USDT-Liquid of the quote, 8 decimals.
   final BigInt depositUnits;
@@ -212,7 +207,6 @@ class CrossChainSendRequestDto {
     required this.coin,
     required this.network,
     required this.destination,
-    this.destinationMemo,
     required this.depositUnits,
     required this.maxFeeSat,
   });
@@ -223,7 +217,6 @@ class CrossChainSendRequestDto {
       coin.hashCode ^
       network.hashCode ^
       destination.hashCode ^
-      destinationMemo.hashCode ^
       depositUnits.hashCode ^
       maxFeeSat.hashCode;
 
@@ -236,7 +229,6 @@ class CrossChainSendRequestDto {
           coin == other.coin &&
           network == other.network &&
           destination == other.destination &&
-          destinationMemo == other.destinationMemo &&
           depositUnits == other.depositUnits &&
           maxFeeSat == other.maxFeeSat;
 }
@@ -292,7 +284,6 @@ class CrossChainTransferDto {
   final BigInt updatedAtMs;
   final BigInt? expiresAtMs;
   final String? depositAddress;
-  final String? depositMemo;
   final String? depositMin;
   final String? depositMax;
   final String? depositAmount;
@@ -328,7 +319,6 @@ class CrossChainTransferDto {
     required this.updatedAtMs,
     this.expiresAtMs,
     this.depositAddress,
-    this.depositMemo,
     this.depositMin,
     this.depositMax,
     this.depositAmount,
@@ -358,7 +348,6 @@ class CrossChainTransferDto {
       updatedAtMs.hashCode ^
       expiresAtMs.hashCode ^
       depositAddress.hashCode ^
-      depositMemo.hashCode ^
       depositMin.hashCode ^
       depositMax.hashCode ^
       depositAmount.hashCode ^
@@ -390,7 +379,6 @@ class CrossChainTransferDto {
           updatedAtMs == other.updatedAtMs &&
           expiresAtMs == other.expiresAtMs &&
           depositAddress == other.depositAddress &&
-          depositMemo == other.depositMemo &&
           depositMin == other.depositMin &&
           depositMax == other.depositMax &&
           depositAmount == other.depositAmount &&
@@ -422,9 +410,7 @@ enum StableNetworkDto {
   arbitrum,
   optimism,
   avalanche,
-  ton,
   base,
-  stellar,
 }
 
 /// One side of a swap: BTC on Bitcoin, USDT or DePix on Liquid.

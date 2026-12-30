@@ -26,28 +26,24 @@ const solanaInfo = CrossChainNetworkInfo(
   displayName: 'Solana',
   tokenStandard: 'SPL',
 );
-const tonInfo = CrossChainNetworkInfo(
-  network: CrossChainNetwork.ton,
-  displayName: 'TON',
-  tokenStandard: 'Jetton',
-  needsMemo: true,
+const avalancheInfo = CrossChainNetworkInfo(
+  network: CrossChainNetwork.avalanche,
+  displayName: 'Avalanche',
 );
 const usdcBaseInfo = CrossChainNetworkInfo(
   network: CrossChainNetwork.base,
   coin: CrossChainCoin.usdc,
   displayName: 'Base',
 );
-const usdcStellarInfo = CrossChainNetworkInfo(
-  network: CrossChainNetwork.stellar,
+const usdcSolanaInfo = CrossChainNetworkInfo(
+  network: CrossChainNetwork.solana,
   coin: CrossChainCoin.usdc,
-  displayName: 'Stellar',
-  needsMemo: true,
+  displayName: 'Solana',
+  tokenStandard: 'SPL',
 );
 
-/// Public addresses for tests: an EVM token contract and a Stellar account.
+/// A public address for tests: an EVM token contract.
 const evmAddress = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
-const stellarAddress =
-    'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 
 /// A transfer with sensible defaults; override what the test needs.
 CrossChainTransfer fakeTransfer({
@@ -60,7 +56,6 @@ CrossChainTransfer fakeTransfer({
   DateTime? createdAt,
   DateTime? expiresAt,
   String? depositAddress = liquidAddress,
-  String? depositMemo,
   String? depositMin = '20',
   String? depositMax = '60000',
   String? depositAmount = '100',
@@ -84,7 +79,6 @@ CrossChainTransfer fakeTransfer({
     updatedAt: created,
     expiresAt: expiresAt ?? created.add(const Duration(minutes: 15)),
     depositAddress: depositAddress,
-    depositMemo: depositMemo,
     depositMin: depositMin,
     depositMax: depositMax,
     depositAmount: depositAmount,
@@ -232,9 +226,6 @@ class FakeCrossChainAddressRules implements CrossChainAddressRules {
         CrossChainNetwork.avalanche,
         CrossChainNetwork.base,
       ];
-    }
-    if (RegExp(r'^G[A-Z2-7]{55}$').hasMatch(address)) {
-      return const [CrossChainNetwork.stellar];
     }
     if (RegExp(r'^T[1-9A-HJ-NP-Za-km-z]{33}$').hasMatch(address)) {
       return const [CrossChainNetwork.tron];
