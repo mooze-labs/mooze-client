@@ -4000,6 +4000,23 @@
   "cross_chain_error_not_found": "Transferência não encontrada.",
   "cross_chain_error_provider_rejected": "A SideShift recusou o pedido. Tente outro valor ou mais tarde.",
   "cross_chain_error_too_many_open_shifts": "Você já tem o máximo de transferências aguardando depósito. Conclua uma ou espere: elas vencem sozinhas em até 15 minutos.",
+  "cross_chain_error_too_many_open_shifts_wait": "Você já tem {count} transferências aguardando depósito, o máximo permitido. Elas vencem sozinhas: espere cerca de {minutes} min para fazer outra.",
+  "@cross_chain_error_too_many_open_shifts_wait": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "cross_chain_error_below_min": "O valor está abaixo do mínimo aceito pela SideShift. Aumente o valor.",
+  "cross_chain_error_above_max": "O valor está acima do máximo aceito pela SideShift. Diminua o valor.",
+  "cross_chain_error_quote_used": "Esta cotação já foi usada. Veja no histórico se a operação já aparece. Se não, peça uma nova cotação.",
+  "cross_chain_error_creation_in_progress": "Outro pedido seu ainda está sendo criado. Espere alguns segundos e tente de novo.",
+  "cross_chain_error_pair_unavailable": "A SideShift está sem preço para esta conversão agora. Tente de novo em alguns minutos.",
+  "cross_chain_error_temporarily_unavailable": "Serviço indisponível no momento. Nada foi criado. Espere alguns minutos e tente de novo.",
   "cross_chain_error_rate_limited": "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
   "cross_chain_error_not_configured": "Transferências entre redes não estão disponíveis agora.",
   "cross_chain_error_unavailable": "A SideShift está indisponível agora. Nada foi criado. Tente mais tarde.",

@@ -126,8 +126,16 @@ impl CrossChainError {
                 SideshiftFailure::AccountBlocked => "account_blocked",
                 SideshiftFailure::RegionBlocked => "region_blocked",
                 SideshiftFailure::NotFound => "not_found",
+                SideshiftFailure::BelowMinimum { .. } => "below_min",
+                SideshiftFailure::AboveMaximum { .. } => "above_max",
+                // Unknown, expired or of another user: a new quote solves it.
+                SideshiftFailure::QuoteNotFound => "quote_expired",
+                SideshiftFailure::QuoteUsed => "quote_used",
+                SideshiftFailure::CreationInProgress => "creation_in_progress",
+                SideshiftFailure::PairUnavailable => "pair_unavailable",
+                SideshiftFailure::TemporarilyUnavailable => "temporarily_unavailable",
                 SideshiftFailure::ProviderRejected { .. } => "provider_rejected",
-                SideshiftFailure::TooManyOpenShifts => "too_many_open_shifts",
+                SideshiftFailure::TooManyOpenShifts { .. } => "too_many_open_shifts",
                 SideshiftFailure::RateLimited => "rate_limited",
                 SideshiftFailure::NotConfigured => "not_configured",
                 SideshiftFailure::Unavailable => "unavailable",
@@ -151,13 +159,26 @@ impl CrossChainError {
         }
     }
 
-    /// A failure of [`SideshiftClient`].
+    /// A failure of [`SideshiftClient`]. The numbers of a refusal come
+    /// first in the detail, as `name=value`: the hosts read them there.
     pub fn backend(e: Error) -> Self {
         let failure = super::client::classify_failure(&e);
-        let detail = match &failure {
-            SideshiftFailure::ProviderRejected { code } => format!("{code}: {e}"),
-            _ => e.to_string(),
-        };
+        let mut detail = String::new();
+        match &failure {
+            SideshiftFailure::ProviderRejected { code } => detail.push_str(&format!("{code}: ")),
+            SideshiftFailure::BelowMinimum { limit: Some(limit) }
+            | SideshiftFailure::AboveMaximum { limit: Some(limit) } => detail.push_str(&format!("limit={limit}; ")),
+            SideshiftFailure::TooManyOpenShifts { max_open, retry_after_secs } => {
+                if let Some(max) = max_open {
+                    detail.push_str(&format!("max_open={max}; "));
+                }
+                if let Some(secs) = retry_after_secs {
+                    detail.push_str(&format!("retry_after_s={secs}; "));
+                }
+            }
+            _ => {}
+        }
+        detail.push_str(&e.to_string());
         Self::Backend { failure, detail }
     }
 
@@ -433,6 +454,7 @@ mod tests {
     use crate::payment_request::canonical_address;
     use crate::pix::client::tests::StaticToken;
     use crate::ports::HttpMethod;
+    use crate::sideshift::client::SideshiftRefusal;
     use crate::sideshift::entities::tests::shift_json;
     use crate::sideshift::networks::{StableCoin, StableNetwork};
     use crate::sideshift::rules::TransferPhase;
@@ -885,6 +907,41 @@ mod tests {
         });
         assert_eq!(rejected.code(), "provider_rejected");
         assert!(rejected.to_string().starts_with("QUOTE_EXPIRED: "), "{rejected}");
+    }
+
+    /// The codes the hosts map to their copy, and the numbers they read
+    /// from the message.
+    #[test]
+    fn refusals_with_a_code_have_a_host_code_and_their_numbers() {
+        let refused = |code: &str| {
+            CrossChainError::backend(Error::SideshiftRefused(Box::new(SideshiftRefusal {
+                status: 400,
+                code: code.into(),
+                message: "text".into(),
+                limit: Some("24.12".into()),
+                max_open: Some(5),
+                retry_after_secs: Some(540),
+            })))
+        };
+        let cases = [
+            ("below_min", "below_min", "limit=24.12; http 400 below_min: text"),
+            ("above_max", "above_max", "limit=24.12; http 400 above_max: text"),
+            (
+                "too_many_open_orders",
+                "too_many_open_shifts",
+                "max_open=5; retry_after_s=540; http 400 too_many_open_orders: text",
+            ),
+            ("quote_not_found", "quote_expired", "http 400 quote_not_found: text"),
+            ("quote_used", "quote_used", "http 400 quote_used: text"),
+            ("creation_in_progress", "creation_in_progress", "http 400 creation_in_progress: text"),
+            ("pair_unavailable", "pair_unavailable", "http 400 pair_unavailable: text"),
+            ("provider_unavailable_02", "temporarily_unavailable", "http 400 provider_unavailable_02: text"),
+            ("provider_unavailable", "unavailable", "http 400 provider_unavailable: text"),
+        ];
+        for (code, host, detail) in cases {
+            let e = refused(code);
+            assert_eq!((e.code(), e.to_string().as_str()), (host, detail));
+        }
     }
 
     #[test]

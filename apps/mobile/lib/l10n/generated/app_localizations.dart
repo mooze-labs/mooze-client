@@ -14296,6 +14296,51 @@ abstract class AppLocalizations {
   /// **'Você já tem o máximo de transferências aguardando depósito. Conclua uma ou espere: elas vencem sozinhas em até 15 minutos.'**
   String get cross_chain_error_too_many_open_shifts;
 
+  /// No description provided for @cross_chain_error_too_many_open_shifts_wait.
+  ///
+  /// In pt, this message translates to:
+  /// **'Você já tem {count} transferências aguardando depósito, o máximo permitido. Elas vencem sozinhas: espere cerca de {minutes} min para fazer outra.'**
+  String cross_chain_error_too_many_open_shifts_wait(
+    String count,
+    String minutes,
+  );
+
+  /// No description provided for @cross_chain_error_below_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor está abaixo do mínimo aceito pela SideShift. Aumente o valor.'**
+  String get cross_chain_error_below_min;
+
+  /// No description provided for @cross_chain_error_above_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor está acima do máximo aceito pela SideShift. Diminua o valor.'**
+  String get cross_chain_error_above_max;
+
+  /// No description provided for @cross_chain_error_quote_used.
+  ///
+  /// In pt, this message translates to:
+  /// **'Esta cotação já foi usada. Veja no histórico se a operação já aparece. Se não, peça uma nova cotação.'**
+  String get cross_chain_error_quote_used;
+
+  /// No description provided for @cross_chain_error_creation_in_progress.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outro pedido seu ainda está sendo criado. Espere alguns segundos e tente de novo.'**
+  String get cross_chain_error_creation_in_progress;
+
+  /// No description provided for @cross_chain_error_pair_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'A SideShift está sem preço para esta conversão agora. Tente de novo em alguns minutos.'**
+  String get cross_chain_error_pair_unavailable;
+
+  /// No description provided for @cross_chain_error_temporarily_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Serviço indisponível no momento. Nada foi criado. Espere alguns minutos e tente de novo.'**
+  String get cross_chain_error_temporarily_unavailable;
+
   /// No description provided for @cross_chain_error_rate_limited.
   ///
   /// In pt, this message translates to:

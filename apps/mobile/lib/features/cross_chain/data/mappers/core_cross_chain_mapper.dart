@@ -185,10 +185,7 @@ CrossChainFailure crossChainFailureFrom(Object error, {bool funding = false}) {
   if (error is CoreError) {
     final text = error.message;
     if (_hasCoreCode(text)) {
-      return CrossChainFailure(
-        CrossChainErrorCode.fromCoreMessage(text),
-        rawMessage: text,
-      );
+      return CrossChainFailure.fromCoreMessage(text);
     }
     final code = switch (error.kind) {
       CoreErrorKind.session => CrossChainErrorCode.session,

@@ -75,11 +75,36 @@ void main() {
     expect(await container.read(crossChainNetworksProvider.future), [tronInfo]);
   });
 
+  test('should hide a refused route and ask nothing again', () async {
+    final repository = FakeCrossChainRepository();
+    final container = containerWith(repository);
+    final lists = <Object?>[];
+    container.listen(
+      crossChainNetworksProvider,
+      (_, next) => lists.add(next.valueOrNull),
+    );
+    await container.read(crossChainNetworksProvider.future);
+    final asked = repository.calls.length;
+    lists.clear();
+
+    container.read(crossChainRefusedRoutesProvider.notifier).state = {tronInfo};
+    expect(await container.read(crossChainNetworksProvider.future), [
+      solanaInfo,
+    ]);
+
+    // An open screen always has a list to show.
+    expect(lists, isNot(contains(null)));
+    expect(repository.calls, hasLength(asked));
+  });
+
   test('should treat only passing failures as transient', () {
     const transient = {
       CrossChainErrorCode.network,
       CrossChainErrorCode.timeout,
       CrossChainErrorCode.unavailable,
+      CrossChainErrorCode.temporarilyUnavailable,
+      CrossChainErrorCode.pairUnavailable,
+      CrossChainErrorCode.creationInProgress,
       CrossChainErrorCode.rateLimited,
       CrossChainErrorCode.session,
       CrossChainErrorCode.notConnected,

@@ -13,6 +13,9 @@ String sideshiftSwapErrorText(AppLocalizations t, CrossChainFailure failure) {
     CrossChainErrorCode.feeLimitExceeded => t.swap_sideshift_error_fee_limit,
     CrossChainErrorCode.notConnected => t.swap_sideshift_error_not_connected,
     CrossChainErrorCode.outcomeUnknown => t.swap_sideshift_unknown_body,
+    // The shared copy writes a limit in USDT; a swap may give BTC or DePix.
+    CrossChainErrorCode.belowMinimum || CrossChainErrorCode.aboveMaximum =>
+      crossChainErrorCodeText(t, failure.code),
     _ => crossChainErrorText(t, failure),
   };
 }

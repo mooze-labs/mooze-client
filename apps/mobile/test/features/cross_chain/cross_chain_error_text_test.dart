@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_failure.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/cross_chain_error_text.dart';
+import 'package:mooze_mobile/features/swap/presentation/helpers/sideshift_swap_error_text.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 /// Text of the core that a failure carries for the logs. No copy may show it.
@@ -40,6 +41,65 @@ void main() {
       });
     });
   }
+
+  group('the numbers of a refusal', () {
+    final pt = lookupAppLocalizations(const Locale('pt'));
+
+    test('a limit is written in USDT on a send', () {
+      expect(
+        crossChainErrorText(
+          pt,
+          const CrossChainFailure(
+            CrossChainErrorCode.belowMinimum,
+            limit: '24.12',
+          ),
+        ),
+        'O mínimo para esta rede é 24,12 USDT.',
+      );
+      expect(
+        crossChainErrorText(
+          pt,
+          const CrossChainFailure(
+            CrossChainErrorCode.aboveMaximum,
+            limit: '60000',
+          ),
+        ),
+        'O máximo para esta rede é 60.000,00 USDT.',
+      );
+    });
+
+    test('a limit of a swap is not called USDT', () {
+      final text = sideshiftSwapErrorText(
+        pt,
+        const CrossChainFailure(
+          CrossChainErrorCode.belowMinimum,
+          limit: '0.00006206',
+        ),
+      );
+      expect(text, pt.cross_chain_error_below_min);
+      expect(text, isNot(contains('USDT')));
+    });
+
+    test('too many open transfers say how many and how long to wait', () {
+      String text(Duration wait) => crossChainErrorText(
+        pt,
+        CrossChainFailure(
+          CrossChainErrorCode.tooManyOpenShifts,
+          maxOpen: 5,
+          retryAfter: wait,
+        ),
+      );
+      expect(text(const Duration(seconds: 541)), contains('já tem 5 '));
+      expect(text(const Duration(seconds: 541)), contains('cerca de 10 min'));
+      expect(text(const Duration(seconds: 1)), contains('cerca de 1 min'));
+      // The app cannot cancel a transfer: no copy offers that.
+      expect(text(Duration.zero), isNot(contains('ancel')));
+      expect(
+        pt.cross_chain_error_too_many_open_shifts,
+        isNot(contains('ancel')),
+      );
+    });
+  });
 
   test('an unknown outcome says nothing was paid and not to retry now', () {
     final pt = lookupAppLocalizations(const Locale('pt'));

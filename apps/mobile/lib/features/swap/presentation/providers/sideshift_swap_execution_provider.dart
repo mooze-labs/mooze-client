@@ -59,6 +59,7 @@ class SideshiftSwapExecutionNotifier extends Notifier<bool> {
     state = true;
     try {
       final result = await _execute(order);
+      _noteRefusedPair(order.quote.pair, result);
       await _record(result);
       return result;
     } finally {
@@ -96,6 +97,19 @@ class SideshiftSwapExecutionNotifier extends Notifier<bool> {
         ),
       );
     }
+  }
+
+  /// The backend switched the pair off after the quote: the swap screen
+  /// asks for no other quote of it.
+  void _noteRefusedPair(
+    SideshiftSwapPair pair,
+    Either<CrossChainFailure, SideshiftSwapResult> result,
+  ) {
+    final code = result.fold((failure) => failure.code, (_) => null);
+    if (code != CrossChainErrorCode.pairNotAllowed) return;
+    ref
+        .read(sideshiftRefusedPairsProvider.notifier)
+        .update((pairs) => {...pairs, pair});
   }
 
   Future<void> _record(

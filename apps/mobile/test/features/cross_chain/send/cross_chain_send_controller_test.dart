@@ -47,6 +47,7 @@ void main() {
   late List<AnalyticsEvent> events;
   late List<CrossChainTransfer> tracked;
   late int syncs;
+  late List<CrossChainNetworkInfo> refused;
   late CrossChainSendController controller;
 
   CrossChainSendController build({
@@ -59,6 +60,7 @@ void main() {
     track: events.add,
     onTransfer: tracked.add,
     onFunded: () async => syncs++,
+    onRouteRefused: refused.add,
   );
 
   CrossChainQuote quote({
@@ -103,6 +105,7 @@ void main() {
     events = [];
     tracked = [];
     syncs = 0;
+    refused = [];
     controller = build();
   });
 
@@ -324,6 +327,55 @@ void main() {
       expect(controller.state.phase, CrossChainSendPhase.editing);
       expect(controller.state.failure?.code, CrossChainErrorCode.rateLimited);
     });
+
+    test('a limit in a refusal replaces the one of the form', () async {
+      await fillForm();
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.belowMinimum, limit: '150.5'),
+      );
+      expect(await controller.requestQuote(), isFalse);
+      expect(controller.state.minUnits, 15050000000);
+      expect(controller.state.amountIssue, CrossChainAmountIssue.belowMinimum);
+      expect(controller.state.canQuote, isFalse);
+
+      controller.setAmountText('200');
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.aboveMaximum, limit: '180'),
+      );
+      expect(await controller.requestQuote(), isFalse);
+      expect(controller.state.maxUnits, 18000000000);
+      expect(controller.state.amountIssue, CrossChainAmountIssue.aboveMaximum);
+    });
+
+    test('a refusal without a number keeps the limits of the form', () async {
+      await fillForm();
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.belowMinimum),
+      );
+      expect(await controller.requestQuote(), isFalse);
+      expect(controller.state.minUnits, 20 * 100000000);
+      expect(controller.state.amountIssue, isNull);
+    });
+
+    test('a route that is off leaves the flow and creates nothing', () async {
+      await fillForm();
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      expect(await controller.requestQuote(), isFalse);
+
+      expect(refused, [tronInfo]);
+      expect(controller.state.networks, [solanaInfo]);
+      // Nothing takes its place: the user picks another network.
+      expect(controller.state.network, isNull);
+      expect(controller.state.minUnits, isNull);
+      expect(controller.state.canQuote, isFalse);
+      expect(
+        controller.state.failure?.code,
+        CrossChainErrorCode.pairNotAllowed,
+      );
+      expect(repository.sendRequests, isEmpty);
+    });
   });
 
   group('the send', () {
@@ -466,6 +518,45 @@ void main() {
         expect(tracked, hasLength(1));
         expect(await controller.confirm(), isFalse);
         expect(repository.sendRequests, hasLength(1));
+      },
+    );
+
+    test('a route turned off after the quote ends the review', () async {
+      await review();
+      repository.sendResult = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      expect(await controller.confirm(), isFalse);
+      expect(controller.state.phase, CrossChainSendPhase.editing);
+      expect(controller.state.quote, isNull);
+      expect(controller.state.network, isNull);
+      expect(refused, [tronInfo]);
+      expect(await controller.confirm(), isFalse);
+      expect(repository.sendRequests, hasLength(1));
+    });
+
+    test(
+      'a refusal that created nothing is never an unknown outcome',
+      () async {
+        for (final code in [
+          CrossChainErrorCode.quoteUsed,
+          CrossChainErrorCode.creationInProgress,
+          CrossChainErrorCode.tooManyOpenShifts,
+          CrossChainErrorCode.pairUnavailable,
+          CrossChainErrorCode.temporarilyUnavailable,
+          CrossChainErrorCode.unavailable,
+        ]) {
+          controller.dispose();
+          controller = build();
+          await review();
+          repository.sendResult = Left(CrossChainFailure(code));
+          final sent = repository.sendRequests.length;
+          expect(await controller.confirm(), isFalse, reason: code.name);
+          expect(controller.state.phase, CrossChainSendPhase.review);
+          expect(controller.state.quoteUsed, isTrue, reason: code.name);
+          expect(await controller.confirm(), isFalse);
+          expect(repository.sendRequests, hasLength(sent + 1));
+        }
       },
     );
 

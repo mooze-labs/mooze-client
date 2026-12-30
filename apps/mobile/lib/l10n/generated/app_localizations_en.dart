@@ -8195,6 +8195,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'You already have the maximum number of transfers waiting for a deposit. Finish one or wait: they expire on their own within 15 minutes.';
 
   @override
+  String cross_chain_error_too_many_open_shifts_wait(
+    String count,
+    String minutes,
+  ) {
+    return 'You already have $count transfers waiting for a deposit, the maximum allowed. They expire on their own: wait about $minutes min to make another.';
+  }
+
+  @override
+  String get cross_chain_error_below_min =>
+      'The amount is below the minimum SideShift accepts. Increase it.';
+
+  @override
+  String get cross_chain_error_above_max =>
+      'The amount is above the maximum SideShift accepts. Lower it.';
+
+  @override
+  String get cross_chain_error_quote_used =>
+      'This quote was already used. Check whether the operation is in your history. If not, get a new quote.';
+
+  @override
+  String get cross_chain_error_creation_in_progress =>
+      'Another request of yours is still being created. Wait a few seconds and try again.';
+
+  @override
+  String get cross_chain_error_pair_unavailable =>
+      'SideShift has no price for this conversion right now. Try again in a few minutes.';
+
+  @override
+  String get cross_chain_error_temporarily_unavailable =>
+      'Service unavailable at the moment. Nothing was created. Wait a few minutes and try again.';
+
+  @override
   String get cross_chain_error_rate_limited =>
       'Too many attempts in a short time. Wait a minute and try again.';
 

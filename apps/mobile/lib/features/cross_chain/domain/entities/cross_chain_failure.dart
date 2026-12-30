@@ -20,10 +20,32 @@ enum CrossChainErrorCode {
   /// Unknown or foreign transfer.
   notFound,
 
+  /// The amount is below what SideShift takes, with the minimum in
+  /// [CrossChainFailure.limit] when it is known.
+  belowMinimum,
+
+  /// The amount is above what SideShift takes, as [belowMinimum].
+  aboveMaximum,
+
+  /// The quote already made a transfer, here or in a request whose answer
+  /// never came. Nothing was paid now; a new try needs a new quote.
+  quoteUsed,
+
+  /// Another creation of the same user is running: wait a few seconds.
+  creationInProgress,
+
+  /// SideShift has no price for the pair now.
+  pairUnavailable,
+
+  /// SideShift refuses for some minutes. Nothing was created.
+  temporarilyUnavailable,
+
   /// SideShift refused the request.
   providerRejected,
 
-  /// Too many transfers waiting for a deposit.
+  /// Too many transfers waiting for a deposit, with
+  /// [CrossChainFailure.maxOpen] and [CrossChainFailure.retryAfter] when
+  /// they are known.
   tooManyOpenShifts,
 
   /// Too many requests; the user must wait.
@@ -91,6 +113,12 @@ enum CrossChainErrorCode {
     'account_blocked': accountBlocked,
     'region_blocked': regionBlocked,
     'not_found': notFound,
+    'below_min': belowMinimum,
+    'above_max': aboveMaximum,
+    'quote_used': quoteUsed,
+    'creation_in_progress': creationInProgress,
+    'pair_unavailable': pairUnavailable,
+    'temporarily_unavailable': temporarilyUnavailable,
     'provider_rejected': providerRejected,
     'too_many_open_shifts': tooManyOpenShifts,
     'rate_limited': rateLimited,
@@ -113,9 +141,67 @@ enum CrossChainErrorCode {
 
 /// A failed cross-chain operation.
 class CrossChainFailure {
-  const CrossChainFailure(this.code, {this.rawMessage});
+  const CrossChainFailure(
+    this.code, {
+    this.rawMessage,
+    this.limit,
+    this.maxOpen,
+    this.retryAfter,
+  });
+
+  /// The failure of a core error message: its code, and the numbers the
+  /// core writes as `name=value; ` before the text of the backend.
+  factory CrossChainFailure.fromCoreMessage(String message) {
+    String? number(String name) =>
+        RegExp('[ :]$name=([0-9.]+);').firstMatch(message)?.group(1);
+    final code = CrossChainErrorCode.fromCoreMessage(message);
+    switch (code) {
+      case CrossChainErrorCode.belowMinimum || CrossChainErrorCode.aboveMaximum:
+        return CrossChainFailure(
+          code,
+          rawMessage: message,
+          limit: number('limit'),
+        );
+      case CrossChainErrorCode.tooManyOpenShifts:
+        final wait = int.tryParse(number('retry_after_s') ?? '');
+        return CrossChainFailure(
+          code,
+          rawMessage: message,
+          maxOpen: int.tryParse(number('max_open') ?? ''),
+          retryAfter: wait == null ? null : Duration(seconds: wait),
+        );
+      default:
+        return CrossChainFailure(code, rawMessage: message);
+    }
+  }
 
   final CrossChainErrorCode code;
+
+  /// The minimum or the maximum SideShift takes, as a plain decimal in the
+  /// coin of the deposit (`24.12`).
+  final String? limit;
+
+  /// Most transfers one user can have without a deposit.
+  final int? maxOpen;
+
+  /// Wait until the first of those transfers may give its place.
+  final Duration? retryAfter;
+
+  /// [limit] in base units of 8 decimals, the ones of every asset the
+  /// wallet deposits, or null when there is none to read. A minimum rounds
+  /// up and a maximum down, so an amount at it is always accepted.
+  int? get limitUnits {
+    final match = RegExp(r'^(\d+)(?:\.(\d+))?$').firstMatch(limit ?? '');
+    if (match == null) return null;
+    final fraction = match.group(2) ?? '';
+    final units = int.tryParse(
+      '${match.group(1)}${fraction.padRight(8, '0').substring(0, 8)}',
+    );
+    if (units == null) return null;
+    final cut =
+        fraction.length > 8 && fraction.substring(8).contains(RegExp('[1-9]'));
+    return cut && code == CrossChainErrorCode.belowMinimum ? units + 1 : units;
+  }
 
   /// Original message, for logs only. It can hold addresses: redact it.
   final String? rawMessage;

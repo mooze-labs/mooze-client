@@ -184,8 +184,10 @@ class _SendFormState extends ConsumerState<_SendForm> {
     if (!mounted) return;
     if (ready) {
       await context.push(CrossChainPaths.sendReview);
+      if (mounted) _leaveRefusedRoute();
       return;
     }
+    _leaveRefusedRoute();
     final failure = ref.read(crossChainSendControllerProvider).failure;
     if (failure != null) {
       AppSnackBar.error(
@@ -193,6 +195,24 @@ class _SendFormState extends ConsumerState<_SendForm> {
         crossChainErrorText(AppLocalizations.of(context), failure),
       );
     }
+  }
+
+  /// Back to the choice of the route when the backend refused the chosen
+  /// one: to the networks of the coin, or to the coins when it has no other.
+  void _leaveRefusedRoute() {
+    final state = ref.read(crossChainSendControllerProvider);
+    if (state.network != null || _step.index <= _SendStep.network.index) return;
+    final left = [
+      for (final route in _entryRoutes ?? const <CrossChainNetworkInfo>[])
+        if (state.networks.contains(route)) route,
+    ];
+    setState(() {
+      // Without a route left for the given address, all are offered again.
+      _entryRoutes = left.isEmpty ? null : left;
+      _step = _routesOf(state, state.coin).isEmpty
+          ? _SendStep.coin
+          : _SendStep.network;
+    });
   }
 
   @override

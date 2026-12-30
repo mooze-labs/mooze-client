@@ -60,7 +60,9 @@ fn coded(code: &str, detail: &str) -> AppError {
     let kind = match code {
         // The only code after which the user must not try again.
         "outcome_unknown" => ErrorCode::Timeout,
-        "invalid_address" | "invalid_input" | "pair_not_allowed" | "insufficient_funds" => ErrorCode::InvalidInput,
+        "invalid_address" | "invalid_input" | "pair_not_allowed" | "insufficient_funds" | "below_min" | "above_max" => {
+            ErrorCode::InvalidInput
+        }
         // Transport failures; a creation that timed out is `outcome_unknown`.
         "network" | "timeout" => ErrorCode::Network,
         "session" => ErrorCode::Session,
@@ -634,6 +636,17 @@ mod tests {
         );
         let e = block_on(app.sideshift_permissions()).unwrap_err();
         assert_eq!(code(&e), "region_blocked");
+
+        // A refusal with a code: the hosts read the number in the message.
+        plat.http.on_json(
+            HttpMethod::Get,
+            &url("/sideshift/pair/usdt-liquid/usdt-tron"),
+            400,
+            json!({"data": null, "error": "Amount below the minimum deposit", "code": "below_min", "limit": "24.12"}),
+        );
+        let e = block_on(app.sideshift_pair(StableCoinDto::Usdt, StableNetworkDto::Tron, None)).unwrap_err();
+        assert_eq!((code(&e), e.code), ("below_min", ErrorCode::InvalidInput));
+        assert!(e.message.starts_with("sideshift below_min: limit=24.12; "), "{}", e.message);
         let e = block_on(app.sideshift_list("a/b".into())).unwrap_err();
         assert_eq!((code(&e), e.code), ("invalid_input", ErrorCode::InvalidInput));
     }

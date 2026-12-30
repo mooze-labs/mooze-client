@@ -66,6 +66,7 @@ final crossChainSendControllerProvider =
         // as an unhandled error.
         ..ignore();
       final analytics = ref.read(analyticsProvider);
+      final refusedRoutes = ref.read(crossChainRefusedRoutesProvider.notifier);
       final controller = CrossChainSendController(
         repository: ref.read(crossChainRepositoryProvider),
         rules: ref.read(crossChainAddressRulesProvider),
@@ -87,6 +88,8 @@ final crossChainSendControllerProvider =
           });
         },
         onFunded: ref.read(crossChainAfterFundingProvider),
+        onRouteRefused: (route) =>
+            refusedRoutes.update((routes) => {...routes, route}),
       );
       // The form checks the amount against the balance as the wallet
       // syncs.

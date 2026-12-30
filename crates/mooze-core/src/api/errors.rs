@@ -27,13 +27,8 @@ pub enum ErrorKind {
 pub fn classify_error(error: &Error) -> ErrorKind {
     match error {
         Error::Network(_) | Error::Timeout(_) => ErrorKind::NoInternet,
-        Error::Http { status, .. } => match *status {
-            401 => ErrorKind::AuthenticationFailed,
-            403 => ErrorKind::AccessDenied,
-            404 => ErrorKind::ServiceNotFound,
-            s if s >= 500 => ErrorKind::ServerUnavailable,
-            _ => ErrorKind::ServerCommunication,
-        },
+        Error::Http { status, .. } => classify_status(*status),
+        Error::SideshiftRefused(refusal) => classify_status(refusal.status),
         Error::Sync { .. } | Error::Service { .. } => ErrorKind::ServerCommunication,
         Error::Credential(_) | Error::Session(_) => ErrorKind::AuthenticationFailed,
         Error::Storage(_) => ErrorKind::LoadData,
@@ -52,6 +47,16 @@ pub fn classify_error(error: &Error) -> ErrorKind {
         | Error::InvalidInput(_)
         | Error::InvalidState(_)
         | Error::Unexpected(_) => ErrorKind::SomethingWentWrong,
+    }
+}
+
+fn classify_status(status: u16) -> ErrorKind {
+    match status {
+        401 => ErrorKind::AuthenticationFailed,
+        403 => ErrorKind::AccessDenied,
+        404 => ErrorKind::ServiceNotFound,
+        s if s >= 500 => ErrorKind::ServerUnavailable,
+        _ => ErrorKind::ServerCommunication,
     }
 }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:go_router/go_router.dart';
@@ -389,6 +390,43 @@ void main() {
       expect(_stepOf(4), findsOneWidget);
       expect(tester.widget<TextField>(_amountField).controller!.text, '100');
       expect(enabled(tester, _continue), isTrue);
+      await app.close(tester);
+    });
+
+    testWidgets('an amount the backend finds low shows the minimum', (
+      tester,
+    ) async {
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.belowMinimum, limit: '150.5'),
+      );
+      final app = await open(tester);
+      await fill(tester, app);
+      await tapAndSettle(tester, app, _continue);
+
+      final minimum = _t.cross_chain_send_amount_below_min('150,50 USDT');
+      expect(find.text(minimum), findsWidgets);
+      expect(enabled(tester, _continue), isFalse);
+      await app.close(tester);
+    });
+
+    testWidgets('a network that is off goes back to the choice, without it', (
+      tester,
+    ) async {
+      repository.quote = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      final app = await open(tester);
+      await fill(tester, app);
+      await tapAndSettle(tester, app, _continue);
+
+      expect(find.text(_t.cross_chain_error_pair_not_allowed), findsOneWidget);
+      expect(_stepOf(2), findsOneWidget);
+      expect(_network(CrossChainNetwork.tron), findsNothing);
+      expect(_network(CrossChainNetwork.solana), findsOneWidget);
+      expect(networkSelected(tester, CrossChainNetwork.solana), isFalse);
+      expect(repository.sendRequests, isEmpty);
+      // The rest of the app no longer offers it either.
+      expect(app.read(crossChainNetworksProvider).valueOrNull, [solanaInfo]);
       await app.close(tester);
     });
 
@@ -1043,6 +1081,24 @@ void main() {
       expect(find.text(_t.cross_chain_send_review_not_sent), findsOneWidget);
       expect(_slide, findsNothing);
       expect(_refresh, findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('a network turned off after the quote leaves the review', (
+      tester,
+    ) async {
+      repository.sendResult = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      final app = await openReview(tester);
+      await tester.ensureVisible(_slide);
+      await slideToConfirm(tester);
+      await app.settle(tester);
+
+      expect(find.text(_t.cross_chain_error_pair_not_allowed), findsOneWidget);
+      expect(find.text(_t.cross_chain_send_review_title), findsNothing);
+      expect(_stepOf(2), findsOneWidget);
+      expect(_network(CrossChainNetwork.tron), findsNothing);
       await app.close(tester);
     });
 

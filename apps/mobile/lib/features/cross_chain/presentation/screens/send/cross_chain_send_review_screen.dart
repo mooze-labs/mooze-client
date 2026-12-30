@@ -96,8 +96,12 @@ class _CrossChainSendReviewScreenState
   }
 
   void _showFailure() {
-    final failure = ref.read(crossChainSendControllerProvider).failure;
+    final state = ref.read(crossChainSendControllerProvider);
+    final failure = state.failure;
     if (failure == null) return;
+    // The backend refused the route: there is nothing left to review, and
+    // the form asks for another one.
+    if (state.network == null) context.pop();
     AppSnackBar.error(
       context,
       crossChainErrorText(AppLocalizations.of(context), failure),

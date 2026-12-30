@@ -31,7 +31,9 @@ pub mod swap;
 pub mod swapper;
 pub mod tracker;
 
-pub use client::{classify_failure, SideshiftClient, SideshiftFailure, MAX_STATUS_IDS, SIDESHIFT_REQUEST_TIMEOUT_MS};
+pub use client::{
+    classify_failure, SideshiftClient, SideshiftFailure, SideshiftRefusal, MAX_STATUS_IDS, SIDESHIFT_REQUEST_TIMEOUT_MS,
+};
 pub use entities::{
     NetworkFlag, NewQuoteRequest, NewShiftRequest, QuoteAmount, ShiftStatus, ShiftType, SideshiftCoin, SideshiftPair,
     SideshiftPermissions, SideshiftQuote, SideshiftShift, TokenDetails,

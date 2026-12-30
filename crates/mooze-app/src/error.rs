@@ -56,7 +56,7 @@ impl From<mooze_core::Error> for AppError {
             E::Service { .. } | E::Sync { .. } => ErrorCode::Service,
             E::Storage(_) => ErrorCode::Storage,
             E::Credential(_) => ErrorCode::Credential,
-            E::Network(_) | E::Http { .. } => ErrorCode::Network,
+            E::Network(_) | E::Http { .. } | E::SideshiftRefused(_) => ErrorCode::Network,
             E::InvalidInput(_) | E::FeeRateRequired | E::InvalidFeeRate { .. } => ErrorCode::InvalidInput,
             E::InvalidState(_) | E::DraftStale { .. } | E::FeeBumpRefused { .. } => ErrorCode::InvalidState,
             E::Timeout(_) => ErrorCode::Timeout,

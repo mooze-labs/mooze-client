@@ -78,6 +78,9 @@ bool crossChainFailureIsTransient(CrossChainErrorCode code) => switch (code) {
   CrossChainErrorCode.network ||
   CrossChainErrorCode.timeout ||
   CrossChainErrorCode.unavailable ||
+  CrossChainErrorCode.temporarilyUnavailable ||
+  CrossChainErrorCode.pairUnavailable ||
+  CrossChainErrorCode.creationInProgress ||
   CrossChainErrorCode.rateLimited ||
   CrossChainErrorCode.session ||
   CrossChainErrorCode.notConnected ||
@@ -85,14 +88,42 @@ bool crossChainFailureIsTransient(CrossChainErrorCode code) => switch (code) {
   _ => false,
 };
 
+/// The routes the backend refused since the app opened
+/// ([CrossChainErrorCode.pairNotAllowed]). Each route has a switch there and
+/// no call lists them, so a refusal is how the app learns that one is off.
+/// Kept in memory only: a route may be on again the next time.
+final crossChainRefusedRoutesProvider =
+    StateProvider<Set<CrossChainNetworkInfo>>((ref) => const {});
+
+/// The swaps the backend refused since the app opened, as
+/// [crossChainRefusedRoutesProvider].
+final sideshiftRefusedPairsProvider = StateProvider<Set<SideshiftSwapPair>>(
+  (ref) => const {},
+);
+
 /// Networks to offer, or an empty list where the feature is off: a test
 /// network, a backend without SideShift, or a refused location. Screens and
 /// entry points show the cross-chain options only when this is not empty.
 ///
+/// A route the backend refused leaves the list, and nothing is asked
+/// again for that.
+final crossChainNetworksProvider = FutureProvider<List<CrossChainNetworkInfo>>((
+  ref,
+) async {
+  final refused = ref.watch(crossChainRefusedRoutesProvider);
+  final routes = await ref.watch(_supportedNetworksProvider.future);
+  return [
+    for (final route in routes)
+      if (!refused.contains(route)) route,
+  ];
+});
+
+/// The routes of the core where SideShift serves the user, else none.
+///
 /// A failure that can pass also gives an empty list, and asks again after
 /// [crossChainNetworksRetryDelay]: a bad connection at start must not hide
 /// the feature until the app restarts.
-final crossChainNetworksProvider = FutureProvider<List<CrossChainNetworkInfo>>((
+final _supportedNetworksProvider = FutureProvider<List<CrossChainNetworkInfo>>((
   ref,
 ) async {
   if (!ref.watch(crossChainOnNetworkProvider)) return const [];

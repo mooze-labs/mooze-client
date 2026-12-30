@@ -310,6 +310,7 @@ class CrossChainSendState {
 /// - A quote whose send failed is never sent again; the next try asks for
 ///   a new quote.
 /// - An unknown outcome ends the flow. Nothing offers to send again.
+/// - A route the backend refuses leaves the flow; nothing takes its place.
 class CrossChainSendController extends StateNotifier<CrossChainSendState> {
   CrossChainSendController({
     required CrossChainRepository repository,
@@ -319,12 +320,14 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
     void Function(AnalyticsEvent event)? track,
     void Function(CrossChainTransfer transfer)? onTransfer,
     Future<void> Function()? onFunded,
+    void Function(CrossChainNetworkInfo route)? onRouteRefused,
   }) : _repository = repository,
        _rules = rules,
        _now = now ?? DateTime.now,
        _track = track,
        _onTransfer = onTransfer,
        _onFunded = onFunded,
+       _onRouteRefused = onRouteRefused,
        super(_initialState(networks)) {
     if (state.network != null) _loadLimits();
   }
@@ -377,6 +380,7 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
   final void Function(AnalyticsEvent event)? _track;
   final void Function(CrossChainTransfer transfer)? _onTransfer;
   final Future<void> Function()? _onFunded;
+  final void Function(CrossChainNetworkInfo route)? _onRouteRefused;
 
   /// Changes with every new route: a limits answer of an older route is
   /// dropped.
@@ -664,6 +668,7 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
     return result.match(
       (failure) {
         state = state.copyWith(phase: back, failure: failure);
+        _learnFrom(failure);
         return false;
       },
       (quote) {
@@ -709,6 +714,45 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
         return true;
       },
     );
+  }
+
+  /// Keeps what a refusal says about the route: that it is off, or its
+  /// limit of this moment. The form then stops the next try by itself.
+  void _learnFrom(CrossChainFailure failure) {
+    if (failure.code == CrossChainErrorCode.pairNotAllowed) {
+      return _dropRoute(failure);
+    }
+    final units = failure.limitUnits;
+    if (units == null) return;
+    state = switch (failure.code) {
+      CrossChainErrorCode.belowMinimum => state.copyWith(minUnits: units),
+      CrossChainErrorCode.aboveMaximum => state.copyWith(maxUnits: units),
+      _ => state,
+    };
+  }
+
+  /// Takes the chosen route out of the flow, quote included. The user picks
+  /// another one: the app never does it for them.
+  void _dropRoute(CrossChainFailure failure) {
+    final refused = state.network;
+    if (refused == null) return;
+    // An answer of the limits of this route is dropped.
+    _limitsRequest++;
+    state = state.copyWith(
+      networks: [
+        for (final info in state.networks)
+          if (info != refused) info,
+      ],
+      clearNetwork: true,
+      phase: CrossChainSendPhase.editing,
+      clearLimits: true,
+      limitsLoading: false,
+      clearLimitsFailure: true,
+      clearQuote: true,
+      failure: failure,
+    );
+    _checkAddress();
+    _onRouteRefused?.call(refused);
   }
 
   // ─────────────────────────────────────────── send
@@ -795,6 +839,7 @@ class CrossChainSendController extends StateNotifier<CrossChainSendState> {
           quoteUsed: true,
           failure: failure,
         );
+        _learnFrom(failure);
         return false;
       },
       (result) {

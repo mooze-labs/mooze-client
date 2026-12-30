@@ -279,6 +279,68 @@ void main() {
     expect(state.quoteFor(btc(100000)), isNull);
   });
 
+  test('a limit in a refusal replaces the known one', () async {
+    final c = container();
+    repository.quoteResult = const Left(
+      CrossChainFailure(CrossChainErrorCode.belowMinimum, limit: '0.002'),
+    );
+    await controllerOf(c).request(btc(100000));
+
+    var state = c.read(sideshiftSwapQuoteControllerProvider);
+    expect(state.issueFor(btc(100000)), SideshiftSwapAmountIssue.belowMinimum);
+    expect(state.limits!.minUnits, 200000);
+    expect(state.limits!.maxUnits, 124000000);
+
+    // The next amount below it asks SideShift nothing.
+    await controllerOf(c).request(btc(150000));
+    expect(repository.calls.where((c) => c.startsWith('quote')), hasLength(1));
+
+    repository.quoteResult = const Left(
+      CrossChainFailure(CrossChainErrorCode.aboveMaximum, limit: '0.0025'),
+    );
+    await controllerOf(c).request(btc(300000));
+    state = c.read(sideshiftSwapQuoteControllerProvider);
+    expect(state.issueFor(btc(300000)), SideshiftSwapAmountIssue.aboveMaximum);
+    expect(state.limits!.maxUnits, 250000);
+  });
+
+  test('a pair that is off is asked once, for the whole session', () async {
+    final c = container();
+    repository.quoteResult = const Left(
+      CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+    );
+    await controllerOf(c).request(btc(100000));
+    expect(c.read(sideshiftRefusedPairsProvider), {btcToUsdt});
+    final asked = repository.calls.length;
+
+    // Another amount, the choice of the pair and a new screen.
+    await controllerOf(c).request(btc(200000));
+    controllerOf(c).prepare(btcToUsdt);
+    c.invalidate(sideshiftSwapQuoteControllerProvider);
+    await controllerOf(c).request(btc(300000));
+
+    expect(
+      c
+          .read(sideshiftSwapQuoteControllerProvider)
+          .failureFor(btc(300000))!
+          .code,
+      CrossChainErrorCode.pairNotAllowed,
+    );
+    expect(repository.calls, hasLength(asked));
+
+    // The other direction has a switch of its own.
+    repository.quoteResult = null;
+    final back = SideshiftSwapQuoteRequest(
+      pair: usdtToBtc,
+      depositUnits: 1000000000,
+    );
+    await controllerOf(c).request(back);
+    expect(
+      c.read(sideshiftSwapQuoteControllerProvider).isReadyFor(back),
+      isTrue,
+    );
+  });
+
   test('a quote of another amount is never offered', () async {
     final c = container();
     repository.quoteResult = Right(quoteOf(btc(99999)));

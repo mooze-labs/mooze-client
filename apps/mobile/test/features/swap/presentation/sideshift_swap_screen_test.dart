@@ -452,6 +452,39 @@ void main() {
       expect(quotes(), isEmpty);
     });
 
+    testWidgets('an amount SideShift finds low shows its minimum', (
+      tester,
+    ) async {
+      sideshift.quoteResult = const Left(
+        CrossChainFailure(CrossChainErrorCode.belowMinimum, limit: '0.002'),
+      );
+      await open(tester);
+      await btcUsdt(tester);
+
+      await type(tester, '100000');
+
+      expect(find.text('Valor mínimo: 200.000 sats'), findsOneWidget);
+      expect(swapEnabled(tester), isFalse);
+    });
+
+    testWidgets('a pair that is off says so and asks nothing more', (
+      tester,
+    ) async {
+      sideshift.quoteResult = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      await open(tester);
+      await btcUsdt(tester);
+
+      await type(tester, '100000');
+      await type(tester, '200000');
+
+      expect(find.text(t.cross_chain_error_pair_not_allowed), findsOneWidget);
+      expect(swapEnabled(tester), isFalse);
+      expect(quotes(), hasLength(1));
+      expect(sideshift.orders, isEmpty);
+    });
+
     testWidgets('a refused quote says why and keeps Swap off', (tester) async {
       sideshift.quoteResult = const Left(
         CrossChainFailure(CrossChainErrorCode.unavailable),
@@ -643,6 +676,29 @@ void main() {
       expect(find.text(t.swap_insufficient_balance), findsOneWidget);
       expect(find.byType(SwapSuccessScreen), findsNothing);
       expect(tracker.currentSwaps, isEmpty);
+    });
+
+    testWidgets('a pair turned off after the quote is not asked again', (
+      tester,
+    ) async {
+      sideshift.executeResult = const Left(
+        CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
+      await open(tester);
+      await btcUsdt(tester);
+      await type(tester, '100000');
+      await tester.tap(swapButton);
+      await settle(tester);
+      await slideToConfirm(tester);
+      await settle(tester);
+      expect(find.text(t.cross_chain_error_pair_not_allowed), findsOneWidget);
+      final asked = quotes().length;
+
+      await type(tester, '200000');
+
+      expect(quotes(), hasLength(asked));
+      expect(swapEnabled(tester), isFalse);
+      expect(sideshift.orders, hasLength(1));
     });
 
     testWidgets('a double tap on Swap opens one sheet', (tester) async {

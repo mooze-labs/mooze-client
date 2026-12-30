@@ -75,6 +75,11 @@ pub enum Error {
     #[error("http {status}: {body}")]
     Http { status: u16, body: String },
 
+    /// A `/sideshift/*` route refused the call and said why in its `code`.
+    /// A refusal without a code is an [`Error::Http`].
+    #[error("{0}")]
+    SideshiftRefused(Box<crate::sideshift::SideshiftRefusal>),
+
     /// A remote peer sent data the core cannot parse.
     #[error("protocol: {0}")]
     Protocol(String),
@@ -121,10 +126,15 @@ impl Error {
     pub fn is_transient(&self) -> bool {
         match self {
             Error::Network(_) | Error::Timeout(_) => true,
-            Error::Http { status, .. } => *status == 429 || *status >= 500,
+            Error::Http { status, .. } => transient_status(*status),
+            Error::SideshiftRefused(refusal) => transient_status(refusal.status),
             _ => false,
         }
     }
+}
+
+fn transient_status(status: u16) -> bool {
+    status == 429 || status >= 500
 }
 
 impl From<serde_json::Error> for Error {

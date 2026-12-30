@@ -50,8 +50,9 @@ class SideshiftSwapQuoteRequest {
   int get hashCode => Object.hash(pair, depositUnits);
 }
 
-/// Why an amount gets no quote, found before SideShift is asked for one.
-/// [aboveBalance] is found before SideShift is asked anything.
+/// Why an amount gets no quote, found from the limits before SideShift is
+/// asked for one, or from the limit in its refusal. [aboveBalance] is found
+/// before SideShift is asked anything.
 enum SideshiftSwapAmountIssue { belowMinimum, aboveMaximum, aboveBalance }
 
 enum SideshiftSwapQuoteStatus { idle, loading, ready, failed }
@@ -195,6 +196,7 @@ class SideshiftSwapQuoteController
   /// SideShift serves the user and the limits of the pair. Each is asked
   /// once; a failure is asked again by the next quote.
   void prepare(SideshiftSwapPair pair) {
+    if (_isRefused(pair)) return;
     unawaited(_checkAllowed());
     unawaited(_limitsOf(pair));
   }
@@ -226,6 +228,13 @@ class SideshiftSwapQuoteController
     final spendable = _spendable;
     if (spendable != null && request.depositUnits > spendable) {
       return _fail(request, issue: SideshiftSwapAmountIssue.aboveBalance);
+    }
+    // Nor is a pair the backend has switched off.
+    if (_isRefused(request.pair)) {
+      return _fail(
+        request,
+        failure: const CrossChainFailure(CrossChainErrorCode.pairNotAllowed),
+      );
     }
     final kept = state.quoteFor(request);
     state = SideshiftSwapQuoteState._(
@@ -260,7 +269,7 @@ class SideshiftSwapQuoteController
         .run();
     if (number != _latest) return;
     result.match(
-      (failure) => _fail(request, failure: failure, limits: known),
+      (failure) => _refuse(request, failure, known),
       (quote) => _accept(request, quote, known),
     );
   }
@@ -308,6 +317,46 @@ class SideshiftSwapQuoteController
       });
     }
   }
+
+  /// SideShift or the backend gave no quote. What the refusal says about
+  /// the pair is kept: that it is off, or its limit of this moment.
+  void _refuse(
+    SideshiftSwapQuoteRequest request,
+    CrossChainFailure failure,
+    SideshiftSwapLimits limits,
+  ) {
+    if (failure.code == CrossChainErrorCode.pairNotAllowed) {
+      ref
+          .read(sideshiftRefusedPairsProvider.notifier)
+          .update((pairs) => {...pairs, request.pair});
+    }
+    final units = failure.limitUnits;
+    final newer = switch (failure.code) {
+      CrossChainErrorCode.belowMinimum when units != null =>
+        SideshiftSwapLimits(
+          minUnits: units,
+          maxUnits: limits.maxUnits,
+          rate: limits.rate,
+        ),
+      CrossChainErrorCode.aboveMaximum when units != null =>
+        SideshiftSwapLimits(
+          minUnits: limits.minUnits,
+          maxUnits: units,
+          rate: limits.rate,
+        ),
+      _ => limits,
+    };
+    _limits[request.pair] = newer;
+    _fail(
+      request,
+      failure: failure,
+      issue: _issueOf(request, newer),
+      limits: newer,
+    );
+  }
+
+  bool _isRefused(SideshiftSwapPair pair) =>
+      ref.read(sideshiftRefusedPairsProvider).contains(pair);
 
   void _fail(
     SideshiftSwapQuoteRequest request, {
