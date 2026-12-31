@@ -1,7 +1,19 @@
 # Stable toolchain for every build. lwk-dart used nightly build-std for
 # release; mooze_core_bridge does not need it.
+#
+# The rustflags turn on the AES instructions of 64-bit ARM, which the `aes`
+# and `polyval` crates leave off. The Liquid wallet reads its whole history,
+# sealed, on every sync: without them that takes about three times as long
+# (5,000 transactions on a Mac M4: 2.0 s against 0.7 s).
+# The crates look for the instructions when they run, so a phone without them
+# keeps the software version, and other processors ignore the flags.
 cargo:
   debug:
     toolchain: stable
+    rustflags: &aes [--cfg, aes_armv8, --cfg, polyval_armv8]
+  profile:
+    toolchain: stable
+    rustflags: *aes
   release:
     toolchain: stable
+    rustflags: *aes

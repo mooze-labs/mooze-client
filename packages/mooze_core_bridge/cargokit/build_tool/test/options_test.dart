@@ -17,6 +17,27 @@ extra_flags:
     final options = CargoBuildOptions.parse(node);
     expect(options.toolchain, Toolchain.nightly);
     expect(options.flags, ['-Z', 'build-std=panic_abort,std']);
+    expect(options.rustflags, []);
+  });
+
+  test('parseRustflags', () {
+    final options = CargoBuildOptions.parse(loadYamlNode("""
+rustflags:
+  - --cfg
+  - aes_armv8
+"""));
+    expect(options.rustflags, ['--cfg', 'aes_armv8']);
+    expect(options.flags, []);
+    expect(() => CargoBuildOptions.parse(loadYamlNode('rustflags: --cfg')),
+        throwsA(isA<SourceSpanException>()));
+  });
+
+  test('the crate turns the AES instructions on in every configuration', () {
+    final options = CargokitCrateOptions.load(manifestDir: '../../rust');
+    for (final configuration in BuildConfiguration.values) {
+      expect(options.cargo[configuration]!.rustflags,
+          ['--cfg', 'aes_armv8', '--cfg', 'polyval_armv8']);
+    }
   });
 
   test('parsePrecompiledBinaries', () {

@@ -16,6 +16,7 @@ class AndroidEnvironment {
     required this.minSdkVersion,
     required this.targetTempDir,
     required this.target,
+    this.rustflags = const [],
   });
 
   static void clangLinkerWrapper(List<String> args) {
@@ -50,6 +51,9 @@ class AndroidEnvironment {
 
   /// Target being built.
   final Target target;
+
+  /// Flags for rustc, of every crate in the build.
+  final List<String> rustflags;
 
   bool ndkIsInstalled() {
     final ndkPath = path.join(sdkPath, 'ndk', ndkVersion);
@@ -125,7 +129,6 @@ class AndroidEnvironment {
     final ranlibValue = path.join(toolchainPath, 'llvm-ranlib$exe');
 
     final ndkVersionParsed = Version.parse(ndkVersion);
-    final rustFlagsKey = 'CARGO_ENCODED_RUSTFLAGS';
     final rustFlagsValue = _libGccWorkaround(targetTempDir, ndkVersionParsed);
 
     final runRustTool =
@@ -154,7 +157,7 @@ class AndroidEnvironment {
       cxxKey: cxxValue,
       cxxFlagsKey: cxxFlagsValue,
       ranlibKey: ranlibValue,
-      rustFlagsKey: rustFlagsValue,
+      rustflagsKey: rustFlagsValue,
       linkerKey: selfPath,
       // Recognized by main() so we know when we're acting as a wrapper
       '_CARGOKIT_NDK_LINK_TARGET': targetArg,
@@ -182,11 +185,6 @@ class AndroidEnvironment {
           .writeAsStringSync('INPUT(-lgcc)');
     }
 
-    var rustFlags = Platform.environment['CARGO_ENCODED_RUSTFLAGS'] ?? '';
-    if (rustFlags.isNotEmpty) {
-      rustFlags = '$rustFlags\x1f';
-    }
-    rustFlags = '$rustFlags-L\x1f$workaroundDir';
-    return rustFlags;
+    return encodeRustflags([...rustflags, '-L', workaroundDir]);
   }
 }

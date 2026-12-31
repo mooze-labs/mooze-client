@@ -54,9 +54,13 @@ class CargoBuildOptions {
   final Toolchain toolchain;
   final List<String> flags;
 
+  /// Flags for rustc, of every crate in the build.
+  final List<String> rustflags;
+
   CargoBuildOptions({
     required this.toolchain,
     required this.flags,
+    this.rustflags = const [],
   });
 
   static Toolchain _toolchainFromNode(YamlNode node) {
@@ -72,36 +76,41 @@ class CargoBuildOptions {
         node.span);
   }
 
+  static List<String>? _stringsFromNode(YamlNode node) {
+    if (node case YamlList(nodes: List<YamlNode> list)) {
+      if (list.every((element) => element.value is String)) {
+        return list.map((e) => e.value as String).toList();
+      }
+    }
+    return null;
+  }
+
   static CargoBuildOptions parse(YamlNode node) {
     if (node is! YamlMap) {
       throw SourceSpanException('Cargo options must be a map', node.span);
     }
     Toolchain toolchain = Toolchain.stable;
     List<String> flags = [];
+    List<String> rustflags = [];
     for (final MapEntry(:key, :value) in node.nodes.entries) {
       if (key case YamlScalar(value: 'toolchain')) {
         toolchain = _toolchainFromNode(value);
       } else if (key case YamlScalar(value: 'extra_flags')) {
-        if (value case YamlList(nodes: List<YamlNode> list)) {
-          if (list.every((element) {
-            if (element case YamlScalar(value: String _)) {
-              return true;
-            }
-            return false;
-          })) {
-            flags = list.map((e) => e.value as String).toList();
-            continue;
-          }
-        }
-        throw SourceSpanException(
-            'Extra flags must be a list of strings', value.span);
+        flags = _stringsFromNode(value) ??
+            (throw SourceSpanException(
+                'Extra flags must be a list of strings', value.span));
+      } else if (key case YamlScalar(value: 'rustflags')) {
+        rustflags = _stringsFromNode(value) ??
+            (throw SourceSpanException(
+                'Rustflags must be a list of strings', value.span));
       } else {
         throw SourceSpanException(
-            'Unknown cargo option type. Must be "toolchain" or "extra_flags".',
+            'Unknown cargo option type. Must be "toolchain", "extra_flags" or "rustflags".',
             key.span);
       }
     }
-    return CargoBuildOptions(toolchain: toolchain, flags: flags);
+    return CargoBuildOptions(
+        toolchain: toolchain, flags: flags, rustflags: rustflags);
   }
 }
 

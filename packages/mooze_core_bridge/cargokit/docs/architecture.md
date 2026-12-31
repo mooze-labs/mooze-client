@@ -66,6 +66,9 @@ cargo:
     extra_flags: # extra arguments passed to cargo build
       - -Z
       - build-std=panic_abort,std
+    rustflags: # extra arguments passed to rustc, for every crate
+      - --cfg
+      - tokio_unstable
 
 # If crate ships with precompiled binaries, they can be configured here.
 precompiled_binaries:

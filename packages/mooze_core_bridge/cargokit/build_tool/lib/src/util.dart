@@ -156,6 +156,16 @@ class RustupNotFoundException implements Exception {
   }
 }
 
+/// Where cargo reads the flags for rustc. When it is set, cargo ignores the
+/// ones in `.cargo/config.toml`.
+const rustflagsKey = 'CARGO_ENCODED_RUSTFLAGS';
+
+/// [flags] as cargo reads them, after those this build was started with.
+String encodeRustflags(List<String> flags) {
+  final inherited = Platform.environment[rustflagsKey] ?? '';
+  return [if (inherited.isNotEmpty) inherited, ...flags].join('\x1f');
+}
+
 String _resolveExecutable(String executable) {
   if (executable == 'rustup') {
     final resolved = Rustup.executablePath();

@@ -164,8 +164,11 @@ class RustBuilder {
   }
 
   Future<Map<String, String>> _buildEnvironment() async {
+    final rustflags = _buildOptions?.rustflags ?? [];
     if (target.android == null) {
-      return {};
+      return {
+        if (rustflags.isNotEmpty) rustflagsKey: encodeRustflags(rustflags),
+      };
     } else {
       final sdkPath = environment.androidSdkPath;
       final ndkVersion = environment.androidNdkVersion;
@@ -185,6 +188,7 @@ class RustBuilder {
         minSdkVersion: minSdkVersion,
         targetTempDir: environment.targetTempDir,
         target: target,
+        rustflags: rustflags,
       );
       if (!env.ndkIsInstalled() && environment.javaHome != null) {
         env.installNdk(javaHome: environment.javaHome!);
