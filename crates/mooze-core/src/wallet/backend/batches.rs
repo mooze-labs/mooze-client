@@ -10,9 +10,12 @@
 //! scripts, it downloads the transactions they name, many in each round
 //! trip, before the BDK client asks for them. [`Downloads`] keeps them when
 //! the connection goes, so the next scan goes on from there.
+//!
+//! [`super::liquid_batches`] does the same for Liquid.
 
 use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -31,18 +34,66 @@ const TX_BATCH: usize = 100;
 /// Headers or proofs in one batch. `electrum-client` 0.25.2 queues a message
 /// to every request that still waits, at each answer: 8,000 requests in one
 /// batch take 1.4 GB, and 500 take 6 MB.
-const PROOF_BATCH: usize = 500;
+pub(super) const PROOF_BATCH: usize = 500;
+
+/// The error of a closed connection.
+pub(super) const GIVEN_UP: &str = "the connection was given up";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Transactions that scans downloaded and the wallet does not hold yet.
-/// Clones share them.
-#[derive(Clone, Default)]
-pub struct Downloads(Arc<Mutex<HashMap<Txid, Transaction>>>);
+/// Transactions that scans downloaded and the wallet does not hold yet, by
+/// txid. Clones share them.
+#[derive(Clone)]
+pub struct Downloads<I = Txid, T = Transaction>(Arc<Mutex<HashMap<I, T>>>);
 
-impl Downloads {
+impl<I, T> Default for Downloads<I, T> {
+    fn default() -> Self {
+        Self(Arc::default())
+    }
+}
+
+impl<I: Copy + Eq + Hash, T: Clone> Downloads<I, T> {
+    /// Downloads `txids`, a batch at a time.
+    ///
+    /// `get` asks the server for one batch, `txid` names a transaction, and
+    /// `fail` makes the error of a wrong answer.
+    pub(super) fn add<E>(
+        &self,
+        txids: &[I],
+        txid: impl Fn(&T) -> I,
+        fail: impl Fn(String) -> E,
+        get: impl Fn(&[I]) -> std::result::Result<Vec<T>, E>,
+    ) -> std::result::Result<(), E> {
+        for batch in txids.chunks(TX_BATCH) {
+            let txs = get(batch)?;
+            // The server may be another one at the next scan, so what it
+            // says is checked before it is kept.
+            if !txs.iter().map(&txid).eq(batch.iter().copied()) {
+                return Err(fail("the server answered with another transaction".into()));
+            }
+            lock(&self.0).extend(batch.iter().copied().zip(txs));
+        }
+        Ok(())
+    }
+
+    pub(super) fn get(&self, txid: &I) -> Option<T> {
+        lock(&self.0).get(txid).cloned()
+    }
+
+    /// Those of `txids` that are not here, once each.
+    pub(super) fn missing(&self, txids: impl IntoIterator<Item = I>) -> Vec<I> {
+        let downloads = lock(&self.0);
+        let mut seen = HashSet::new();
+        txids.into_iter().filter(|txid| !downloads.contains_key(txid) && seen.insert(*txid)).collect()
+    }
+
+    /// Lets go of them all, and tells which they were.
+    pub(crate) fn clear(&self) -> impl Iterator<Item = I> {
+        std::mem::take(&mut *lock(&self.0)).into_keys()
+    }
+
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         lock(&self.0).is_empty()
@@ -76,33 +127,22 @@ impl<E: ElectrumApi> Batches<E> {
 
     /// Lets go of the downloads, once the wallet has stored them.
     pub(super) fn settle(&self) {
-        let stored = std::mem::take(&mut *lock(&self.downloads.0));
-        self.hold(stored.into_keys());
+        self.hold(self.downloads.clear());
     }
 
     /// Downloads those of `txids` that are in neither place.
     pub(super) fn download(&self, txids: impl IntoIterator<Item = Txid>) -> Answer<()> {
-        let missing: Vec<Txid> = {
-            let (held, downloads) = (lock(&self.held), lock(&self.downloads.0));
-            let mut seen = HashSet::new();
-            let missing = |txid: &Txid| !held.contains(txid) && !downloads.contains_key(txid) && seen.insert(*txid);
-            txids.into_iter().filter(missing).collect()
-        };
-        for batch in missing.chunks(TX_BATCH) {
-            let txs = self.server()?.batch_transaction_get(batch)?;
-            // The server may be another one at the next scan, so what it
-            // says is checked before it is kept.
-            if txs.len() != batch.len() || txs.iter().zip(batch).any(|(tx, txid)| tx.compute_txid() != *txid) {
-                return Err(Error::Message("the server answered with another transaction".into()));
-            }
-            lock(&self.downloads.0).extend(batch.iter().copied().zip(txs));
-        }
-        Ok(())
+        let mut missing = self.downloads.missing(txids);
+        let held = lock(&self.held);
+        missing.retain(|txid| !held.contains(txid));
+        drop(held);
+        let get = |batch: &[Txid]| self.server()?.batch_transaction_get(batch);
+        self.downloads.add(&missing, Transaction::compute_txid, Error::Message, get)
     }
 
     fn server(&self) -> Answer<&E> {
         match self.closed.load(Ordering::Relaxed) {
-            true => Err(Error::Message("the connection was given up".into())),
+            true => Err(Error::Message(GIVEN_UP.into())),
             false => Ok(&self.server),
         }
     }
@@ -110,8 +150,7 @@ impl<E: ElectrumApi> Batches<E> {
 
 impl<E: ElectrumApi> ElectrumApi for Batches<E> {
     fn transaction_get(&self, txid: &Txid) -> Answer<Transaction> {
-        let downloaded = lock(&self.downloads.0).get(txid).cloned();
-        match downloaded {
+        match self.downloads.get(txid) {
             Some(tx) => Ok(tx),
             None => self.server()?.transaction_get(txid),
         }

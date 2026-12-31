@@ -43,7 +43,7 @@ use crate::ports::{Clock, KvStore, Timer};
 use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary, SendPurpose};
 use crate::wallet::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-use crate::wallet::backend::{ElectrumConfig, LiquidElectrum};
+use crate::wallet::backend::{ElectrumConfig, LiquidDownloads, LiquidElectrum};
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use crate::wallet::broadcast::electrum_refusal;
 use crate::wallet::broadcast::{classify_broadcast, lwk_esplora_refusal, BroadcastFailure};
@@ -151,6 +151,10 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     backend: ChainBackend,
     #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
     electrum: Option<LiquidElectrum>,
+    /// What the scans that stopped had downloaded. It outlives the
+    /// connection, so the next scan does not start over.
+    #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+    downloads: LiquidDownloads,
     tracker: TxTracker,
     last_list: Vec<Transaction>,
     last_balance: Balance,
@@ -227,6 +231,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             backend: ChainBackend::Esplora,
             #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
             electrum: None,
+            #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+            downloads: LiquidDownloads::default(),
             tracker: TxTracker::new(),
             last_list: Vec::new(),
             last_balance: Balance::default(),
@@ -328,7 +334,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                 return Ok(c.clone());
             }
         }
-        match LiquidElectrum::connect(&url, config).await {
+        match LiquidElectrum::connect(&url, config, self.downloads.clone()).await {
             Ok(c) => {
                 self.electrum = Some(c.clone());
                 Ok(c)
@@ -481,7 +487,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// Only the scan waits on the network, so only the scan stops: what it
     /// found is applied and stored whole, or not at all. A stopped sync
     /// leaves the wallet as it was, drops the connection, which a blocking
-    /// Electrum call may still hold, and fails with [`Error::Timeout`].
+    /// Electrum call may still hold, and fails with [`Error::Timeout`]. The
+    /// transactions it downloaded stay for the next one.
     pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
         self.last_scan_started_ms = Some(t0);
@@ -490,6 +497,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         };
         let update = fetched?;
         self.endpoints.report_success(CHAIN);
+        // The update holds them now, and they are most of the memory of an
+        // import: a second copy would double it.
+        #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+        drop(self.downloads.clear());
         if let Some(update) = update {
             self.wollet.apply_update(update).map_err(|e| svc(format!("lwk sync failed: {}", describe(&e))))?;
             self.flush().await?;
@@ -544,8 +555,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     fn sync_stopped(&mut self) -> Error {
         self.client = None;
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-        {
-            self.electrum = None;
+        if let Some(electrum) = self.electrum.take() {
+            electrum.close();
         }
         self.endpoints.report_failure(CHAIN);
         Error::Timeout("lwk sync stopped: no answer from the server in time".into())
@@ -1329,33 +1340,27 @@ mod tests {
         endpoints: EndpointResolver,
         coins: u32,
     ) -> LiquidWallet<MemoryKv, FixedClock> {
-        let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
-        let mut w = block_on(LiquidWallet::connect(&creds, kv, FixedClock::new(1000), endpoints)).unwrap();
+        let mut w = empty_testnet(kv, endpoints);
         deposit(&mut w, coins);
         w
     }
 
-    /// Applies, offline, a confirmed transaction that pays `coins` outputs
-    /// of 100 000 L-BTC sats to the first address. Returns the new coins.
-    fn deposit(w: &mut LiquidWallet<MemoryKv, FixedClock>, coins: u32) -> Vec<OutPoint> {
-        let to = w.wollet.address(Some(0)).unwrap().address().clone();
-        deposit_to(w, (Chain::External, 0, &to), coins)
+    /// A testnet wallet over `kv` that never synced.
+    fn empty_testnet(kv: MemoryKv, endpoints: EndpointResolver) -> LiquidWallet<MemoryKv, FixedClock> {
+        let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
+        block_on(LiquidWallet::connect(&creds, kv, FixedClock::new(1000), endpoints)).unwrap()
     }
 
-    /// [`deposit`] to the wallet address `to`, given with its derivation.
-    fn deposit_to(
-        w: &mut LiquidWallet<MemoryKv, FixedClock>,
-        (chain, index, to): (Chain, u32, &Address),
+    /// A transaction with `coins` confidential outputs of 100 000 L-BTC sats
+    /// to `to`, and what each output hides.
+    fn payment(
+        w: &LiquidWallet<MemoryKv, FixedClock>,
+        to: &Address,
         coins: u32,
-    ) -> Vec<OutPoint> {
-        use lwk_wollet::{
-            clients::LastUnused,
-            elements::{
-                self,
-                confidential::{AssetBlindingFactor, ValueBlindingFactor},
-                hashes::Hash,
-            },
-            DownloadTxResult, Update,
+    ) -> (lwk_wollet::elements::Transaction, Vec<lwk_wollet::elements::TxOutSecrets>) {
+        use lwk_wollet::elements::{
+            self,
+            confidential::{AssetBlindingFactor, ValueBlindingFactor},
         };
         let asset = AssetId::from_str(w.policy_asset()).unwrap();
         let input_secrets =
@@ -1381,6 +1386,28 @@ mod tests {
             input: vec![elements::TxIn::default()],
             output: outputs,
         };
+        (tx, secrets)
+    }
+
+    /// Applies, offline, a confirmed transaction that pays `coins` outputs
+    /// of 100 000 L-BTC sats to the first address. Returns the new coins.
+    fn deposit(w: &mut LiquidWallet<MemoryKv, FixedClock>, coins: u32) -> Vec<OutPoint> {
+        let to = w.wollet.address(Some(0)).unwrap().address().clone();
+        deposit_to(w, (Chain::External, 0, &to), coins)
+    }
+
+    /// [`deposit`] to the wallet address `to`, given with its derivation.
+    fn deposit_to(
+        w: &mut LiquidWallet<MemoryKv, FixedClock>,
+        (chain, index, to): (Chain, u32, &Address),
+        coins: u32,
+    ) -> Vec<OutPoint> {
+        use lwk_wollet::{
+            clients::LastUnused,
+            elements::{self, hashes::Hash},
+            DownloadTxResult, Update,
+        };
+        let (tx, secrets) = payment(w, to, coins);
         let txid = tx.txid();
         let mut last_unused = LastUnused::default();
         last_unused[chain] = index + 1;
@@ -1708,6 +1735,98 @@ mod tests {
             block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
             assert!(scan.is_held());
             assert_eq!(s.electrum.broadcasts().len() + next.broadcasts().len(), 1);
+        }
+
+        /// A wallet that never synced, with `count` payments on the server,
+        /// each to an address of its own and in a block of its own.
+        fn paid_in_blocks(count: u32) -> Setup {
+            let kv = MemoryKv::new();
+            let electrum = FakeElectrum::liquid();
+            let mut w = empty_testnet(kv.clone(), electrum.resolver());
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+            for index in 0..count {
+                let to = w.wollet.address(Some(index)).unwrap().address().clone();
+                let (tx, _) = payment(&w, &to, 1);
+                let txid = electrum.add_known_tx(&lwk_wollet::elements::encode::serialize(&tx));
+                electrum.add_history(to.script_pubkey().as_bytes(), &txid, 50 + index);
+            }
+            electrum.on("blockchain.block.header", |p| {
+                use lwk_wollet::elements::{encode, hashes::Hash, BlockHash, BlockHeader, TxMerkleNode};
+                Ok(serde_json::json!(encode::serialize_hex(&BlockHeader {
+                    version: 0,
+                    prev_blockhash: BlockHash::all_zeros(),
+                    merkle_root: TxMerkleNode::all_zeros(),
+                    time: 1_700_000_000,
+                    height: p[0].as_u64().unwrap() as u32,
+                    ext: Default::default(),
+                })))
+            });
+            Setup { w, kv, electrum }
+        }
+
+        /// Runs a sync until the server holds a call of `method`, then stops
+        /// it. Gives the call, still held, and the connection of that sync.
+        fn stop_at(s: &mut Setup, method: &str) -> (HeldCall, LiquidElectrum) {
+            let endpoints = s.electrum.resolver();
+            on_threads(s, endpoints);
+            let ChainBackend::Electrum(config) = s.w.backend.clone() else { unreachable!() };
+            let connection = block_on(s.w.electrum_client(&config)).unwrap();
+            let held = s.electrum.hold_next(method);
+            let timer = ManualTimer::new();
+            let mut sync = Box::pin(s.w.sync_until(timer.sleep(1_000)));
+            poll_until_held(&mut sync, &held);
+            timer.advance(1_000);
+            assert!(matches!(ready_soon(&mut sync), Err(Error::Timeout(_))));
+            (held, connection)
+        }
+
+        #[test]
+        fn a_stopped_scan_keeps_what_it_downloaded() {
+            let mut s = paid_in_blocks(3);
+            let downloaded =
+                |s: &Setup| s.electrum.methods().iter().filter(|m| *m == "blockchain.transaction.get").count();
+            // The headers come after the transactions.
+            let (held, _) = stop_at(&mut s, "blockchain.block.header");
+            assert_eq!(downloaded(&s), 3);
+            assert!(s.w.wollet.transactions().unwrap().is_empty(), "nothing of a stopped scan is applied");
+
+            block_on(s.w.sync()).unwrap();
+
+            assert!(held.is_held());
+            assert_eq!(s.electrum.connections(), 2);
+            assert_eq!(downloaded(&s), 3, "none of them twice");
+            assert_eq!(s.w.list_transactions().len(), 3);
+            assert_eq!(s.w.asset_balance(s.w.policy_asset()).unwrap(), 300_000);
+            assert!(s.w.downloads.is_empty(), "the wallet holds them now");
+        }
+
+        // The scan leaves out the proofs that only the network checks.
+        #[test]
+        fn coins_a_scan_found_can_be_spent() {
+            let mut s = paid_in_blocks(2);
+            block_on(s.w.sync()).unwrap();
+            let stored = s.w.wollet.transactions().unwrap();
+            let proofs = |t: &lwk_wollet::WalletTx| t.tx.output[0].witness.clone();
+            assert!(stored.iter().all(|t| proofs(t).rangeproof.is_some() && proofs(t).surjection_proof.is_none()));
+
+            let mut req = request(&s.w);
+            req.amount_sat = 150_000;
+            block_on(s.w.send_onchain(&req, ABANDON)).unwrap();
+
+            assert_eq!(sent_inputs(&s.electrum, 0).len(), 2);
+        }
+
+        #[test]
+        fn a_stopped_scan_asks_nothing_more() {
+            let mut s = paid_in_blocks(1);
+            let (held, connection) = stop_at(&mut s, "blockchain.scripthash.get_history");
+
+            // The server answers at last, the whole batch it held. The next
+            // call on the connection waits for the scan to end.
+            drop(held);
+            let err = block_on(connection.full_scan(&s.w.wollet)).unwrap_err();
+            assert!(err.to_string().contains("given up"), "{err}");
+            assert_eq!(scans(&s.electrum), 20, "one batch of scripts, and a scan asks for more");
         }
 
         #[test]

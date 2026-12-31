@@ -113,13 +113,18 @@ pub fn normalize_electrum_url(url: &str) -> String {
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 mod batches;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+mod liquid_batches;
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use batches::Downloads;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use electrum::{BitcoinElectrum, LiquidElectrum};
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+pub use liquid_batches::LiquidDownloads;
 
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 mod electrum {
     use std::collections::{BTreeMap, HashMap};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -134,6 +139,7 @@ mod electrum {
     use lwk_wollet::{ElectrumClientBuilder, Update, Wollet};
 
     use super::batches::{Batches, Downloads};
+    use super::liquid_batches::{LiquidBatches, LiquidDownloads};
     use super::{normalize_electrum_url, ElectrumConfig, ELECTRUM_BATCH_SIZE};
     use crate::ports::run_blocking;
     use crate::{Error, Result};
@@ -297,12 +303,14 @@ mod electrum {
     pub struct LiquidElectrum {
         url: String,
         config: ElectrumConfig,
-        client: Arc<Mutex<lwk_wollet::ElectrumClient>>,
+        client: Arc<Mutex<LiquidBatches<lwk_wollet::ElectrumClient>>>,
+        closed: Arc<AtomicBool>,
     }
 
     impl LiquidElectrum {
-        /// Opens a connection to `url`.
-        pub async fn connect(url: &str, config: &ElectrumConfig) -> Result<Self> {
+        /// Opens a connection to `url`. The scans take from `downloads` what
+        /// an earlier connection left there, and add to it.
+        pub async fn connect(url: &str, config: &ElectrumConfig, downloads: LiquidDownloads) -> Result<Self> {
             let normalized = normalize_electrum_url(url);
             let timeout = Duration::from_secs(u64::from(config.timeout_s));
             let client = run_blocking(config.spawner.as_ref(), move || {
@@ -310,12 +318,20 @@ mod electrum {
             })
             .await?
             .map_err(net)?;
-            Ok(Self { url: url.to_owned(), config: config.clone(), client: Arc::new(Mutex::new(client)) })
+            let closed = Arc::<AtomicBool>::default();
+            let client = Arc::new(Mutex::new(LiquidBatches::new(client, downloads, closed.clone())));
+            Ok(Self { url: url.to_owned(), config: config.clone(), client, closed })
         }
 
         /// Server URL as configured, before normalization.
         pub fn url(&self) -> &str {
             &self.url
+        }
+
+        /// Ends the scan that may still run on this connection, at its next
+        /// request. Nothing works on it any more.
+        pub fn close(&self) {
+            self.closed.store(true, Ordering::Relaxed);
         }
 
         /// Full scan of `wollet`. The caller applies the returned update.

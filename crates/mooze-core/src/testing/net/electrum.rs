@@ -51,6 +51,8 @@ struct State {
     broadcast: Modes<Broadcast>,
     broadcasts: Vec<Vec<u8>>,
     known: BTreeMap<String, Vec<u8>>,
+    /// By script hash.
+    histories: BTreeMap<String, Vec<Value>>,
     requests: Vec<(String, Value)>,
     handlers: BTreeMap<String, ElectrumHandler>,
     connections: usize,
@@ -98,6 +100,7 @@ impl FakeElectrum {
             broadcast: Modes::new(Broadcast::Accept),
             broadcasts: Vec::new(),
             known: BTreeMap::new(),
+            histories: BTreeMap::new(),
             requests: Vec::new(),
             handlers: BTreeMap::new(),
             connections: 0,
@@ -155,6 +158,16 @@ impl FakeElectrum {
         let txid = txid_of(self.chain, raw).expect("a transaction of this chain");
         self.state.lock().expect("poisoned").known.insert(txid.clone(), raw.to_vec());
         txid
+    }
+
+    /// Adds `txid`, confirmed at `height`, to the history of `script`.
+    pub fn add_history(&self, script: &[u8], txid: &str, height: u32) {
+        use bdk_wallet::bitcoin::hashes::{sha256, Hash};
+        // Electrum names a script by its hash, in the byte order of a txid.
+        let mut hash = sha256::Hash::hash(script).to_byte_array();
+        hash.reverse();
+        let entry = json!({ "tx_hash": txid, "height": height });
+        self.state.lock().expect("poisoned").histories.entry(to_hex(&hash)).or_default().push(entry);
     }
 
     /// Sets the height `blockchain.headers.subscribe` reports.
@@ -336,7 +349,8 @@ fn builtin(
         })),
         "blockchain.estimatefee" => Ok(json!(state.estimate_fee)),
         "blockchain.relayfee" => Ok(json!(0.00001)),
-        "blockchain.scripthash.get_history" | "blockchain.scripthash.listunspent" => Ok(json!([])),
+        "blockchain.scripthash.get_history" => Ok(json!(state.histories.get(first).cloned().unwrap_or_default())),
+        "blockchain.scripthash.listunspent" => Ok(json!([])),
         "blockchain.scripthash.subscribe" => Ok(Value::Null),
         "blockchain.scripthash.get_balance" => Ok(json!({ "confirmed": 0, "unconfirmed": 0 })),
         "blockchain.transaction.get" => match state.known.get(first) {
@@ -626,7 +640,8 @@ mod tests {
         #[test]
         fn liquid_client_opens_on_the_fake_header_and_broadcasts() {
             let electrum = FakeElectrum::liquid();
-            let client = block_on(LiquidElectrum::connect(&electrum.url(), &electrum.config())).unwrap();
+            let client =
+                block_on(LiquidElectrum::connect(&electrum.url(), &electrum.config(), Downloads::default())).unwrap();
             assert_eq!(electrum.methods(), ["server.version", "blockchain.headers.subscribe"]);
             let (raw, txid) = liquid_tx(5);
             let tx: lwk_wollet::elements::Transaction = lwk_wollet::elements::encode::deserialize(&raw).unwrap();
@@ -642,7 +657,8 @@ mod tests {
             let electrum = FakeElectrum::liquid();
             electrum.queue_broadcast(Broadcast::AcceptThenDrop);
             electrum.queue_broadcast(Broadcast::AlreadyInMempool);
-            let client = block_on(LiquidElectrum::connect(&electrum.url(), &electrum.config())).unwrap();
+            let client =
+                block_on(LiquidElectrum::connect(&electrum.url(), &electrum.config(), Downloads::default())).unwrap();
             let (raw, txid) = liquid_tx(6);
             let tx: lwk_wollet::elements::Transaction = lwk_wollet::elements::encode::deserialize(&raw).unwrap();
             let err = block_on(client.broadcast(tx)).unwrap_err();

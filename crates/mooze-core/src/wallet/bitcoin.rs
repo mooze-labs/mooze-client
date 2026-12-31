@@ -2589,7 +2589,7 @@ mod tests {
 
             use bdk_wallet::bitcoin::block::{Header, Version};
             use bdk_wallet::bitcoin::consensus::encode::{serialize, serialize_hex};
-            use bdk_wallet::bitcoin::hashes::{sha256, Hash};
+            use bdk_wallet::bitcoin::hashes::Hash;
             use bdk_wallet::bitcoin::{
                 absolute, constants, transaction, CompactTarget, Network, OutPoint, ScriptBuf, TxIn, TxMerkleNode,
                 TxOut,
@@ -2606,20 +2606,16 @@ mod tests {
             w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
 
             let mut roots = BTreeMap::new();
-            let mut histories = BTreeMap::new();
             for index in 0..count {
                 let ours = w.wallet.peek_address(KeychainKind::External, index).address.script_pubkey();
                 let foreign = pay(OutPoint::new(Txid::all_zeros(), index), 100_141, ScriptBuf::new());
                 let payment = pay(OutPoint::new(foreign.compute_txid(), 0), 100_000, ours.clone());
                 electrum.add_known_tx(&serialize(&foreign));
                 let txid = electrum.add_known_tx(&serialize(&payment));
-                let height = 50 + u64::from(index);
+                electrum.add_history(ours.as_bytes(), &txid, 50 + index);
                 // The only transaction of a block is its merkle root.
-                roots.insert(height, TxMerkleNode::from_raw_hash(payment.compute_txid().to_raw_hash()));
-                // Electrum names a script by its hash, in the byte order of a txid.
-                let paid = format!("{:x}", sha256::Hash::hash(ours.as_bytes()));
-                let paid: String = (0..32).rev().map(|i| &paid[2 * i..2 * i + 2]).collect();
-                histories.insert(paid, json!([{ "tx_hash": txid, "height": height }]));
+                let root = TxMerkleNode::from_raw_hash(payment.compute_txid().to_raw_hash());
+                roots.insert(u64::from(50 + index), root);
             }
 
             let header = move |height: u64| match height {
@@ -2642,9 +2638,6 @@ mod tests {
             });
             electrum.on("blockchain.transaction.get_merkle", |p| {
                 Ok(json!({ "block_height": p[1], "pos": 0, "merkle": [] }))
-            });
-            electrum.on("blockchain.scripthash.get_history", move |p| {
-                Ok(histories.get(p[0].as_str().unwrap()).cloned().unwrap_or_else(|| json!([])))
             });
             (electrum, w)
         }
