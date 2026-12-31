@@ -4,6 +4,7 @@ import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import '../entities/address_match.dart';
 import '../entities/address_utxo.dart';
 import '../entities/wallet_address.dart';
+import '../enums/address_kind.dart';
 
 /// Domain contract for address & UTXO inspection across chains.
 ///
@@ -11,18 +12,16 @@ import '../entities/wallet_address.dart';
 /// (BDK for Bitcoin; LWK + Breez SDK Liquid for Liquid) without leaking
 /// SDK types upward.
 abstract class AddressExplorerRepository {
-  /// Returns wallet-derived Bitcoin addresses with their UTXOs and usage
-  /// status. Implementations should respect [limit] as the maximum number
-  /// of derivation indices to walk.
-  TaskEither<WalletError, List<WalletAddress>> listBitcoinAddresses({
-    int limit = 100,
-  });
+  /// The Bitcoin addresses of [kind] with their UTXOs, by index: every one
+  /// up to the last used, and the first new ones after it.
+  TaskEither<WalletError, List<WalletAddress>> listBitcoinAddresses(
+    AddressKind kind,
+  );
 
-  /// Returns wallet-derived Liquid addresses with usage status. UTXOs are
-  /// not exposed at this layer for Liquid (see [listLiquidUtxos]).
-  TaskEither<WalletError, List<WalletAddress>> listLiquidAddresses({
-    int limit = 100,
-  });
+  /// The Liquid addresses of [kind], as [listBitcoinAddresses].
+  TaskEither<WalletError, List<WalletAddress>> listLiquidAddresses(
+    AddressKind kind,
+  );
 
   /// Returns all unspent outputs currently held by the Bitcoin wallet.
   TaskEither<WalletError, List<AddressUtxo>> listBitcoinUtxos();

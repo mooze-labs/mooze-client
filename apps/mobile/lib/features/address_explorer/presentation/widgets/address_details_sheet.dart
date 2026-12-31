@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/address_utxo.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/wallet_address.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
+import 'package:mooze_mobile/features/address_explorer/presentation/formatters/address_labels.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/formatters/utxo_amount_formatter.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/widgets/address_tile.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_qr_panel.dart';
@@ -43,9 +44,6 @@ class AddressDetailsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final chain = address.chain == AddressChain.bitcoin
-        ? t.address_explorer_tab_onchain
-        : t.address_explorer_tab_liquid;
 
     return GlassSheet(
       constraints: BoxConstraints(
@@ -58,10 +56,7 @@ class AddressDetailsSheet extends StatelessWidget {
         children: [
           GlassSheetHeader(
             title: t.address_explorer_full_address_title,
-            subtitle: t.address_explorer_search_match_at_index(
-              chain,
-              address.derivationIndex,
-            ),
+            subtitle: addressPlaceLabel(t, address),
             leading: _ChainWell(chain: address.chain),
           ),
           const SizedBox(height: 12),

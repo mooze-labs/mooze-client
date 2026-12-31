@@ -5961,13 +5961,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get address_explorer_search_hint => 'Search address…';
 
   @override
-  String get address_explorer_search_match_onchain =>
-      'Address found in On-chain.';
-
-  @override
-  String get address_explorer_search_match_liquid => 'Address found in Liquid.';
-
-  @override
   String address_explorer_search_match_at_index(String chain, int index) {
     return '$chain · index $index';
   }
@@ -5984,11 +5977,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String address_explorer_load_more(int count) {
-    return 'Load $count more addresses';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Load $count more addresses',
+      one: 'Load 1 more address',
+    );
+    return '$_temp0';
   }
-
-  @override
-  String get address_explorer_loading_more => 'Loading…';
 
   @override
   String get address_explorer_loading => 'Loading addresses…';
@@ -6068,6 +6064,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String address_explorer_total_received(String amount) {
     return 'Received: $amount';
   }
+
+  @override
+  String get address_explorer_kind_receive => 'Receiving';
+
+  @override
+  String get address_explorer_kind_change => 'Change';
 
   @override
   String get address_explorer_filter_all => 'All';

@@ -3,6 +3,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/wallet_address.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
+import 'package:mooze_mobile/features/address_explorer/domain/enums/address_kind.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_status.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/repositories/address_explorer_repository.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/usecases/list_addresses.dart';
@@ -26,39 +27,35 @@ void main() {
         derivationIndex: i,
       );
 
-  test('routes to Bitcoin repository for bitcoin chain', () async {
-    final addresses = [
-      addr(0, AddressChain.bitcoin),
-      addr(1, AddressChain.bitcoin),
-    ];
-    when(() => repo.listBitcoinAddresses(limit: 50))
-        .thenAnswer((_) => TaskEither.right(addresses));
+  test('asks the repository of the chain for the kind', () async {
+    final bitcoin = [addr(0, AddressChain.bitcoin)];
+    final liquid = [addr(0, AddressChain.liquid)];
+    when(
+      () => repo.listBitcoinAddresses(AddressKind.receive),
+    ).thenAnswer((_) => TaskEither.right(bitcoin));
+    when(
+      () => repo.listLiquidAddresses(AddressKind.change),
+    ).thenAnswer((_) => TaskEither.right(liquid));
 
-    final result =
-        await useCase.call(chain: AddressChain.bitcoin, limit: 50).run();
+    final receive = await useCase
+        .call(chain: AddressChain.bitcoin, kind: AddressKind.receive)
+        .run();
+    final change = await useCase
+        .call(chain: AddressChain.liquid, kind: AddressKind.change)
+        .run();
 
-    expect(result.getRight().toNullable(), addresses);
-    verify(() => repo.listBitcoinAddresses(limit: 50)).called(1);
-    verifyNever(() => repo.listLiquidAddresses(limit: any(named: 'limit')));
-  });
-
-  test('routes to Liquid repository for liquid chain', () async {
-    final addresses = [addr(0, AddressChain.liquid)];
-    when(() => repo.listLiquidAddresses(limit: 100))
-        .thenAnswer((_) => TaskEither.right(addresses));
-
-    final result = await useCase.call(chain: AddressChain.liquid).run();
-
-    expect(result.getRight().toNullable(), addresses);
-    verify(() => repo.listLiquidAddresses(limit: 100)).called(1);
+    expect(receive.toNullable(), bitcoin);
+    expect(change.toNullable(), liquid);
   });
 
   test('propagates failures from the repository', () async {
-    when(() => repo.listBitcoinAddresses(limit: 100)).thenAnswer(
+    when(() => repo.listBitcoinAddresses(AddressKind.receive)).thenAnswer(
       (_) => TaskEither.left(const WalletError(WalletErrorType.sdkError)),
     );
 
-    final result = await useCase.call(chain: AddressChain.bitcoin).run();
+    final result = await useCase
+        .call(chain: AddressChain.bitcoin, kind: AddressKind.receive)
+        .run();
 
     expect(result.isLeft(), true);
   });

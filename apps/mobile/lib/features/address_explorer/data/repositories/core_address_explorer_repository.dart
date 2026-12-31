@@ -5,18 +5,40 @@ import 'package:mooze_mobile/features/address_explorer/domain/entities/address_m
 import 'package:mooze_mobile/features/address_explorer/domain/entities/address_utxo.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/wallet_address.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
+import 'package:mooze_mobile/features/address_explorer/domain/enums/address_kind.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_status.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/repositories/address_explorer_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/infra/core/core_dto_mapper.dart';
 
-/// External indexes the old implementation walked to find a Bitcoin
-/// derivation index or a UTXO address (`_kBitcoinNextUnusedScanCap`).
-const int kCoreBitcoinIndexScanCap = 100;
+/// Addresses asked of the core at once. The list ends at the first batch
+/// that the wallet never used: far past the 20 of its own scan.
+const int kCoreAddressBatch = 200;
+
+/// New addresses listed after the last used one.
+const int kCoreNewAddresses = 50;
 
 /// Unused addresses per chain that the Liquid ownership probe derives, past
 /// the last used one. An address of the history needs none.
 const int kCoreLiquidOwnershipScanLimit = 200;
+
+/// How the core derives the addresses of one chain.
+typedef _DeriveAddresses =
+    Future<List<DerivedAddressDto>> Function({
+      required KeychainDto keychain,
+      required int start,
+      required int count,
+    });
+
+KeychainDto _keychainOf(AddressKind kind) => switch (kind) {
+  AddressKind.receive => KeychainDto.external_,
+  AddressKind.change => KeychainDto.internal,
+};
+
+AddressKind _kindOf(KeychainDto keychain) => switch (keychain) {
+  KeychainDto.external_ => AddressKind.receive,
+  KeychainDto.internal => AddressKind.change,
+};
 
 /// [AddressExplorerRepository] over mooze-core.
 ///
@@ -33,19 +55,15 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
   // ────────────────────────────────────────────────────────────────────
 
   @override
-  TaskEither<WalletError, List<WalletAddress>> listBitcoinAddresses({
-    int limit = 100,
-  }) {
+  TaskEither<WalletError, List<WalletAddress>> listBitcoinAddresses(
+    AddressKind kind,
+  ) {
     return _run(() async {
-      final derived = await _core.bitcoinDerivedAddresses(
-        keychain: KeychainDto.external_,
-        start: 0,
-        count: limit < 0 ? 0 : limit,
-      );
       final utxos = await _core.bitcoinUnspentOutputs();
       return _rows(
         AddressChain.bitcoin,
-        derived,
+        kind,
+        _core.bitcoinDerivedAddresses,
         utxos,
         keyOfAddress: (a) => a.scriptHex,
         keyOfUtxo: (u) => u.scriptHex,
@@ -57,20 +75,7 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
   TaskEither<WalletError, List<AddressUtxo>> listBitcoinUtxos() {
     return _run(() async {
       final utxos = await _core.bitcoinUnspentOutputs();
-      return [
-        for (final u in utxos)
-          _utxo(
-            AddressChain.bitcoin,
-            // NOTE(core): the old implementation only knew the first 100
-            // external addresses. Other outputs (change) got an empty
-            // address. Kept as before.
-            u.keychain == KeychainDto.external_ &&
-                    u.index < kCoreBitcoinIndexScanCap
-                ? u.address
-                : '',
-            u,
-          ),
-      ];
+      return [for (final u in utxos) _utxo(AddressChain.bitcoin, u.address, u)];
     });
   }
 
@@ -90,20 +95,14 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
             .where((u) => u.scriptHex == derived.scriptHex)
             .map((u) => _utxo(AddressChain.bitcoin, address, u))
             .toList();
-        // The old implementation walked the first 100 external addresses
-        // for the index. A change address stays owned without an index.
-        final index =
-            owned.keychain == KeychainDto.external_ &&
-                owned.index < kCoreBitcoinIndexScanCap
-            ? owned.index
-            : null;
         return Either.right(
           AddressMatch.owned(
             address: address,
             chain: AddressChain.bitcoin,
             // As before, "used" comes from the history only, not the UTXOs.
             status: derived.used ? AddressStatus.used : AddressStatus.unused,
-            derivationIndex: index,
+            kind: _kindOf(owned.keychain),
+            derivationIndex: owned.index,
             utxos: utxos,
           ),
         );
@@ -135,19 +134,15 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
   // ────────────────────────────────────────────────────────────────────
 
   @override
-  TaskEither<WalletError, List<WalletAddress>> listLiquidAddresses({
-    int limit = 100,
-  }) {
+  TaskEither<WalletError, List<WalletAddress>> listLiquidAddresses(
+    AddressKind kind,
+  ) {
     return _run(() async {
-      final derived = await _core.liquidDerivedAddresses(
-        keychain: KeychainDto.external_,
-        start: 0,
-        count: limit < 0 ? 0 : limit,
-      );
       final utxos = await _core.liquidUnspentOutputs();
       return _rows(
         AddressChain.liquid,
-        derived,
+        kind,
+        _core.liquidDerivedAddresses,
         utxos,
         keyOfAddress: (a) => a.unconfidential ?? a.address,
         keyOfUtxo: (u) => u.unconfidential ?? u.address,
@@ -188,11 +183,8 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
             address: address,
             chain: AddressChain.liquid,
             status: used ? AddressStatus.used : AddressStatus.unused,
-            // The index of a change address would read as one of the list
-            // of receive addresses.
-            derivationIndex: owned.keychain == KeychainDto.external_
-                ? owned.index
-                : null,
+            kind: _kindOf(owned.keychain),
+            derivationIndex: owned.index,
             utxos: utxos,
           ),
         );
@@ -231,41 +223,60 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
     );
   }
 
-  /// Groups [utxos] under the [derived] addresses that own them.
+  /// The addresses of [kind], each with those of the [utxos] it holds.
   ///
   /// An address is used if it holds a UTXO or the core reports history
   /// for it. `receivedSats` is the sum of the current UTXOs, as before.
-  List<WalletAddress> _rows(
+  Future<List<WalletAddress>> _rows(
     AddressChain chain,
-    List<DerivedAddressDto> derived,
+    AddressKind kind,
+    _DeriveAddresses derive,
     List<WalletUtxoDto> utxos, {
     required String Function(DerivedAddressDto) keyOfAddress,
     required String Function(WalletUtxoDto) keyOfUtxo,
-  }) {
+  }) async {
     final byKey = <String, List<WalletUtxoDto>>{};
     for (final u in utxos) {
       byKey.putIfAbsent(keyOfUtxo(u), () => []).add(u);
     }
-    final rows = <WalletAddress>[
-      for (final a in derived)
-        () {
-          final us = (byKey[keyOfAddress(a)] ?? const <WalletUtxoDto>[])
-              .map((u) => _utxo(chain, a.address, u))
-              .toList();
-          return WalletAddress(
-            address: a.address,
-            chain: chain,
-            status: us.isNotEmpty || a.used
-                ? AddressStatus.used
-                : AddressStatus.unused,
-            derivationIndex: a.index,
-            receivedSats: us.fold<BigInt>(BigInt.zero, (s, u) => s + u.value),
-            utxos: us,
-          );
-        }(),
-    ];
-    rows.sort((a, b) => a.derivationIndex.compareTo(b.derivationIndex));
-    return rows;
+    WalletAddress row(DerivedAddressDto a) {
+      final us = (byKey[keyOfAddress(a)] ?? const <WalletUtxoDto>[])
+          .map((u) => _utxo(chain, a.address, u))
+          .toList();
+      return WalletAddress(
+        address: a.address,
+        chain: chain,
+        kind: kind,
+        status: us.isNotEmpty || a.used
+            ? AddressStatus.used
+            : AddressStatus.unused,
+        derivationIndex: a.index,
+        receivedSats: us.fold<BigInt>(BigInt.zero, (s, u) => s + u.value),
+        utxos: us,
+      );
+    }
+
+    final keychain = _keychainOf(kind);
+    // Money past a long run of new addresses, as when the payer took their
+    // time, is still listed.
+    final furthest = utxos
+        .where((u) => u.keychain == keychain)
+        .fold(-1, (last, u) => u.index > last ? u.index : last);
+    final rows = <WalletAddress>[];
+    var ended = false;
+    while (!ended) {
+      final batch = await derive(
+        keychain: keychain,
+        start: rows.length,
+        count: kCoreAddressBatch,
+      );
+      rows.addAll(batch.map(row));
+      ended =
+          batch.isEmpty ||
+          (rows.length > furthest && !batch.any((a) => a.used));
+    }
+    final lastUsed = rows.lastIndexWhere((a) => a.isUsed);
+    return rows.take(lastUsed + 1 + kCoreNewAddresses).toList(growable: false);
   }
 
   AddressUtxo _utxo(AddressChain chain, String address, WalletUtxoDto u) {

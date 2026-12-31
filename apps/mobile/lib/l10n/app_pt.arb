@@ -2862,8 +2862,6 @@
   "pix_filter_status_expired": "Expirado",
   "address_explorer_title": "Endereços e UTXOs",
   "address_explorer_search_hint": "Buscar endereço…",
-  "address_explorer_search_match_onchain": "Endereço encontrado em On-chain.",
-  "address_explorer_search_match_liquid": "Endereço encontrado em Liquid.",
   "address_explorer_search_match_at_index": "{chain} · índice {index}",
   "@address_explorer_search_match_at_index": {
     "placeholders": {
@@ -2878,7 +2876,7 @@
   "address_explorer_search_no_match": "Endereço não pertence à sua carteira.",
   "address_explorer_tab_onchain": "On-chain",
   "address_explorer_tab_liquid": "Liquid",
-  "address_explorer_load_more": "Carregar mais {count} endereços",
+  "address_explorer_load_more": "{count, plural, =1{Carregar mais 1 endereço} other{Carregar mais {count} endereços}}",
   "@address_explorer_load_more": {
     "placeholders": {
       "count": {
@@ -2886,7 +2884,6 @@
       }
     }
   },
-  "address_explorer_loading_more": "Carregando…",
   "address_explorer_loading": "Carregando endereços…",
   "address_explorer_empty": "Nenhum endereço encontrado.",
   "address_explorer_load_error": "Falha ao carregar endereços: {error}",
@@ -2960,6 +2957,8 @@
       }
     }
   },
+  "address_explorer_kind_receive": "Recebimento",
+  "address_explorer_kind_change": "Troco",
   "address_explorer_filter_all": "Todos",
   "address_explorer_filter_used": "Usados",
   "address_explorer_filter_unused": "Não utilizados",

@@ -1,11 +1,13 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mooze_mobile/features/address_explorer/domain/entities/address_match.dart';
-import 'package:mooze_mobile/features/address_explorer/domain/entities/wallet_address.dart';
-import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
-import 'package:mooze_mobile/features/address_explorer/domain/enums/address_status.dart';
+import 'package:mooze_mobile/features/address_explorer/domain/entities.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/controllers/address_list_controller.dart';
+import 'package:mooze_mobile/features/address_explorer/presentation/controllers/address_list_view.dart';
+import 'package:mooze_mobile/features/address_explorer/presentation/formatters/address_labels.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/providers/address_explorer_repository_provider.dart';
+import 'package:mooze_mobile/features/address_explorer/presentation/widgets/address_details_sheet.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/widgets/address_tile.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -65,6 +67,12 @@ class _AddressExplorerScreenState extends ConsumerState<AddressExplorerScreen>
         _tabs.animateTo(match.chain == AddressChain.bitcoin ? 0 : 1);
       }
     });
+    if (match case AddressMatch(isOwned: true, :final chain?, :final kind?)) {
+      // The list beside the result shows the kind of the address found.
+      ref.read(addressListViewProvider(chain).notifier).state = AddressListView(
+        kind: kind,
+      );
+    }
   }
 
   void _clearSearch() {
@@ -76,6 +84,11 @@ class _AddressExplorerScreenState extends ConsumerState<AddressExplorerScreen>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final result = _searchResult;
+    // Keeps what was chosen of the chain whose tab is out of sight: a search
+    // chooses it before its tab opens.
+    for (final chain in AddressChain.values) {
+      ref.listen(addressListViewProvider(chain), (_, _) {});
+    }
 
     return BackdropPageScaffold(
       title: t.address_explorer_title,
@@ -345,54 +358,53 @@ class _ChainSegment extends StatelessWidget {
 }
 
 /// Result of an address search, shown as a row of the control panel. The
-/// status shows only as the small icon.
-class _SearchBanner extends ConsumerWidget {
+/// status shows only as the small icon. The address found may be far down
+/// the list, so the row opens its details.
+class _SearchBanner extends StatelessWidget {
   final AddressMatch match;
   const _SearchBanner({required this.match});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final colors = context.colors;
-    final ok = match.isOwned;
+    final found = match.found;
 
-    String description;
-    if (!ok) {
-      description = t.address_explorer_search_no_match;
-    } else if (match.derivationIndex != null) {
-      final chain = match.chain == AddressChain.bitcoin
-          ? t.address_explorer_tab_onchain
-          : t.address_explorer_tab_liquid;
-      description = t.address_explorer_search_match_at_index(
-        chain,
-        match.derivationIndex!,
-      );
-    } else {
-      description = match.chain == AddressChain.bitcoin
-          ? t.address_explorer_search_match_onchain
-          : t.address_explorer_search_match_liquid;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          Icon(
-            ok ? Icons.verified_rounded : Icons.cancel_outlined,
-            size: 18,
-            color: ok ? colors.positiveColor : colors.negativeColor,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              description,
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w500,
+    return InkWell(
+      onTap: found == null
+          ? null
+          : () => showAddressDetailsSheet(context, found),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            Icon(
+              match.isOwned ? Icons.verified_rounded : Icons.cancel_outlined,
+              size: 18,
+              color: match.isOwned
+                  ? colors.positiveColor
+                  : colors.negativeColor,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                found == null
+                    ? t.address_explorer_search_no_match
+                    : addressPlaceLabel(t, found),
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
+            if (found != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colors.textTertiary,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -409,29 +421,21 @@ class _AddressList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final asyncList = ref.watch(addressListProvider(chain));
-    final currentLimit = ref.watch(addressScanLimitProvider(chain));
-    final filter = ref.watch(addressFilterProvider(chain));
+    final view = ref.watch(addressListViewProvider(chain));
+    final list = addressListProvider((chain: chain, kind: view.kind));
+    final asyncList = ref.watch(list);
 
     return RefreshIndicator(
       color: context.colors.primaryColor,
       onRefresh: () async {
-        ref.invalidate(addressListProvider(chain));
-        await ref.read(addressListProvider(chain).future);
+        ref.invalidate(list);
+        await ref.read(list.future);
       },
       child: asyncList.when(
         skipLoadingOnReload: true,
         loading: () => _buildLoading(context, t),
         error: (err, _) => _buildError(context, t, err),
-        data: (addresses) => _buildList(
-          context,
-          ref,
-          t,
-          addresses,
-          isLoadingMore: asyncList.isLoading,
-          currentLimit: currentLimit,
-          filter: filter,
-        ),
+        data: (addresses) => _buildList(context, ref, t, addresses, view),
       ),
     );
   }
@@ -498,11 +502,9 @@ class _AddressList extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AppLocalizations t,
-    List<WalletAddress> addresses, {
-    required bool isLoadingMore,
-    required int currentLimit,
-    required AddressListFilter filter,
-  }) {
+    List<WalletAddress> addresses,
+    AddressListView view,
+  ) {
     final colors = context.colors;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
@@ -528,22 +530,25 @@ class _AddressList extends ConsumerWidget {
         .length;
     final unusedCount = addresses.length - usedCount;
     final utxoCount = addresses.fold<int>(0, (sum, a) => sum + a.utxos.length);
-    final canLoadMore = addresses.length >= currentLimit;
-    final filtered = _applyFilter(addresses, filter);
+    // The filter runs over every address, not only over the page.
+    final matching = addresses.where(view.filter.matches).toList();
+    final shown = matching.take(view.shown).toList();
+    final more = min(matching.length - shown.length, kAddressPageSize);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(top: 16, bottom: 24 + bottomInset),
       children: [
+        _KindRow(chain: chain, selected: view.kind),
         _SummaryHeader(
           total: addresses.length,
           used: usedCount,
           unused: unusedCount,
           utxos: utxoCount,
         ),
-        _FilterChipsRow(chain: chain, filter: filter),
+        _FilterChipsRow(chain: chain, filter: view.filter),
         const SizedBox(height: 8),
-        if (filtered.isEmpty)
+        if (shown.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(_gutter, 24, _gutter, 24),
             child: Text(
@@ -561,49 +566,29 @@ class _AddressList extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = 0; i < filtered.length; i++) ...[
+                  for (var i = 0; i < shown.length; i++) ...[
                     if (i > 0) const PanelDivider(indent: 36),
                     AddressTile(
-                      address: filtered[i],
+                      address: shown[i],
                       highlight:
                           highlightAddress != null &&
-                          filtered[i].address == highlightAddress,
+                          shown[i].address == highlightAddress,
                     ),
                   ],
                 ],
               ),
             ),
           ),
-          _LoadMoreFooter(
-            onTap: canLoadMore
-                ? () {
-                    ref.read(addressScanLimitProvider(chain).notifier).state +=
-                        kAddressLoadMoreSize;
-                  }
-                : null,
-            isLoading: isLoadingMore,
-            label: t.address_explorer_load_more(kAddressLoadMoreSize),
-            loadingLabel: t.address_explorer_loading_more,
-          ),
+          if (more > 0)
+            _LoadMoreFooter(
+              onTap: () => ref
+                  .read(addressListViewProvider(chain).notifier)
+                  .update((view) => view.withMore()),
+              label: t.address_explorer_load_more(more),
+            ),
         ],
       ],
     );
-  }
-
-  static List<WalletAddress> _applyFilter(
-    List<WalletAddress> all,
-    AddressListFilter filter,
-  ) {
-    switch (filter) {
-      case AddressListFilter.all:
-        return all;
-      case AddressListFilter.used:
-        return all.where((a) => a.status == AddressStatus.used).toList();
-      case AddressListFilter.unused:
-        return all.where((a) => a.status == AddressStatus.unused).toList();
-      case AddressListFilter.withUtxos:
-        return all.where((a) => a.utxos.isNotEmpty).toList();
-    }
   }
 }
 
@@ -666,11 +651,51 @@ class _SummaryHeader extends StatelessWidget {
   }
 }
 
+/// The kind of address to list: the ones that are paid, or the ones that
+/// take the change of the sends.
+class _KindRow extends ConsumerWidget {
+  final AddressChain chain;
+  final AddressKind selected;
+
+  const _KindRow({required this.chain, required this.selected});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        BackdropPageScaffold.gutter,
+        0,
+        BackdropPageScaffold.gutter,
+        8,
+      ),
+      child: Wrap(
+        spacing: 6,
+        children: [
+          for (final kind in AddressKind.values)
+            SizedBox(
+              height: _FilterChipsRow.height,
+              child: _FilterChip(
+                label: addressKindLabel(t, kind),
+                selected: kind == selected,
+                onTap: () => ref
+                    .read(addressListViewProvider(chain).notifier)
+                    .update((view) => view.withKind(kind)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FilterChipsRow extends ConsumerWidget {
   final AddressChain chain;
   final AddressListFilter filter;
 
   const _FilterChipsRow({required this.chain, required this.filter});
+
+  static const double height = 48;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -682,7 +707,7 @@ class _FilterChipsRow extends ConsumerWidget {
       (AddressListFilter.withUtxos, t.address_explorer_filter_with_utxos),
     ];
     return SizedBox(
-      height: 48,
+      height: height,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(
@@ -695,9 +720,9 @@ class _FilterChipsRow extends ConsumerWidget {
           return _FilterChip(
             label: label,
             selected: value == filter,
-            onTap: () {
-              ref.read(addressFilterProvider(chain).notifier).state = value;
-            },
+            onTap: () => ref
+                .read(addressListViewProvider(chain).notifier)
+                .update((view) => view.withFilter(value)),
           );
         },
       ),
@@ -774,24 +799,16 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// Secondary action under the list: a glass pill that loads more addresses.
+/// Secondary action under the list: a glass pill that shows more addresses.
 class _LoadMoreFooter extends StatelessWidget {
-  final VoidCallback? onTap;
-  final bool isLoading;
+  final VoidCallback onTap;
   final String label;
-  final String loadingLabel;
 
-  const _LoadMoreFooter({
-    required this.onTap,
-    required this.isLoading,
-    required this.label,
-    required this.loadingLabel,
-  });
+  const _LoadMoreFooter({required this.onTap, required this.label});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final enabled = onTap != null && !isLoading;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -800,47 +817,34 @@ class _LoadMoreFooter extends StatelessWidget {
         BackdropPageScaffold.gutter,
         0,
       ),
-      child: AnimatedOpacity(
-        opacity: enabled || isLoading ? 1 : 0.45,
-        duration: Motion.of(context, Motion.durationFast),
-        curve: Motion.curveMove,
-        child: SizedBox(
-          height: 48,
-          child: LiquidGlass(
-            blurBackdrop: false,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: enabled ? onTap : null,
-                child: Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isLoading)
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colors.textSecondary,
-                          ),
-                        )
-                      else
-                        Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 20,
-                          color: colors.textPrimary,
-                        ),
-                      const SizedBox(width: 8),
-                      Text(
-                        isLoading ? loadingLabel : label,
+      child: SizedBox(
+        height: 48,
+        child: LiquidGlass(
+          blurBackdrop: false,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: colors.textPrimary,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
                         style: context.textTheme.labelLarge?.copyWith(
                           color: colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/address_match.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/address_utxo.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
+import 'package:mooze_mobile/features/address_explorer/domain/enums/address_kind.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_status.dart';
+import 'package:mooze_mobile/features/address_explorer/presentation/formatters/address_labels.dart';
 import 'package:mooze_mobile/features/address_explorer/presentation/formatters/utxo_amount_formatter.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
@@ -134,7 +136,12 @@ class _OwnedCard extends StatelessWidget {
             ),
           ),
           const PanelDivider(indent: 16),
-          _DetailRow(label: t.address_ownership_field_type, value: chainLabel),
+          _DetailRow(
+            label: t.address_ownership_field_type,
+            value: match.kind == AddressKind.change
+                ? '$chainLabel · ${addressKindLabel(t, AddressKind.change)}'
+                : chainLabel,
+          ),
           const PanelDivider(indent: 16),
           _DetailRow(
             label: t.address_ownership_field_utxos,

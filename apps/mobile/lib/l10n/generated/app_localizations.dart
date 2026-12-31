@@ -10486,18 +10486,6 @@ abstract class AppLocalizations {
   /// **'Buscar endereço…'**
   String get address_explorer_search_hint;
 
-  /// No description provided for @address_explorer_search_match_onchain.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço encontrado em On-chain.'**
-  String get address_explorer_search_match_onchain;
-
-  /// No description provided for @address_explorer_search_match_liquid.
-  ///
-  /// In pt, this message translates to:
-  /// **'Endereço encontrado em Liquid.'**
-  String get address_explorer_search_match_liquid;
-
   /// No description provided for @address_explorer_search_match_at_index.
   ///
   /// In pt, this message translates to:
@@ -10525,14 +10513,8 @@ abstract class AppLocalizations {
   /// No description provided for @address_explorer_load_more.
   ///
   /// In pt, this message translates to:
-  /// **'Carregar mais {count} endereços'**
+  /// **'{count, plural, =1{Carregar mais 1 endereço} other{Carregar mais {count} endereços}}'**
   String address_explorer_load_more(int count);
-
-  /// No description provided for @address_explorer_loading_more.
-  ///
-  /// In pt, this message translates to:
-  /// **'Carregando…'**
-  String get address_explorer_loading_more;
 
   /// No description provided for @address_explorer_loading.
   ///
@@ -10623,6 +10605,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Recebido: {amount}'**
   String address_explorer_total_received(String amount);
+
+  /// No description provided for @address_explorer_kind_receive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recebimento'**
+  String get address_explorer_kind_receive;
+
+  /// No description provided for @address_explorer_kind_change.
+  ///
+  /// In pt, this message translates to:
+  /// **'Troco'**
+  String get address_explorer_kind_change;
 
   /// No description provided for @address_explorer_filter_all.
   ///

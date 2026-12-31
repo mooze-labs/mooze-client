@@ -5,6 +5,7 @@ import 'package:mooze_core_bridge/mooze_core_bridge.dart';
 import 'package:mooze_mobile/features/address_explorer/data/repositories/core_address_explorer_repository.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/entities/wallet_address.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_chain.dart';
+import 'package:mooze_mobile/features/address_explorer/domain/enums/address_kind.dart';
 import 'package:mooze_mobile/features/address_explorer/domain/enums/address_status.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 
@@ -53,6 +54,9 @@ WalletUtxoDto _utxo(
   confirmationTimeS: null,
 );
 
+/// A made up address: the wallet's own keychain and index.
+String _name(KeychainDto keychain, int index) => '${keychain.name}-$index';
+
 CoreError _coreError(CoreErrorKind kind, String message) =>
     CoreError(kind: kind, message: message);
 
@@ -84,6 +88,46 @@ void main() {
     ).thenAnswer((_) async => result);
   }
 
+  /// A chain of the core: the addresses at each index, those in [used]
+  /// with history. Records the ranges asked for.
+  List<(KeychainDto, int, int)> stubChain(
+    AddressChain chain, {
+    Map<KeychainDto, Set<int>> used = const {},
+  }) {
+    final asked = <(KeychainDto, int, int)>[];
+    Future<List<DerivedAddressDto>> derive(Invocation call) async {
+      final keychain = call.namedArguments[#keychain] as KeychainDto;
+      final start = call.namedArguments[#start] as int;
+      final count = call.namedArguments[#count] as int;
+      asked.add((keychain, start, count));
+      return [
+        for (var i = start; i < start + count; i++)
+          _addr(
+            i,
+            _name(keychain, i),
+            keychain: keychain,
+            unconfidential: chain == AddressChain.liquid
+                ? 'ex-${_name(keychain, i)}'
+                : null,
+            used: used[keychain]?.contains(i) ?? false,
+          ),
+      ];
+    }
+
+    when(
+      () =>
+          switch (chain) {
+            AddressChain.bitcoin => core.bitcoinDerivedAddresses,
+            AddressChain.liquid => core.liquidDerivedAddresses,
+          }(
+            keychain: any(named: 'keychain'),
+            start: any(named: 'start'),
+            count: any(named: 'count'),
+          ),
+    ).thenAnswer(derive);
+    return asked;
+  }
+
   void stubLqDerived(int start, int count, List<DerivedAddressDto> result) {
     when(
       () => core.liquidDerivedAddresses(
@@ -94,13 +138,104 @@ void main() {
     ).thenAnswer((_) async => result);
   }
 
+  // Both chains list the same way: only the key of a UTXO differs.
+  for (final chain in AddressChain.values) {
+    group('the ${chain.name} addresses', () {
+      late List<WalletUtxoDto> utxos;
+
+      setUp(() {
+        utxos = [];
+        when(() => core.bitcoinUnspentOutputs()).thenAnswer((_) async => utxos);
+        when(() => core.liquidUnspentOutputs()).thenAnswer((_) async => utxos);
+      });
+
+      WalletUtxoDto utxo(KeychainDto keychain, int index, {int amount = 1}) =>
+          _utxo(
+            _name(keychain, index),
+            txid: '$index',
+            keychain: keychain,
+            index: index,
+            amount: amount,
+            unconfidential: chain == AddressChain.liquid
+                ? 'ex-${_name(keychain, index)}'
+                : null,
+          );
+
+      Future<List<WalletAddress>> list(AddressKind kind) async =>
+          (await switch (chain) {
+            AddressChain.bitcoin => repo.listBitcoinAddresses(kind),
+            AddressChain.liquid => repo.listLiquidAddresses(kind),
+          }.run()).getOrElse((e) => throw e);
+
+      test('of a new wallet are the first new ones', () async {
+        stubChain(chain);
+        final addresses = await list(AddressKind.receive);
+        expect(addresses.map((a) => a.derivationIndex), [
+          for (var i = 0; i < kCoreNewAddresses; i++) i,
+        ]);
+        expect(addresses.every((a) => a.isUnused), isTrue);
+      });
+
+      test('go on past the last used one, however far it is', () async {
+        final asked = stubChain(
+          chain,
+          used: {
+            KeychainDto.external_: {0, 199, 350, 523},
+          },
+        );
+        final addresses = await list(AddressKind.receive);
+
+        expect(addresses.length, 523 + 1 + kCoreNewAddresses);
+        expect(
+          [
+            for (final a in addresses)
+              if (a.isUsed) a.derivationIndex,
+          ],
+          [0, 199, 350, 523],
+        );
+        expect(asked.map((range) => range.$2), [0, 200, 400, 600]);
+      });
+
+      test('reach the money past a long run of new ones', () async {
+        stubChain(chain);
+        utxos = [utxo(KeychainDto.external_, 731, amount: 42)];
+        final addresses = await list(AddressKind.receive);
+
+        final funded = addresses.singleWhere((a) => a.utxos.isNotEmpty);
+        expect(funded.derivationIndex, 731);
+        expect(funded.receivedSats, BigInt.from(42));
+        expect(funded.isUsed, isTrue);
+        expect(addresses.length, 731 + 1 + kCoreNewAddresses);
+      });
+
+      test('of change are listed apart, with the money of the sends', () async {
+        final asked = stubChain(
+          chain,
+          used: {
+            KeychainDto.internal: {0},
+          },
+        );
+        utxos = [utxo(KeychainDto.internal, 1), utxo(KeychainDto.external_, 1)];
+        final change = await list(AddressKind.change);
+
+        expect(change.every((a) => a.kind == AddressKind.change), isTrue);
+        expect(change.every((a) => a.chain == chain), isTrue);
+        expect(asked.every((r) => r.$1 == KeychainDto.internal), isTrue);
+        expect(change[0].isUsed, isTrue);
+        expect(change[0].utxos, isEmpty);
+        expect(change[1].utxos.single.address, _name(KeychainDto.internal, 1));
+      });
+    });
+  }
+
   group('bitcoin', () {
     test('listBitcoinAddresses groups UTXOs and marks history', () async {
-      stubBtcDerived(KeychainDto.external_, 0, 3, [
+      stubBtcDerived(KeychainDto.external_, 0, kCoreAddressBatch, [
         _addr(0, _btc0, used: true),
         _addr(1, _btc1, used: true),
         _addr(2, 'bc1qthird'),
       ]);
+      stubBtcDerived(KeychainDto.external_, 3, kCoreAddressBatch, []);
       when(() => core.bitcoinUnspentOutputs()).thenAnswer(
         (_) async => [
           _utxo(_btc0, txid: 'a', amount: 10, height: 800000),
@@ -114,7 +249,7 @@ void main() {
         ],
       );
 
-      final r = await repo.listBitcoinAddresses(limit: 3).run();
+      final r = await repo.listBitcoinAddresses(AddressKind.receive).run();
       final list = r.getOrElse((_) => <WalletAddress>[]);
 
       expect(list.map((a) => a.derivationIndex), [0, 1, 2]);
@@ -134,14 +269,7 @@ void main() {
       expect(list[2].status, AddressStatus.unused);
     });
 
-    test('a negative limit asks for no addresses', () async {
-      stubBtcDerived(KeychainDto.external_, 0, 0, []);
-      when(() => core.bitcoinUnspentOutputs()).thenAnswer((_) async => []);
-      final r = await repo.listBitcoinAddresses(limit: -1).run();
-      expect(r.getOrElse((_) => [_dummy()]), isEmpty);
-    });
-
-    test('listBitcoinUtxos keeps the old empty address for change', () async {
+    test('listBitcoinUtxos gives the address of every output', () async {
       when(() => core.bitcoinUnspentOutputs()).thenAnswer(
         (_) async => [
           _utxo(_btc0, txid: 'a', amount: 7),
@@ -151,7 +279,7 @@ void main() {
       );
       final r = await repo.listBitcoinUtxos().run();
       final utxos = r.getOrElse((_) => []);
-      expect(utxos.map((u) => u.address), [_btc0, '', '']);
+      expect(utxos.map((u) => u.address), [_btc0, _change0, 'bc1qfar']);
       expect(utxos.first.outpoint, 'a:0');
       expect(utxos.first.value, BigInt.from(7));
     });
@@ -176,14 +304,14 @@ void main() {
       );
       expect(m.isOwned, isTrue);
       expect(m.chain, AddressChain.bitcoin);
-      expect(m.derivationIndex, 1);
+      expect((m.kind, m.derivationIndex), (AddressKind.receive, 1));
       // As before: "used" follows the history only, not the UTXOs.
       expect(m.status, AddressStatus.unused);
       expect(m.utxoCount, 1);
       expect(m.utxos.single.address, _btc1);
     });
 
-    test('a change address is owned without an index', () async {
+    test('a change address is owned, with its place in the change', () async {
       when(() => core.bitcoinIsMine(address: _change0)).thenAnswer(
         (_) async =>
             const AddressOwnershipDto(keychain: KeychainDto.internal, index: 0),
@@ -197,7 +325,7 @@ void main() {
         (_) => throw StateError('left'),
       );
       expect(m.isOwned, isTrue);
-      expect(m.derivationIndex, isNull);
+      expect((m.kind, m.derivationIndex), (AddressKind.change, 0));
       expect(m.status, AddressStatus.used);
     });
 
@@ -253,7 +381,8 @@ void main() {
     test(
       'listLiquidAddresses groups UTXOs by unconfidential address',
       () async {
-        stubLqDerived(0, 2, [lq0, lq1]);
+        stubLqDerived(0, kCoreAddressBatch, [lq0, lq1]);
+        stubLqDerived(2, kCoreAddressBatch, []);
         when(() => core.liquidUnspentOutputs()).thenAnswer(
           (_) async => [
             _utxo(
@@ -272,9 +401,8 @@ void main() {
             ),
           ],
         );
-        final list = (await repo.listLiquidAddresses(limit: 2).run()).getOrElse(
-          (_) => [],
-        );
+        final list = (await repo.listLiquidAddresses(AddressKind.receive).run())
+            .getOrElse((_) => []);
         expect(list.map((a) => a.address), ['lq1zero', 'lq1one']);
         expect(list.every((a) => a.status == AddressStatus.used), isTrue);
         expect(list[0].utxos.single.assetId, 'A');
@@ -327,7 +455,7 @@ void main() {
     });
 
     // The change of a send is the wallet's own money.
-    test('a change address is owned, without an index of its own', () async {
+    test('a change address is owned, with its place in the change', () async {
       final change = _addr(4, 'lq1change', unconfidential: 'ex1change');
       when(
         () => core.liquidIsMine(address: 'lq1change', scanLimit: 200),
@@ -355,8 +483,7 @@ void main() {
       expect(m.isOwned, isTrue);
       expect(m.status, AddressStatus.used);
       expect(m.utxos.single.value, BigInt.from(9));
-      // An index of the change chain would read as one of the list.
-      expect(m.derivationIndex, isNull);
+      expect((m.kind, m.derivationIndex), (AddressKind.change, 4));
     });
 
     test('misses and errors are "not owned"', () async {
@@ -389,10 +516,3 @@ void main() {
     });
   });
 }
-
-WalletAddress _dummy() => WalletAddress(
-  address: 'x',
-  chain: AddressChain.bitcoin,
-  status: AddressStatus.unused,
-  derivationIndex: 0,
-);
