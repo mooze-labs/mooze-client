@@ -217,7 +217,12 @@ pub(crate) mod tests {
     /// address `index`.
     pub(crate) fn fund(w: &mut Wallet, index: u32, asset: AssetId, value: u64) -> Utxo {
         let address = wallet_address(w, index);
-        let (tx, secrets) = confidential(&address, asset, value);
+        fund_address(w, &address, asset, value)
+    }
+
+    /// [`fund`] at `address`, one of the first of either chain.
+    pub(crate) fn fund_address(w: &mut Wallet, address: &Address, asset: AssetId, value: u64) -> Utxo {
+        let (tx, secrets) = confidential(address, asset, value);
         let txid = tx.txid();
         let outpoint = OutPoint { txid, vout: 0 };
         let txout = tx.output[0].clone();
@@ -232,9 +237,13 @@ pub(crate) mod tests {
                 // The first addresses, as a sync knows them: LWK takes an
                 // output as the wallet's only for a script it knows.
                 scripts_with_blinding_pubkey: (0..10)
-                    .map(|i| {
-                        let a = wallet_address(w, i);
-                        (Chain::External, i.into(), a.script_pubkey(), a.blinding_pubkey)
+                    .flat_map(|i| [(Chain::External, i), (Chain::Internal, i)])
+                    .map(|(chain, i)| {
+                        let a = match chain {
+                            Chain::External => wallet_address(w, i),
+                            Chain::Internal => w.wollet.change(Some(i)).unwrap().address().clone(),
+                        };
+                        (chain, i.into(), a.script_pubkey(), a.blinding_pubkey)
                     })
                     .collect(),
                 tip: BlockHeader {

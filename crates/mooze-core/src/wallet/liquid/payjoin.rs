@@ -309,10 +309,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         // In a block of its own: the check holds no reference across an
         // await, so the future stays `Send`.
         let checked = {
-            let txos = self.wollet.txos().map_err(|e| svc(format!("lwk txos failed: {}", describe(&e))))?;
-            let own_coins: HashSet<OutPoint> = txos.iter().map(|t| t.outpoint).collect();
-            let own_scripts: HashSet<&Script> = txos.iter().map(|t| &t.script_pubkey).collect();
-            let is_ours = |o: &OutPoint, s: &Script| own_coins.contains(o) || own_scripts.contains(s);
+            let own = self.wollet.history().map_err(|e| svc(format!("lwk history failed: {}", describe(&e))))?;
+            let is_ours = |o: &OutPoint, s: &Script| own.coins.contains(o) || own.scripts.contains_key(s);
             let ctx = OrderContext { network: self.network, policy_asset: policy, is_ours: &is_ours, now_ms: now };
             check_order(order, &ctx).map_err(reject)?
         };
@@ -760,9 +758,17 @@ mod tests {
     #[test]
     fn an_order_that_offers_a_coin_of_the_wallet_is_refused() {
         let mut s = setup();
-        s.order = order(vec![coin_of(&s.lbtc_coin)]);
         let r = request(&s.to, ONE);
-        assert_eq!(prepare(&mut s, &r), Err(rejected(PayjoinRejectReason::ServerCoinIsOurs)));
+        let whole = coin_of(&s.lbtc_coin);
+        // Told by its outpoint alone, and by its script alone.
+        let mut renamed = whole.clone();
+        renamed.script_pub_key = s.server.coin.script_pub_key.clone();
+        let mut elsewhere = whole.clone();
+        elsewhere.vout += 1;
+        for coin in [whole, renamed, elsewhere] {
+            s.order = order(vec![coin]);
+            assert_eq!(prepare(&mut s, &r), Err(rejected(PayjoinRejectReason::ServerCoinIsOurs)));
+        }
         let mut s = setup();
         let r = request(&s.to, ONE);
         s.order.expires_at = NOW + 1_000;

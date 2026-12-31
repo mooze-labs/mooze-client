@@ -17,10 +17,11 @@
 use std::collections::VecDeque;
 use std::str::FromStr;
 
+use lwk_wollet::elements::bitcoin::bip32::ChildNumber;
 use lwk_wollet::elements::confidential::{Asset, AssetBlindingFactor, Value, ValueBlindingFactor};
 use lwk_wollet::elements::secp256k1_zkp::SECP256K1;
 use lwk_wollet::elements::{Address, AssetId, TxOut, TxOutSecrets, Txid};
-use lwk_wollet::{BuiltTx, Chain};
+use lwk_wollet::{BuiltTx, TxOutDetails};
 
 use super::{describe, svc, LiquidWallet};
 use crate::ports::{Clock, KvStore};
@@ -57,6 +58,11 @@ fn blinded_output(vout: u32, secrets: &TxOutSecrets) -> BlindedOutput {
         amount_blinder: secrets.value_bf.to_string(),
         asset_blinder: secrets.asset_bf.to_string(),
     }
+}
+
+/// Whether `output` pays an address the wallet gives out, not its change.
+fn is_received(output: &TxOutDetails) -> bool {
+    output.path().is_some_and(|path| path[0] == ChildNumber::Normal { index: 0 })
 }
 
 /// Whether `claimed` is what `output` commits to. False for an output that
@@ -100,22 +106,24 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let name = id.to_string();
         let journaled = self.ops().list().await?.into_iter().find(|op| op.txid.as_deref() == Some(name.as_str()));
         let found = self.wollet.transaction(&id);
-        let Some(tx) = found.map_err(|e| svc(format!("lwk transaction failed: {}", describe(&e))))? else {
+        let found = found.map_err(|e| svc(format!("lwk transaction failed: {}", describe(&e))))?;
+        let Some((details, tx)) = found.as_ref().and_then(|d| Some((d, d.tx()?))) else {
             return Ok(None);
         };
-        let ours = tx.outputs.iter().flatten();
         let outputs: Vec<BlindedOutput> = match journaled {
             Some(op) => op.receiver.into_iter().collect(),
             // A coin of the wallet went in: some output may be the change.
-            None if tx.inputs.iter().any(Option::is_some) => Vec::new(),
-            None => ours
-                .filter(|o| o.ext_int == Chain::External)
-                .map(|o| blinded_output(o.outpoint.vout, &o.unblinded))
+            None if details.inputs().iter().any(TxOutDetails::is_mine) => Vec::new(),
+            None => details
+                .outputs()
+                .iter()
+                .filter(|o| is_received(o))
+                .filter_map(|o| Some(blinded_output(o.outpoint().vout, &o.unblinded()?)))
                 .collect(),
         };
         let proven: Vec<String> = outputs
             .iter()
-            .filter(|o| tx.tx.output.get(o.vout as usize).is_some_and(|on_chain| opens(on_chain, o)))
+            .filter(|o| tx.output.get(o.vout as usize).is_some_and(|on_chain| opens(on_chain, o)))
             .map(|o| format!("{},{},{},{}", o.amount_sat, o.asset_id, o.amount_blinder, o.asset_blinder))
             .collect();
         Ok((!proven.is_empty()).then(|| proven.join(",")))
@@ -125,8 +133,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
 #[cfg(all(test, feature = "electrum", not(target_arch = "wasm32")))]
 mod tests {
     use lwk_wollet::elements::Transaction;
+    use lwk_wollet::Chain;
 
-    use super::super::swap_sign::tests::{dealer_address, fund, lbtc, wallet, Wallet, ABANDON};
+    use super::super::swap_sign::tests::{dealer_address, fund, fund_address, lbtc, wallet, Wallet, ABANDON};
     use super::super::CHAIN;
     use super::*;
     use crate::domain::SendRequest;
@@ -234,7 +243,7 @@ mod tests {
     #[test]
     fn a_transaction_received_reveals_what_the_wallet_got() {
         let (s, deposit) = setup();
-        let tx = s.w.wollet.transaction(&deposit.parse().unwrap()).unwrap().unwrap().tx.clone();
+        let tx = s.w.wollet.transaction(&deposit.parse().unwrap()).unwrap().unwrap().tx().unwrap().clone();
         let text = block_on(s.w.unblinding(&deposit)).unwrap().unwrap();
         assert_eq!(shown(&tx, &text), [(0, 50_000)]);
         assert_eq!(block_on(s.w.unblinding(&deposit.to_uppercase())).unwrap(), Some(text));
@@ -242,13 +251,27 @@ mod tests {
 
     #[test]
     fn a_send_the_journal_does_not_know_reveals_nothing() {
-        let (mut s, _) = setup();
-        let (txid, _) = send(&mut s, &dealer_address(), false);
-        // As after a reinstall, or for a send of an older version.
-        for key in block_on(s.w.kv.list_keys(OPERATIONS_PREFIX)).unwrap() {
-            block_on(s.w.kv.delete(&key)).unwrap();
+        let own = wallet().wollet.address(Some(3)).unwrap().address().clone();
+        for to in [dealer_address(), own] {
+            let (mut s, _) = setup();
+            let (txid, _) = send(&mut s, &to, false);
+            // As after a reinstall, or for a send of an older version.
+            for key in block_on(s.w.kv.list_keys(OPERATIONS_PREFIX)).unwrap() {
+                block_on(s.w.kv.delete(&key)).unwrap();
+            }
+            let change = s.w.wollet.txos().unwrap().into_iter().filter(|o| o.ext_int == Chain::Internal);
+            assert_eq!(change.count(), 1, "the wallet knows its change");
+            assert_eq!(block_on(s.w.unblinding(&txid)).unwrap(), None);
         }
-        assert_eq!(block_on(s.w.unblinding(&txid)).unwrap(), None, "all it could tell is the change");
+    }
+
+    #[test]
+    fn what_a_change_address_receives_is_not_revealed() {
+        let (mut s, _) = setup();
+        let change = s.w.wollet.change(Some(0)).unwrap().address().clone();
+        let policy = lbtc(&s.w);
+        let txid = fund_address(&mut s.w, &change, policy, 7_000).outpoint.txid.to_string();
+        assert_eq!(block_on(s.w.unblinding(&txid)).unwrap(), None);
     }
 
     #[test]

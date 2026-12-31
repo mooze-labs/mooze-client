@@ -5,13 +5,14 @@
 //! async esplora client.
 
 pub mod classify;
+mod ledger;
 mod payjoin;
 mod reveal;
 pub mod store;
 mod swap_sign;
 pub mod uri;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -19,10 +20,11 @@ use lwk_common::Signer;
 use lwk_wollet::asyncr::EsploraClient;
 use lwk_wollet::clients::EsploraClientBuilder;
 use lwk_wollet::elements::pset::PartiallySignedTransaction;
-use lwk_wollet::elements::{Address, AssetId, OutPoint, Txid};
+use lwk_wollet::elements::{Address, AssetId, OutPoint, Script, Txid};
 use lwk_wollet::{BuiltTx, Chain, Wollet, WolletBuilder, WolletDescriptor};
 
 use self::classify::{apply_optimistic_delta, map_balance, LwkTxView};
+use self::ledger::Ledger;
 use self::reveal::ReceiverBook;
 use self::store::{flush_journal, load_journal, wipe_prefix, JournalStore, STORE_PREFIX};
 use super::descriptors::{liquid_descriptor, liquid_network, liquid_policy_asset, liquid_signer};
@@ -141,7 +143,7 @@ fn pset_inputs(pset: &PartiallySignedTransaction) -> Vec<OutPoint> {
 
 /// LWK wollet plus esplora client.
 pub struct LiquidWallet<K: KvStore, C: Clock> {
-    wollet: Wollet,
+    wollet: Ledger,
     journal: JournalStore,
     network: AppNetwork,
     kv: K,
@@ -221,7 +223,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         };
         flush_journal(&kv, STORE_PREFIX, &journal).await?;
         Ok(Self {
-            wollet,
+            wollet: Ledger::new(wollet),
             journal,
             network,
             kv,
@@ -281,8 +283,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     }
 
     pub fn activity_views(&self) -> Result<(Vec<LwkTxView>, u32)> {
-        let txs = self.wollet.transactions().map_err(|e| svc(format!("activity unavailable: {e}")))?;
-        Ok((txs.iter().map(LwkTxView::from_wallet_tx).collect(), self.wollet.tip().height()))
+        let history = self.wollet.history().map_err(|e| svc(format!("activity unavailable: {e}")))?;
+        Ok((history.views.clone(), self.wollet.tip().height()))
     }
     /// Cached transaction list, newest first.
     pub fn list_transactions(&self) -> &[Transaction] {
@@ -540,12 +542,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// The history of the wollet, newest first, with the confirmations
     /// counted from its tip.
     fn history(&self, now_ms: u64) -> Result<Vec<Transaction>> {
-        let txs = self.wollet.transactions().map_err(|e| svc(format!("lwk sync failed: {e}")))?;
+        let history = self.wollet.history().map_err(|e| svc(format!("lwk sync failed: {e}")))?;
         let tip = self.wollet.tip().height();
-        let mut mapped: Vec<Transaction> = txs
-            .iter()
-            .map(|t| classify::map_tx_with_policy(&LwkTxView::from_wallet_tx(t), now_ms, tip, self.policy_asset()))
-            .collect();
+        let mut mapped: Vec<Transaction> =
+            history.views.iter().map(|t| classify::map_tx_with_policy(t, now_ms, tip, self.policy_asset())).collect();
         sort_newest_first(&mut mapped);
         Ok(mapped)
     }
@@ -631,11 +631,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         r.map(|a| a.address().clone()).map_err(|e| svc(format!("lwk address failed: {e}")))
     }
 
-    /// Scripts of every wallet output, spent or not: UTXO scripts plus the
-    /// wallet outputs of every transaction.
-    fn history_scripts(&self) -> Result<HashSet<lwk_wollet::elements::Script>> {
-        let txos = self.wollet.txos().map_err(|e| svc(format!("lwk txos failed: {e}")))?;
-        Ok(txos.into_iter().map(|t| t.script_pubkey).collect())
+    /// Script of every wallet output, spent or not, with its derivation.
+    fn history_scripts(&self) -> Result<&HashMap<Script, (Keychain, u32)>> {
+        let history = self.wollet.history().map_err(|e| svc(format!("lwk history failed: {e}")))?;
+        Ok(&history.scripts)
     }
 
     /// Addresses of `keychain` at `start..start + count`. LWK derives
@@ -652,7 +651,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                     address: a.to_string(),
                     unconfidential: Some(a.to_unconfidential().to_string()),
                     script_hex: hex(script.as_bytes()),
-                    used: used.contains(&script),
+                    used: used.contains_key(&script),
                 })
             })
             .collect()
@@ -702,9 +701,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         };
         // LWK knows the index of every output of the history, so a paid
         // address needs no scan.
-        let txos = self.wollet.txos().map_err(|e| svc(format!("lwk txos failed: {e}")))?;
-        if let Some(paid) = txos.iter().find(|t| t.script_pubkey == script) {
-            let (keychain, index) = (to_keychain(paid.ext_int), paid.wildcard_index);
+        if let Some(&(keychain, index)) = self.history_scripts()?.get(&script) {
             return Ok(is_at(keychain, index)?.then_some(AddressOwnership { keychain, index }));
         }
         for keychain in [Keychain::External, Keychain::Internal] {
@@ -730,7 +727,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     /// nothing.
     pub async fn next_unused_address(&mut self) -> Result<NextUnusedAddress> {
         let r = self.wollet.address(None).map_err(|e| svc(format!("lwk addressLastUnused failed: {e}")))?;
-        let used = self.history_scripts()?.contains(&r.address().script_pubkey());
+        let used = self.history_scripts()?.contains_key(&r.address().script_pubkey());
         self.flush().await?;
         Ok(NextUnusedAddress { index: r.index(), address: r.address().to_string(), used })
     }
@@ -1256,8 +1253,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     }
 
     fn wallet_txout(&self, outpoint: &OutPoint) -> Option<lwk_wollet::elements::TxOut> {
-        let tx = self.wollet.transaction(&outpoint.txid).ok()??;
-        tx.tx.output.get(outpoint.vout as usize).cloned()
+        let details = self.wollet.transaction(&outpoint.txid).ok()??;
+        details.tx()?.output.get(outpoint.vout as usize).cloned()
     }
 
     /// Looks up a wallet transaction id, for callers holding hex strings.
@@ -1444,29 +1441,53 @@ mod tests {
 
     /// Applies, offline, a scan that finds only a new tip at `height`.
     fn new_tip(w: &mut LiquidWallet<MemoryKv, FixedClock>, height: u32) {
+        scan_found(w, height, |_| {});
+    }
+
+    /// [`new_tip`], and what `more` adds to what the scan found.
+    fn scan_found(w: &mut LiquidWallet<MemoryKv, FixedClock>, height: u32, more: impl FnOnce(&mut lwk_wollet::Update)) {
         use lwk_wollet::elements::{self, hashes::Hash};
         use lwk_wollet::{DownloadTxResult, Update};
-        w.wollet
-            .apply_update(Update {
-                version: 2,
-                wollet_status: w.wollet.status(),
-                new_txs: DownloadTxResult { txs: vec![], unblinds: vec![] },
-                txid_height_new: vec![],
-                txid_height_delete: vec![],
-                timestamps: vec![],
-                scripts_with_blinding_pubkey: vec![],
-                tip: elements::BlockHeader {
-                    version: 0,
-                    prev_blockhash: elements::BlockHash::all_zeros(),
-                    merkle_root: elements::TxMerkleNode::all_zeros(),
-                    time: 1000 + height,
-                    height,
-                    ext: Default::default(),
-                },
-                unspent: vec![],
-                last_unused: Default::default(),
-            })
-            .unwrap();
+        let mut update = Update {
+            version: 2,
+            wollet_status: w.wollet.status(),
+            new_txs: DownloadTxResult { txs: vec![], unblinds: vec![] },
+            txid_height_new: vec![],
+            txid_height_delete: vec![],
+            timestamps: vec![(height, 1000 + height)],
+            scripts_with_blinding_pubkey: vec![],
+            tip: elements::BlockHeader {
+                version: 0,
+                prev_blockhash: elements::BlockHash::all_zeros(),
+                merkle_root: elements::TxMerkleNode::all_zeros(),
+                time: 1000 + height,
+                height,
+                ext: Default::default(),
+            },
+            unspent: vec![],
+            last_unused: Default::default(),
+        };
+        more(&mut update);
+        w.wollet.apply_update(update).unwrap();
+    }
+
+    /// The keys of the transactions LWK stored so far. It encrypts them, and
+    /// numbers its updates.
+    fn stored(w: &LiquidWallet<MemoryKv, FixedClock>) -> Vec<String> {
+        block_on(w.flush()).unwrap();
+        let mut keys = block_on(w.kv.list_keys(STORE_PREFIX)).unwrap();
+        keys.retain(|k| !k[STORE_PREFIX.len()..].bytes().all(|b| b.is_ascii_digit()));
+        keys
+    }
+
+    /// Takes the transactions of `keys` out of the store: whoever opens one
+    /// of them again fails.
+    fn lose(w: &LiquidWallet<MemoryKv, FixedClock>, keys: &[String]) {
+        use lwk_common::Store as _;
+        for key in keys {
+            w.journal.remove(&key[STORE_PREFIX.len()..]).unwrap();
+        }
+        assert!(w.wollet.transactions().is_err());
     }
 
     #[test]
@@ -1478,6 +1499,65 @@ mod tests {
         assert_eq!(w.history(5).unwrap()[0].confirmations, 2);
         new_tip(&mut w, 40);
         assert_eq!(w.history(5).unwrap()[0].confirmations, classify::SETTLED_CONFIRMATIONS);
+    }
+
+    #[test]
+    fn the_history_is_read_once_while_only_the_tip_moves() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
+        w.refresh_views().unwrap();
+        lose(&w, &stored(&w));
+
+        new_tip(&mut w, 2);
+
+        w.refresh_views().unwrap();
+        assert_eq!(w.list_transactions()[0].confirmations, 2);
+        assert_eq!(w.activity_views().unwrap().0.len(), 1);
+        let listed = w.derived_addresses(Keychain::External, 0, 2).unwrap();
+        assert_eq!(listed.iter().map(|a| a.used).collect::<Vec<_>>(), [true, false]);
+        assert!(w.is_mine(&listed[0].address, 0).unwrap().is_some());
+        assert!(!block_on(w.next_unused_address()).unwrap().used);
+    }
+
+    #[test]
+    fn a_change_in_the_history_shows_at_once() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
+        let first = w.history(5).unwrap()[0].clone();
+        assert_eq!(first.timestamp_ms, 1_000_000);
+
+        // Another transaction, to an address of its own.
+        let to = w.wollet.address(Some(1)).unwrap().address().clone();
+        assert!(!w.derived_addresses(Keychain::External, 1, 1).unwrap()[0].used);
+        let second = deposit_to(&mut w, (Chain::External, 1, &to), 1)[0].txid;
+        assert_eq!(w.history(5).unwrap().len(), 2);
+        assert!(w.derived_addresses(Keychain::External, 1, 1).unwrap()[0].used);
+
+        // The first goes to another block, whose time comes later.
+        let id = first.id.parse().unwrap();
+        let listed = |w: &LiquidWallet<_, _>, now| w.history(now).unwrap().into_iter().find(|t| t.id == first.id);
+        scan_found(&mut w, 4, |u| {
+            u.txid_height_new = vec![(id, Some(3))];
+        });
+        let moved = listed(&w, 77).unwrap();
+        assert_eq!((moved.confirmations, moved.timestamp_ms), (2, 77));
+        scan_found(&mut w, 5, |u| u.timestamps.push((3, 2_000)));
+        assert_eq!(listed(&w, 77).unwrap().timestamp_ms, 2_000_000);
+
+        // The second leaves the chain.
+        scan_found(&mut w, 6, |u| u.txid_height_delete = vec![second]);
+        assert_eq!(w.history(5).unwrap().iter().map(|t| &t.id).collect::<Vec<_>>(), [&first.id]);
+        assert!(!w.derived_addresses(Keychain::External, 1, 1).unwrap()[0].used);
+    }
+
+    #[test]
+    fn a_transaction_is_opened_without_the_others() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
+        let before = stored(&w);
+        let coin = deposit(&mut w, 1)[0];
+        lose(&w, &before);
+
+        assert!(w.wallet_txout(&coin).unwrap().witness.rangeproof.is_some());
+        assert!(w.has_transaction(&coin.txid.to_string()));
+        assert!(block_on(w.unblinding(&coin.txid.to_string())).unwrap().is_some());
     }
 
     /// Sends from a funded wallet through the real Electrum client against a
@@ -1650,9 +1730,11 @@ mod tests {
         #[test]
         fn a_send_returns_at_its_broadcast_and_lists_itself_without_a_scan() {
             let mut s = setup();
+            assert_eq!(s.w.activity_views().unwrap().0.len(), 1);
 
             let sent = block_on(s.w.send_onchain(&request(&s.w), ABANDON)).unwrap();
 
+            assert!(s.w.activity_views().unwrap().0.iter().any(|t| t.txid == sent.tx_id));
             let methods = s.electrum.methods();
             let at = methods.iter().rposition(|m| m == "blockchain.transaction.broadcast").unwrap();
             assert!(!methods[at + 1..].iter().any(|m| m == "blockchain.scripthash.get_history"), "{methods:?}");
