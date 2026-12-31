@@ -63,10 +63,6 @@ class TransactionMockNotifier extends StateNotifier<List<Transaction>> {
       destination:
           'bc1p62e2r4jnr3v985uqk06yjc2s7422js2qqp35kumg03xwyw8wzyfqz678nc',
 
-      // Explorer URL for the lockup transaction
-      blockchainUrl:
-          'https://blockstream.info/tx/2622dd4f5a1c69f7cea5763482fa470d726dd3cfa316790b22067cf62e6bc268',
-
       // Confirmation and preimage
       confirmationHeight: null,
       preimage: null,
@@ -112,10 +108,6 @@ class TransactionMockNotifier extends StateNotifier<List<Transaction>> {
       // Destination address
       destination: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
 
-      // Explorer URL
-      blockchainUrl:
-          'https://blockstream.info/tx/${customId ?? "pegout_mock_id"}',
-
       // Confirmation and preimage
       confirmationHeight: null,
       preimage: null,
@@ -147,7 +139,6 @@ class TransactionMockNotifier extends StateNotifier<List<Transaction>> {
         status: TransactionStatus.confirmed,
         createdAt: DateTime.now().subtract(const Duration(days: 1)),
         destination: 'bc1qconfirmed123456789abcdefghijklmnopqrstuv',
-        blockchainUrl: 'https://blockstream.info/tx/confirmed_mock',
         sendTxId: 'btc_confirmed_${DateTime.now().millisecondsSinceEpoch}',
         receiveTxId:
             'liquid_confirmed_${DateTime.now().millisecondsSinceEpoch}',

@@ -13,12 +13,12 @@ import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/liquid_asset_ids.dart';
 import 'package:mooze_mobile/features/pix/shared/access/pix_access.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
-import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/payment_request_parser.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/send_funds/payment_request_provider.dart';
 import 'package:mooze_mobile/infra/storage/secure_credential_store_impl.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -120,8 +120,11 @@ void main() {
   test('the explorer links open the explorer of this network', () {
     const txid =
         '56022cc8aa00000000000000000000000000000000000000000000000000ab01';
-    final liquid = Blockchain.liquid.explorerUrl(txid);
-    final bitcoin = Blockchain.bitcoin.explorerUrl(txid);
+    final liquid = walletExplorerPage(Blockchain.liquid, txid)!.url.toString();
+    final bitcoin = walletExplorerPage(
+      Blockchain.bitcoin,
+      txid,
+    )!.url.toString();
 
     switch (network) {
       case AppNetwork.mainnet:

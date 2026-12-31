@@ -6,10 +6,14 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_qr_panel.
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/screens/pix_deposit_detail_screen.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
+import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
+
+import '../../../support/fake_browser.dart';
 
 /// A sample Pix copy-and-paste code. It is not a real Pix code.
 const _code =
@@ -21,10 +25,11 @@ PixDeposit _deposit(
   Duration age = const Duration(minutes: 5),
   String? txid,
   String code = _code,
+  Asset asset = Asset.depix,
 }) => PixDeposit(
   depositId: 'deposit-1',
   pixKey: code,
-  asset: Asset.depix,
+  asset: asset,
   amountInCents: 10000,
   network: 'liquid',
   status: status,
@@ -168,9 +173,22 @@ void main() {
     expect(find.text(t.pix_deposit_id), findsOneWidget);
   });
 
-  testWidgets('a finished deposit keeps the explorer link', (tester) async {
-    await open(tester, _deposit(DepositStatus.finished, txid: 'tx-1'));
+  // Every deposit is paid on Liquid, so that is where it is found.
+  for (final asset in [Asset.depix, Asset.lbtc]) {
+    testWidgets('a finished ${asset.ticker} deposit opens on the Liquid '
+        'explorer', (tester) async {
+      final browser = FakeBrowser(tester);
+      await open(
+        tester,
+        _deposit(DepositStatus.finished, txid: 'ab' * 32, asset: asset),
+      );
 
-    expect(find.text(t.pix_deposit_view_explorer), findsOneWidget);
-  });
+      await tapAction(tester, t.pix_deposit_view_explorer);
+      await frames(tester);
+
+      expect(browser.launches, [
+        walletExplorerPage(Blockchain.liquid, 'ab' * 32)!.url,
+      ]);
+    });
+  }
 }

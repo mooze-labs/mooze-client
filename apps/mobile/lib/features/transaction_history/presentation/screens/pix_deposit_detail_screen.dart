@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_hub_formatters.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_qr_sheet.dart';
 import 'package:mooze_mobile/features/pix/receive_pix/domain/entities/pix_deposit.dart';
@@ -14,9 +13,11 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/d
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
+import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/shared/explorer/open_explorer_page.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
-import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
 /// Details of a Pix deposit, in the layout of the transaction detail.
@@ -319,12 +320,14 @@ class _PixDepositDetailScreenState extends State<PixDepositDetailScreen> {
             onPressed: _showQrCode,
           ),
         ],
-        if (_deposit.blockchainTxid != null)
+        // Every deposit is paid on Liquid, whatever the asset.
+        if (walletExplorerPage(Blockchain.liquid, _deposit.blockchainTxid)
+            case final page?)
           InCardActionButton(
             label: t.pix_deposit_view_explorer,
             subtitle: t.pix_deposit_view_chain,
             icon: Icons.open_in_new_rounded,
-            onPressed: _openInExplorer,
+            onPressed: () => openExplorerPage(context, page),
           ),
       ],
     );
@@ -350,44 +353,5 @@ class _PixDepositDetailScreenState extends State<PixDepositDetailScreen> {
   String _formatDateTime(DateTime dateTime) {
     final formatter = DateFormat('dd/MM/yyyy HH:mm:ss');
     return formatter.format(dateTime);
-  }
-
-  Future<void> _openInExplorer() async {
-    if (_deposit.blockchainTxid == null) return;
-
-    String explorerUrl;
-    switch (_deposit.asset.id) {
-      case 'bitcoin':
-        explorerUrl = 'https://blockstream.info/tx/${_deposit.blockchainTxid}';
-        break;
-      case 'tether':
-      case 'depix':
-        explorerUrl =
-            'https://blockstream.info/liquid/tx/${_deposit.blockchainTxid}';
-        break;
-      default:
-        explorerUrl = 'https://blockstream.info/tx/${_deposit.blockchainTxid}';
-        break;
-    }
-
-    final Uri url = Uri.parse(explorerUrl);
-
-    try {
-      final bool launched = await launchUrl(
-        url,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!launched) {
-        await launchUrl(url, mode: LaunchMode.platformDefault);
-      }
-    } catch (e) {
-      if (mounted) {
-        AppSnackBar.warning(
-          context,
-          AppLocalizations.of(context).error_open_browser,
-        );
-      }
-    }
   }
 }

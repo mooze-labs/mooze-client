@@ -19,6 +19,7 @@ import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/sen
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
 import 'package:mooze_mobile/shared/widgets/app_backdrop.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';

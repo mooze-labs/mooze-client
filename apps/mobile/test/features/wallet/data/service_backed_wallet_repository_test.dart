@@ -267,10 +267,6 @@ void main() {
       expect(usdt.type, TransactionType.receive);
       expect(usdt.amount, BigInt.from(777));
       expect(usdt.feesSat, BigInt.from(200));
-      expect(
-        usdt.blockchainUrl,
-        'https://blockstream.info/liquid/tx/lq-usdt',
-      );
 
       final swap = txs[1];
       expect(swap.type, TransactionType.swap);

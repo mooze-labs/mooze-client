@@ -1,16 +1,8 @@
-import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/shared/explorer/explorer_page.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 
 import '../domain/entities/cross_chain_network.dart';
-
-/// The page of a transaction on a public block explorer.
-class ExplorerPage {
-  const ExplorerPage({required this.name, required this.url});
-
-  /// The name of the explorer, for example "Tronscan".
-  final String name;
-  final Uri url;
-}
 
 /// The page of the transaction [hash] on [network], where SideShift paid.
 ///
@@ -49,14 +41,6 @@ ExplorerPage? crossChainExplorerPage(CrossChainNetwork network, String? hash) {
     CrossChainNetwork.polygon => evm('PolygonScan', 'polygonscan.com'),
     CrossChainNetwork.arbitrum => evm('Arbiscan', 'arbiscan.io'),
   };
-}
-
-/// The page of the transaction [txid] on [chain], a chain of the wallet.
-/// Null without a [txid], or for a text that is not one.
-ExplorerPage? walletExplorerPage(Blockchain chain, String? txid) {
-  if (txid == null || !_plainHash.hasMatch(txid)) return null;
-  final url = Uri.parse(chain.explorerUrl(txid));
-  return ExplorerPage(name: url.host, url: url);
 }
 
 final _plainHash = RegExp(r'^[0-9a-fA-F]{64}$');

@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart'
     show ChainDto, OperationKindDto, OperationStateDto, OutgoingOperationDto;
 import 'package:mooze_mobile/features/transaction_history/presentation/screens/transaction_detail_screen.dart';
-import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
@@ -19,6 +18,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_tr
 import 'package:mooze_mobile/features/wallet/presentation/utils/peg_evidence.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
@@ -648,7 +648,10 @@ void main() {
       preimage: 'ab' * 32,
     );
     final links = {
-      'Ver no Explorer': (_tx(), Blockchain.bitcoin.explorerUrl(_sendId)),
+      'Ver no Explorer': (
+        _tx(),
+        '${walletExplorerPage(Blockchain.bitcoin, _sendId)!.url}',
+      ),
       'Validar Pagamento': (
         lightning,
         'https://validate-payment.com/?invoice=lnbc1invoice'

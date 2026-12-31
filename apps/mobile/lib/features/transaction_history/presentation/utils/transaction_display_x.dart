@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/explorer/explorer_tx_url.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 /// Presentation-layer display mappings for transaction enums.
@@ -121,18 +120,6 @@ extension BlockchainDisplay on Blockchain {
       case Blockchain.lightning:
         return 'Lightning';
     }
-  }
-
-  String explorerUrl(String txId) {
-    return explorerTxUrl(
-      switch (this) {
-        Blockchain.bitcoin => 'https://mempool.bitaroo.net/pt/tx/$txId',
-        Blockchain.liquid => 'https://liquid.network/pt/tx/$txId',
-        Blockchain.lightning => 'https://blockstream.info/liquid/tx/$txId',
-      },
-      txid: txId,
-      liquid: this != Blockchain.bitcoin,
-    );
   }
 }
 

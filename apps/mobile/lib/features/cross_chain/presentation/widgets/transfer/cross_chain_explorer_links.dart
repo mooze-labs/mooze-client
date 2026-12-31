@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/links/open_external_link.dart';
-
-import '../../cross_chain_explorer.dart';
+import 'package:mooze_mobile/shared/explorer/explorer_page.dart';
+import 'package:mooze_mobile/shared/explorer/open_explorer_page.dart';
 
 /// The explorer links of an operation through SideShift, for the links of
 /// its details panel: what SideShift paid ([payout]), then what the wallet
@@ -26,7 +25,7 @@ List<Widget> crossChainExplorerLinks(
     label: label,
     subtitle: page.name,
     icon: Icons.travel_explore_rounded,
-    onPressed: () => openExternalLink(context, page.url),
+    onPressed: () => openExplorerPage(context, page),
   );
   return [
     if (payout != null)

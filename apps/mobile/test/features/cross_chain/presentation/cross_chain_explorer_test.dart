@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_network.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/cross_chain_explorer.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 
 /// 32 bytes, as Bitcoin, Liquid, TRON and the EVM networks write a hash.
 final _hash = 'a1' * 32;
@@ -74,18 +75,5 @@ void main() {
       }
     }
     expect(url(CrossChainNetwork.tron, '0x$_hash'), isNull);
-    expect(walletExplorerPage(Blockchain.bitcoin, 'tx-deposit'), isNull);
-    expect(walletExplorerPage(Blockchain.liquid, null), isNull);
-  });
-
-  test('the wallet chains open the explorers the app already links', () {
-    expect(
-      walletExplorerPage(Blockchain.bitcoin, _hash)!.url.path,
-      contains(_hash),
-    );
-    expect(
-      walletExplorerPage(Blockchain.liquid, _hash)!.name,
-      'liquid.network',
-    );
   });
 }

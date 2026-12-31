@@ -35,6 +35,8 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/i
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/current_transaction.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_fee_x.dart';
+import 'package:mooze_mobile/shared/explorer/open_explorer_page.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/formatters/money_parser.dart';
 import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -616,7 +618,7 @@ class _TransactionDetailScreenState
         label: t.pix_deposit_view_explorer,
         subtitle: _effectiveExplorerBlockchain().networkLabel,
         icon: Icons.travel_explore_rounded,
-        onPressed: _isExplorerEnabledFor() ? () => _openInExplorer() : null,
+        onPressed: _explorerAction(),
       ),
       if (tx.blockchain == Blockchain.lightning &&
           tx.destination != null &&
@@ -740,36 +742,24 @@ class _TransactionDetailScreenState
     final tx = _tx;
 
     if (_isCrossChainSwap()) {
-      final sendEnabled = _isExplorerEnabledFor(
-        txId: tx.sendTxId,
-        blockchain: tx.sendBlockchain,
-      );
-      final receiveEnabled = _isExplorerEnabledFor(
-        txId: tx.receiveTxId,
-        blockchain: tx.receiveBlockchain,
-      );
       return [
         InCardActionButton(
           label: t.tx_detail_view_send,
           subtitle: tx.sendBlockchain!.shortName,
           icon: Icons.call_made,
-          onPressed: sendEnabled
-              ? () => _openInExplorer(
-                  txId: tx.sendTxId,
-                  blockchain: tx.sendBlockchain,
-                )
-              : null,
+          onPressed: _explorerAction(
+            txId: tx.sendTxId,
+            blockchain: tx.sendBlockchain,
+          ),
         ),
         InCardActionButton(
           label: t.tx_detail_view_receive,
           subtitle: tx.receiveBlockchain!.shortName,
           icon: Icons.call_received,
-          onPressed: receiveEnabled
-              ? () => _openInExplorer(
-                  txId: tx.receiveTxId,
-                  blockchain: tx.receiveBlockchain,
-                )
-              : null,
+          onPressed: _explorerAction(
+            txId: tx.receiveTxId,
+            blockchain: tx.receiveBlockchain,
+          ),
         ),
       ];
     }
@@ -780,36 +770,24 @@ class _TransactionDetailScreenState
     // the user one button per real txid instead.
     if (_isRefundedSwap()) {
       final chainName = tx.sendBlockchain?.shortName ?? '';
-      final sendEnabled = _isExplorerEnabledFor(
-        txId: tx.sendTxId,
-        blockchain: tx.sendBlockchain,
-      );
-      final refundEnabled = _isExplorerEnabledFor(
-        txId: tx.receiveTxId,
-        blockchain: tx.receiveBlockchain,
-      );
       return [
         InCardActionButton(
           label: t.tx_detail_view_send_tx,
           subtitle: chainName,
           icon: Icons.call_made,
-          onPressed: sendEnabled
-              ? () => _openInExplorer(
-                  txId: tx.sendTxId,
-                  blockchain: tx.sendBlockchain,
-                )
-              : null,
+          onPressed: _explorerAction(
+            txId: tx.sendTxId,
+            blockchain: tx.sendBlockchain,
+          ),
         ),
         InCardActionButton(
           label: t.tx_detail_view_refund_tx,
           subtitle: chainName,
           icon: Icons.call_received,
-          onPressed: refundEnabled
-              ? () => _openInExplorer(
-                  txId: tx.receiveTxId,
-                  blockchain: tx.receiveBlockchain,
-                )
-              : null,
+          onPressed: _explorerAction(
+            txId: tx.receiveTxId,
+            blockchain: tx.receiveBlockchain,
+          ),
         ),
       ];
     }
@@ -819,7 +797,7 @@ class _TransactionDetailScreenState
         label: t.pix_deposit_view_explorer,
         subtitle: _effectiveExplorerBlockchain().networkLabel,
         icon: Icons.travel_explore_rounded,
-        onPressed: _isExplorerEnabledFor() ? () => _openInExplorer() : null,
+        onPressed: _explorerAction(),
       ),
       if (tx.blockchain == Blockchain.lightning &&
           tx.destination != null &&
@@ -856,53 +834,16 @@ class _TransactionDetailScreenState
     return tx.blockchain;
   }
 
-  String? _resolveExplorerUrl({String? txId, Blockchain? blockchain}) {
+  /// Opens the page of the transaction [txId] on [blockchain], by default
+  /// this one. Null while there is no such transaction on the chain: a side
+  /// of a swap that did not happen yet, or an id the wallet made up.
+  VoidCallback? _explorerAction({String? txId, Blockchain? blockchain}) {
     if (blockchain != null && txId == null) return null;
-    final useTxId = txId ?? _tx.id;
-    if (useTxId.isEmpty) return null;
-    final useBlockchain = blockchain ?? _effectiveExplorerBlockchain();
-    return useBlockchain.explorerUrl(useTxId);
-  }
-
-  static final RegExp _finalTxIdRegex = RegExp(r'^[0-9a-fA-F]{64}$');
-
-  bool _isFinalTxId(String? value) {
-    if (value == null || value.isEmpty) return false;
-    return _finalTxIdRegex.hasMatch(value);
-  }
-
-  bool _isExplorerEnabledFor({String? txId, Blockchain? blockchain}) {
-    final url = _resolveExplorerUrl(txId: txId, blockchain: blockchain);
-    if (url == null) return false;
-    final match = RegExp(r'/tx/([^/?#]+)').firstMatch(url);
-    return _isFinalTxId(match?.group(1));
-  }
-
-  Future<void> _openInExplorer({String? txId, Blockchain? blockchain}) async {
-    final explorerUrl = _resolveExplorerUrl(txId: txId, blockchain: blockchain);
-    if (explorerUrl == null) return;
-
-    final Uri url = Uri.parse(explorerUrl);
-
-    try {
-      final bool launched = await launchUrl(
-        url,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!launched) {
-        await launchUrl(url, mode: LaunchMode.platformDefault);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      await Clipboard.setData(ClipboardData(text: explorerUrl));
-      // The user may leave the screen while the link is copied.
-      if (!mounted) return;
-      AppSnackBar.warning(
-        context,
-        AppLocalizations.of(context).error_open_browser_link_copied,
-      );
-    }
+    final page = walletExplorerPage(
+      blockchain ?? _effectiveExplorerBlockchain(),
+      txId ?? _tx.id,
+    );
+    return page == null ? null : () => openExplorerPage(context, page);
   }
 
   Future<void> _openValidationUrl() async {

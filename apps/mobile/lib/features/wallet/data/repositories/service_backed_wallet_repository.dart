@@ -28,7 +28,6 @@ import 'package:mooze_mobile/features/wallet/domain/typedefs.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/shared/concurrency/liquid_spend_coordinator.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
-import 'package:mooze_mobile/shared/explorer/explorer_tx_url.dart';
 
 /// Legacy [WalletRepository] backed only by the V2 domain services.
 ///
@@ -544,7 +543,7 @@ class ServiceBackedWalletRepository extends WalletRepository {
       },
       (txs) => [
         for (final t in txs)
-          if (t.chain == ChainId.liquid) ?_liquidRow(t),
+          if (t.chain == ChainId.liquid) ?legacyTransactionFromV2(t),
       ],
     );
   }
@@ -575,23 +574,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
     return [for (final t in txs) ?_bitcoinRow(t, tip)];
   }
 
-  /// `null` for a transfer of an asset Mooze does not know.
-  static Transaction? _liquidRow(v2.Transaction t) {
-    final row = legacyTransactionFromV2(t);
-    if (row == null) return null;
-    // NOTE(core): the old impl used the LWK `unblindedUrl` when present.
-    // The V2 transaction has no unblinding data, so the link always uses
-    // the plain txid form (the old fallback).
-    return _copyWith(
-      row,
-      blockchainUrl: explorerTxUrl(
-        'https://blockstream.info/liquid/tx/${t.id}',
-        txid: t.id,
-        liquid: true,
-      ),
-    );
-  }
-
   static Transaction? _bitcoinRow(v2.Transaction t, int? tip) {
     final row = legacyTransactionFromV2(t);
     if (row == null) return null;
@@ -605,7 +587,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
 
   static Transaction _copyWith(
     Transaction t, {
-    String? blockchainUrl,
     int? confirmationHeight,
   }) {
     return Transaction(
@@ -627,7 +608,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
       confirmationHeight: confirmationHeight ?? t.confirmationHeight,
       confirmations: t.confirmations,
       preimage: t.preimage,
-      blockchainUrl: blockchainUrl ?? t.blockchainUrl,
       destination: t.destination,
       feesSat: t.feesSat,
     );

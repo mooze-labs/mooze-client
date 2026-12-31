@@ -31,7 +31,6 @@ class Transaction {
   /// unknown, such as on a swap built from two transactions.
   final int? confirmations;
   final String? preimage;
-  final String? blockchainUrl;
   final String? destination;
   final BigInt? feesSat;
 
@@ -54,13 +53,12 @@ class Transaction {
     this.confirmationHeight,
     this.confirmations,
     this.preimage,
-    this.blockchainUrl,
     this.destination,
     this.feesSat,
   });
 
   @override
   String toString() {
-    return 'Transaction{id: $id, amount: $amount, blockchain: $blockchain, asset: $asset, type: $type, status: $status, createdAt: $createdAt, fromAsset: $fromAsset, toAsset: $toAsset, sentAmount: $sentAmount, receivedAmount: $receivedAmount, sendTxId: $sendTxId, receiveTxId: $receiveTxId, sendBlockchain: $sendBlockchain, receiveBlockchain: $receiveBlockchain, confirmationHeight: $confirmationHeight, confirmations: $confirmations, preimage: $preimage, blockchainUrl: $blockchainUrl, destination: $destination, feesSat: $feesSat}';
+    return 'Transaction{id: $id, amount: $amount, blockchain: $blockchain, asset: $asset, type: $type, status: $status, createdAt: $createdAt, fromAsset: $fromAsset, toAsset: $toAsset, sentAmount: $sentAmount, receivedAmount: $receivedAmount, sendTxId: $sendTxId, receiveTxId: $receiveTxId, sendBlockchain: $sendBlockchain, receiveBlockchain: $receiveBlockchain, confirmationHeight: $confirmationHeight, confirmations: $confirmations, preimage: $preimage, destination: $destination, feesSat: $feesSat}';
   }
 }

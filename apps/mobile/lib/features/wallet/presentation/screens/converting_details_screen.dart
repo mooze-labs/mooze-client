@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
@@ -23,6 +22,8 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/i
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/pending_swaps_provider.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/explorer/open_explorer_page.dart';
+import 'package:mooze_mobile/shared/explorer/wallet_explorer_page.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/locale_string_provider.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -424,24 +425,15 @@ class _Details extends StatelessWidget {
         DetailRow(label: t.converting_details_local_id, value: swap.localId),
       ],
       links: [
-        if (txId != null)
+        if (walletExplorerPage(sourceChain, txId) case final page?)
           InCardActionButton(
             label: t.tx_detail_view_send_tx,
             subtitle: sourceChain.shortName,
             icon: Icons.call_made,
-            onPressed: () => _openExplorer(txId),
+            onPressed: () => openExplorerPage(context, page),
           ),
       ],
     );
-  }
-
-  void _openExplorer(String txid) {
-    // Lockup tx lives on the SOURCE chain — BDK for peg-in, LWK for
-    // peg-out. Blockstream Esplora covers both.
-    final url = swap.isPegIn
-        ? 'https://blockstream.info/tx/$txid'
-        : 'https://blockstream.info/liquid/tx/$txid';
-    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 }
 

@@ -132,7 +132,7 @@ void main() {
   testWidgets('a swap in progress has the layout of a transaction detail: '
       'the coins and the expected amount, the status track, the conversion, '
       'a note, and the identifiers', (tester) async {
-    await pump(tester, [_swap(PendingSwapPhase.broadcasted, txId: 'tx-1')]);
+    await pump(tester, [_swap(PendingSwapPhase.broadcasted, txId: 'ab' * 32)]);
 
     expect(find.byType(TxDetailScaffold), findsOneWidget);
     expect(find.text(t.converting_details_title), findsOneWidget);
@@ -254,7 +254,7 @@ void main() {
 
   testWidgets('a swap that finishes while the screen is open turns into '
       'the scene of its two coins, and its button leads home', (tester) async {
-    await pump(tester, [_swap(PendingSwapPhase.broadcasted, txId: 'tx-1')]);
+    await pump(tester, [_swap(PendingSwapPhase.broadcasted, txId: 'ab' * 32)]);
 
     store.retireAll();
     await tester.pump();

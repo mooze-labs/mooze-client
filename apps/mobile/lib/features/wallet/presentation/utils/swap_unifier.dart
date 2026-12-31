@@ -512,7 +512,6 @@ Transaction _buildAnchoredSwap(Transaction anchor, _SwapLegs pair) {
     sendBlockchain: isPegIn ? Blockchain.bitcoin : Blockchain.liquid,
     receiveBlockchain: isPegIn ? Blockchain.liquid : Blockchain.bitcoin,
     destination: receiveLeg?.destination ?? anchor.destination,
-    blockchainUrl: anchor.blockchainUrl,
     preimage: anchor.preimage,
     feesSat: anchor.feesSat,
   );
