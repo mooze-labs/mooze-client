@@ -56,6 +56,10 @@ class OutgoingOperationDto {
 
   /// For a fee bump: the transaction it replaces.
   final String? replacesTxid;
+
+  /// For a swap: the SideSwap quote it accepted, which its support asks
+  /// for.
+  final String? quoteId;
   final BigInt? lastCheckedMs;
   final String? detail;
 
@@ -72,6 +76,7 @@ class OutgoingOperationDto {
     required this.feeSat,
     this.txid,
     this.replacesTxid,
+    this.quoteId,
     this.lastCheckedMs,
     this.detail,
   });
@@ -90,6 +95,7 @@ class OutgoingOperationDto {
       feeSat.hashCode ^
       txid.hashCode ^
       replacesTxid.hashCode ^
+      quoteId.hashCode ^
       lastCheckedMs.hashCode ^
       detail.hashCode;
 
@@ -110,6 +116,7 @@ class OutgoingOperationDto {
           feeSat == other.feeSat &&
           txid == other.txid &&
           replacesTxid == other.replacesTxid &&
+          quoteId == other.quoteId &&
           lastCheckedMs == other.lastCheckedMs &&
           detail == other.detail;
 }

@@ -8140,6 +8140,12 @@ abstract class AppLocalizations {
   /// **'ID TX Reembolso'**
   String get tx_detail_refund_tx_id;
 
+  /// No description provided for @tx_detail_quote_id.
+  ///
+  /// In pt, this message translates to:
+  /// **'ID da cotação SideSwap'**
+  String get tx_detail_quote_id;
+
   /// No description provided for @tx_detail_validate_payment.
   ///
   /// In pt, this message translates to:
@@ -14761,6 +14767,54 @@ abstract class AppLocalizations {
   /// **'A SideShift está analisando esta transferência. Se precisar, fale com o suporte dela.'**
   String get cross_chain_transfer_issue_review;
 
+  /// No description provided for @sideshift_refund_reason_over_max.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: o depósito passou do máximo.'**
+  String get sideshift_refund_reason_over_max;
+
+  /// No description provided for @sideshift_refund_reason_under_min.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: o depósito ficou abaixo do mínimo.'**
+  String get sideshift_refund_reason_under_min;
+
+  /// No description provided for @sideshift_refund_reason_incorrect_amount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: o valor depositado é diferente do combinado.'**
+  String get sideshift_refund_reason_incorrect_amount;
+
+  /// No description provided for @sideshift_refund_reason_late_deposit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: o depósito chegou depois do prazo.'**
+  String get sideshift_refund_reason_late_deposit;
+
+  /// No description provided for @sideshift_refund_reason_multiple_deposits.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: chegou mais de um depósito.'**
+  String get sideshift_refund_reason_multiple_deposits;
+
+  /// No description provided for @sideshift_refund_reason_coin_unavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: a moeda ficou indisponível na SideShift.'**
+  String get sideshift_refund_reason_coin_unavailable;
+
+  /// No description provided for @sideshift_refund_reason_rate_drift.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: a cotação mudou demais durante a conversão.'**
+  String get sideshift_refund_reason_rate_drift;
+
+  /// No description provided for @sideshift_refund_reason_review.
+  ///
+  /// In pt, this message translates to:
+  /// **'Motivo: a SideShift analisou o depósito e decidiu devolvê-lo.'**
+  String get sideshift_refund_reason_review;
+
   /// No description provided for @cross_chain_transfer_not_found_title.
   ///
   /// In pt, this message translates to:
@@ -15133,17 +15187,23 @@ abstract class AppLocalizations {
   /// **'Fale com o suporte da {company}. Informe a transação e o endereço do depósito, que aparecem nos detalhes da operação.'**
   String company_info_problem_deposit(String company);
 
-  /// No description provided for @company_info_problem_deposit_filled.
+  /// No description provided for @company_info_problem_filled.
   ///
   /// In pt, this message translates to:
-  /// **'O e-mail para o suporte da {company} já abre com os dados do depósito. Conte o que aconteceu e envie.'**
-  String company_info_problem_deposit_filled(String company);
+  /// **'O e-mail para o suporte da {company} já abre com os dados da operação. Conte o que aconteceu e envie.'**
+  String company_info_problem_filled(String company);
 
   /// No description provided for @company_info_problem_txid.
   ///
   /// In pt, this message translates to:
   /// **'Fale com o suporte da {company} e informe o ID da transação ou do pedido, que aparece nos detalhes da operação.'**
   String company_info_problem_txid(String company);
+
+  /// No description provided for @company_info_support_page.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir a página de suporte'**
+  String get company_info_support_page;
 
   /// No description provided for @company_info_hint.
   ///

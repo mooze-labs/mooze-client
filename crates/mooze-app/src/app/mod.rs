@@ -18,7 +18,7 @@ use std::future::Future;
 use std::sync::{Arc, RwLock};
 
 use mooze_core::api::{ApiConfig, MoozeApi, SessionProvider, DEFAULT_BASE_URL};
-use mooze_core::auth::{get_device_id, metrics_json, DeviceInfo, SessionManager};
+use mooze_core::auth::{get_device_id, metrics_json, AuthKeyPair, DeviceInfo, SessionManager};
 use mooze_core::domain::{AppNetwork, ChainId};
 use mooze_core::migration::{import_flutter_data, is_migrated, parse_snapshot};
 use mooze_core::pix::rules::DepositPoll;
@@ -355,6 +355,15 @@ impl<P: Platform> App<P> {
         Ok(get_device_id(&self.inner.platform.secure(), serial.as_deref(), platform_id.as_deref()).await)
     }
 
+    /// The id of the user on the backend, which is also the support code,
+    /// derived from the mnemonic in the secure store. No request: it works
+    /// offline, and for an account the API refuses. Fails without a
+    /// mnemonic.
+    pub async fn auth_user_id(&self) -> Result<String> {
+        let mnemonic = wallets::load_mnemonic(&self.inner).await?;
+        Ok(AuthKeyPair::from_seed(&mnemonic)?.user_id())
+    }
+
     /// Sets the metrics the API client adds to JSON request bodies.
     /// `None` stops adding them.
     pub async fn api_set_metrics(&self, metrics: Option<DeviceMetricsDto>) -> Result<()> {
@@ -550,5 +559,19 @@ pub(crate) mod tests {
         assert!(plat.secure_get("from_core").is_none());
         let id = block_on(app.auth_device_id(Some("SERIAL".into()), None)).unwrap();
         assert_eq!(id, mooze_core::auth::hash_device_id("SERIAL"));
+    }
+
+    #[test]
+    fn the_user_id_comes_from_the_phrase_without_a_request() {
+        let (app, plat) = open_test_app();
+        // No wallet yet: no id to show, and no id of an empty phrase.
+        assert_eq!(block_on(app.auth_user_id()).unwrap_err().code, ErrorCode::Credential);
+
+        plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        assert_eq!(
+            block_on(app.auth_user_id()).unwrap(),
+            "0252af65e2cbc4042f0f91ce63201d45b075d4fe83511a069008c5b52ff5bfb3f5"
+        );
+        assert!(plat.http.requests().is_empty());
     }
 }

@@ -99,6 +99,7 @@ OutgoingOperation operationFromDto(OutgoingOperationDto d) => OutgoingOperation(
   feeSat: d.feeSat.toInt(),
   txid: d.txid,
   replacesTxid: d.replacesTxid,
+  quoteId: d.quoteId,
   lastCheckedAt: d.lastCheckedMs == null
       ? null
       : DateTime.fromMillisecondsSinceEpoch(d.lastCheckedMs!.toInt()),

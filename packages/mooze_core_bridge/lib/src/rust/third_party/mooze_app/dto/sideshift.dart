@@ -304,6 +304,9 @@ class CrossChainTransferDto {
   final String? fundingTxid;
   final String? depositHash;
   final String? settleHash;
+
+  /// The problem SideShift reports, in its words. On a refund, the reason
+  /// of the review that led to it.
   final String? issue;
   final bool isTerminal;
 

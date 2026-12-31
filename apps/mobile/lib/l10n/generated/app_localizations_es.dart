@@ -4636,6 +4636,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tx_detail_refund_tx_id => 'ID TX Reembolso';
 
   @override
+  String get tx_detail_quote_id => 'ID de la cotización de SideSwap';
+
+  @override
   String get tx_detail_validate_payment => 'Validar Pago';
 
   @override
@@ -8554,6 +8557,38 @@ class AppLocalizationsEs extends AppLocalizations {
       'SideShift está revisando esta transferencia. Si necesitas ayuda, contacta a su soporte.';
 
   @override
+  String get sideshift_refund_reason_over_max =>
+      'Motivo: el depósito superó el máximo.';
+
+  @override
+  String get sideshift_refund_reason_under_min =>
+      'Motivo: el depósito quedó por debajo del mínimo.';
+
+  @override
+  String get sideshift_refund_reason_incorrect_amount =>
+      'Motivo: el monto depositado es distinto del acordado.';
+
+  @override
+  String get sideshift_refund_reason_late_deposit =>
+      'Motivo: el depósito llegó después del plazo.';
+
+  @override
+  String get sideshift_refund_reason_multiple_deposits =>
+      'Motivo: llegó más de un depósito.';
+
+  @override
+  String get sideshift_refund_reason_coin_unavailable =>
+      'Motivo: la moneda dejó de estar disponible en SideShift.';
+
+  @override
+  String get sideshift_refund_reason_rate_drift =>
+      'Motivo: la cotización cambió demasiado durante la conversión.';
+
+  @override
+  String get sideshift_refund_reason_review =>
+      'Motivo: SideShift revisó el depósito y decidió devolverlo.';
+
+  @override
   String get cross_chain_transfer_not_found_title =>
       'Transferencia no encontrada';
 
@@ -8806,14 +8841,17 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String company_info_problem_deposit_filled(String company) {
-    return 'El correo para el soporte de $company se abre con los datos del depósito. Cuenta qué pasó y envíalo.';
+  String company_info_problem_filled(String company) {
+    return 'El correo para el soporte de $company ya se abre con los datos de la operación. Cuenta qué pasó y envíalo.';
   }
 
   @override
   String company_info_problem_txid(String company) {
     return 'Habla con el soporte de $company e indica el ID de la transacción o del pedido, que aparece en los detalles de la operación.';
   }
+
+  @override
+  String get company_info_support_page => 'Abrir la página de soporte';
 
   @override
   String get company_info_hint =>

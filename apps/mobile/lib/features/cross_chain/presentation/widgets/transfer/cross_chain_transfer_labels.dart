@@ -65,26 +65,66 @@ String sideshiftIssueText(
   AppLocalizations t,
   String? issue, {
   required String review,
-}) {
+}) => switch (_issueOf(issue)) {
+  _Issue.overMax => t.cross_chain_transfer_issue_over_max,
+  _Issue.underMin => t.cross_chain_transfer_issue_under_min,
+  _Issue.incorrectAmount => t.cross_chain_transfer_issue_incorrect_amount,
+  _Issue.lateDeposit => t.cross_chain_transfer_issue_late_deposit,
+  _Issue.multipleDeposits => t.cross_chain_transfer_issue_multiple_deposits,
+  _Issue.coinUnavailable => t.cross_chain_transfer_issue_coin_unavailable,
+  _Issue.rateDrift => t.cross_chain_transfer_issue_rate_drift,
+  _Issue.refundRequired => t.cross_chain_transfer_issue_refund_required,
+  _Issue.other => review,
+};
+
+/// Why SideShift returned a deposit, from the [issue] of its review, in the
+/// user's words. Null when it gave none: a refund has a reason on the
+/// screen only when the app knows it.
+String? sideshiftRefundReason(AppLocalizations t, String? issue) {
+  if (issue == null || issue.trim().isEmpty) return null;
+  return switch (_issueOf(issue)) {
+    _Issue.overMax => t.sideshift_refund_reason_over_max,
+    _Issue.underMin => t.sideshift_refund_reason_under_min,
+    _Issue.incorrectAmount => t.sideshift_refund_reason_incorrect_amount,
+    _Issue.lateDeposit => t.sideshift_refund_reason_late_deposit,
+    _Issue.multipleDeposits => t.sideshift_refund_reason_multiple_deposits,
+    _Issue.coinUnavailable => t.sideshift_refund_reason_coin_unavailable,
+    _Issue.rateDrift => t.sideshift_refund_reason_rate_drift,
+    _Issue.refundRequired || _Issue.other => t.sideshift_refund_reason_review,
+  };
+}
+
+/// [note] about a refund, followed by its reason when SideShift gave one.
+String sideshiftRefundNote(AppLocalizations t, String note, String? issue) =>
+    [note, ?sideshiftRefundReason(t, issue)].join(' ');
+
+/// The problems of SideShift the app has words for.
+enum _Issue {
+  overMax,
+  underMin,
+  incorrectAmount,
+  lateDeposit,
+  multipleDeposits,
+  coinUnavailable,
+  rateDrift,
+  refundRequired,
+  other,
+}
+
+_Issue _issueOf(String? issue) {
   final words = (issue ?? '').toLowerCase().replaceAll(RegExp('[^a-z]+'), ' ');
   bool has(String phrase) => words.contains(phrase);
-  if (has('over max') || has('above max')) {
-    return t.cross_chain_transfer_issue_over_max;
-  }
-  if (has('under min') || has('below min')) {
-    return t.cross_chain_transfer_issue_under_min;
-  }
-  if (has('incorrect amount')) {
-    return t.cross_chain_transfer_issue_incorrect_amount;
-  }
-  if (has('expired')) return t.cross_chain_transfer_issue_late_deposit;
+  if (has('over max') || has('above max')) return _Issue.overMax;
+  if (has('under min') || has('below min')) return _Issue.underMin;
+  if (has('incorrect amount')) return _Issue.incorrectAmount;
+  if (has('expired')) return _Issue.lateDeposit;
   if (has('too many deposits') || has('multiple')) {
-    return t.cross_chain_transfer_issue_multiple_deposits;
+    return _Issue.multipleDeposits;
   }
-  if (has('unavailable')) return t.cross_chain_transfer_issue_coin_unavailable;
-  if (has('drift')) return t.cross_chain_transfer_issue_rate_drift;
-  if (has('refund')) return t.cross_chain_transfer_issue_refund_required;
-  return review;
+  if (has('unavailable')) return _Issue.coinUnavailable;
+  if (has('drift')) return _Issue.rateDrift;
+  if (has('refund')) return _Issue.refundRequired;
+  return _Issue.other;
 }
 
 /// The time left until an expiry, at the precision that matters: days and

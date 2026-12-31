@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
@@ -117,7 +118,7 @@ class _DetailsView extends StatelessWidget {
       actions: [
         ServiceCompanyInfoButton(
           operation: ServiceOperation.sideshiftSwap,
-          deposit: _supportDeposit(swap),
+          supportCase: _supportCase(swap),
         ),
       ],
       entranceKey: 'sideshift-swap-${swap.id}',
@@ -216,7 +217,7 @@ class _Hero extends StatelessWidget {
 }
 
 /// The deposit of [swap], for SideShift to find it.
-SupportDeposit _supportDeposit(SideshiftSwapTransfer swap) => SupportDeposit(
+SupportCase _supportCase(SideshiftSwapTransfer swap) => SupportCase(
   txid: swap.fundingTxid ?? swap.depositHash,
   address: swap.depositAddress,
 );
@@ -250,7 +251,7 @@ class _Note extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: ServiceCompanyContactButton(
             operation: ServiceOperation.sideshiftSwap,
-            deposit: _supportDeposit(swap),
+            supportCase: _supportCase(swap),
           ),
         ),
       ),
@@ -275,9 +276,19 @@ class _Note extends StatelessWidget {
         tone: PixTone.positive,
         message: t.sideshift_swap_note_completed(coin, arrival),
       ),
-      CrossChainPhase.refunding => info(t.cross_chain_transfer_note_refunding),
+      CrossChainPhase.refunding => info(
+        sideshiftRefundNote(
+          t,
+          t.cross_chain_transfer_note_refunding,
+          swap.issue,
+        ),
+      ),
       CrossChainPhase.refunded => info(
-        t.sideshift_swap_note_refunded(departure),
+        sideshiftRefundNote(
+          t,
+          t.sideshift_swap_note_refunded(departure),
+          swap.issue,
+        ),
       ),
       CrossChainPhase.expired => info(t.sideshift_swap_note_expired),
       CrossChainPhase.failed => info(t.sideshift_swap_note_failed),

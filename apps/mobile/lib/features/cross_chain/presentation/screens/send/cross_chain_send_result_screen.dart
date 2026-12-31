@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_copy_fiel
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -417,7 +418,7 @@ class _UnknownView extends StatelessWidget {
       actions: [
         ServiceCompanyInfoButton(
           operation: ServiceOperation.crossChainSend,
-          deposit: SupportDeposit(
+          supportCase: SupportCase(
             txid: result?.txid ?? result?.transfer.fundingTxid,
             address: result?.transfer.depositAddress,
           ),

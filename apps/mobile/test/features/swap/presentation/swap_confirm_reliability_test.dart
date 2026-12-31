@@ -22,6 +22,7 @@ import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/widgets/glass/liquid_glass.dart';
 
+import '../../../support/fake_browser.dart';
 import '../../../support/fake_swap_repository.dart';
 import '../../../support/fake_wallet.dart';
 import '../../../support/pump_app.dart';
@@ -87,6 +88,7 @@ OutgoingOperationDto _swapOp(OperationStateDto state) => OutgoingOperationDto(
   amountSat: BigInt.from(_thousandDepix),
   feeSat: BigInt.from(2282),
   txid: 'swap-tx',
+  quoteId: '8123',
 );
 
 class _Swap {
@@ -471,6 +473,24 @@ void main() {
       expect(find.byType(SwapSuccessScreen), findsNothing);
       expect(s.effects.balances, isEmpty);
       expect(s.execution!.phase, SwapExecutionPhase.unknown);
+      await s.app.close(tester);
+    });
+
+    testWidgets('its info button writes to SideSwap with the quote', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester);
+      final s = await unknown(tester);
+
+      await tester.tap(find.byTooltip(t.company_info_tooltip));
+      await s.app.settle(tester);
+      await tester.tap(find.text(t.company_info_contact('SideSwap')));
+      await s.app.settle(tester);
+
+      final body = browser.launches.single.queryParameters['body']!;
+      expect(body, contains('Operation: Swap, Depix for L-BTC\r\n'));
+      expect(body, contains('Transaction: swap-tx\r\n'));
+      expect(body, contains('Quote ID: 8123\r\n'));
       await s.app.close(tester);
     });
 

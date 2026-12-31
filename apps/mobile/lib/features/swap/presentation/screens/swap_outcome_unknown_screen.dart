@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
@@ -97,6 +98,18 @@ class _SwapOutcomeUnknownScreenState
     return swaps.firstWhere((o) => o.needsCheck, orElse: () => swaps.first);
   }
 
+  /// The swap as the support of SideSwap needs it.
+  SupportCase _supportCase(OutgoingOperation? swap) => SupportCase(
+    txid: swap?.txid,
+    quoteId: swap?.quoteId ?? '${widget.terms.quoteId}',
+    sent: _ticker(widget.terms.sendAssetId),
+    received: _ticker(widget.terms.receiveAssetId),
+    date: swap?.createdAt,
+  );
+
+  String? _ticker(String? assetId) =>
+      assetId == null ? null : core.Asset.tryFromId(assetId)?.ticker;
+
   /// The swap was proven not done: back to the swap screen, which may be
   /// right below this one.
   void _swapAgain() {
@@ -119,7 +132,8 @@ class _SwapOutcomeUnknownScreenState
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final ops = ref.watch(outgoingOperationsProvider).valueOrNull ?? const [];
-    final state = _swap(ops)?.state;
+    final swap = _swap(ops);
+    final state = swap?.state;
 
     ref.listen(outgoingOperationsProvider, (previous, next) {
       final before = previous?.valueOrNull == null
@@ -157,8 +171,11 @@ class _SwapOutcomeUnknownScreenState
         if (!didPop) context.go('/home');
       },
       child: SendStatusScaffold(
-        actions: const [
-          ServiceCompanyInfoButton(operation: ServiceOperation.liquidSwap),
+        actions: [
+          ServiceCompanyInfoButton(
+            operation: ServiceOperation.liquidSwap,
+            supportCase: _supportCase(swap),
+          ),
         ],
         status: PixStatusView(kind: kind, title: title, message: message),
         bottomAction: Column(

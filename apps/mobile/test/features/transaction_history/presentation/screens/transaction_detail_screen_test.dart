@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mooze_core_bridge/mooze_core_bridge.dart'
+    show ChainDto, OperationKindDto, OperationStateDto, OutgoingOperationDto;
 import 'package:mooze_mobile/features/transaction_history/presentation/screens/transaction_detail_screen.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
@@ -14,13 +17,17 @@ import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/peg_evidence_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/utils/peg_evidence.dart';
+import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
+import '../../../../support/fake_browser.dart';
 import '../../../../support/fake_prices.dart';
 import '../../../../support/fake_wallet.dart';
 import '../../../../support/pump_app.dart';
+
+final _t = lookupAppLocalizations(const Locale('pt'));
 
 const _sendId =
     '1111111111111111111111111111111111111111111111111111111111111111';
@@ -131,8 +138,10 @@ void main() {
     Locale locale = const Locale('pt'),
     Stream<List<Transaction>>? history,
     List<PegRecord> pegs = const [],
+    List<OutgoingOperationDto> operations = const [],
   }) async {
     final wallet = await FakeWallet.connect();
+    wallet.core.returns(#opsList, operations);
     final app = await pumpApp(
       tester,
       home: TransactionDetailScreen(transaction: tx),
@@ -316,6 +325,91 @@ void main() {
 
       app = await open(tester, _tx(), pegs: [record]);
       expect(operation(tester), ServiceOperation.peg);
+      await app.close(tester);
+    });
+
+    /// The value of the row [label], as its copy button gives it.
+    String? copied(WidgetTester tester, String label) {
+      final rows = tester
+          .widgetList<DetailRow>(find.byType(DetailRow))
+          .where((row) => row.label == label);
+      if (rows.isEmpty) return null;
+      expect(rows.single.copyable, isTrue);
+      return rows.single.copyValue;
+    }
+
+    final swap = _tx(
+      type: TransactionType.swap,
+      blockchain: Blockchain.liquid,
+      asset: Asset.usdt,
+      from: Asset.lbtc,
+      to: Asset.usdt,
+      sent: 100000,
+      received: 1099900000,
+    );
+    OutgoingOperationDto accepted({
+      String txid = _sendId,
+      OperationKindDto kind = OperationKindDto.assetSwap,
+    }) => OutgoingOperationDto(
+      localId: 'op-1',
+      kind: kind,
+      wallet: ChainDto.liquid,
+      state: OperationStateDto.succeeded,
+      blocks: const [],
+      createdAtMs: BigInt.from(1700000000000),
+      destination: 'SideSwap',
+      amountSat: BigInt.from(100000),
+      feeSat: BigInt.zero,
+      txid: txid,
+      quoteId: '8123',
+    );
+
+    // What the support of SideSwap asks for first.
+    testWidgets('a peg shows its order to copy, and writes it to SideSwap', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, pegIn, pegs: [record]);
+      expect(copied(tester, _t.converting_details_order_id), 'order-1');
+      expect(copied(tester, _t.tx_detail_quote_id), isNull);
+
+      await tester.tap(find.byType(ServiceCompanyInfoButton));
+      await app.settle(tester);
+      await tester.tap(find.text(_t.company_info_contact('SideSwap')));
+      await app.settle(tester);
+      final body = browser.launches.single.queryParameters['body']!;
+      expect(body, contains('Operation: Peg, BTC for L-BTC\r\n'));
+      expect(body, contains('Transaction: $_sendId\r\n'));
+      expect(body, contains('Order ID: order-1\r\n'));
+      await app.close(tester);
+    });
+
+    testWidgets('a swap shows its quote to copy, and writes it to SideSwap', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, swap, operations: [accepted()]);
+      expect(copied(tester, _t.tx_detail_quote_id), '8123');
+      expect(copied(tester, _t.converting_details_order_id), isNull);
+
+      await tester.tap(find.byType(ServiceCompanyInfoButton));
+      await app.settle(tester);
+      await tester.tap(find.text(_t.company_info_contact('SideSwap')));
+      await app.settle(tester);
+      final body = browser.launches.single.queryParameters['body']!;
+      expect(body, contains('Operation: Swap, L-BTC for USDT\r\n'));
+      expect(body, contains('Transaction: $_sendId\r\n'));
+      expect(body, contains('Quote ID: 8123\r\n'));
+      await app.close(tester);
+    });
+
+    testWidgets('a swap this phone did not make has no quote', (tester) async {
+      final app = await open(
+        tester,
+        swap,
+        operations: [accepted(txid: _receiveId)],
+      );
+      expect(copied(tester, _t.tx_detail_quote_id), isNull);
       await app.close(tester);
     });
 

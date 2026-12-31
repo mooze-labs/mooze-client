@@ -428,12 +428,16 @@ void main() {
       );
     });
 
-    testWidgets('its support action opens the support of SideSwap', (
+    testWidgets('its support action writes to SideSwap with the order', (
       tester,
     ) async {
       final browser = FakeBrowser(tester);
       await pump(tester, [
-        _swap(PendingSwapPhase.needsAttention, pegOrderId: 'order-1'),
+        _swap(
+          PendingSwapPhase.needsAttention,
+          pegOrderId: 'order-1',
+          txId: 'funding-tx',
+        ),
       ]);
 
       final contact = find.text(t.company_info_contact('SideSwap'));
@@ -442,7 +446,12 @@ void main() {
       await tester.tap(contact);
       await tester.pump(const Duration(seconds: 1));
 
-      expect(browser.launches, [Uri.parse('https://sideswap.io/support/')]);
+      final email = browser.launches.single;
+      expect(email.path, 'hello@sideswap.io');
+      final body = email.queryParameters['body']!;
+      expect(body, contains('Operation: Peg, BTC for L-BTC\r\n'));
+      expect(body, contains('Transaction: funding-tx\r\n'));
+      expect(body, contains('Order ID: order-1\r\n'));
       // Still there when the user comes back.
       expect(store.state, hasLength(1));
     });

@@ -23,6 +23,7 @@ use bdk_wallet::bitcoin::secp256k1::{
 };
 
 use super::b64;
+use crate::wallet::explorer::hex;
 use crate::{Error, Result};
 
 /// PBKDF2 salt of the key derivation.
@@ -72,6 +73,14 @@ impl AuthKeyPair {
     /// Compressed public key in base64.
     pub fn public_key_base64(&self) -> String {
         b64::encode(&self.public.serialize())
+    }
+
+    /// The id of the user on the backend, which is also the support code:
+    /// the compressed public key in lowercase hex. The backend writes it
+    /// this way when it creates the user, so the app knows the id without a
+    /// request. It is public: it signs nothing.
+    pub fn user_id(&self) -> String {
+        hex(&self.public.serialize())
     }
 
     /// Signs a base64 message. Returns compact base64.
@@ -228,6 +237,14 @@ mod tests {
     }
 
     #[test]
+    fn the_user_id_is_the_public_key_as_the_backend_writes_it() {
+        let key = AuthKeyPair::from_seed(MNEMONIC).unwrap();
+        assert_eq!(key.user_id(), USER_ID);
+        // The same 33 bytes the app signs in with, only in lowercase hex.
+        assert_eq!(b64::decode(&key.public_key_base64()).unwrap().to_lower_hex_string(), USER_ID);
+    }
+
+    #[test]
     fn signing_is_deterministic_and_verifies() {
         let key = AuthKeyPair::from_seed(MNEMONIC).unwrap();
         let challenge = "SGVsbG8gV29ybGQ="; // "Hello World"
@@ -278,6 +295,8 @@ mod tests {
     const PBKDF2_HEX: &str = "e95eb9da1804a85757fcd16cd4f299a748fb16e213bdc947e663809be9067532";
     const SECRET_HEX: &str = "e95eb9da1804a85757fcd16cd4f299a748fb16e213bdc947e663809be9067533";
     const PUBKEY_B64: &str = "AlKvZeLLxAQvD5HOYyAdRbB11P6DURoGkAjFtS/1v7P1";
+    /// [`PUBKEY_B64`] in hex, converted outside this crate.
+    const USER_ID: &str = "0252af65e2cbc4042f0f91ce63201d45b075d4fe83511a069008c5b52ff5bfb3f5";
     const SIGNATURE_B64: &str =
         "Q+QfQonV5RuM2RnLbWkO+CrDtXsxb7Sl1hqiMZ4xY0USGindbJyIRxscl08hndEe+Sj/GVb7vTsTBRv6tnrbGA==";
 }

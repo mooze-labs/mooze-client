@@ -4625,6 +4625,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get tx_detail_refund_tx_id => 'ID TX Reembolso';
 
   @override
+  String get tx_detail_quote_id => 'ID da cotação SideSwap';
+
+  @override
   String get tx_detail_validate_payment => 'Validar Pagamento';
 
   @override
@@ -8543,6 +8546,38 @@ class AppLocalizationsPt extends AppLocalizations {
       'A SideShift está analisando esta transferência. Se precisar, fale com o suporte dela.';
 
   @override
+  String get sideshift_refund_reason_over_max =>
+      'Motivo: o depósito passou do máximo.';
+
+  @override
+  String get sideshift_refund_reason_under_min =>
+      'Motivo: o depósito ficou abaixo do mínimo.';
+
+  @override
+  String get sideshift_refund_reason_incorrect_amount =>
+      'Motivo: o valor depositado é diferente do combinado.';
+
+  @override
+  String get sideshift_refund_reason_late_deposit =>
+      'Motivo: o depósito chegou depois do prazo.';
+
+  @override
+  String get sideshift_refund_reason_multiple_deposits =>
+      'Motivo: chegou mais de um depósito.';
+
+  @override
+  String get sideshift_refund_reason_coin_unavailable =>
+      'Motivo: a moeda ficou indisponível na SideShift.';
+
+  @override
+  String get sideshift_refund_reason_rate_drift =>
+      'Motivo: a cotação mudou demais durante a conversão.';
+
+  @override
+  String get sideshift_refund_reason_review =>
+      'Motivo: a SideShift analisou o depósito e decidiu devolvê-lo.';
+
+  @override
   String get cross_chain_transfer_not_found_title =>
       'Transferência não encontrada';
 
@@ -8794,14 +8829,17 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String company_info_problem_deposit_filled(String company) {
-    return 'O e-mail para o suporte da $company já abre com os dados do depósito. Conte o que aconteceu e envie.';
+  String company_info_problem_filled(String company) {
+    return 'O e-mail para o suporte da $company já abre com os dados da operação. Conte o que aconteceu e envie.';
   }
 
   @override
   String company_info_problem_txid(String company) {
     return 'Fale com o suporte da $company e informe o ID da transação ou do pedido, que aparece nos detalhes da operação.';
   }
+
+  @override
+  String get company_info_support_page => 'Abrir a página de suporte';
 
   @override
   String get company_info_hint =>

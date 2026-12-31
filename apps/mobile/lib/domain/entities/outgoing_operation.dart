@@ -57,6 +57,7 @@ class OutgoingOperation {
     this.assetId,
     this.txid,
     this.replacesTxid,
+    this.quoteId,
     this.lastCheckedAt,
     this.detail,
   });
@@ -80,6 +81,9 @@ class OutgoingOperation {
 
   /// For a fee bump: the transaction it replaces.
   final String? replacesTxid;
+
+  /// For a swap: the SideSwap quote it accepted, which its support asks for.
+  final String? quoteId;
   final DateTime? lastCheckedAt;
   final String? detail;
 

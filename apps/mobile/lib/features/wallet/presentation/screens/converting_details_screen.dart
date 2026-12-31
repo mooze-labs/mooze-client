@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
@@ -127,7 +128,10 @@ class _ActiveView extends ConsumerWidget {
         // Only a peg of SideSwap has an order: a swap kept by an older
         // version of the app ran on another service.
         if (orderId != null)
-          const ServiceCompanyInfoButton(operation: ServiceOperation.peg),
+          ServiceCompanyInfoButton(
+            operation: ServiceOperation.peg,
+            supportCase: _supportCase(swap),
+          ),
       ],
       entranceKey: 'converting-${swap.localId}',
       hero: _Hero(swap: swap),
@@ -175,8 +179,9 @@ class _ActiveView extends ConsumerWidget {
               body: Wrap(
                 spacing: 8,
                 children: [
-                  const ServiceCompanyContactButton(
+                  ServiceCompanyContactButton(
                     operation: ServiceOperation.peg,
+                    supportCase: _supportCase(swap),
                   ),
                   TextButton(
                     onPressed: onDismiss,
@@ -462,6 +467,15 @@ class _CompletedView extends StatelessWidget {
     );
   }
 }
+
+/// The peg of [swap], for SideSwap to find it.
+SupportCase _supportCase(PendingSwap swap) => SupportCase(
+  txid: swap.breezTxId,
+  orderId: swap.pegOrderId,
+  sent: swap.fromAsset.ticker,
+  received: swap.toAsset.ticker,
+  date: swap.createdAt,
+);
 
 String _phaseLabel(AppLocalizations t, PendingSwapPhase phase) {
   switch (phase) {

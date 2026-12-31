@@ -127,6 +127,9 @@ pub struct OutgoingOperationDto {
     pub txid: Option<String>,
     /// For a fee bump: the transaction it replaces.
     pub replaces_txid: Option<String>,
+    /// For a swap: the SideSwap quote it accepted, which its support asks
+    /// for.
+    pub quote_id: Option<String>,
     pub last_checked_ms: Option<u64>,
     pub detail: Option<String>,
 }
@@ -146,6 +149,7 @@ impl From<&o::OutgoingOperation> for OutgoingOperationDto {
             fee_sat: op.summary.fee_sat,
             txid: op.txid.clone(),
             replaces_txid: op.replaces_txid.clone(),
+            quote_id: op.quote_id.clone(),
             last_checked_ms: op.last_checked_ms,
             detail: op.detail.clone(),
         }

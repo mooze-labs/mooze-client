@@ -360,6 +360,8 @@ pub struct CrossChainTransferDto {
     pub funding_txid: Option<String>,
     pub deposit_hash: Option<String>,
     pub settle_hash: Option<String>,
+    /// The problem SideShift reports, in its words. On a refund, the reason
+    /// of the review that led to it.
     pub issue: Option<String>,
     pub is_terminal: bool,
 }
@@ -420,7 +422,7 @@ impl From<&TransferRecord> for CrossChainTransferDto {
             funding_txid: r.funding_txid.clone(),
             deposit_hash: s.deposit_hash.clone(),
             settle_hash: s.settle_hash.clone(),
-            issue: s.issue.clone(),
+            issue: r.issue().map(str::to_owned),
             is_terminal: r.phase.is_terminal(),
         }
     }

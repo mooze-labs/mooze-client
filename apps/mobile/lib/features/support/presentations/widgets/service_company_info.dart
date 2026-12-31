@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
+import 'package:mooze_mobile/shared/links/open_external_link.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 import '../../domain/service_company.dart';
+import '../../domain/support_case.dart';
+import '../../domain/support_contact.dart';
 import 'service_company_contact.dart';
 
 /// App bar button that says which company runs [operation], see
@@ -13,14 +16,14 @@ class ServiceCompanyInfoButton extends StatelessWidget {
   const ServiceCompanyInfoButton({
     super.key,
     required this.operation,
-    this.deposit,
+    this.supportCase,
     this.visualDensity,
   });
 
   final ServiceOperation operation;
 
-  /// The deposit of an operation already made.
-  final SupportDeposit? deposit;
+  /// The operation already made, if any.
+  final SupportCase? supportCase;
 
   /// Density of the button, for a bar short of space.
   final VisualDensity? visualDensity;
@@ -31,7 +34,7 @@ class ServiceCompanyInfoButton extends StatelessWidget {
       tooltip: AppLocalizations.of(context).company_info_tooltip,
       visualDensity: visualDensity,
       onPressed: () =>
-          showServiceCompanyInfo(context, operation, deposit: deposit),
+          showServiceCompanyInfo(context, operation, supportCase: supportCase),
       // Neutral: the brand color stays on the main action.
       icon: Icon(
         Icons.info_outline_rounded,
@@ -45,15 +48,16 @@ class ServiceCompanyInfoButton extends StatelessWidget {
 /// Shows the floating sheet of [operation]: the company that runs it, what
 /// it does, and how to reach its support.
 ///
-/// With the [deposit] of an operation already made, the email to the
+/// With the [supportCase] of an operation already made, the email to the
 /// company opens with its data.
 Future<void> showServiceCompanyInfo(
   BuildContext context,
   ServiceOperation operation, {
-  SupportDeposit? deposit,
+  SupportCase? supportCase,
 }) {
   final t = AppLocalizations.of(context);
   final name = operation.company.displayName;
+  final page = SupportContact.of(operation, supportCase: supportCase).page;
   return showGlassInfoSheet(
     context,
     title: t.company_info_title(name),
@@ -61,20 +65,25 @@ Future<void> showServiceCompanyInfo(
       ..._steps(t, operation),
       (
         t.company_info_problem_title,
-        switch (operation.company) {
-          ServiceCompany.sideswap => t.company_info_problem_txid(name),
-          ServiceCompany.sideshift =>
-            deposit == null || deposit.isEmpty
-                ? t.company_info_problem_deposit(name)
-                : t.company_info_problem_deposit_filled(name),
-        },
+        supportCase != null && !supportCase.isEmpty
+            ? t.company_info_problem_filled(name)
+            : switch (operation.company) {
+                ServiceCompany.sideswap => t.company_info_problem_txid(name),
+                ServiceCompany.sideshift => t.company_info_problem_deposit(
+                  name,
+                ),
+              },
       ),
     ],
     hint: t.company_info_hint,
     hintIcon: PixIcons.lock,
     actionLabel: t.company_info_contact(name),
     onAction: () =>
-        openServiceCompanySupport(context, operation.company, deposit: deposit),
+        openServiceCompanySupport(context, operation, supportCase: supportCase),
+    secondaryActionLabel: page == null ? null : t.company_info_support_page,
+    onSecondaryAction: page == null
+        ? null
+        : () => openExternalLink(context, page),
   );
 }
 

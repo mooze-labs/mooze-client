@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
+import 'package:mooze_mobile/features/support/domain/support_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/themes/app_text_styles.dart';
@@ -11,7 +13,17 @@ import '../../support/pump_app.dart';
 
 final _t = lookupAppLocalizations(const Locale('pt'));
 
-const _deposit = SupportDeposit(txid: 'tx-of-the-deposit', address: 'lq1addr');
+const _deposit = SupportCase(txid: 'tx-of-the-deposit', address: 'lq1addr');
+
+/// A peg-in already made, with all its data.
+final _peg = SupportCase(
+  txid: 'tx-of-the-peg',
+  address: 'bc1qpeg',
+  orderId: 'order-1',
+  sent: 'BTC',
+  received: 'L-BTC',
+  date: DateTime.utc(2026, 11, 24, 13, 5),
+);
 
 void main() {
   test('each operation names the company that runs it', () {
@@ -22,16 +34,73 @@ void main() {
   });
 
   group('the support contact', () {
-    test('SideSwap answers on the page of its own site', () {
-      final contact = SupportContact.of(ServiceCompany.sideswap);
-      expect('${contact.url}', 'https://sideswap.io/support/');
-      expect(contact.email, isNull);
+    test('SideSwap answers by email, which opens with the peg', () {
+      final contact = SupportContact.of(
+        ServiceOperation.peg,
+        supportCase: _peg,
+      );
+      expect(contact.email, 'hello@sideswap.io');
+      expect(contact.url.scheme, 'mailto');
+      expect(contact.url.path, 'hello@sideswap.io');
+      expect(contact.url.query, isNot(contains('+')));
+      expect('${contact.page}', 'https://sideswap.io/support/');
+      final body = contact.url.queryParameters['body']!;
+      expect(
+        body,
+        contains(
+          'Operation: Peg, BTC for L-BTC\r\n'
+          'Date: 2026-11-24 13:05 UTC\r\n'
+          'Transaction: tx-of-the-peg\r\n'
+          'Order ID: order-1\r\n'
+          'Deposit address: bc1qpeg\r\n',
+        ),
+      );
+    });
+
+    test('a swap gives its quote, and what is unknown has no line', () {
+      final body = SupportContact.of(
+        ServiceOperation.liquidSwap,
+        supportCase: const SupportCase(txid: 'swap-tx', quoteId: '8123'),
+      ).url.queryParameters['body']!;
+      expect(
+        body,
+        contains(
+          'Operation: Swap\r\n'
+          'Transaction: swap-tx\r\n'
+          'Quote ID: 8123\r\n'
+          '\r\n',
+        ),
+      );
+      for (final absent in ['Date:', 'Order ID:', 'address:', 'null']) {
+        expect(body, isNot(contains(absent)), reason: absent);
+      }
+    });
+
+    test('the date is in UTC, whatever the time zone of the phone', () {
+      final local = DateTime.utc(2026, 1, 2, 3, 4).toLocal();
+      final body = SupportContact.of(
+        ServiceOperation.liquidSwap,
+        supportCase: SupportCase(txid: 'swap-tx', date: local),
+      ).url.queryParameters['body']!;
+      expect(body, contains('Date: 2026-01-02 03:04 UTC\r\n'));
+    });
+
+    test('with no operation made yet, SideSwap answers on its page', () {
+      for (final none in [null, const SupportCase()]) {
+        final contact = SupportContact.of(
+          ServiceOperation.liquidSwap,
+          supportCase: none,
+        );
+        expect('${contact.url}', 'https://sideswap.io/support/');
+        expect(contact.email, isNull);
+        expect(contact.page, isNull);
+      }
     });
 
     test('SideShift answers by email, which opens with the deposit', () {
       final contact = SupportContact.of(
-        ServiceCompany.sideshift,
-        deposit: _deposit,
+        ServiceOperation.crossChainSend,
+        supportCase: _deposit,
       );
       expect(contact.email, 'help@sideshift.ai');
       expect(contact.url.scheme, 'mailto');
@@ -45,7 +114,7 @@ void main() {
 
     test('without a deposit, the email leaves its data to fill in', () {
       final body = SupportContact.of(
-        ServiceCompany.sideshift,
+        ServiceOperation.crossChainSend,
       ).url.queryParameters['body']!;
       expect(body, contains('Deposit transaction: \r\n'));
       expect(body, contains('Deposit address: \r\n'));
@@ -57,7 +126,7 @@ void main() {
     Future<TestApp> open(
       WidgetTester tester,
       ServiceOperation operation, {
-      SupportDeposit? deposit,
+      SupportCase? supportCase,
       Locale locale = const Locale('pt'),
       Size size = const Size(390, 844),
     }) async {
@@ -66,7 +135,10 @@ void main() {
         home: Scaffold(
           appBar: AppBar(
             actions: [
-              ServiceCompanyInfoButton(operation: operation, deposit: deposit),
+              ServiceCompanyInfoButton(
+                operation: operation,
+                supportCase: supportCase,
+              ),
             ],
           ),
         ),
@@ -139,6 +211,57 @@ void main() {
       await app.close(tester);
     });
 
+    testWidgets('writes to SideSwap with the peg, and says so', (tester) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, ServiceOperation.peg, supportCase: _peg);
+      expect(
+        find.text(_t.company_info_problem_filled('SideSwap')),
+        findsOneWidget,
+      );
+
+      await tap(tester, app, _t.company_info_contact('SideSwap'));
+
+      expect(browser.launches.single.path, 'hello@sideswap.io');
+      await app.close(tester);
+    });
+
+    testWidgets('offers the page of SideSwap besides the email', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, ServiceOperation.peg, supportCase: _peg);
+
+      await tap(tester, app, _t.company_info_support_page);
+
+      expect(browser.launches, [Uri.parse('https://sideswap.io/support/')]);
+      await app.close(tester);
+    });
+
+    testWidgets('offers no page where there is none', (tester) async {
+      for (final operation in [
+        ServiceOperation.crossChainSend,
+        ServiceOperation.liquidSwap,
+      ]) {
+        final app = await open(tester, operation);
+        expect(find.text(_t.company_info_support_page), findsNothing);
+        await app.close(tester);
+      }
+    });
+
+    testWidgets('without an email app, opens the page of SideSwap', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester, opensEmail: false);
+      final app = await open(tester, ServiceOperation.peg, supportCase: _peg);
+
+      await tap(tester, app, _t.company_info_contact('SideSwap'));
+
+      expect(browser.launches, hasLength(2));
+      expect('${browser.launches.last}', 'https://sideswap.io/support/');
+      expect(browser.copies, isEmpty);
+      await app.close(tester);
+    });
+
     testWidgets('writes to SideShift with the deposit, and says so', (
       tester,
     ) async {
@@ -146,10 +269,10 @@ void main() {
       final app = await open(
         tester,
         ServiceOperation.crossChainSend,
-        deposit: _deposit,
+        supportCase: _deposit,
       );
       expect(
-        find.text(_t.company_info_problem_deposit_filled('SideShift')),
+        find.text(_t.company_info_problem_filled('SideShift')),
         findsOneWidget,
       );
 
@@ -167,7 +290,7 @@ void main() {
       final app = await open(
         tester,
         ServiceOperation.crossChainSend,
-        deposit: const SupportDeposit(),
+        supportCase: const SupportCase(),
       );
       expect(
         find.text(_t.company_info_problem_deposit('SideShift')),

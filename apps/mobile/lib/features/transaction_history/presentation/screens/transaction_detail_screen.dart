@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
@@ -19,6 +20,7 @@ import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_pro
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/peg_evidence_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/utils/peg_evidence.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/fee_bump/speed_up_transaction_screen.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
@@ -81,12 +83,21 @@ class _TransactionDetailScreenState
     final isSendOrReceive =
         tx.type == TransactionType.send || tx.type == TransactionType.receive;
     final details = isSendOrReceive ? _sendReceiveDetails() : _swapDetails();
+    final t = AppLocalizations.of(context);
+    final peg = _peg();
+    final operation = _serviceOperation(peg);
+    final quoteId = operation == ServiceOperation.liquidSwap
+        ? _quoteId()
+        : null;
 
     return TxDetailScaffold(
-      title: AppLocalizations.of(context).tx_detail_title,
+      title: t.tx_detail_title,
       actions: [
-        if (_serviceOperation() case final operation?)
-          ServiceCompanyInfoButton(operation: operation),
+        if (operation != null)
+          ServiceCompanyInfoButton(
+            operation: operation,
+            supportCase: _supportCase(peg, quoteId),
+          ),
       ],
       // The entrance plays once, as the screen opens.
       entranceKey: 'tx-detail-${widget.transaction.id}',
@@ -104,7 +115,24 @@ class _TransactionDetailScreenState
           padding: const EdgeInsets.only(top: 12),
           child: TxMetaPanel(
             cells: details.cells,
-            ids: details.ids,
+            ids: [
+              ...details.ids,
+              // What the support of SideSwap asks for first.
+              if (peg != null)
+                DetailRow(
+                  label: t.converting_details_order_id,
+                  value: truncateHashId(peg.orderId),
+                  copyable: true,
+                  copyValue: peg.orderId,
+                ),
+              if (quoteId != null)
+                DetailRow(
+                  label: t.tx_detail_quote_id,
+                  value: quoteId,
+                  copyable: true,
+                  copyValue: quoteId,
+                ),
+            ],
             links: details.links,
           ),
         ),
@@ -112,30 +140,77 @@ class _TransactionDetailScreenState
     );
   }
 
+  /// The peg this transaction belongs to, when this phone recorded it.
+  PegRecord? _peg() {
+    final tx = _tx;
+    final ids = [tx.id, ?tx.sendTxId, ?tx.receiveTxId];
+    return ref.watch(
+      pegEvidenceProvider.select((evidence) {
+        final records = evidence.valueOrNull;
+        if (records == null) return null;
+        for (final id in ids) {
+          if (records.recordForTxId(id) case final record?) return record;
+        }
+        return null;
+      }),
+    );
+  }
+
   /// The operation that a company outside Mooze ran in this transaction, or
   /// null for one of the wallet alone.
   ///
   /// The wallet only names SideSwap where it knows: a swap of two assets
-  /// inside Liquid, and a transaction of a peg this phone recorded. A BTC
+  /// inside Liquid, and a transaction of a [peg] this phone recorded. A BTC
   /// and L-BTC pair without that record may come from another service, used
   /// by an older version of the app.
-  ServiceOperation? _serviceOperation() {
+  ServiceOperation? _serviceOperation(PegRecord? peg) {
+    if (peg != null) return ServiceOperation.peg;
     final tx = _tx;
-    final pegIds = [tx.id, ?tx.sendTxId, ?tx.receiveTxId];
-    final isPeg = ref.watch(
-      pegEvidenceProvider.select((evidence) {
-        final records = evidence.valueOrNull;
-        return records != null &&
-            pegIds.any((id) => records.recordForTxId(id) != null);
-      }),
-    );
-    if (isPeg) return ServiceOperation.peg;
     final isLiquidSwap =
         tx.type == TransactionType.swap &&
         tx.blockchain == Blockchain.liquid &&
         // A pair of BTC and L-BTC names both chains.
         tx.sendBlockchain == tx.receiveBlockchain;
     return isLiquidSwap ? ServiceOperation.liquidSwap : null;
+  }
+
+  /// The SideSwap quote of this swap, when this phone made it: the journal
+  /// of the core keeps it with the transaction.
+  String? _quoteId() => ref.watch(
+    outgoingOperationsProvider.select((operations) {
+      for (final op in operations.valueOrNull ?? const <OutgoingOperation>[]) {
+        if (op.kind == OperationKind.assetSwap && op.txid == _tx.id) {
+          return op.quoteId;
+        }
+      }
+      return null;
+    }),
+  );
+
+  /// This transaction as the support of SideSwap needs it.
+  SupportCase _supportCase(PegRecord? peg, String? quoteId) {
+    final tx = _tx;
+    if (peg == null) {
+      return SupportCase(
+        txid: tx.id,
+        quoteId: quoteId,
+        sent: tx.fromAsset?.ticker,
+        received: tx.toAsset?.ticker,
+        date: tx.createdAt,
+      );
+    }
+    final (sent, received) = peg.isPegIn
+        ? (Asset.btc, Asset.lbtc)
+        : (Asset.lbtc, Asset.btc);
+    return SupportCase(
+      // The id of a swap row may join both sides: it is no transaction.
+      txid: peg.fundingTxId ?? tx.sendTxId,
+      address: peg.depositAddress,
+      orderId: peg.orderId,
+      sent: sent.ticker,
+      received: received.ticker,
+      date: peg.createdAt,
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────

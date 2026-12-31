@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mooze_core_bridge/mooze_core_bridge.dart';
+import 'package:mooze_mobile/app/di/v2_providers.dart' show moozeCoreProvider;
 import 'package:mooze_mobile/app/di/wallet_cleanup_hooks.dart';
 import 'package:mooze_mobile/features/support/presentations/srcreens/support_screen.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/user_id_loading_skeleton.dart';
@@ -128,11 +129,18 @@ void main() {
   });
 
   group('support screen', () {
+    /// The support screen. The core gives [derived] from the phrase, or
+    /// fails without it.
     Future<_Users> open(
       WidgetTester tester, {
       required Map<String, Object> saved,
       required Future<Either<String, User>> Function() answer,
+      String? derived,
     }) async {
+      final core = _MockCore();
+      when(core.authUserId).thenAnswer(
+        (_) async => derived ?? (throw StateError('no phrase in the store')),
+      );
       SharedPreferences.setMockInitialValues(saved);
       final prefs = await SharedPreferences.getInstance();
       final users = _Users(answer);
@@ -141,6 +149,7 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             userServiceProvider.overrideWithValue(users),
+            moozeCoreProvider.overrideWith((ref) => core),
             isUsingCacheProvider.overrideWithValue(false),
           ],
           child: MaterialApp(
@@ -172,9 +181,24 @@ void main() {
       expect(users.calls, 0);
     });
 
-    testWidgets('without a saved id, it asks the API and shows the answer', (
-      tester,
-    ) async {
+    // The id is the public key of the wallet, so the phrase alone gives it:
+    // a new wallet, or one the API refuses, has its code offline too.
+    testWidgets('without a saved id, it shows the one of the phrase, with no '
+        'request', (tester) async {
+      final users = await open(
+        tester,
+        saved: {},
+        answer: () => Completer<Either<String, User>>().future,
+        derived: '02abcdef',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('02abcdef'), findsOneWidget);
+      expect(users.calls, 0);
+    });
+
+    testWidgets('when the phrase gives none, it asks the API and shows the '
+        'answer', (tester) async {
       final users = await open(
         tester,
         saved: {},

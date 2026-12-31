@@ -325,7 +325,7 @@ void main() {
       await app.settle(tester);
       expect(find.text(_t.company_info_title('SideShift')), findsOneWidget);
       expect(
-        find.text(_t.company_info_problem_deposit_filled('SideShift')),
+        find.text(_t.company_info_problem_filled('SideShift')),
         findsOneWidget,
       );
       await app.close(tester);
@@ -432,6 +432,23 @@ void main() {
       expect(find.text(_t.cross_chain_transfer_settle_tx), findsNothing);
       expect(find.textContaining('95,12'), findsNothing);
       expect(find.text(_t.cross_chain_transfer_amount_expected), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('a refund says why SideShift returned the deposit', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        swaps: [swapIn(CrossChainPhase.refunded, issue: 'amount over max')],
+      );
+      expect(
+        find.text(
+          '${_t.sideshift_swap_note_refunded('Bitcoin')} '
+          '${_t.sideshift_refund_reason_over_max}',
+        ),
+        findsOneWidget,
+      );
       await app.close(tester);
     });
 

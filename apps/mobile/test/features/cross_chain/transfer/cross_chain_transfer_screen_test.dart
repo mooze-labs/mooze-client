@@ -188,6 +188,32 @@ void main() {
     expect(textOf(null), _t.cross_chain_transfer_issue_review);
   });
 
+  test('the reason of a refund reads in the user\'s words, and only when '
+      'SideShift gave one', () {
+    String? reasonOf(String? issue) => sideshiftRefundReason(_t, issue);
+    expect(reasonOf('amount over max'), _t.sideshift_refund_reason_over_max);
+    expect(reasonOf('Amount under min'), _t.sideshift_refund_reason_under_min);
+    expect(
+      reasonOf('incorrect amount'),
+      _t.sideshift_refund_reason_incorrect_amount,
+    );
+    expect(reasonOf('order expired'), _t.sideshift_refund_reason_late_deposit);
+    expect(
+      reasonOf('too many deposits'),
+      _t.sideshift_refund_reason_multiple_deposits,
+    );
+    expect(
+      reasonOf('coin unavailable'),
+      _t.sideshift_refund_reason_coin_unavailable,
+    );
+    expect(reasonOf('rate drift'), _t.sideshift_refund_reason_rate_drift);
+    // Neither says why, so neither passes for a reason.
+    expect(reasonOf('refund required'), _t.sideshift_refund_reason_review);
+    expect(reasonOf('<b>new</b>'), _t.sideshift_refund_reason_review);
+    expect(reasonOf(null), isNull);
+    expect(reasonOf(' '), isNull);
+  });
+
   group('the screen', () {
     late FakeCrossChainRepository repository;
     late FakeCrossChainTracker tracker;
@@ -328,6 +354,28 @@ void main() {
         Uri.parse('https://liquid.network/pt/tx/${'ef' * 32}'),
       ]);
       await app.close(tester);
+    });
+
+    testWidgets('a refund says why SideShift returned the deposit, on its way '
+        'and once back', (tester) async {
+      for (final (phase, note) in [
+        (CrossChainPhase.refunding, _t.cross_chain_transfer_note_refunding),
+        (CrossChainPhase.refunded, _t.cross_chain_transfer_note_refunded_send),
+      ]) {
+        var app = await open(
+          tester,
+          tracked: [_inPhase(waiting(), phase, issue: 'amount over max')],
+        );
+        expect(
+          find.text('$note ${_t.sideshift_refund_reason_over_max}'),
+          findsOneWidget,
+        );
+        await app.close(tester);
+
+        app = await open(tester, tracked: [_inPhase(waiting(), phase)]);
+        expect(find.text(note), findsOneWidget);
+        await app.close(tester);
+      }
     });
 
     testWidgets('a send that ended without a payout has no link to follow', (

@@ -134,6 +134,22 @@ mod tests {
     }
 
     #[test]
+    fn a_swap_is_listed_with_its_quote_and_a_send_without_one() {
+        let (app, plat) = open_test_app();
+        unknown_send(&plat, "t1");
+        let j = OperationJournal::new(plat.kv.clone(), plat.clock.clone());
+        let summary =
+            OperationSummary { destination: "SideSwap".into(), asset_id: None, amount_sat: 5_000, fee_sat: 141 };
+        let swap = block_on(j.begin(OperationKind::AssetSwap, summary)).unwrap();
+        block_on(j.attach(&swap.local_id, Some("8123".into()), None)).unwrap();
+
+        let ops = block_on(app.ops_list()).unwrap();
+        let quote_of = |kind| ops.iter().find(|o| o.kind == kind).unwrap().quote_id.as_deref();
+        assert_eq!(quote_of(OperationKindDto::AssetSwap), Some("8123"));
+        assert_eq!(quote_of(OperationKindDto::BtcSend), None);
+    }
+
+    #[test]
     fn an_unknown_send_blocks_sends_of_its_wallet_and_a_check_that_finds_it_frees_it() {
         let (app, plat) = open_test_app();
         let id = unknown_send(&plat, "t1");

@@ -4601,6 +4601,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tx_detail_refund_tx_id => 'Refund TX ID';
 
   @override
+  String get tx_detail_quote_id => 'SideSwap quote ID';
+
+  @override
   String get tx_detail_validate_payment => 'Validate Payment';
 
   @override
@@ -8489,6 +8492,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'SideShift is reviewing this transfer. If you need help, contact its support.';
 
   @override
+  String get sideshift_refund_reason_over_max =>
+      'Reason: the deposit was above the maximum.';
+
+  @override
+  String get sideshift_refund_reason_under_min =>
+      'Reason: the deposit was below the minimum.';
+
+  @override
+  String get sideshift_refund_reason_incorrect_amount =>
+      'Reason: the deposited amount differs from the agreed one.';
+
+  @override
+  String get sideshift_refund_reason_late_deposit =>
+      'Reason: the deposit arrived after the deadline.';
+
+  @override
+  String get sideshift_refund_reason_multiple_deposits =>
+      'Reason: more than one deposit arrived.';
+
+  @override
+  String get sideshift_refund_reason_coin_unavailable =>
+      'Reason: the coin became unavailable on SideShift.';
+
+  @override
+  String get sideshift_refund_reason_rate_drift =>
+      'Reason: the rate moved too much during the conversion.';
+
+  @override
+  String get sideshift_refund_reason_review =>
+      'Reason: SideShift reviewed the deposit and decided to return it.';
+
+  @override
   String get cross_chain_transfer_not_found_title => 'Transfer not found';
 
   @override
@@ -8740,14 +8775,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String company_info_problem_deposit_filled(String company) {
-    return 'The email to $company support opens with the deposit data filled in. Say what happened and send it.';
+  String company_info_problem_filled(String company) {
+    return 'The email to $company support opens with the data of the operation. Say what happened and send it.';
   }
 
   @override
   String company_info_problem_txid(String company) {
     return 'Contact $company support and give the transaction or order ID, which shows in the details of the operation.';
   }
+
+  @override
+  String get company_info_support_page => 'Open the support page';
 
   @override
   String get company_info_hint =>

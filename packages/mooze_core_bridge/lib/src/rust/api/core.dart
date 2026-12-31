@@ -76,6 +76,11 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// requests never depend on it. Kept so the bridge API keeps its shape.
   Future<void> authSetDeviceSafe({required bool safe});
 
+  /// The id of the user on the backend, which is also the support code,
+  /// derived from the stored mnemonic. No request. Fails without a
+  /// mnemonic.
+  Future<String> authUserId();
+
   /// Bitcoin balance from local state.
   Future<BalanceDto> bitcoinBalance();
 
@@ -265,7 +270,8 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Fee estimate for a send.
   Future<FeeEstimateDto> liquidEstimateFee({required SendRequestDto request});
 
-  /// Derivation of `address` among the first `scan_limit` addresses of
+  /// Derivation of `address` if the wallet owns it, change included: at
+  /// any index once paid, else up to `scan_limit` past the last used of
   /// each chain. Throws `CoreErrorKind.invalidInput` for an address it
   /// cannot parse.
   Future<AddressOwnershipDto?> liquidIsMine({

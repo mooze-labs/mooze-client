@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/domain/support_case.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
@@ -122,7 +123,7 @@ class _DetailsView extends ConsumerWidget {
       actions: [
         ServiceCompanyInfoButton(
           operation: ServiceOperation.crossChainSend,
-          deposit: _supportDeposit(transfer),
+          supportCase: _supportCase(transfer),
         ),
       ],
       entranceKey: 'cross-chain-${transfer.id}',
@@ -293,7 +294,7 @@ class _Amounts {
 }
 
 /// The deposit of [transfer], for SideShift to find it.
-SupportDeposit _supportDeposit(CrossChainTransfer transfer) => SupportDeposit(
+SupportCase _supportCase(CrossChainTransfer transfer) => SupportCase(
   txid: transfer.fundingTxid ?? transfer.depositHash,
   address: transfer.depositAddress,
 );
@@ -322,7 +323,7 @@ class _Note extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: ServiceCompanyContactButton(
             operation: ServiceOperation.crossChainSend,
-            deposit: _supportDeposit(transfer),
+            supportCase: _supportCase(transfer),
           ),
         ),
       ),
@@ -343,9 +344,19 @@ class _Note extends StatelessWidget {
         tone: PixTone.positive,
         message: t.cross_chain_transfer_note_completed_send(coin, network),
       ),
-      CrossChainPhase.refunding => info(t.cross_chain_transfer_note_refunding),
+      CrossChainPhase.refunding => info(
+        sideshiftRefundNote(
+          t,
+          t.cross_chain_transfer_note_refunding,
+          transfer.issue,
+        ),
+      ),
       CrossChainPhase.refunded => info(
-        t.cross_chain_transfer_note_refunded_send,
+        sideshiftRefundNote(
+          t,
+          t.cross_chain_transfer_note_refunded_send,
+          transfer.issue,
+        ),
       ),
       CrossChainPhase.expired => info(t.cross_chain_transfer_note_expired),
       CrossChainPhase.failed => info(t.cross_chain_transfer_note_failed),

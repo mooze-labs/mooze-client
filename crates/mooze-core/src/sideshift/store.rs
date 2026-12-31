@@ -130,6 +130,19 @@ fn without_order_reference(mut shift: SideshiftShift) -> SideshiftShift {
     shift
 }
 
+/// The reason of a review to keep, now that `shift` was seen: its `issue`,
+/// or the one `kept` when it has none. An `issue` that asks for a refund
+/// address says how the review ended, not why it started, so it never takes
+/// the place of a reason.
+fn kept_issue(kept: Option<String>, shift: &SideshiftShift) -> Option<String> {
+    let seen = shift.issue.clone().filter(|issue| !issue.trim().is_empty());
+    let asks_for_address = seen.as_deref().is_some_and(|issue| issue.to_ascii_lowercase().contains("refund"));
+    if asks_for_address {
+        return kept.or(seen);
+    }
+    seen.or(kept)
+}
+
 /// What a transfer does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -174,6 +187,10 @@ pub struct TransferRecord {
     pub funding_txid: Option<String>,
     /// Last shift seen, merged by [`merge_shift`].
     pub shift: SideshiftShift,
+    /// Why SideShift stopped the shift to review it, in its words. Kept for
+    /// good: SideShift drops the `issue` of the shift once the review ends.
+    /// See [`Self::issue`].
+    pub review_issue: Option<String>,
     /// [`phase_of`] the stored shift.
     pub phase: TransferPhase,
     pub created_at_ms: u64,
@@ -216,6 +233,9 @@ struct StoredRecord {
     #[serde(default)]
     funding_txid: Option<String>,
     shift: SideshiftShift,
+    /// Absent before the reason was kept, and without a review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_issue: Option<String>,
     phase: TransferPhase,
     created_at_ms: u64,
     updated_at_ms: u64,
@@ -239,6 +259,7 @@ impl TryFrom<StoredRecord> for TransferRecord {
             deposit_units: r.deposit_units,
             funding_op_id: r.funding_op_id,
             funding_txid: r.funding_txid,
+            review_issue: kept_issue(r.review_issue, &r.shift),
             shift: r.shift,
             phase: r.phase,
             created_at_ms: r.created_at_ms,
@@ -264,6 +285,7 @@ impl From<TransferRecord> for StoredRecord {
             funding_op_id: r.funding_op_id,
             funding_txid: r.funding_txid,
             shift: r.shift,
+            review_issue: r.review_issue,
             phase: r.phase,
             created_at_ms: r.created_at_ms,
             updated_at_ms: r.updated_at_ms,
@@ -309,6 +331,7 @@ impl TransferRecord {
             deposit_units,
             funding_op_id: None,
             funding_txid: None,
+            review_issue: kept_issue(None, &shift),
             phase: phase_of(&shift),
             shift,
             created_at_ms: now_ms,
@@ -337,6 +360,15 @@ impl TransferRecord {
         self.shift.status.is_final()
     }
 
+    /// The problem SideShift reports, in its words. Once the deposit is on
+    /// its way back, the reason of the review that led to it.
+    pub fn issue(&self) -> Option<&str> {
+        match self.phase {
+            TransferPhase::Refunding | TransferPhase::Refunded => self.review_issue.as_deref(),
+            _ => self.shift.issue.as_deref(),
+        }
+    }
+
     /// `expires_at` of the shift, in ms.
     pub fn expires_at_ms(&self) -> Option<u64> {
         self.shift.expires_at.as_deref().and_then(parse_rfc3339_ms)
@@ -348,6 +380,7 @@ impl TransferRecord {
         if shift.refund_address.is_some() {
             self.refund_address = shift.refund_address.clone();
         }
+        self.review_issue = kept_issue(self.review_issue.take(), &shift);
         self.phase = phase_of(&shift);
         self.shift = shift;
         self.updated_at_ms = now_ms;
@@ -679,6 +712,48 @@ pub(crate) mod tests {
                 assert_eq!(after.record.phase, TransferPhase::Completed);
             }
             assert!(s.apply(shift_with(json!({"id": "unknown"})), 1).await.unwrap().is_none());
+        });
+    }
+
+    #[test]
+    fn the_reason_of_a_review_stays_until_the_refund() {
+        let kv = MemoryKv::new();
+        let s = store(&kv);
+        block_on(async {
+            s.create(send_record(ID, 1_000)).await.unwrap();
+            let step = |status: &str, issue: Option<&str>| shift_with(json!({"status": status, "issue": issue}));
+            let apply = |shift| async { s.apply(shift, 2_000).await.unwrap().unwrap().record };
+
+            let review = apply(step("review", Some("amount over max"))).await;
+            assert_eq!(review.issue(), Some("amount over max"));
+            // The review ended, and the deposit is converted after all.
+            assert_eq!(apply(step("processing", None)).await.issue(), None);
+            // SideShift asks where to return it, which is not why it does.
+            let asked = apply(step("refund", Some("refund address required"))).await;
+            assert_eq!(asked.shift.issue.as_deref(), Some("refund address required"));
+
+            for status in ["refunding", "refunded"] {
+                assert_eq!(apply(step(status, None)).await.issue(), Some("amount over max"), "{status}");
+            }
+            assert_eq!(s.get(ID).await.unwrap().unwrap().issue(), Some("amount over max"), "and after a restart");
+        });
+    }
+
+    #[test]
+    fn a_record_without_the_kept_reason_still_reads() {
+        let kv = MemoryKv::new();
+        let s = store(&kv);
+        block_on(async {
+            // A build older than the kept reason stored a transfer in review.
+            let mut record = send_record(ID, 1_000);
+            record.shift = shift_with(json!({"status": "review", "issue": "under min"}));
+            let mut old = serde_json::to_value(&record).unwrap();
+            old.as_object_mut().unwrap().remove("review_issue");
+            kv.put(&format!("sideshift/w1/{ID}"), serde_json::to_vec(&old).unwrap()).await.unwrap();
+
+            let refunded = shift_with(json!({"status": "refunded", "issue": null}));
+            let applied = s.apply(refunded, 2_000).await.unwrap().unwrap();
+            assert_eq!(applied.record.issue(), Some("under min"));
         });
     }
 

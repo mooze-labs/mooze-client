@@ -183,6 +183,13 @@ impl MoozeCore {
         delegate!(self.auth_device_id(serial, platform_id))
     }
 
+    /// The id of the user on the backend, which is also the support code,
+    /// derived from the stored mnemonic. No request. Fails without a
+    /// mnemonic.
+    pub async fn auth_user_id(&self) -> Result<String, CoreError> {
+        delegate!(self.auth_user_id())
+    }
+
     /// Sets the metrics the API client adds to JSON request bodies.
     /// `None` stops adding them.
     pub async fn api_set_metrics(&self, metrics: Option<DeviceMetricsDto>) {
@@ -423,7 +430,8 @@ impl MoozeCore {
         delegate!(self.liquid_unspent_outputs())
     }
 
-    /// Derivation of `address` among the first `scan_limit` addresses of
+    /// Derivation of `address` if the wallet owns it, change included: at
+    /// any index once paid, else up to `scan_limit` past the last used of
     /// each chain. Throws `CoreErrorKind.invalidInput` for an address it
     /// cannot parse.
     pub async fn liquid_is_mine(
@@ -578,6 +586,18 @@ pub(crate) mod tests {
         let id = runtime().block_on(core.auth_device_id(Some("SERIAL".into()), None)).unwrap();
         assert_eq!(id, mooze_core::auth::hash_device_id("SERIAL"));
         assert_eq!(map.lock().unwrap().get("device_id"), Some(&id));
+    }
+
+    #[test]
+    fn the_user_id_comes_from_the_stored_phrase() {
+        let core = open_core("user-id");
+        let map = with_memory_store(&core);
+        assert_eq!(runtime().block_on(core.auth_user_id()).unwrap_err().kind, CoreErrorKind::Credential);
+        map.lock().unwrap().insert("mnemonic_mainWallet".into(), ABANDON.into());
+        assert_eq!(
+            runtime().block_on(core.auth_user_id()).unwrap(),
+            "0252af65e2cbc4042f0f91ce63201d45b075d4fe83511a069008c5b52ff5bfb3f5"
+        );
     }
 
     #[test]
