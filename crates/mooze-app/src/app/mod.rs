@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::{Arc, RwLock};
 
-use mooze_core::api::{ApiConfig, MoozeApi, SessionProvider, DEFAULT_BASE_URL};
+use mooze_core::api::{ApiConfig, MoozeApi, ServerClock, ServerTime, SessionProvider, TimedHttp, DEFAULT_BASE_URL};
 use mooze_core::auth::{get_device_id, metrics_json, AuthKeyPair, DeviceInfo, SessionManager};
 use mooze_core::domain::{AppNetwork, ChainId};
 use mooze_core::migration::{import_flutter_data, is_migrated, parse_snapshot};
@@ -38,8 +38,12 @@ use crate::{AppError, ErrorCode, Platform, Result};
 
 pub(crate) type Bitcoin<P> = BitcoinWallet<<P as Platform>::Kv, <P as Platform>::Clock>;
 pub(crate) type Liquid<P> = LiquidWallet<<P as Platform>::Kv, <P as Platform>::Clock>;
-type Sessions<P> = SessionManager<<P as Platform>::Http, <P as Platform>::Secure, <P as Platform>::Clock>;
-type Api<P> = MoozeApi<<P as Platform>::Http, SerializedSession<P>>;
+/// Client of the backend, whose answers tell the time.
+pub(crate) type ApiHttp<P> = TimedHttp<<P as Platform>::Http, <P as Platform>::Clock>;
+/// Clock for the deadlines that the backend gives.
+pub(crate) type ApiClock<P> = ServerClock<<P as Platform>::Clock>;
+type Sessions<P> = SessionManager<ApiHttp<P>, <P as Platform>::Secure, ApiClock<P>>;
+type Api<P> = MoozeApi<ApiHttp<P>, SerializedSession<P>>;
 
 /// State shared by every clone of one [`App`].
 pub(crate) struct Inner<P: Platform> {
@@ -52,6 +56,8 @@ pub(crate) struct Inner<P: Platform> {
     /// Session manager and API client. Built on first use, see [`auth`].
     auth: Mutex<Option<Arc<Auth<P>>>>,
     api_base_url: RwLock<String>,
+    /// How far the device clock is from the backend.
+    pub(crate) server_time: ServerTime,
     metrics: RwLock<Option<Value>>,
     /// PIX deposits being polled, see `pix_poll_tick`.
     pub(crate) pix_polls: std::sync::Mutex<PixPolls>,
@@ -81,6 +87,14 @@ impl<P: Platform> Drop for Inner<P> {
 impl<P: Platform> Inner<P> {
     pub(crate) fn api_base_url(&self) -> String {
         self.api_base_url.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(crate) fn api_http(&self) -> ApiHttp<P> {
+        TimedHttp::new(self.platform.http(), self.platform.clock(), self.server_time.clone())
+    }
+
+    pub(crate) fn api_clock(&self) -> ApiClock<P> {
+        ServerClock::new(self.platform.clock(), self.server_time.clone())
     }
 
     /// Drops the session manager. The next auth call builds a new one.
@@ -155,9 +169,8 @@ pub(crate) async fn auth<P: Platform>(inner: &Inner<P>) -> Result<Arc<Auth<P>>> 
     let store = inner.platform.secure();
     let credentials = CredentialStore::new(store.clone(), inner.network).load().await?;
     let base_url = inner.api_base_url();
-    let http = inner.platform.http();
-    let manager =
-        SessionManager::for_credentials(http.clone(), store, inner.platform.clock(), &base_url, &credentials)?;
+    let http = inner.api_http();
+    let manager = SessionManager::for_credentials(http.clone(), store, inner.api_clock(), &base_url, &credentials)?;
     let session = SerializedSession { manager: Arc::new(manager), lock: Arc::new(Mutex::new(())) };
     let api =
         MoozeApi::new(http, session.clone(), ApiConfig { base_url, timeout_ms: Some(DEFAULT_REQUEST_TIMEOUT_MS) });
@@ -220,6 +233,7 @@ impl<P: Platform> App<P> {
                 liquid: Mutex::new(None),
                 auth: Mutex::new(None),
                 api_base_url: RwLock::new(api_base_url),
+                server_time: ServerTime::default(),
                 metrics: RwLock::new(None),
                 pix_polls: std::sync::Mutex::new(PixPolls::default()),
                 sideswap: Arc::new(SideSwapState::default()),

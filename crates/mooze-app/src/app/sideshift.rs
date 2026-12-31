@@ -31,29 +31,29 @@ use mooze_core::sideshift::{
 };
 use tokio::sync::Mutex;
 
-use super::{auth, App, Inner, SerializedSession};
+use super::{auth, ApiClock, ApiHttp, App, Inner, SerializedSession};
 use crate::dto::*;
 use crate::glue::{CrossChainWalletPort, SwapWalletPort};
 use crate::{AppError, ErrorCode, Platform, Result};
 
 type Tokens<P> = SessionTokens<SerializedSession<P>>;
-type Client<P> = SideshiftClient<<P as Platform>::Http, Tokens<P>>;
+type Client<P> = SideshiftClient<ApiHttp<P>, Tokens<P>>;
 type Orchestrator<P> = SideshiftOrchestrator<
-    <P as Platform>::Http,
+    ApiHttp<P>,
     Tokens<P>,
     CrossChainWalletPort<P>,
     <P as Platform>::Kv,
     <P as Platform>::Secure,
-    <P as Platform>::Clock,
+    ApiClock<P>,
 >;
 
 type Swapper<P> = SideshiftSwapper<
-    <P as Platform>::Http,
+    ApiHttp<P>,
     Tokens<P>,
     SwapWalletPort<P>,
     <P as Platform>::Kv,
     <P as Platform>::Secure,
-    <P as Platform>::Clock,
+    ApiClock<P>,
 >;
 
 /// Tracker of the unfinished transfers, and the lock that runs one send or
@@ -116,7 +116,7 @@ impl<P: Platform> ShiftReserve for Reserve<'_, P> {
 /// Client with the current session and base URL.
 async fn client<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Client<P>> {
     let auth = auth(inner).await.map_err(|e| coded("session", &e.message))?;
-    Ok(SideshiftClient::new(inner.platform.http(), SessionTokens(auth.session.clone()), inner.api_base_url()))
+    Ok(SideshiftClient::new(inner.api_http(), SessionTokens(auth.session.clone()), inner.api_base_url()))
 }
 
 async fn orchestrator<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Orchestrator<P>> {
@@ -127,7 +127,7 @@ async fn orchestrator<P: Platform>(inner: &Arc<Inner<P>>) -> Result<Orchestrator
         wallet,
         inner.platform.kv(),
         inner.platform.secure(),
-        inner.platform.clock(),
+        inner.api_clock(),
         inner.network,
     ))
 }
@@ -140,7 +140,7 @@ async fn swapper<P: Platform>(inner: &Arc<Inner<P>>, sideswap_api_key: Option<St
         wallet,
         inner.platform.kv(),
         inner.platform.secure(),
-        inner.platform.clock(),
+        inner.api_clock(),
         inner.network,
     ))
 }
@@ -150,8 +150,15 @@ fn swap_pair(pair: SwapPairDto) -> Result<SwapPair> {
     SwapPair::new(pair.from.into(), pair.to.into()).ok_or_else(|| coded("not_available", "this swap is not offered"))
 }
 
-fn dtos(records: &[TransferRecord]) -> Vec<CrossChainTransferDto> {
-    records.iter().map(Into::into).collect()
+/// A transfer for a host, which counts down to its deadline on the clock
+/// of the device.
+fn dto<P: Platform>(inner: &Inner<P>, record: &TransferRecord) -> CrossChainTransferDto {
+    let dto = CrossChainTransferDto::from(record);
+    CrossChainTransferDto { expires_at_ms: dto.expires_at_ms.map(|ms| inner.server_time.on_device(ms)), ..dto }
+}
+
+fn dtos<P: Platform>(inner: &Inner<P>, records: &[TransferRecord]) -> Vec<CrossChainTransferDto> {
+    records.iter().map(|r| dto(inner, r)).collect()
 }
 
 /// The asset of a coin and a network.
@@ -217,7 +224,7 @@ impl<P: Platform> App<P> {
             deposit_units: q.deposit_units,
             settle_amount: q.settle_amount,
             rate: q.rate,
-            expires_at_ms: q.expires_at_ms,
+            expires_at_ms: self.inner.server_time.on_device(q.expires_at_ms),
             fee_estimate_sat: q.fee_estimate_sat,
             missing_fee_sat: q.missing_fee_sat,
         })
@@ -251,14 +258,14 @@ impl<P: Platform> App<P> {
             let _one_at_a_time = inner.sideshift.send.lock().await;
             orchestrator.execute(&wallet_id, &send).await
         };
-        let now = inner.platform.clock().now_ms();
+        let now = inner.api_clock().now_ms();
         let mut tracker = inner.sideshift.tracker.lock().await;
         // Whatever happened, a recorded shift is followed until it ends.
         let _ = tracker.restore_from(&store(inner, &wallet_id), now).await;
         let ex = executed.map_err(sideshift_error)?;
         tracker.track(&ex.record.shift, now);
         Ok(CrossChainSendResultDto {
-            transfer: (&ex.record).into(),
+            transfer: dto(inner, &ex.record),
             txid: ex.txid,
             outcome_unknown: ex.outcome_unknown,
         })
@@ -297,7 +304,7 @@ impl<P: Platform> App<P> {
             deposit_units: q.deposit_units,
             settle_units: q.settle_units,
             rate: q.rate,
-            expires_at_ms: q.expires_at_ms,
+            expires_at_ms: self.inner.server_time.on_device(q.expires_at_ms),
             network_fee_sat: 0,
             asset_fee_units: None,
             fee_rate_sat_per_vbyte: None,
@@ -334,14 +341,14 @@ impl<P: Platform> App<P> {
             let _one_at_a_time = inner.sideshift.send.lock().await;
             swapper.execute(&wallet_id, &order).await
         };
-        let now = inner.platform.clock().now_ms();
+        let now = inner.api_clock().now_ms();
         let mut tracker = inner.sideshift.tracker.lock().await;
         // Whatever happened, a recorded shift is followed until it ends.
         let _ = tracker.restore_from(&store(inner, &wallet_id), now).await;
         let ex = executed.map_err(sideshift_error)?;
         tracker.track(&ex.record.shift, now);
         Ok(SwapExecutionDto {
-            transfer: (&ex.record).into(),
+            transfer: dto(inner, &ex.record),
             txid: ex.txid,
             outcome_unknown: ex.outcome_unknown,
             network_fee_sat: ex.fee.network_fee_sat,
@@ -352,13 +359,13 @@ impl<P: Platform> App<P> {
     /// Stored transfers of `wallet_id`, most recent first.
     pub async fn sideshift_list(&self, wallet_id: String) -> Result<Vec<CrossChainTransferDto>> {
         let records = store(&self.inner, &wallet_id).list().await.map_err(storage_error)?;
-        Ok(dtos(&records))
+        Ok(dtos(&self.inner, &records))
     }
 
     /// One stored transfer.
     pub async fn sideshift_get(&self, wallet_id: String, transfer_id: String) -> Result<Option<CrossChainTransferDto>> {
         let record = store(&self.inner, &wallet_id).get(&transfer_id).await.map_err(storage_error)?;
-        Ok(record.as_ref().map(Into::into))
+        Ok(record.as_ref().map(|r| dto(&self.inner, r)))
     }
 
     /// Resumes tracking of the unfinished transfers of `wallet_id`; they are
@@ -367,11 +374,11 @@ impl<P: Platform> App<P> {
     pub async fn sideshift_restore(&self, wallet_id: String) -> Result<Vec<CrossChainTransferDto>> {
         let inner = &self.inner;
         let store = store(inner, &wallet_id);
-        let now = inner.platform.clock().now_ms();
+        let now = inner.api_clock().now_ms();
         inner.sideshift.tracker.lock().await.restore_from(&store, now).await.map_err(storage_error)?;
         // What ended while the app was closed needs its order no more.
         let _ = orders(inner, &wallet_id).prune(&store, now).await;
-        Ok(dtos(&store.list().await.map_err(storage_error)?))
+        Ok(dtos(inner, &store.list().await.map_err(storage_error)?))
     }
 
     /// Reads the live status of the tracked transfers whose time has come
@@ -380,7 +387,7 @@ impl<P: Platform> App<P> {
     pub async fn sideshift_refresh_due(&self, wallet_id: String) -> Result<CrossChainRefreshDto> {
         let inner = &self.inner;
         let store = store(inner, &wallet_id);
-        let now = inner.platform.clock().now_ms();
+        let now = inner.api_clock().now_ms();
         let (changed, next_wakeup_ms) = {
             let mut tracker = inner.sideshift.tracker.lock().await;
             let live = LiveReader::new(inner.platform.http());
@@ -390,10 +397,10 @@ impl<P: Platform> App<P> {
         };
         let transfers = store.list().await.map_err(storage_error)?;
         Ok(CrossChainRefreshDto {
-            transfers: dtos(&transfers),
+            transfers: dtos(inner, &transfers),
             changed: changed.iter().map(|r| r.id.clone()).collect(),
-            finished: changed.iter().filter(|r| r.phase.is_terminal()).map(Into::into).collect(),
-            next_wakeup_ms,
+            finished: changed.iter().filter(|r| r.phase.is_terminal()).map(|r| dto(inner, r)).collect(),
+            next_wakeup_ms: next_wakeup_ms.map(|ms| inner.server_time.on_device(ms)),
         })
     }
 }
@@ -676,6 +683,54 @@ mod tests {
         assert_eq!(refresh.changed, [ID]);
         assert_eq!(refresh.transfers[0].phase, TransferPhaseDto::DepositDetected);
         assert_eq!(refresh.next_wakeup_ms, Some(plat.clock.now_ms() + 30_000), "twice the interval");
+    }
+
+    /// 2027-01-15T08:00:00Z, the hour of the backend in these tests.
+    const NOW: u64 = 1_800_000_000_000;
+    const NOW_HEADER: (&str, &str) = ("date", "Fri, 15 Jan 2027 08:00:00 GMT");
+    const HOUR: u64 = 60 * 60_000;
+
+    #[test]
+    fn a_device_clock_ahead_does_not_expire_a_new_quote() {
+        // A session and no Liquid wallet, which is asked after the deadline.
+        let (app, plat) = open_test_app();
+        plat.secure_insert("mnemonic_mainWallet", ABANDON);
+        plat.secure_insert("jwt", JWT_1);
+        plat.secure_insert("refresh_token", "rt");
+        plat.clock.set(NOW + HOUR);
+        let quote = json!({"id": "q-1", "createdAt": "2027-01-15T08:00:00Z", "expiresAt": "2027-01-15T08:15:00Z",
+                           "depositCoin": "USDT", "settleCoin": "USDT", "depositNetwork": "liquid",
+                           "settleNetwork": "tron", "depositAmount": "100.5", "settleAmount": "96.2",
+                           "rate": "0.957"});
+        let quoted = |headers: &[(&str, &str)]| {
+            plat.http.once_response(HttpMethod::Post, &url("/sideshift/quotes"), 200, headers, ok(quote.clone()));
+            let quote = app.sideshift_send_quote(StableCoinDto::Usdt, StableNetworkDto::Tron, 10_050_000_000);
+            code(&block_on(quote).unwrap_err()).to_owned()
+        };
+        assert_eq!(quoted(&[]), "quote_expired", "nothing tells the right time");
+        assert_eq!(quoted(&[NOW_HEADER]), "not_connected", "the quote is good");
+    }
+
+    #[test]
+    fn a_device_clock_ahead_gets_its_deadlines_on_its_own_time() {
+        let (app, plat) = signed_in();
+        plat.clock.set(NOW + HOUR);
+        plat.http.once_response(HttpMethod::Get, &url("/users/me"), 200, &[NOW_HEADER], ok(json!({})));
+        block_on(app.api_request(HttpMethodDto::Get, "/users/me".into(), None)).unwrap();
+        stored_send(&plat);
+
+        let on_time = |ms: u64, expected: u64| assert!(ms.abs_diff(expected) <= 600, "{ms} is not {expected}");
+        let restored = block_on(app.sideshift_restore("w1".into())).unwrap();
+        on_time(restored[0].expires_at_ms.unwrap(), NOW + HOUR + 15 * 60_000);
+        let one = block_on(app.sideshift_get("w1".into(), ID.into())).unwrap().unwrap();
+        assert_eq!(one.expires_at_ms, restored[0].expires_at_ms);
+
+        // Waiting for the deposit, an hour after its deadline by the device
+        // clock: still followed, and asked again in 30 s of the device clock.
+        live(&plat, "waiting");
+        let refresh = block_on(app.sideshift_refresh_due("w1".into())).unwrap();
+        assert_eq!(refresh.transfers[0].expires_at_ms, restored[0].expires_at_ms);
+        assert_eq!(refresh.next_wakeup_ms, Some(plat.clock.now_ms() + 30_000));
     }
 
     #[test]

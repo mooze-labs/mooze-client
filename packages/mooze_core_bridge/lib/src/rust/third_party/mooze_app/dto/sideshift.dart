@@ -96,6 +96,8 @@ class CrossChainQuoteDto {
   /// Decimal amount of `coin` that arrives on the destination network.
   final String settleAmount;
   final String rate;
+
+  /// Deadline of the quote, on the clock of the device.
   final BigInt expiresAtMs;
 
   /// Estimated L-BTC fee of the Liquid send, in sats. With
@@ -157,7 +159,8 @@ class CrossChainRefreshDto {
   /// Transfers that changed in this call and reached a terminal phase.
   final List<CrossChainTransferDto> finished;
 
-  /// When to call again. `None`: nothing left to poll.
+  /// When to call again, on the clock of the device. `None`: nothing left
+  /// to poll.
   final BigInt? nextWakeupMs;
 
   const CrossChainRefreshDto({
@@ -282,6 +285,8 @@ class CrossChainTransferDto {
   final bool fixedRate;
   final BigInt createdAtMs;
   final BigInt updatedAtMs;
+
+  /// Until when the deposit can arrive, on the clock of the device.
   final BigInt? expiresAtMs;
   final String? depositAddress;
   final String? depositMin;
@@ -566,6 +571,8 @@ class SwapQuoteDto {
   /// What arrives, every SideShift fee taken.
   final BigInt settleUnits;
   final String rate;
+
+  /// Deadline of the quote, on the clock of the device.
   final BigInt expiresAtMs;
 
   /// Network fee of the deposit: sats of BTC, or of L-BTC. 0 when SideSwap

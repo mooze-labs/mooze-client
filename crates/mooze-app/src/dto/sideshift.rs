@@ -186,6 +186,7 @@ pub struct CrossChainQuoteDto {
     /// Decimal amount of `coin` that arrives on the destination network.
     pub settle_amount: String,
     pub rate: String,
+    /// Deadline of the quote, on the clock of the device.
     pub expires_at_ms: u64,
     /// Estimated L-BTC fee of the Liquid send, in sats. With
     /// `missing_fee_sat`, the L-BTC that is missing: a lower bound.
@@ -275,6 +276,7 @@ pub struct SwapQuoteDto {
     /// What arrives, every SideShift fee taken.
     pub settle_units: u64,
     pub rate: String,
+    /// Deadline of the quote, on the clock of the device.
     pub expires_at_ms: u64,
     /// Network fee of the deposit: sats of BTC, or of L-BTC. 0 when SideSwap
     /// pays it through a PayJoin.
@@ -341,6 +343,7 @@ pub struct CrossChainTransferDto {
     pub fixed_rate: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+    /// Until when the deposit can arrive, on the clock of the device.
     pub expires_at_ms: Option<u64>,
     pub deposit_address: Option<String>,
     pub deposit_min: Option<String>,
@@ -376,7 +379,8 @@ pub struct CrossChainRefreshDto {
     pub changed: Vec<String>,
     /// Transfers that changed in this call and reached a terminal phase.
     pub finished: Vec<CrossChainTransferDto>,
-    /// When to call again. `None`: nothing left to poll.
+    /// When to call again, on the clock of the device. `None`: nothing left
+    /// to poll.
     pub next_wakeup_ms: Option<u64>,
 }
 
