@@ -886,6 +886,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         }
         match BitcoinElectrum::connect(&url, config).await {
             Ok(c) => {
+                c.remember(self.wallet.tx_graph());
                 self.electrum = Some(c.clone());
                 Ok(c)
             }
@@ -901,17 +902,29 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         self.net_err(what, e)
     }
 
+    /// What the transactions of `update` spend and the wallet does not hold
+    /// yet. It takes the value of every input to tell the fee.
+    #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+    fn unknown_spent_outputs(&self, update: &bdk_wallet::Update) -> Vec<bdk_wallet::bitcoin::OutPoint> {
+        let graph = self.wallet.tx_graph();
+        let spent = update.tx_update.txs.iter().filter(|tx| !tx.is_coinbase()).flat_map(|tx| &tx.input);
+        spent.map(|i| i.previous_output).filter(|o| graph.get_txout(*o).is_none()).collect()
+    }
+
     /// Fetches a scan update through the configured backend.
     async fn fetch_update(&mut self, full: bool, start_s: u64) -> Result<bdk_wallet::Update> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
             let client = self.electrum_client(&config, "bdk sync failed").await?;
-            let result = if full {
+            let scanned = if full {
                 client.full_scan(self.wallet.start_full_scan_at(start_s).build(), self.stop_gap).await
             } else {
                 client.sync(self.wallet.start_sync_with_revealed_spks_at(start_s).build()).await
             };
-            return result.map_err(|e| self.electrum_err("bdk sync failed", e));
+            let mut update = scanned.map_err(|e| self.electrum_err("bdk sync failed", e))?;
+            let spent = client.outputs(self.unknown_spent_outputs(&update)).await;
+            update.tx_update.txouts.extend(spent.map_err(|e| self.electrum_err("bdk sync failed", e))?);
+            return Ok(update);
         }
         let client = self.client()?;
         if full {
@@ -2471,6 +2484,7 @@ mod tests {
         use std::time::Instant;
 
         use futures::FutureExt;
+        use serde_json::json;
 
         use super::*;
         use crate::ports::Timer;
@@ -2553,6 +2567,89 @@ mod tests {
             assert!(scan.is_held());
             assert_eq!(s.electrum.broadcasts().len(), 1);
             assert_eq!(s.electrum.connections(), 2);
+        }
+
+        /// A server with one payment to the wallet, alone in the block at
+        /// height 50, from a transaction the wallet has no part in. Returns
+        /// the server and the wallet, not synced yet.
+        fn paid_in_a_block() -> (FakeElectrum, BitcoinWallet<MemoryKv, FixedClock>) {
+            use bdk_wallet::bitcoin::block::{Header, Version};
+            use bdk_wallet::bitcoin::consensus::encode::{serialize, serialize_hex};
+            use bdk_wallet::bitcoin::hashes::{sha256, Hash};
+            use bdk_wallet::bitcoin::{
+                absolute, constants, transaction, CompactTarget, Network, OutPoint, ScriptBuf, TxIn, TxMerkleNode,
+                TxOut,
+            };
+
+            let pay = |from: OutPoint, sats: u64, to: ScriptBuf| bdk_wallet::bitcoin::Transaction {
+                version: transaction::Version::TWO,
+                lock_time: absolute::LockTime::ZERO,
+                input: vec![TxIn { previous_output: from, ..Default::default() }],
+                output: vec![TxOut { value: Amount::from_sat(sats), script_pubkey: to }],
+            };
+            let mut w = connect(MemoryKv::new());
+            let electrum = FakeElectrum::bitcoin();
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+
+            let ours = w.wallet.peek_address(KeychainKind::External, 0).address.script_pubkey();
+            let foreign = pay(OutPoint::new(Txid::all_zeros(), 0), 100_141, ScriptBuf::new());
+            let payment = pay(OutPoint::new(foreign.compute_txid(), 0), 100_000, ours.clone());
+            electrum.add_known_tx(&serialize(&foreign));
+            let txid = electrum.add_known_tx(&serialize(&payment));
+
+            // The only transaction of a block is its merkle root.
+            let root = TxMerkleNode::from_raw_hash(payment.compute_txid().to_raw_hash());
+            let header = move |height: u64| match height {
+                0 => constants::genesis_block(Network::Bitcoin).header,
+                _ => Header {
+                    version: Version::TWO,
+                    prev_blockhash: Hash::all_zeros(),
+                    merkle_root: if height == 50 { root } else { Hash::all_zeros() },
+                    time: 1_700_000_000,
+                    bits: CompactTarget::from_consensus(0x1d00_ffff),
+                    nonce: height as u32,
+                },
+            };
+            electrum.on("blockchain.block.header", move |p| Ok(json!(serialize_hex(&header(p[0].as_u64().unwrap())))));
+            electrum.on("blockchain.block.headers", move |p| {
+                let (start, count) = (p[0].as_u64().unwrap(), p[1].as_u64().unwrap());
+                let hex: String = (start..start + count).map(|h| serialize_hex(&header(h))).collect();
+                Ok(json!({ "count": count, "max": 2016, "hex": hex }))
+            });
+            electrum
+                .on("blockchain.transaction.get_merkle", |_| Ok(json!({ "block_height": 50, "pos": 0, "merkle": [] })));
+            // Electrum names a script by its hash, in the byte order of a txid.
+            let paid = format!("{:x}", sha256::Hash::hash(ours.as_bytes()));
+            let paid: String = (0..32).rev().map(|i| &paid[2 * i..2 * i + 2]).collect();
+            electrum.on("blockchain.scripthash.get_history", move |p| match p[0] == json!(paid) {
+                true => Ok(json!([{ "tx_hash": txid, "height": 50 }])),
+                false => Ok(json!([])),
+            });
+            (electrum, w)
+        }
+
+        #[test]
+        fn a_new_connection_asks_nothing_the_wallet_already_has() {
+            let (electrum, mut w) = paid_in_a_block();
+            let asked = |method: &str| electrum.methods().iter().filter(|m| *m == method).count();
+            block_on(w.sync()).unwrap();
+            let view = tx_views(w.bdk());
+            assert_eq!((view[0].fee_sat, view[0].confirmation_height), (Some(141), Some(50)));
+            // The payment, the transaction it spends (for its fee), and the
+            // proof that it is in the block.
+            assert_eq!(asked("blockchain.transaction.get"), 2);
+            assert_eq!(asked("blockchain.transaction.get_merkle"), 1);
+
+            // As after the app was away: the connection is gone.
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+            w.needs_full_scan = true;
+            block_on(w.sync()).unwrap();
+            block_on(w.sync()).unwrap();
+
+            assert_eq!(electrum.connections(), 2);
+            assert_eq!(asked("blockchain.transaction.get"), 2);
+            assert_eq!(asked("blockchain.transaction.get_merkle"), 1);
+            assert_eq!(tx_views(w.bdk()), view);
         }
 
         #[test]

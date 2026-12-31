@@ -115,14 +115,15 @@ pub use electrum::{BitcoinElectrum, LiquidElectrum};
 
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 mod electrum {
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use bdk_electrum::electrum_client::{self, ConfigBuilder, ElectrumApi};
     use bdk_electrum::BdkElectrumClient;
-    use bdk_wallet::bitcoin::Transaction as BtcTransaction;
+    use bdk_wallet::bitcoin::{OutPoint, Transaction as BtcTransaction, TxOut};
     use bdk_wallet::chain::spk_client::{FullScanRequest, SyncRequest};
+    use bdk_wallet::chain::{ConfirmationBlockTime, TxGraph};
     use bdk_wallet::KeychainKind;
     use lwk_wollet::clients::blocking::BlockchainBackend;
     use lwk_wollet::elements::Transaction as LiquidTransaction;
@@ -173,7 +174,36 @@ mod electrum {
             &self.url
         }
 
-        /// Full scan of both keychains.
+        /// Gives the connection the transactions of the wallet and the blocks
+        /// they are in, so a scan asks the server only for what is new. The
+        /// library asks for one transaction at a time, which on a long
+        /// history is most of the wait. A block that left the chain since is
+        /// asked again: the library compares its hash first.
+        pub fn remember(&self, graph: &TxGraph<ConfirmationBlockTime>) {
+            self.client.populate_tx_cache(graph.full_txs().map(|t| t.tx));
+            self.client.populate_anchor_cache(graph.full_txs().map(|t| (t.txid, t.anchors.iter().copied())));
+        }
+
+        /// The outputs `outpoints` name, for the fee of a transaction the
+        /// wallet did not fund. The scans leave them out, because the library
+        /// asks for them again on each connection.
+        pub async fn outputs(&self, outpoints: Vec<OutPoint>) -> Result<BTreeMap<OutPoint, TxOut>> {
+            let client = self.client.clone();
+            run_blocking(self.config.spawner.as_ref(), move || {
+                let mut found = BTreeMap::new();
+                for outpoint in outpoints {
+                    let tx = client.fetch_tx(outpoint.txid).map_err(net)?;
+                    let output = usize::try_from(outpoint.vout).ok().and_then(|vout| tx.output.get(vout));
+                    let output = output.ok_or_else(|| net(format!("output {outpoint} does not exist")))?;
+                    found.insert(outpoint, output.clone());
+                }
+                Ok(found)
+            })
+            .await?
+        }
+
+        /// Full scan of both keychains. See [`Self::outputs`] for what it
+        /// leaves out.
         pub async fn full_scan(
             &self,
             request: FullScanRequest<KeychainKind>,
@@ -181,18 +211,19 @@ mod electrum {
         ) -> Result<bdk_wallet::Update> {
             let client = self.client.clone();
             let response = run_blocking(self.config.spawner.as_ref(), move || {
-                client.full_scan(request, stop_gap, ELECTRUM_BATCH_SIZE, true)
+                client.full_scan(request, stop_gap, ELECTRUM_BATCH_SIZE, false)
             })
             .await?
             .map_err(net)?;
             Ok(response.into())
         }
 
-        /// Sync of the revealed scripts.
+        /// Sync of the revealed scripts. See [`Self::outputs`] for what it
+        /// leaves out.
         pub async fn sync(&self, request: SyncRequest<(KeychainKind, u32)>) -> Result<bdk_wallet::Update> {
             let client = self.client.clone();
             let response =
-                run_blocking(self.config.spawner.as_ref(), move || client.sync(request, ELECTRUM_BATCH_SIZE, true))
+                run_blocking(self.config.spawner.as_ref(), move || client.sync(request, ELECTRUM_BATCH_SIZE, false))
                     .await?
                     .map_err(net)?;
             Ok(response.into())
