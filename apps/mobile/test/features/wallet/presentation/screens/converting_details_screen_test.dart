@@ -165,6 +165,20 @@ void main() {
     expect(explorer.subtitle, 'Bitcoin');
   });
 
+  testWidgets('the bar names SideSwap for a peg with its order, and no one '
+      'for a swap of an older version', (tester) async {
+    await pump(tester, [
+      _swap(PendingSwapPhase.needsAttention, pegOrderId: 'order-1'),
+    ]);
+    await tester.tap(find.byTooltip(t.company_info_tooltip));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(t.company_info_title('SideSwap')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, [_swap(PendingSwapPhase.refundable)]);
+    expect(find.byTooltip(t.company_info_tooltip), findsNothing);
+  });
+
   testWidgets('each phase moves the track', (tester) async {
     await pump(tester, [_swap(PendingSwapPhase.preparing)]);
     expect(steps(tester), [

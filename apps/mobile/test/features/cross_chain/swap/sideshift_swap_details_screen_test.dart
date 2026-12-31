@@ -5,12 +5,14 @@ import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_tr
 import 'package:mooze_mobile/features/cross_chain/domain/entities/sideshift_swap.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/swap/sideshift_swap_details_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/transfer/cross_chain_timeline.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_status_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/inline_copy_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 
+import '../../../support/fake_browser.dart';
 import '../../../support/fake_clock.dart';
 import '../../../support/pump_app.dart';
 import '../support/fake_cross_chain.dart';
@@ -253,6 +255,79 @@ void main() {
       await tester.pump();
       // The BTC arrives on the wallet's own Bitcoin address.
       expect(copied, _bitcoinAddress);
+      await app.close(tester);
+    });
+
+    testWidgets('opens each side on the explorer of its own chain', (
+      tester,
+    ) async {
+      final payout = 'ef' * 32;
+      final deposit = 'cd' * 32;
+      Future<List<String>> openedFor(
+        SideshiftSwapPair pair,
+        CrossChainPhase phase,
+        List<String> labels,
+      ) async {
+        final browser = FakeBrowser(tester);
+        final app = await open(
+          tester,
+          swaps: [
+            sideshiftSwapTransfer(
+              pair: pair,
+              phase: phase,
+              fundingTxid: deposit,
+              settleHash: payout,
+            ),
+          ],
+        );
+        for (final label in labels) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pump();
+          await tester.tap(find.text(label));
+          await app.settle(tester);
+        }
+        await app.close(tester);
+        return [for (final url in browser.launches) '$url'];
+      }
+
+      String bitcoin(String txid) => 'https://mempool.bitaroo.net/pt/tx/$txid';
+      String liquid(String txid) => 'https://liquid.network/pt/tx/$txid';
+
+      expect(
+        await openedFor(_btcToUsdt, CrossChainPhase.completed, [
+          _t.explorer_follow_network('Liquid'),
+          _t.explorer_view_deposit('Bitcoin'),
+        ]),
+        [liquid(payout), bitcoin(deposit)],
+      );
+      expect(
+        await openedFor(_usdtToBtc, CrossChainPhase.completed, [
+          _t.explorer_follow_network('Bitcoin'),
+          _t.explorer_view_deposit('Liquid'),
+        ]),
+        [bitcoin(payout), liquid(deposit)],
+      );
+      // A refund comes back to the wallet of departure.
+      expect(
+        await openedFor(_btcToUsdt, CrossChainPhase.refunded, [
+          _t.explorer_view_refund('Bitcoin'),
+        ]),
+        [bitcoin(payout)],
+      );
+    });
+
+    testWidgets('the info button names SideShift', (tester) async {
+      final app = await open(
+        tester,
+        swaps: [swapIn(CrossChainPhase.needsAttention)],
+      );
+      await tester.tap(find.byType(ServiceCompanyInfoButton));
+      await app.settle(tester);
+      expect(find.text(_t.company_info_title('SideShift')), findsOneWidget);
+      expect(
+        find.text(_t.company_info_problem_deposit_filled('SideShift')),
+        findsOneWidget,
+      );
       await app.close(tester);
     });
 

@@ -256,6 +256,31 @@ void main() {
       expect(find.text('Powered by SideShift'), findsNothing);
     });
 
+    testWidgets('the info button names the company of the pair on screen', (
+      tester,
+    ) async {
+      await open(tester);
+      Future<void> expectCompany(String name, String step) async {
+        await tester.tap(find.byTooltip(t.company_info_tooltip));
+        await settle(tester);
+        expect(find.text(t.company_info_title(name)), findsOneWidget);
+        expect(find.text(step), findsOneWidget);
+        await tester.tap(find.byTooltip(t.common_close));
+        await settle(tester);
+      }
+
+      // Depix → L-BTC, on the market of SideSwap.
+      await expectCompany('SideSwap', t.company_info_atomic_title);
+      // BTC → L-BTC, the peg of SideSwap.
+      await pick(tester, 'Depix', 'BTC');
+      await expectCompany('SideSwap', t.company_info_convert_title('SideSwap'));
+      await pick(tester, 'L-BTC', 'USDT');
+      await expectCompany(
+        'SideShift',
+        t.company_info_convert_title('SideShift'),
+      );
+    });
+
     testWidgets('a PayJoin quote shows its fee in the asset given', (
       tester,
     ) async {

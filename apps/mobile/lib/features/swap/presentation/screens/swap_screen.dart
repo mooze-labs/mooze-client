@@ -28,6 +28,8 @@ import '../utils/sideshift_swap_format.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_failure.dart';
 import 'package:mooze_mobile/features/cross_chain/domain/entities/sideshift_swap.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/cross_chain_powered_by.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import '../../di/providers/peg_providers.dart';
 import '../../domain/entities/peg.dart';
 import '../../domain/entities/peg_error.dart';
@@ -393,6 +395,12 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
 
     final currency = ref.watch(currencyControllerProvider.notifier);
     final canToggleFiatMode = _cachedFromPrice != null && _cachedFromPrice! > 0;
+    // On the smallest phones, the title fits beside the offline pill only
+    // with the last actions closer together.
+    final actionDensity =
+        MediaQuery.sizeOf(context).width < 360
+            ? const VisualDensity(horizontal: -2)
+            : null;
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -420,8 +428,17 @@ class _SwapScreenState extends ConsumerState<SwapScreen> {
               OfflineIndicator(
                 onTap: () => OfflinePriceInfoOverlay.show(context),
               ),
+            ServiceCompanyInfoButton(
+              operation: _isSideshiftSwap
+                  ? ServiceOperation.sideshiftSwap
+                  : _isBtcLbtcSwap
+                  ? ServiceOperation.peg
+                  : ServiceOperation.liquidSwap,
+              visualDensity: actionDensity,
+            ),
             IconButton(
               tooltip: t.guided_tour_show_again,
+              visualDensity: actionDensity,
               onPressed: _showTour,
               // Neutral: the brand color stays on the main action.
               icon: Icon(

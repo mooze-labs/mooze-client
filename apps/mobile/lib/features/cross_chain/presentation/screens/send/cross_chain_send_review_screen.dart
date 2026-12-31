@@ -10,6 +10,8 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/widgets.dart';
@@ -149,6 +151,9 @@ class _CrossChainSendReviewScreenState
       child: SendFlowScaffold(
         title: t.cross_chain_send_review_title,
         canLeave: !state.isBusy,
+        appBarActions: const [
+          ServiceCompanyInfoButton(operation: ServiceOperation.crossChainSend),
+        ],
         bottomAction: needsNewQuote
             ? PrimaryButton(
                 key: const ValueKey('cross_chain_review_refresh'),

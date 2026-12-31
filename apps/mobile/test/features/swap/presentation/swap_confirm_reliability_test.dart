@@ -466,6 +466,7 @@ void main() {
       expect(find.byType(SwapOutcomeUnknownScreen), findsOneWidget);
       expect(find.text(t.swap_unknown_body), findsOneWidget);
       expect(find.text(t.ops_check_status), findsOneWidget);
+      expect(find.byTooltip(t.company_info_tooltip), findsOneWidget);
       expect(find.text(t.swap_not_sent_retry), findsNothing);
       expect(find.byType(SwapSuccessScreen), findsNothing);
       expect(s.effects.balances, isEmpty);

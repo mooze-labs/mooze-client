@@ -8735,4 +8735,117 @@ class AppLocalizationsEs extends AppLocalizations {
   String cross_chain_countdown_minutes(int minutes, int seconds) {
     return '$minutes min $seconds s';
   }
+
+  @override
+  String get company_info_tooltip => 'Quién hace esta operación';
+
+  @override
+  String company_info_title(String company) {
+    return 'Operación hecha por $company';
+  }
+
+  @override
+  String get company_info_send_pay_title => 'Tu billetera paga en USDT';
+
+  @override
+  String company_info_send_pay_body(String company) {
+    return 'El USDT sale de tu billetera, en la red Liquid, a una dirección de $company.';
+  }
+
+  @override
+  String company_info_send_convert_title(String company) {
+    return '$company convierte y envía';
+  }
+
+  @override
+  String company_info_send_convert_body(String company) {
+    return '$company es una empresa independiente de Mooze. Recibe el USDT y paga en la dirección de destino, en la otra red.';
+  }
+
+  @override
+  String get company_info_pay_title => 'Tu billetera paga';
+
+  @override
+  String company_info_pay_body(String company) {
+    return 'El monto sale de tu billetera a una dirección de $company.';
+  }
+
+  @override
+  String company_info_convert_title(String company) {
+    return '$company hace el intercambio';
+  }
+
+  @override
+  String company_info_convert_body(String company) {
+    return '$company es una empresa independiente de Mooze. Recibe un activo y paga el otro en una dirección de tu propia billetera.';
+  }
+
+  @override
+  String company_info_market_title(String company) {
+    return '$company ofrece la cotización';
+  }
+
+  @override
+  String company_info_market_body(String company) {
+    return '$company es una empresa independiente de Mooze. El precio del intercambio viene de su mercado.';
+  }
+
+  @override
+  String get company_info_atomic_title => 'El intercambio ocurre de una vez';
+
+  @override
+  String get company_info_atomic_body =>
+      'Los dos activos cambian de dueño en la misma transacción de la red Liquid. Si no ocurre, nada sale de tu billetera.';
+
+  @override
+  String get company_info_problem_title => 'Si algo sale mal';
+
+  @override
+  String company_info_problem_deposit(String company) {
+    return 'Habla con el soporte de $company. Indica la transacción y la dirección del depósito, que aparecen en los detalles de la operación.';
+  }
+
+  @override
+  String company_info_problem_deposit_filled(String company) {
+    return 'El correo para el soporte de $company se abre con los datos del depósito. Cuenta qué pasó y envíalo.';
+  }
+
+  @override
+  String company_info_problem_txid(String company) {
+    return 'Habla con el soporte de $company e indica el ID de la transacción o del pedido, que aparece en los detalles de la operación.';
+  }
+
+  @override
+  String get company_info_hint =>
+      'Ningún soporte necesita tu frase de recuperación. Nunca la compartas.';
+
+  @override
+  String company_info_contact(String company) {
+    return 'Hablar con $company';
+  }
+
+  @override
+  String company_info_email_copied(String email) {
+    return 'No se pudo abrir el correo. Dirección copiada: $email';
+  }
+
+  @override
+  String explorer_follow_network(String network) {
+    return 'Seguir en la red $network';
+  }
+
+  @override
+  String explorer_follow_waiting(String company) {
+    return 'El enlace aparece cuando $company envíe';
+  }
+
+  @override
+  String explorer_view_deposit(String network) {
+    return 'Ver el depósito en la red $network';
+  }
+
+  @override
+  String explorer_view_refund(String network) {
+    return 'Ver el reembolso en la red $network';
+  }
 }

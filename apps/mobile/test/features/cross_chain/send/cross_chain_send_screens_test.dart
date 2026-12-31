@@ -1043,6 +1043,8 @@ void main() {
 
         expect(find.text(_t.cross_chain_send_unknown_title), findsOneWidget);
         expect(find.text(_t.cross_chain_error_outcome_unknown), findsOneWidget);
+        // The support of SideShift is one tap away.
+        expect(find.byTooltip(_t.company_info_tooltip), findsOneWidget);
         // Nothing may have moved: nothing plays.
         expect(_sendScene, findsNothing);
         expect(_slide, findsNothing);

@@ -49,7 +49,7 @@ class SideshiftSwapHistoryItem extends ConsumerWidget {
     // What arrives, while it can still arrive or once it did.
     final arriving = switch (amounts.settle) {
       final settle?
-          when sideshiftSwapRuns(phase) || phase == CrossChainPhase.completed =>
+          when phase.isRunning || phase == CrossChainPhase.completed =>
         '+${settle.text}',
       _ => null,
     };

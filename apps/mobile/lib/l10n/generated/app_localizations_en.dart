@@ -8669,4 +8669,117 @@ class AppLocalizationsEn extends AppLocalizations {
   String cross_chain_countdown_minutes(int minutes, int seconds) {
     return '$minutes min $seconds s';
   }
+
+  @override
+  String get company_info_tooltip => 'Who runs this operation';
+
+  @override
+  String company_info_title(String company) {
+    return 'Run by $company';
+  }
+
+  @override
+  String get company_info_send_pay_title => 'Your wallet pays in USDT';
+
+  @override
+  String company_info_send_pay_body(String company) {
+    return 'USDT leaves your wallet, on the Liquid network, to an address of $company.';
+  }
+
+  @override
+  String company_info_send_convert_title(String company) {
+    return '$company converts and sends';
+  }
+
+  @override
+  String company_info_send_convert_body(String company) {
+    return '$company is a company independent from Mooze. It receives the USDT and pays the destination address on the other network.';
+  }
+
+  @override
+  String get company_info_pay_title => 'Your wallet pays';
+
+  @override
+  String company_info_pay_body(String company) {
+    return 'The amount leaves your wallet to an address of $company.';
+  }
+
+  @override
+  String company_info_convert_title(String company) {
+    return '$company makes the swap';
+  }
+
+  @override
+  String company_info_convert_body(String company) {
+    return '$company is a company independent from Mooze. It receives one asset and pays the other to an address of your own wallet.';
+  }
+
+  @override
+  String company_info_market_title(String company) {
+    return '$company gives the quote';
+  }
+
+  @override
+  String company_info_market_body(String company) {
+    return '$company is a company independent from Mooze. The price of the swap comes from its market.';
+  }
+
+  @override
+  String get company_info_atomic_title => 'The swap happens all at once';
+
+  @override
+  String get company_info_atomic_body =>
+      'Both assets change hands in the same transaction on the Liquid network. If it does not happen, nothing leaves your wallet.';
+
+  @override
+  String get company_info_problem_title => 'If something goes wrong';
+
+  @override
+  String company_info_problem_deposit(String company) {
+    return 'Contact $company support. Give the deposit transaction and address, which show in the details of the operation.';
+  }
+
+  @override
+  String company_info_problem_deposit_filled(String company) {
+    return 'The email to $company support opens with the deposit data filled in. Say what happened and send it.';
+  }
+
+  @override
+  String company_info_problem_txid(String company) {
+    return 'Contact $company support and give the transaction or order ID, which shows in the details of the operation.';
+  }
+
+  @override
+  String get company_info_hint =>
+      'No support team needs your recovery phrase. Never share it.';
+
+  @override
+  String company_info_contact(String company) {
+    return 'Contact $company';
+  }
+
+  @override
+  String company_info_email_copied(String email) {
+    return 'Could not open the email app. Address copied: $email';
+  }
+
+  @override
+  String explorer_follow_network(String network) {
+    return 'Follow on the $network network';
+  }
+
+  @override
+  String explorer_follow_waiting(String company) {
+    return 'The link shows once $company sends';
+  }
+
+  @override
+  String explorer_view_deposit(String network) {
+    return 'View the deposit on the $network network';
+  }
+
+  @override
+  String explorer_view_refund(String network) {
+    return 'View the refund on the $network network';
+  }
 }

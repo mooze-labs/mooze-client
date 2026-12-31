@@ -7,9 +7,13 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/screens/transaction_detail_screen.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/peg_evidence_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/utils/peg_evidence.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
@@ -126,6 +130,7 @@ void main() {
     Transaction tx, {
     Locale locale = const Locale('pt'),
     Stream<List<Transaction>>? history,
+    List<PegRecord> pegs = const [],
   }) async {
     final wallet = await FakeWallet.connect();
     final app = await pumpApp(
@@ -143,6 +148,9 @@ void main() {
         currencySymbolProvider.overrideWithValue(r'R$'),
         if (history != null)
           v2LegacyTransactionsProvider.overrideWith((ref) => history),
+        pegEvidenceProvider.overrideWith(
+          (ref) => Stream.value(PegEvidence(pegs)),
+        ),
       ],
     );
     await app.settle(tester);
@@ -246,6 +254,85 @@ void main() {
 
       expect(find.text('Troca em andamento'), findsOneWidget);
       await app.close(tester);
+    });
+  });
+
+  // The app bar names a company only where the wallet knows which one it was.
+  group('the company of the operation', () {
+    ServiceOperation? operation(WidgetTester tester) {
+      final button = find.byType(ServiceCompanyInfoButton);
+      return button.evaluate().isEmpty
+          ? null
+          : tester.widget<ServiceCompanyInfoButton>(button).operation;
+    }
+
+    final pegIn = _tx(
+      type: TransactionType.swap,
+      blockchain: Blockchain.liquid,
+      asset: Asset.lbtc,
+      from: Asset.btc,
+      to: Asset.lbtc,
+      sent: 30000,
+      received: 29000,
+      sendTxId: _sendId,
+      receiveTxId: _receiveId,
+      sendBlockchain: Blockchain.bitcoin,
+      receiveBlockchain: Blockchain.liquid,
+    );
+    final record = PegRecord(
+      orderId: 'order-1',
+      isPegIn: true,
+      amountSat: BigInt.from(30000),
+      createdAt: DateTime(2026, 11, 24, 10),
+      status: pegEvidenceStatusCompleted,
+      fundingTxId: _sendId,
+      payoutTxId: _receiveId,
+    );
+
+    testWidgets('a swap inside Liquid ran on the SideSwap market', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        _tx(
+          type: TransactionType.swap,
+          blockchain: Blockchain.liquid,
+          asset: Asset.usdt,
+          from: Asset.lbtc,
+          to: Asset.usdt,
+          sent: 100000,
+          received: 1099900000,
+        ),
+      );
+      expect(operation(tester), ServiceOperation.liquidSwap);
+      await app.close(tester);
+    });
+
+    testWidgets('a peg this phone recorded ran on SideSwap, also while only '
+        'its deposit shows', (tester) async {
+      var app = await open(tester, pegIn, pegs: [record]);
+      expect(operation(tester), ServiceOperation.peg);
+      await app.close(tester);
+
+      app = await open(tester, _tx(), pegs: [record]);
+      expect(operation(tester), ServiceOperation.peg);
+      await app.close(tester);
+    });
+
+    testWidgets('a BTC and L-BTC pair without a record names no one', (
+      tester,
+    ) async {
+      final app = await open(tester, pegIn);
+      expect(operation(tester), isNull);
+      await app.close(tester);
+    });
+
+    testWidgets('a plain send or receive names no one', (tester) async {
+      for (final type in [TransactionType.send, TransactionType.receive]) {
+        final app = await open(tester, _tx(type: type));
+        expect(operation(tester), isNull, reason: '$type');
+        await app.close(tester);
+      }
     });
   });
 

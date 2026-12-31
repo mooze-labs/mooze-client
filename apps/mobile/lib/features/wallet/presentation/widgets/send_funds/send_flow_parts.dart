@@ -150,10 +150,14 @@ class SendStatusScaffold extends StatelessWidget {
     super.key,
     required this.status,
     this.bottomAction,
+    this.actions,
   });
 
   final Widget status;
   final Widget? bottomAction;
+
+  /// Actions of the app bar.
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +174,7 @@ class SendStatusScaffold extends StatelessWidget {
     );
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: const BackdropAppBar(),
+      appBar: BackdropAppBar(actions: actions),
       body: Stack(
         children: [
           const Positioned.fill(child: AppBackdrop()),

@@ -15036,6 +15036,156 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'{minutes} min {seconds} s'**
   String cross_chain_countdown_minutes(int minutes, int seconds);
+
+  /// No description provided for @company_info_tooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Quem faz esta operação'**
+  String get company_info_tooltip;
+
+  /// No description provided for @company_info_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Operação feita pela {company}'**
+  String company_info_title(String company);
+
+  /// No description provided for @company_info_send_pay_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua carteira paga em USDT'**
+  String get company_info_send_pay_title;
+
+  /// No description provided for @company_info_send_pay_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'O USDT sai da sua carteira, na rede Liquid, para um endereço da {company}.'**
+  String company_info_send_pay_body(String company);
+
+  /// No description provided for @company_info_send_convert_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} converte e envia'**
+  String company_info_send_convert_title(String company);
+
+  /// No description provided for @company_info_send_convert_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} é uma empresa independente da Mooze. Ela recebe o USDT e paga no endereço de destino, na outra rede.'**
+  String company_info_send_convert_body(String company);
+
+  /// No description provided for @company_info_pay_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua carteira paga'**
+  String get company_info_pay_title;
+
+  /// No description provided for @company_info_pay_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'O valor sai da sua carteira para um endereço da {company}.'**
+  String company_info_pay_body(String company);
+
+  /// No description provided for @company_info_convert_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} faz a troca'**
+  String company_info_convert_title(String company);
+
+  /// No description provided for @company_info_convert_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} é uma empresa independente da Mooze. Ela recebe um ativo e paga o outro em um endereço da sua própria carteira.'**
+  String company_info_convert_body(String company);
+
+  /// No description provided for @company_info_market_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} oferece a cotação'**
+  String company_info_market_title(String company);
+
+  /// No description provided for @company_info_market_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'A {company} é uma empresa independente da Mooze. O preço da troca vem do mercado dela.'**
+  String company_info_market_body(String company);
+
+  /// No description provided for @company_info_atomic_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'A troca acontece de uma vez'**
+  String get company_info_atomic_title;
+
+  /// No description provided for @company_info_atomic_body.
+  ///
+  /// In pt, this message translates to:
+  /// **'Os dois ativos trocam de dono na mesma transação da rede Liquid. Se ela não acontecer, nada sai da sua carteira.'**
+  String get company_info_atomic_body;
+
+  /// No description provided for @company_info_problem_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se algo der errado'**
+  String get company_info_problem_title;
+
+  /// No description provided for @company_info_problem_deposit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fale com o suporte da {company}. Informe a transação e o endereço do depósito, que aparecem nos detalhes da operação.'**
+  String company_info_problem_deposit(String company);
+
+  /// No description provided for @company_info_problem_deposit_filled.
+  ///
+  /// In pt, this message translates to:
+  /// **'O e-mail para o suporte da {company} já abre com os dados do depósito. Conte o que aconteceu e envie.'**
+  String company_info_problem_deposit_filled(String company);
+
+  /// No description provided for @company_info_problem_txid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fale com o suporte da {company} e informe o ID da transação ou do pedido, que aparece nos detalhes da operação.'**
+  String company_info_problem_txid(String company);
+
+  /// No description provided for @company_info_hint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum suporte precisa da sua frase de recuperação. Nunca a informe.'**
+  String get company_info_hint;
+
+  /// No description provided for @company_info_contact.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falar com a {company}'**
+  String company_info_contact(String company);
+
+  /// No description provided for @company_info_email_copied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir o e-mail. Endereço copiado: {email}'**
+  String company_info_email_copied(String email);
+
+  /// No description provided for @explorer_follow_network.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acompanhar na rede {network}'**
+  String explorer_follow_network(String network);
+
+  /// No description provided for @explorer_follow_waiting.
+  ///
+  /// In pt, this message translates to:
+  /// **'O link aparece quando a {company} enviar'**
+  String explorer_follow_waiting(String company);
+
+  /// No description provided for @explorer_view_deposit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver o depósito na rede {network}'**
+  String explorer_view_deposit(String network);
+
+  /// No description provided for @explorer_view_refund.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver o reembolso na rede {network}'**
+  String explorer_view_refund(String network);
 }
 
 class _AppLocalizationsDelegate

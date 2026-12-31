@@ -5,6 +5,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:mooze_mobile/utils/formatters.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -15,6 +17,7 @@ import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/domain/entities/fee_bump.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/fee_bump_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
+import 'package:mooze_mobile/features/wallet/presentation/providers/peg_evidence_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/v2_legacy_transactions_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/screens/fee_bump/speed_up_transaction_screen.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
@@ -81,6 +84,10 @@ class _TransactionDetailScreenState
 
     return TxDetailScaffold(
       title: AppLocalizations.of(context).tx_detail_title,
+      actions: [
+        if (_serviceOperation() case final operation?)
+          ServiceCompanyInfoButton(operation: operation),
+      ],
       // The entrance plays once, as the screen opens.
       entranceKey: 'tx-detail-${widget.transaction.id}',
       hero: _buildHero(),
@@ -103,6 +110,32 @@ class _TransactionDetailScreenState
         ),
       ],
     );
+  }
+
+  /// The operation that a company outside Mooze ran in this transaction, or
+  /// null for one of the wallet alone.
+  ///
+  /// The wallet only names SideSwap where it knows: a swap of two assets
+  /// inside Liquid, and a transaction of a peg this phone recorded. A BTC
+  /// and L-BTC pair without that record may come from another service, used
+  /// by an older version of the app.
+  ServiceOperation? _serviceOperation() {
+    final tx = _tx;
+    final pegIds = [tx.id, ?tx.sendTxId, ?tx.receiveTxId];
+    final isPeg = ref.watch(
+      pegEvidenceProvider.select((evidence) {
+        final records = evidence.valueOrNull;
+        return records != null &&
+            pegIds.any((id) => records.recordForTxId(id) != null);
+      }),
+    );
+    if (isPeg) return ServiceOperation.peg;
+    final isLiquidSwap =
+        tx.type == TransactionType.swap &&
+        tx.blockchain == Blockchain.liquid &&
+        // A pair of BTC and L-BTC names both chains.
+        tx.sendBlockchain == tx.receiveBlockchain;
+    return isLiquidSwap ? ServiceOperation.liquidSwap : null;
   }
 
   // ─────────────────────────────────────────────────────────────────────

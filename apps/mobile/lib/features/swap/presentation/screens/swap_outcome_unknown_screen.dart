@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/outgoing_operations_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -155,6 +157,9 @@ class _SwapOutcomeUnknownScreenState
         if (!didPop) context.go('/home');
       },
       child: SendStatusScaffold(
+        actions: const [
+          ServiceCompanyInfoButton(operation: ServiceOperation.liquidSwap),
+        ],
         status: PixStatusView(kind: kind, title: title, message: message),
         bottomAction: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

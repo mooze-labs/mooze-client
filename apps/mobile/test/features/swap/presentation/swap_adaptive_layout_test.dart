@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -21,6 +23,7 @@ import 'package:mooze_mobile/shared/guided_tour/guided_tour.dart';
 import 'package:mooze_mobile/shared/layout/adaptive_layout.dart';
 import 'package:mooze_mobile/shared/user/providers/user_service_provider.dart';
 import 'package:mooze_mobile/shared/widgets/buttons/primary_button.dart';
+import 'package:mooze_mobile/themes/app_text_styles.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,7 +53,11 @@ class _NoOperations implements OperationsRepository {
 void main() {
   useCoreSyncHelpers();
 
-  Future<void> open(WidgetTester tester, Size size) async {
+  Future<void> open(
+    WidgetTester tester,
+    Size size, {
+    bool offline = false,
+  }) async {
     SharedPreferences.setMockInitialValues({
       SwapOnboardingService.btcLbtcSwapWarningKey: true,
       GuidedTourSeen.prefsKeyOf(SwapTour.id): true,
@@ -81,7 +88,7 @@ void main() {
             (ref, asset) async => Right(BigInt.from(1000000000)),
           ),
           fiatPriceProvider.overrideWith((ref, asset) async => const Right(1)),
-          isUsingCacheProvider.overrideWithValue(false),
+          isUsingCacheProvider.overrideWithValue(offline),
           operationsRepositoryProvider.overrideWithValue(_NoOperations()),
         ],
         child: MaterialApp(
@@ -121,5 +128,48 @@ void main() {
     final button = swapButton(tester);
     expect(button.width, AdaptiveLayout.formWidth);
     expect(button.center.dx, 688);
+  });
+
+  group('with the font of the app', () {
+    setUpAll(() async {
+      final loader = FontLoader(AppTextStyles.fontFamily);
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(
+          rootBundle.load(
+            'assets/fonts/geist-font/Geist/ttf/Geist-$weight.ttf',
+          ),
+        );
+      }
+      await loader.load();
+    });
+
+    testWidgets('the bar of the smallest phone holds the title and every '
+        'action, offline too', (tester) async {
+      final t = lookupAppLocalizations(const Locale('pt'));
+      await open(tester, const Size(320, 1200), offline: true);
+
+      final bar = tester.getRect(find.byType(AppBar));
+      final title = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(t.swap_title),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+        isFalse,
+      );
+      expect(find.text('Offline'), findsOneWidget);
+      for (final tooltip in [
+        t.company_info_tooltip,
+        t.guided_tour_show_again,
+      ]) {
+        final button = tester.getRect(find.byTooltip(tooltip));
+        expect(button.right, lessThanOrEqualTo(bar.right), reason: tooltip);
+        expect(
+          button.left,
+          greaterThan(tester.getRect(title).right),
+          reason: tooltip,
+        );
+      }
+    });
   });
 }

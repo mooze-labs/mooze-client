@@ -5,11 +5,14 @@ import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_status_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
+import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -22,11 +25,14 @@ import 'package:mooze_mobile/utils/formatters.dart';
 import '../../../di/cross_chain_dev_samples.dart';
 import '../../../di/cross_chain_providers.dart';
 import '../../../domain/entities/cross_chain_failure.dart';
+import '../../../domain/entities/cross_chain_network.dart';
 import '../../../domain/entities/cross_chain_transfer.dart';
+import '../../cross_chain_explorer.dart';
 import '../../providers/transfer/cross_chain_stored_transfer_provider.dart';
 import '../../widgets/transfer/cross_chain_countdown.dart';
 import '../../widgets/send/cross_chain_send_format.dart';
 import '../../widgets/cross_chain_icons.dart';
+import '../../widgets/transfer/cross_chain_explorer_links.dart';
 import '../../widgets/transfer/cross_chain_timeline.dart';
 import '../../widgets/transfer/cross_chain_transfer_labels.dart';
 
@@ -112,6 +118,15 @@ class _DetailsView extends ConsumerWidget {
 
     return TxDetailScaffold(
       title: t.cross_chain_transfer_title,
+      actions: [
+        ServiceCompanyInfoButton(
+          operation: ServiceOperation.crossChainSend,
+          deposit: SupportDeposit(
+            txid: transfer.fundingTxid ?? transfer.depositHash,
+            address: transfer.depositAddress,
+          ),
+        ),
+      ],
       entranceKey: 'cross-chain-${transfer.id}',
       hero: _Hero(transfer: transfer),
       sections: [
@@ -220,15 +235,8 @@ class _Hero extends ConsumerWidget {
         network,
       );
     }
-    final runs = switch (transfer.phase) {
-      CrossChainPhase.awaitingDeposit ||
-      CrossChainPhase.depositDetected ||
-      CrossChainPhase.processing ||
-      CrossChainPhase.sending => true,
-      _ => false,
-    };
     final expected = amounts.expected;
-    if (!runs || expected == null) return null;
+    if (!transfer.phase.isRunning || expected == null) return null;
     return t.cross_chain_transfer_hero_destination_expected(
       amount(expected),
       network,
@@ -342,7 +350,8 @@ class _Note extends StatelessWidget {
 }
 
 /// The kind, the network and the amounts, then the addresses and the
-/// transactions, each with a copy button.
+/// transactions, each with a copy button, and the explorers where the
+/// transactions can be followed.
 class _Details extends ConsumerWidget {
   const _Details({required this.transfer});
 
@@ -412,6 +421,29 @@ class _Details extends ConsumerWidget {
             settle,
           ),
       ],
+      links: crossChainExplorerLinks(
+        context,
+        payoutLabel: refundMoved
+            ? t.explorer_view_refund(
+                crossChainNetworkName(CrossChainNetwork.liquid),
+              )
+            : t.explorer_follow_network(
+                crossChainNetworkName(transfer.network),
+              ),
+        // A refund comes back to the wallet, on Liquid.
+        payout: crossChainExplorerPage(
+          refundMoved ? CrossChainNetwork.liquid : transfer.network,
+          transfer.settleHash,
+        ),
+        waiting: transfer.phase.isRunning,
+        depositLabel: t.explorer_view_deposit(
+          crossChainNetworkName(CrossChainNetwork.liquid),
+        ),
+        deposit: walletExplorerPage(
+          Blockchain.liquid,
+          transfer.fundingTxid ?? transfer.depositHash,
+        ),
+      ),
     );
   }
 }

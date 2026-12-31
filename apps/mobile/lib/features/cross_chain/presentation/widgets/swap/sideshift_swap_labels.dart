@@ -21,15 +21,6 @@ String sideshiftSwapPhaseLabel(AppLocalizations t, CrossChainPhase phase) =>
 String sideshiftSwapWalletName(Asset asset) =>
     asset == Asset.btc ? 'Bitcoin' : 'Liquid';
 
-/// True while the swap still moves towards its payout.
-bool sideshiftSwapRuns(CrossChainPhase phase) => switch (phase) {
-  CrossChainPhase.awaitingDeposit ||
-  CrossChainPhase.depositDetected ||
-  CrossChainPhase.processing ||
-  CrossChainPhase.sending => true,
-  _ => false,
-};
-
 /// An amount of a swap: the digits the user's way, and the ticker.
 class SideshiftSwapAmount {
   const SideshiftSwapAmount(this.digits, this.ticker);

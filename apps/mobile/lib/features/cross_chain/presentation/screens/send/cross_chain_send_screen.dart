@@ -6,6 +6,8 @@ import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/outgoing_operation.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/pending_operation_banner.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/create_wallet/widgets/seed_check_progress.dart';
@@ -346,6 +348,9 @@ class _SendFormState extends ConsumerState<_SendForm> {
       child: BackdropPageScaffold(
         title: t.cross_chain_send_title,
         leading: BackButton(onPressed: _back),
+        actions: const [
+          ServiceCompanyInfoButton(operation: ServiceOperation.crossChainSend),
+        ],
         bottomAction: action,
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(

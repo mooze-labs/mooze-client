@@ -38,6 +38,12 @@ enum CrossChainPhase {
     completed || refunded || expired || failed => true,
     _ => false,
   };
+
+  /// True while it still moves towards the payout.
+  bool get isRunning => switch (this) {
+    awaitingDeposit || depositDetected || processing || sending => true,
+    _ => false,
+  };
 }
 
 /// One send of USDT-Liquid to another network, as the core stores and

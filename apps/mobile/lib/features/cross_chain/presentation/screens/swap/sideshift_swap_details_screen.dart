@@ -5,11 +5,14 @@ import 'package:intl/intl.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_status_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
+import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/send_funds/send_flow_parts.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -22,8 +25,10 @@ import '../../../di/cross_chain_providers.dart';
 import '../../../domain/entities/cross_chain_failure.dart';
 import '../../../domain/entities/cross_chain_transfer.dart';
 import '../../../domain/entities/sideshift_swap.dart';
+import '../../cross_chain_explorer.dart';
 import '../../widgets/swap/sideshift_swap_labels.dart';
 import '../../widgets/transfer/cross_chain_countdown.dart';
+import '../../widgets/transfer/cross_chain_explorer_links.dart';
 import '../../widgets/transfer/cross_chain_timeline.dart';
 import '../../widgets/transfer/cross_chain_transfer_labels.dart';
 
@@ -108,6 +113,15 @@ class _DetailsView extends StatelessWidget {
 
     return TxDetailScaffold(
       title: t.sideshift_swap_title,
+      actions: [
+        ServiceCompanyInfoButton(
+          operation: ServiceOperation.sideshiftSwap,
+          deposit: SupportDeposit(
+            txid: swap.fundingTxid ?? swap.depositHash,
+            address: swap.depositAddress,
+          ),
+        ),
+      ],
       entranceKey: 'sideshift-swap-${swap.id}',
       hero: _Hero(swap: swap),
       sections: [
@@ -157,8 +171,9 @@ class _Hero extends StatelessWidget {
     final arriving = switch (amounts.settle) {
       final settle? when swap.phase == CrossChainPhase.completed =>
         t.sideshift_swap_hero_received(settle.text),
-      final settle? when sideshiftSwapRuns(swap.phase) =>
-        t.sideshift_swap_hero_expected(settle.text),
+      final settle? when swap.phase.isRunning => t.sideshift_swap_hero_expected(
+        settle.text,
+      ),
       _ => null,
     };
     final quiet = context.textTheme.bodyMedium?.copyWith(
@@ -267,7 +282,8 @@ class _Note extends StatelessWidget {
 }
 
 /// The kind and the amounts, then the wallet's addresses, SideShift's
-/// deposit address and the transactions, each with a copy button.
+/// deposit address and the transactions, each with a copy button, and the
+/// explorers where the transactions can be followed.
 class _Details extends StatelessWidget {
   const _Details({required this.swap});
 
@@ -291,6 +307,10 @@ class _Details extends StatelessWidget {
       _ => settle,
     };
     final depositTx = swap.fundingTxid ?? swap.depositHash;
+    final departure = sideshiftSwapWalletName(swap.pair.from);
+    final (depositChain, payoutChain) = swap.pair.depositsBitcoin
+        ? (Blockchain.bitcoin, Blockchain.liquid)
+        : (Blockchain.liquid, Blockchain.bitcoin);
 
     DetailRow copyable(String label, String value) => DetailRow(
       label: label,
@@ -325,6 +345,20 @@ class _Details extends StatelessWidget {
             settle,
           ),
       ],
+      links: crossChainExplorerLinks(
+        context,
+        payoutLabel: refundMoved
+            ? t.explorer_view_refund(departure)
+            : t.explorer_follow_network(sideshiftSwapWalletName(swap.pair.to)),
+        // A refund comes back to the wallet of departure.
+        payout: walletExplorerPage(
+          refundMoved ? depositChain : payoutChain,
+          swap.settleHash,
+        ),
+        waiting: swap.phase.isRunning,
+        depositLabel: t.explorer_view_deposit(departure),
+        deposit: walletExplorerPage(depositChain, depositTx),
+      ),
     );
   }
 }

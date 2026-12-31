@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well.dart';
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
+import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/conversion_strip.dart';
@@ -120,6 +122,12 @@ class _ActiveView extends ConsumerWidget {
 
     return TxDetailScaffold(
       title: t.converting_details_title,
+      actions: [
+        // Only a peg of SideSwap has an order: a swap kept by an older
+        // version of the app ran on another service.
+        if (orderId != null)
+          const ServiceCompanyInfoButton(operation: ServiceOperation.peg),
+      ],
       entranceKey: 'converting-${swap.localId}',
       hero: _Hero(swap: swap),
       sections: [

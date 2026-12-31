@@ -6,11 +6,13 @@ import 'package:mooze_mobile/features/cross_chain/domain/entities/cross_chain_tr
 import 'package:mooze_mobile/features/cross_chain/presentation/screens/transfer/cross_chain_transfer_screen.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/transfer/cross_chain_timeline.dart';
 import 'package:mooze_mobile/features/cross_chain/presentation/widgets/transfer/cross_chain_transfer_labels.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_status_panel.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail_row.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/inline_copy_button.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 
+import '../../../support/fake_browser.dart';
 import '../../../support/fake_clock.dart';
 import '../../../support/pump_app.dart';
 import '../support/fake_cross_chain.dart';
@@ -265,6 +267,99 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
+      await app.close(tester);
+    });
+
+    Future<void> tapText(WidgetTester tester, TestApp app, String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pump();
+      await tester.tap(find.text(text));
+      await app.settle(tester);
+    }
+
+    testWidgets('follows the send on the explorer of its network, once '
+        'SideShift sent it, and the deposit on Liquid', (tester) async {
+      final browser = FakeBrowser(tester);
+      final send = fakeTransfer(createdAt: clock.now(), fundingTxid: 'ab' * 32);
+      final app = await open(
+        tester,
+        tracked: [_inPhase(send, CrossChainPhase.processing)],
+      );
+      final follow = _t.explorer_follow_network('TRON');
+
+      // Nothing to open yet: the row says when the link will work.
+      expect(
+        find.text(_t.explorer_follow_waiting('SideShift')),
+        findsOneWidget,
+      );
+      await tapText(tester, app, follow);
+      expect(browser.launches, isEmpty);
+
+      tracker.emit([
+        _inPhase(send, CrossChainPhase.sending, settleHash: 'ef' * 32),
+      ]);
+      await app.settle(tester);
+      expect(find.text('Tronscan'), findsOneWidget);
+      await tapText(tester, app, follow);
+      await tapText(tester, app, _t.explorer_view_deposit('Liquid'));
+      expect(browser.launches, [
+        Uri.parse('https://tronscan.org/transaction/${'ef' * 32}'),
+        Uri.parse('https://liquid.network/pt/tx/${'ab' * 32}'),
+      ]);
+      await app.close(tester);
+    });
+
+    testWidgets('a refund opens on Liquid, where it came back', (tester) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(
+        tester,
+        tracked: [
+          _inPhase(
+            fakeTransfer(createdAt: clock.now()),
+            CrossChainPhase.refunded,
+            settleHash: 'ef' * 32,
+          ),
+        ],
+      );
+
+      expect(find.text(_t.explorer_follow_network('TRON')), findsNothing);
+      await tapText(tester, app, _t.explorer_view_refund('Liquid'));
+      expect(browser.launches, [
+        Uri.parse('https://liquid.network/pt/tx/${'ef' * 32}'),
+      ]);
+      await app.close(tester);
+    });
+
+    testWidgets('a send that ended without a payout has no link to follow', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        tracked: [_inPhase(waiting(), CrossChainPhase.expired)],
+      );
+      expect(find.text(_t.explorer_follow_network('TRON')), findsNothing);
+      expect(find.text(_t.explorer_view_deposit('Liquid')), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('the info button names SideShift, and its email opens with '
+        'the deposit of this send', (tester) async {
+      final browser = FakeBrowser(tester);
+      final send = _inPhase(
+        fakeTransfer(createdAt: clock.now(), fundingTxid: 'ab' * 32),
+        CrossChainPhase.needsAttention,
+      );
+      final app = await open(tester, tracked: [send]);
+
+      await tester.tap(find.byType(ServiceCompanyInfoButton));
+      await app.settle(tester);
+      expect(find.text(_t.company_info_title('SideShift')), findsOneWidget);
+
+      await tester.tap(find.text(_t.company_info_contact('SideShift')));
+      await app.settle(tester);
+      final body = browser.launches.single.queryParameters['body']!;
+      expect(body, contains('Deposit transaction: ${'ab' * 32}'));
+      expect(body, contains('Deposit address: ${send.depositAddress}'));
       await app.close(tester);
     });
 
