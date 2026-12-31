@@ -148,6 +148,10 @@ class SqliteTransactionStore implements TransactionStore {
       ''');
       final tExec = DateTime.now();
       try {
+        // One transaction for the whole batch: on its own, each row commits
+        // to the disk, and an app start writes every row of the wallet
+        // again.
+        _database.db.execute('BEGIN IMMEDIATE');
         for (final tx in txs) {
           stmt.execute([
             tx.id,
@@ -171,6 +175,7 @@ class SqliteTransactionStore implements TransactionStore {
             tx.breezSwapId,
           ]);
         }
+        _database.db.execute('COMMIT');
       } finally {
         stmt.dispose();
       }
@@ -190,6 +195,10 @@ class SqliteTransactionStore implements TransactionStore {
       _scheduleWatchEmit();
       return const Right(unit);
     } catch (e, st) {
+      // Without it every later write would join the failed batch.
+      try {
+        _database.db.execute('ROLLBACK');
+      } catch (_) {/* nothing was open */}
       return Left(StorageFailure('upsert failed: $e', cause: e, stackTrace: st));
     }
   }

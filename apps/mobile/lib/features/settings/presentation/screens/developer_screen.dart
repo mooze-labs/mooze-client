@@ -26,7 +26,6 @@ import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/features/settings/presentation/widgets/logs/clear_logs_dialog.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/logs_viewer_screen.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/cached_data_provider.dart';
-import 'package:mooze_mobile/features/wallet/presentation/providers/transaction_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/di/providers/wallet_id_provider.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
@@ -284,9 +283,6 @@ class _DeveloperScreenState extends ConsumerState<DeveloperScreen>
     _logger.info('DeveloperScreen', 'Invalidating wallet providers…');
     ref.invalidate(balanceControllerProvider);
     ref.invalidate(balanceCacheProvider);
-    ref.invalidate(transactionControllerProvider);
-    ref.invalidate(transactionHistoryProvider);
-    ref.invalidate(transactionHistoryCacheProvider);
     _logger.info('DeveloperScreen', 'Wallet providers invalidated');
   }
 

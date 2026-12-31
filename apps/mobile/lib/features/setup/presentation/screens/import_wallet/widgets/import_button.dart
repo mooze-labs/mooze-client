@@ -92,8 +92,6 @@ class ImportButton extends ConsumerWidget {
       BootTracer.mark('import_button.invalidate.auth_pix');
       ref.invalidate(balanceCacheProvider);
       BootTracer.mark('import_button.invalidate.balance');
-      ref.invalidate(transactionHistoryCacheProvider);
-      BootTracer.mark('import_button.invalidate.tx_history');
 
       // Force the walletId to regenerate and drop the V2 cache-first
       // balance state, so the imported wallet starts from an empty

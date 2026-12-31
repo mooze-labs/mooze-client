@@ -10,11 +10,9 @@ import 'package:mooze_mobile/database/database.dart' hide Transaction;
 import 'package:mooze_mobile/domain/entities/chain.dart';
 import 'package:mooze_mobile/domain/entities/liquid_utxo.dart' as v2;
 import 'package:mooze_mobile/domain/entities/send_request.dart';
-import 'package:mooze_mobile/domain/entities/transaction.dart' as v2;
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/domain/services/bitcoin_wallet_service.dart';
 import 'package:mooze_mobile/domain/services/liquid_wallet_service.dart';
-import 'package:mooze_mobile/features/wallet/data/mappers/v2_transaction_mapper.dart';
 import 'package:mooze_mobile/features/wallet/data/repositories/liquid_spend_wallet.dart';
 import 'package:mooze_mobile/features/wallet/data/repositories/wallet_build_error.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/partially_signed_transaction.dart';
@@ -22,7 +20,6 @@ import 'package:mooze_mobile/features/wallet/domain/entities/payment_request.dar
 import 'package:mooze_mobile/features/wallet/domain/entities/transaction.dart';
 import 'package:mooze_mobile/features/wallet/domain/enums/blockchain.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
-import 'package:mooze_mobile/features/wallet/domain/repositories/swap_audit_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:mooze_mobile/features/wallet/domain/typedefs.dart';
 import 'package:mooze_mobile/services/app_logger_service.dart';
@@ -42,14 +39,12 @@ class ServiceBackedWalletRepository extends WalletRepository {
   ServiceBackedWalletRepository({
     LiquidWalletService? liquid,
     BitcoinWalletService? bitcoin,
-    SwapAuditRepository? swapAudit,
     AppDatabase? database,
     AppLoggerService? logger,
     LiquidSpendCoordinator? spendCoordinator,
   })  : _liquid = liquid,
         _liquidSpend = liquid == null ? null : LiquidSpendWallet(liquid),
         _bitcoin = bitcoin,
-        _swapAudit = swapAudit,
         _database = database,
         _logger = logger,
         _spendCoordinator = spendCoordinator ?? LiquidSpendCoordinator.instance;
@@ -57,7 +52,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
   final LiquidWalletService? _liquid;
   final LiquidSpendWallet? _liquidSpend;
   final BitcoinWalletService? _bitcoin;
-  final SwapAuditRepository? _swapAudit;
   final AppDatabase? _database;
   final AppLoggerService? _logger;
   final LiquidSpendCoordinator _spendCoordinator;
@@ -487,162 +481,6 @@ class ServiceBackedWalletRepository extends WalletRepository {
     };
   }
 
-  // ─────────────────────────────────────────── transactions
-
-  @override
-  TaskEither<WalletError, List<Transaction>> getTransactions({
-    TransactionType? type,
-    TransactionStatus? status,
-    Asset? asset,
-    Blockchain? blockchain,
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    return TaskEither.tryCatch(
-      () async {
-        final results = await Future.wait([
-          _liquidTransactions(),
-          _bitcoinTransactions(),
-        ]);
-
-        Iterable<Transaction> filter(List<Transaction> txs) =>
-            applyLegacyTransactionFilters(
-              txs,
-              type: type,
-              status: status,
-              asset: asset,
-              blockchain: blockchain,
-              startDate: startDate,
-              endDate: endDate,
-            );
-
-        final liquidTxs = filter(results[0]).toList();
-        final btcTxs = filter(results[1]).toList();
-
-        final processed = mergeAndIdentifyInternalSwaps(liquidTxs, btcTxs);
-
-        // Persist internal-Liquid swaps found by the matcher into the
-        // immutable Swaps table. Idempotent, and fail-open inside the repo.
-        await _persistInternalSwaps(processed);
-
-        return processed;
-      },
-      (error, stackTrace) =>
-          WalletError(WalletErrorType.sdkError, error.toString()),
-    );
-  }
-
-  Future<List<Transaction>> _liquidTransactions() async {
-    final liquid = _liquid;
-    if (liquid == null) return const [];
-    final r = await _safe(liquid.listTransactions);
-    return r.fold(
-      (err) {
-        _debug('Error fetching liquid transactions: $err');
-        return const [];
-      },
-      (txs) => [
-        for (final t in txs)
-          if (t.chain == ChainId.liquid) ?legacyTransactionFromV2(t),
-      ],
-    );
-  }
-
-  Future<List<Transaction>> _bitcoinTransactions() async {
-    final bitcoin = _bitcoin;
-    if (bitcoin == null) return const [];
-    // NOTE(core): the old impl ran a blocking BDK electrum sync before it
-    // read the history. The services sync on the orchestrator schedule, so
-    // this reads the service's current list.
-    final r = await _safe(bitcoin.listTransactions);
-    final txs = r.fold(
-      (err) {
-        _debug('Error fetching bitcoin transactions: $err');
-        return const <v2.Transaction>[];
-      },
-      (txs) => txs.where((t) => t.chain == ChainId.bitcoin).toList(),
-    );
-    if (txs.isEmpty) return const [];
-
-    // The old rows carried the BDK confirmation height. V2 rows carry the
-    // confirmation count, so the height comes back from the chain tip.
-    // NOTE: the count stops at the settled depth (6), so past it the height
-    // is a bound, not the block. The details read the count itself.
-    final tip = txs.any((t) => t.confirmations > 0)
-        ? (await _safe(bitcoin.getBlockHeight)).toNullable()
-        : null;
-    return [for (final t in txs) ?_bitcoinRow(t, tip)];
-  }
-
-  static Transaction? _bitcoinRow(v2.Transaction t, int? tip) {
-    final row = legacyTransactionFromV2(t);
-    if (row == null) return null;
-    final height = (tip != null &&
-            t.status == v2.TransactionStatus.confirmed &&
-            t.confirmations > 0)
-        ? tip - t.confirmations + 1
-        : null;
-    return height == null ? row : _copyWith(row, confirmationHeight: height);
-  }
-
-  static Transaction _copyWith(
-    Transaction t, {
-    int? confirmationHeight,
-  }) {
-    return Transaction(
-      id: t.id,
-      amount: t.amount,
-      blockchain: t.blockchain,
-      asset: t.asset,
-      type: t.type,
-      status: t.status,
-      createdAt: t.createdAt,
-      fromAsset: t.fromAsset,
-      toAsset: t.toAsset,
-      sentAmount: t.sentAmount,
-      receivedAmount: t.receivedAmount,
-      sendTxId: t.sendTxId,
-      receiveTxId: t.receiveTxId,
-      sendBlockchain: t.sendBlockchain,
-      receiveBlockchain: t.receiveBlockchain,
-      confirmationHeight: confirmationHeight ?? t.confirmationHeight,
-      confirmations: t.confirmations,
-      preimage: t.preimage,
-      destination: t.destination,
-      feesSat: t.feesSat,
-    );
-  }
-
-  /// Same as `WalletRepositoryImpl._persistInternalSwaps`.
-  Future<void> _persistInternalSwaps(List<Transaction> processed) async {
-    final audit = _swapAudit;
-    if (audit == null) return;
-
-    for (final tx in processed) {
-      if (tx.type != TransactionType.swap) continue;
-      if (tx.sendTxId == null || tx.receiveTxId == null) continue;
-      if (tx.sendBlockchain == Blockchain.bitcoin ||
-          tx.receiveBlockchain == Blockchain.bitcoin) {
-        continue;
-      }
-
-      await audit.recordCompleted(
-        provider: 'internal_liquid',
-        direction: 'asset_swap',
-        sendAsset: tx.fromAsset?.id ?? 'unknown',
-        receiveAsset: tx.toAsset?.id ?? 'unknown',
-        sendAmount: tx.sentAmount ?? tx.amount,
-        receiveAmount: tx.receivedAmount ?? tx.amount,
-        txId: tx.sendTxId,
-        metadata: {
-          'sendTxId': tx.sendTxId,
-          'receiveTxId': tx.receiveTxId,
-          'status': tx.status.name,
-        },
-      );
-    }
-  }
-
   // ─────────────────────────────────────────── receive addresses
 
   @override
@@ -779,134 +617,4 @@ class ServiceBackedWalletRepository extends WalletRepository {
   static void _debug(String message) {
     if (kDebugMode) debugPrint('[ServiceBackedWalletRepository] $message');
   }
-}
-
-// ─────────────────────────────────────────── pure helpers
-
-/// Applies the legacy `getTransactions` filters.
-///
-/// Date bounds are exclusive, as in `LiquidWallet._applyFilters`.
-///
-/// NOTE(core): the old Liquid filter compared milliseconds with
-/// microseconds, so `startDate` dropped every row and `endDate` dropped
-/// none, and the old Bitcoin path did not filter at all. Here every filter
-/// applies to both chains and both dates compare in milliseconds.
-@visibleForTesting
-Iterable<Transaction> applyLegacyTransactionFilters(
-  Iterable<Transaction> transactions, {
-  TransactionType? type,
-  TransactionStatus? status,
-  Asset? asset,
-  Blockchain? blockchain,
-  DateTime? startDate,
-  DateTime? endDate,
-}) {
-  return transactions.where((tx) {
-    if (asset != null && tx.asset != asset) return false;
-    if (blockchain != null && tx.blockchain != blockchain) return false;
-    if (type != null && tx.type != type) return false;
-    if (status != null && tx.status != status) return false;
-    final ms = tx.createdAt.millisecondsSinceEpoch;
-    if (startDate != null && ms <= startDate.millisecondsSinceEpoch) {
-      return false;
-    }
-    if (endDate != null && ms >= endDate.millisecondsSinceEpoch) {
-      return false;
-    }
-    return true;
-  });
-}
-
-/// Merges both chains newest first and pairs BTC <-> L-BTC send/receive
-/// legs into one swap row.
-///
-/// Same algorithm as `_processTransactionsInIsolate` and
-/// `_identifyInternalSwapsStatic` in `wallet_repository_impl.dart`, which
-/// are private to that file. It runs inline: the list is small and the
-/// isolate copy costs more than the work.
-@visibleForTesting
-List<Transaction> mergeAndIdentifyInternalSwaps(
-  List<Transaction> liquidTxs,
-  List<Transaction> btcTxs,
-) {
-  final transactions = [...liquidTxs, ...btcTxs]
-    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-  final result = <Transaction>[];
-  final processedIds = <String>{};
-  final minAmount = BigInt.from(25000);
-  const maxSwapDuration = Duration(hours: 12);
-
-  for (var i = 0; i < transactions.length; i++) {
-    final tx1 = transactions[i];
-    if (processedIds.contains(tx1.id)) continue;
-
-    if (tx1.type != TransactionType.send) {
-      result.add(tx1);
-      continue;
-    }
-
-    var foundSwapPair = false;
-    for (var j = 0; j < transactions.length; j++) {
-      if (j == i || processedIds.contains(transactions[j].id)) continue;
-      final tx2 = transactions[j];
-      if (tx2.type != TransactionType.receive) continue;
-
-      final isBtcToLbtc = tx1.asset == Asset.btc &&
-          tx2.asset == Asset.lbtc &&
-          tx1.blockchain == Blockchain.bitcoin &&
-          tx2.blockchain == Blockchain.liquid;
-      final isLbtcToBtc = tx1.asset == Asset.lbtc &&
-          tx2.asset == Asset.btc &&
-          tx1.blockchain == Blockchain.liquid &&
-          tx2.blockchain == Blockchain.bitcoin;
-      if (!isBtcToLbtc && !isLbtcToBtc) continue;
-
-      final sent = tx1.amount;
-      final received = tx2.amount;
-      final minExpected = (sent * BigInt.from(90)) ~/ BigInt.from(100);
-      final maxExpected = (sent * BigInt.from(101)) ~/ BigInt.from(100);
-      final hasValidAmount = sent >= minAmount &&
-          received >= minExpected &&
-          received <= maxExpected;
-      final within =
-          tx1.createdAt.difference(tx2.createdAt).abs() <= maxSwapDuration;
-
-      if (hasValidAmount && within) {
-        result.add(
-          Transaction(
-            id: '${tx1.id}_${tx2.id}_swap',
-            amount: tx2.amount,
-            blockchain: tx2.blockchain,
-            asset: tx2.asset,
-            type: TransactionType.swap,
-            status: tx1.status == TransactionStatus.confirmed &&
-                    tx2.status == TransactionStatus.confirmed
-                ? TransactionStatus.confirmed
-                : TransactionStatus.pending,
-            createdAt: tx1.createdAt.isBefore(tx2.createdAt)
-                ? tx1.createdAt
-                : tx2.createdAt,
-            fromAsset: tx1.asset,
-            toAsset: tx2.asset,
-            sentAmount: tx1.amount,
-            receivedAmount: tx2.amount,
-            sendTxId: tx1.id,
-            receiveTxId: tx2.id,
-            sendBlockchain: tx1.blockchain,
-            receiveBlockchain: tx2.blockchain,
-          ),
-        );
-        processedIds
-          ..add(tx1.id)
-          ..add(tx2.id);
-        foundSwapPair = true;
-        break;
-      }
-    }
-
-    if (!foundSwapPair) result.add(tx1);
-  }
-
-  return result;
 }

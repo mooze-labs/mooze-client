@@ -4,10 +4,8 @@ import 'package:mooze_mobile/app/di/v2_providers.dart' as v2;
 import 'package:mooze_mobile/domain/services/service_state.dart';
 import 'package:mooze_mobile/domain/services/wallet_service.dart';
 import 'package:mooze_mobile/features/wallet/data/repositories/service_backed_wallet_repository.dart';
-import 'package:mooze_mobile/features/wallet/di/providers/swap_audit_repository_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/errors.dart';
 import 'package:mooze_mobile/features/wallet/domain/repositories.dart';
-import 'package:mooze_mobile/features/wallet/domain/repositories/swap_audit_repository.dart';
 import 'package:mooze_mobile/database/database.dart' show AppDatabase;
 import 'package:mooze_mobile/services/app_logger_service.dart';
 import 'package:mooze_mobile/services/providers/app_logger_provider.dart';
@@ -16,15 +14,13 @@ import 'package:mooze_mobile/shared/infra/db/providers/app_database_provider.dar
 final walletRepositoryProvider = FutureProvider<
   Either<WalletError, WalletRepository>
 >((ref) async {
-  // Audit repo + database + logger are eagerly resolved — they have no
-  // network dependencies and the wallet wrappers below pull them in via
-  // constructor. Read (not watch) keeps wallet recreation from cycling
-  // when the audit repo identity changes (it shouldn't).
-  final swapAudit = ref.read(swapAuditRepositoryProvider);
+  // Database + logger are eagerly resolved — they have no network
+  // dependencies and the wallet wrappers below pull them in via
+  // constructor.
   final database = ref.read(appDatabaseProvider);
   final logger = ref.read(appLoggerProvider);
 
-  return _buildServiceBacked(ref, swapAudit, database, logger);
+  return _buildServiceBacked(ref, database, logger);
 });
 
 /// Builds [ServiceBackedWalletRepository] from the V2 services.
@@ -33,7 +29,6 @@ final walletRepositoryProvider = FutureProvider<
 /// service becomes `null`, so its methods return "not available".
 Future<Either<WalletError, WalletRepository>> _buildServiceBacked(
   Ref ref,
-  SwapAuditRepository swapAudit,
   AppDatabase database,
   AppLoggerService logger,
 ) async {
@@ -84,7 +79,6 @@ Future<Either<WalletError, WalletRepository>> _buildServiceBacked(
   final repo = ServiceBackedWalletRepository(
     liquid: liquidOk ? liquidService : null,
     bitcoin: bitcoinOk ? bitcoinService : null,
-    swapAudit: swapAudit,
     database: database,
     logger: logger,
   );

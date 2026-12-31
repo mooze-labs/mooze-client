@@ -8,7 +8,6 @@ import '../entities/transaction.dart';
 import '../entities/payment_request.dart';
 import '../entities/partially_signed_transaction.dart';
 
-import '../enums/blockchain.dart';
 import '../typedefs.dart';
 
 abstract class WalletRepository {
@@ -65,14 +64,6 @@ abstract class WalletRepository {
     PreparedOnchainBitcoinTransaction psbt,
   );
 
-  TaskEither<WalletError, List<Transaction>> getTransactions({
-    TransactionType? type,
-    TransactionStatus? status,
-    Asset? asset,
-    Blockchain? blockchain,
-    DateTime? startDate,
-    DateTime? endDate,
-  });
   TaskEither<WalletError, Balance> getBalance();
 
   // Payment Limits

@@ -263,68 +263,6 @@ class FakeWalletRepositoryImpl extends WalletRepository {
   }
 
   @override
-  TaskEither<WalletError, List<Transaction>> getTransactions({
-    TransactionType? type,
-    TransactionStatus? status,
-    Asset? asset,
-    Blockchain? blockchain,
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    final mockTransactions =
-        _mockData['transactions'] as List<Transaction>? ??
-        [
-          Transaction(
-            id: 'tx-001',
-            amount: BigInt.from(1000000), // 0.01 BTC
-            blockchain: Blockchain.bitcoin,
-            asset: Asset.btc,
-            type: TransactionType.receive,
-            status: TransactionStatus.confirmed,
-            createdAt: DateTime.now(),
-          ),
-          Transaction(
-            id: 'tx-002',
-            amount: BigInt.from(500000000), // 5 DEPIX
-            blockchain: Blockchain.liquid,
-            asset: Asset.depix,
-            type: TransactionType.send,
-            status: TransactionStatus.pending,
-            createdAt: DateTime.now(),
-          ),
-          Transaction(
-            id: 'tx-003',
-            amount: BigInt.from(10000000), // 0.1 BTC
-            blockchain: Blockchain.lightning,
-            asset: Asset.btc,
-            type: TransactionType.receive,
-            status: TransactionStatus.confirmed,
-            createdAt: DateTime.now(),
-          ),
-          Transaction(
-            id: 'tx-004',
-            amount: BigInt.from(2500000000), // 25 USDT
-            blockchain: Blockchain.liquid,
-            asset: Asset.usdt,
-            type: TransactionType.send,
-            status: TransactionStatus.confirmed,
-            createdAt: DateTime.now(),
-          ),
-        ];
-
-    final filteredTransactions =
-        mockTransactions.where((tx) {
-          if (type != null && tx.type != type) return false;
-          if (status != null && tx.status != status) return false;
-          if (asset != null && tx.asset != asset) return false;
-          if (blockchain != null && tx.blockchain != blockchain) return false;
-          return true;
-        }).toList();
-
-    return TaskEither.right(filteredTransactions);
-  }
-
-  @override
   TaskEither<WalletError, Balance> getBalance() {
     final mockBalance =
         _mockData['balance'] as Balance? ??

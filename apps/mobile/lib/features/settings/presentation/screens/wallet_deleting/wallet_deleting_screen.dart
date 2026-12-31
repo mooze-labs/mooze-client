@@ -348,7 +348,6 @@ class _WalletDeletingScreenState extends ConsumerState<WalletDeletingScreen>
     ref.invalidate(pixRepositoryProvider);
     ref.invalidate(userDataProvider);
     ref.invalidate(balanceCacheProvider);
-    ref.invalidate(transactionHistoryCacheProvider);
     // Drop the V2 cache-first balance state and force the walletId to be
     // regenerated, so the next wallet starts from an empty snapshot and
     // never sees the deleted wallet's persisted balances.
