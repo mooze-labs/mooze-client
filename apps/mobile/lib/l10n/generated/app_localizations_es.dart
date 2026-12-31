@@ -6376,15 +6376,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'El depósito llegó a SideSwap por debajo de su mínimo, por eso no se hizo la conversión. Tus fondos no están perdidos: el equipo de soporte puede ayudarte a recuperarlos. Habla con soporte e indica el ID de la orden.';
+      'El depósito llegó a SideSwap por debajo de su mínimo, por eso no se hizo la conversión. Tus fondos no están perdidos: el soporte de SideSwap puede ayudarte a recuperarlos. Contáctalo e indica el ID de la orden.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>
-      'El depósito llegó a SideSwap por debajo de su mínimo. SideSwap devuelve el L-BTC a tu billetera, menos la comisión de red. Si no llega, habla con soporte e indica el ID de la orden.';
+      'El depósito llegó a SideSwap por debajo de su mínimo. SideSwap devuelve el L-BTC a tu billetera, menos la comisión de red. Si no llega, habla con su soporte e indica el ID de la orden.';
 
   @override
   String get converting_details_attention_failed =>
-      'SideSwap no completó esta conversión. Habla con soporte e indica el ID de la orden.';
+      'SideSwap no completó esta conversión. Habla con su soporte e indica el ID de la orden.';
 
   @override
   String get converting_details_order_id => 'ID de la orden de SideSwap';
@@ -8551,7 +8551,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cross_chain_transfer_issue_review =>
-      'SideShift está revisando esta transferencia. Si necesitas ayuda, contacta al soporte.';
+      'SideShift está revisando esta transferencia. Si necesitas ayuda, contacta a su soporte.';
 
   @override
   String get cross_chain_transfer_not_found_title =>
@@ -8626,7 +8626,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sideshift_swap_issue_review =>
-      'SideShift está revisando este intercambio. Si necesitas ayuda, contacta al soporte.';
+      'SideShift está revisando este intercambio. Si necesitas ayuda, contacta a su soporte.';
 
   @override
   String get sideshift_swap_not_found_title => 'Intercambio no encontrado';

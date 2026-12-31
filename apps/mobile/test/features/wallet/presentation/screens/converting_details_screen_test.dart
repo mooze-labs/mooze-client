@@ -23,6 +23,8 @@ import 'package:mooze_mobile/shared/prices/store/price_quote.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
 import 'package:mooze_mobile/themes/app_theme.dart';
 
+import '../../../../support/fake_browser.dart';
+
 /// Price quotes without network or cache access.
 class _FakeQuotes extends StateNotifier<PriceQuotes>
     implements PriceQuotesNotifier {
@@ -107,10 +109,6 @@ void main() {
             initialLocation: '/details',
             routes: [
               GoRoute(path: '/home', builder: (_, _) => const Text('home')),
-              GoRoute(
-                path: '/settings/support',
-                builder: (_, _) => const Text('support'),
-              ),
               GoRoute(
                 path: '/details',
                 builder: (_, _) =>
@@ -339,29 +337,30 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(t.converting_details_order_id), findsOneWidget);
-      expect(find.text(t.support_contact_button), findsOneWidget);
+      expect(find.text(t.company_info_contact('SideSwap')), findsOneWidget);
+      expect(find.text(t.support_contact_button), findsNothing);
       expect(find.text(t.converting_details_help_footer), findsNothing);
     });
 
-    // The support team recovers the BTC of a peg-in below the minimum:
+    // The support of SideSwap recovers the BTC of a peg-in below the minimum:
     // the text never tells the user that SideSwap keeps it.
     for (final (locale, notLost, support, keeps) in const [
       (
         Locale('pt'),
         'seus fundos não estão perdidos',
-        'a equipe de suporte pode ajudar a recuperá-los',
+        'o suporte da sideswap pode ajudar a recuperá-los',
         'não devolve',
       ),
       (
         Locale('en'),
         'your funds are not lost',
-        'the support team can help you recover them',
+        'sideswap support can help you recover them',
         'does not return',
       ),
       (
         Locale('es'),
         'tus fondos no están perdidos',
-        'el equipo de soporte puede ayudarte a recuperarlos',
+        'el soporte de sideswap puede ayudarte a recuperarlos',
         'no devuelve',
       ),
     ]) {
@@ -385,7 +384,7 @@ void main() {
         expect(text.toLowerCase(), isNot(contains(keeps)));
         expect(find.text(l.converting_details_order_id), findsOneWidget);
         expect(find.text('order-1'), findsOneWidget);
-        expect(find.text(l.support_contact_button), findsOneWidget);
+        expect(find.text(l.company_info_contact('SideSwap')), findsOneWidget);
       });
     }
 
@@ -429,17 +428,21 @@ void main() {
       );
     });
 
-    testWidgets('its support action opens the support screen', (tester) async {
+    testWidgets('its support action opens the support of SideSwap', (
+      tester,
+    ) async {
+      final browser = FakeBrowser(tester);
       await pump(tester, [
         _swap(PendingSwapPhase.needsAttention, pegOrderId: 'order-1'),
       ]);
 
-      await tester.ensureVisible(find.text(t.support_contact_button));
+      final contact = find.text(t.company_info_contact('SideSwap'));
+      await tester.ensureVisible(contact);
       await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.text(t.support_contact_button));
-      await tester.pumpAndSettle();
+      await tester.tap(contact);
+      await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('support'), findsOneWidget);
+      expect(browser.launches, [Uri.parse('https://sideswap.io/support/')]);
       // Still there when the user comes back.
       expect(store.state, hasLength(1));
     });

@@ -6322,15 +6322,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get converting_details_attention_below_minimum_peg_in =>
-      'The deposit reached SideSwap below its minimum, so the conversion was not made. Your funds are not lost: the support team can help you recover them. Contact support and share the order ID.';
+      'The deposit reached SideSwap below its minimum, so the conversion was not made. Your funds are not lost: SideSwap support can help you recover them. Contact them and share the order ID.';
 
   @override
   String get converting_details_attention_below_minimum_peg_out =>
-      'The deposit reached SideSwap below its minimum. SideSwap returns the L-BTC to your wallet, less the network fee. If it does not arrive, contact support and share the order ID.';
+      'The deposit reached SideSwap below its minimum. SideSwap returns the L-BTC to your wallet, less the network fee. If it does not arrive, contact SideSwap and share the order ID.';
 
   @override
   String get converting_details_attention_failed =>
-      'SideSwap did not complete this conversion. Contact support and share the order ID.';
+      'SideSwap did not complete this conversion. Contact its support and share the order ID.';
 
   @override
   String get converting_details_order_id => 'SideSwap order ID';
@@ -8486,7 +8486,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cross_chain_transfer_issue_review =>
-      'SideShift is reviewing this transfer. If you need help, contact support.';
+      'SideShift is reviewing this transfer. If you need help, contact its support.';
 
   @override
   String get cross_chain_transfer_not_found_title => 'Transfer not found';
@@ -8559,7 +8559,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sideshift_swap_issue_review =>
-      'SideShift is reviewing this swap. If you need help, contact support.';
+      'SideShift is reviewing this swap. If you need help, contact its support.';
 
   @override
   String get sideshift_swap_not_found_title => 'Swap not found';

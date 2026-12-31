@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
@@ -116,10 +117,7 @@ class _DetailsView extends StatelessWidget {
       actions: [
         ServiceCompanyInfoButton(
           operation: ServiceOperation.sideshiftSwap,
-          deposit: SupportDeposit(
-            txid: swap.fundingTxid ?? swap.depositHash,
-            address: swap.depositAddress,
-          ),
+          deposit: _supportDeposit(swap),
         ),
       ],
       entranceKey: 'sideshift-swap-${swap.id}',
@@ -217,6 +215,12 @@ class _Hero extends StatelessWidget {
   }
 }
 
+/// The deposit of [swap], for SideShift to find it.
+SupportDeposit _supportDeposit(SideshiftSwapTransfer swap) => SupportDeposit(
+  txid: swap.fundingTxid ?? swap.depositHash,
+  address: swap.depositAddress,
+);
+
 /// What the phase means for the user, or the problem SideShift reports.
 class _Note extends StatelessWidget {
   const _Note({required this.swap});
@@ -244,9 +248,9 @@ class _Note extends StatelessWidget {
         ),
         body: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => context.push('/settings/support'),
-            child: Text(t.support_contact_button),
+          child: ServiceCompanyContactButton(
+            operation: ServiceOperation.sideshiftSwap,
+            deposit: _supportDeposit(swap),
           ),
         ),
       ),

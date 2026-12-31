@@ -11083,19 +11083,19 @@ abstract class AppLocalizations {
   /// No description provided for @converting_details_attention_below_minimum_peg_in.
   ///
   /// In pt, this message translates to:
-  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: a equipe de suporte pode ajudar a recuperá-los. Fale com o suporte e informe o ID da ordem.'**
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela, por isso a conversão não foi feita. Seus fundos não estão perdidos: o suporte da SideSwap pode ajudar a recuperá-los. Fale com ele e informe o ID da ordem.'**
   String get converting_details_attention_below_minimum_peg_in;
 
   /// No description provided for @converting_details_attention_below_minimum_peg_out.
   ///
   /// In pt, this message translates to:
-  /// **'O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte e informe o ID da ordem.'**
+  /// **'O depósito chegou à SideSwap abaixo do mínimo dela. A SideSwap devolve o L-BTC para a sua carteira, menos a taxa de rede. Se ele não chegar, fale com o suporte dela e informe o ID da ordem.'**
   String get converting_details_attention_below_minimum_peg_out;
 
   /// No description provided for @converting_details_attention_failed.
   ///
   /// In pt, this message translates to:
-  /// **'A SideSwap não concluiu esta conversão. Fale com o suporte e informe o ID da ordem.'**
+  /// **'A SideSwap não concluiu esta conversão. Fale com o suporte dela e informe o ID da ordem.'**
   String get converting_details_attention_failed;
 
   /// No description provided for @converting_details_order_id.
@@ -14758,7 +14758,7 @@ abstract class AppLocalizations {
   /// No description provided for @cross_chain_transfer_issue_review.
   ///
   /// In pt, this message translates to:
-  /// **'A SideShift está analisando esta transferência. Se precisar, fale com o suporte.'**
+  /// **'A SideShift está analisando esta transferência. Se precisar, fale com o suporte dela.'**
   String get cross_chain_transfer_issue_review;
 
   /// No description provided for @cross_chain_transfer_not_found_title.
@@ -14866,7 +14866,7 @@ abstract class AppLocalizations {
   /// No description provided for @sideshift_swap_issue_review.
   ///
   /// In pt, this message translates to:
-  /// **'A SideShift está analisando esta troca. Se precisar, fale com o suporte.'**
+  /// **'A SideShift está analisando esta troca. Se precisar, fale com o suporte dela.'**
   String get sideshift_swap_issue_review;
 
   /// No description provided for @sideshift_swap_not_found_title.

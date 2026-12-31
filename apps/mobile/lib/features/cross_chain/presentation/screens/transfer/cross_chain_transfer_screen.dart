@@ -6,6 +6,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
@@ -121,10 +122,7 @@ class _DetailsView extends ConsumerWidget {
       actions: [
         ServiceCompanyInfoButton(
           operation: ServiceOperation.crossChainSend,
-          deposit: SupportDeposit(
-            txid: transfer.fundingTxid ?? transfer.depositHash,
-            address: transfer.depositAddress,
-          ),
+          deposit: _supportDeposit(transfer),
         ),
       ],
       entranceKey: 'cross-chain-${transfer.id}',
@@ -294,6 +292,12 @@ class _Amounts {
   }
 }
 
+/// The deposit of [transfer], for SideShift to find it.
+SupportDeposit _supportDeposit(CrossChainTransfer transfer) => SupportDeposit(
+  txid: transfer.fundingTxid ?? transfer.depositHash,
+  address: transfer.depositAddress,
+);
+
 /// What the phase means for the user, or the problem SideShift reports.
 class _Note extends StatelessWidget {
   const _Note({required this.transfer});
@@ -316,9 +320,9 @@ class _Note extends StatelessWidget {
         message: crossChainIssueText(t, transfer),
         body: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => context.push('/settings/support'),
-            child: Text(t.support_contact_button),
+          child: ServiceCompanyContactButton(
+            operation: ServiceOperation.crossChainSend,
+            deposit: _supportDeposit(transfer),
           ),
         ),
       ),

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/wallet/presentation/widgets/glass_info_sheet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
-import 'package:mooze_mobile/shared/links/open_external_link.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
 
 import '../../domain/service_company.dart';
+import 'service_company_contact.dart';
 
 /// App bar button that says which company runs [operation], see
 /// [showServiceCompanyInfo].
@@ -73,18 +73,8 @@ Future<void> showServiceCompanyInfo(
     hint: t.company_info_hint,
     hintIcon: PixIcons.lock,
     actionLabel: t.company_info_contact(name),
-    onAction: () {
-      final contact = SupportContact.of(operation.company, deposit: deposit);
-      final email = contact.email;
-      openExternalLink(
-        context,
-        contact.url,
-        copyText: email,
-        copiedMessage: email == null
-            ? null
-            : t.company_info_email_copied(email),
-      );
-    },
+    onAction: () =>
+        openServiceCompanySupport(context, operation.company, deposit: deposit),
   );
 }
 

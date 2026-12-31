@@ -8,6 +8,7 @@ import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_icon_well
 import 'package:mooze_mobile/features/pix/hub/presentation/widgets/pix_status_view.dart';
 import 'package:mooze_mobile/features/pix/shared/presentation/widgets/pix_icons.dart';
 import 'package:mooze_mobile/features/support/domain/service_company.dart';
+import 'package:mooze_mobile/features/support/presentations/widgets/service_company_contact.dart';
 import 'package:mooze_mobile/features/support/presentations/widgets/service_company_info.dart';
 import 'package:mooze_mobile/features/swap/di/providers/peg_providers.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
@@ -165,7 +166,7 @@ class _ActiveView extends ConsumerWidget {
               message: t.converting_details_refund_message,
             ),
             // SideSwap ended the peg without paying it out: the note says
-            // what becomes of the deposit, and leads to support.
+            // what becomes of the deposit, and leads to its support.
             PendingSwapPhase.needsAttention => SendNotice(
               icon: PixIcons.warning,
               tone: PixTone.warning,
@@ -174,9 +175,8 @@ class _ActiveView extends ConsumerWidget {
               body: Wrap(
                 spacing: 8,
                 children: [
-                  TextButton(
-                    onPressed: () => context.push('/settings/support'),
-                    child: Text(t.support_contact_button),
+                  const ServiceCompanyContactButton(
+                    operation: ServiceOperation.peg,
                   ),
                   TextButton(
                     onPressed: onDismiss,
@@ -399,7 +399,7 @@ class _Details extends StatelessWidget {
             copyable: true,
             copyValue: swapId,
           ),
-        // What support asks for.
+        // What the support of SideSwap asks for.
         if (orderId != null)
           DetailRow(
             label: t.converting_details_order_id,
@@ -503,7 +503,7 @@ String _explanation(AppLocalizations t, PendingSwap swap) {
     case PendingSwapPhase.needsAttention:
       // A failed order has the core's reason; without one, the deposit was
       // below SideSwap's minimum. SideSwap returns L-BTC on its own; the
-      // BTC of a peg-in is not lost, the support team recovers it.
+      // BTC of a peg-in is not lost, its support recovers it.
       if (swap.errorMessage != null) {
         return t.converting_details_attention_failed;
       }

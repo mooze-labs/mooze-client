@@ -141,7 +141,7 @@ void main() {
         tester,
         home: const SideshiftSwapDetailsScreen(swapId: _id),
         clock: clock,
-        stubs: ['/settings/support', '/home'],
+        stubs: ['/home'],
         overrides: trackingOverrides(
           repository: FakeCrossChainRepository(),
           tracker: tracker,
@@ -449,7 +449,8 @@ void main() {
     });
 
     testWidgets('a problem shows SideShift\'s issue in the user\'s words and '
-        'leads to support', (tester) async {
+        'leads to its support', (tester) async {
+      final browser = FakeBrowser(tester);
       final app = await open(
         tester,
         swaps: [
@@ -469,11 +470,19 @@ void main() {
       );
       expect(find.textContaining('amount under min'), findsNothing);
 
-      await tester.ensureVisible(find.text(_t.support_contact_button));
+      expect(find.text(_t.support_contact_button), findsNothing);
+      final contact = find.text(_t.company_info_contact('SideShift'));
+      await tester.ensureVisible(contact);
       await tester.pump();
-      await tester.tap(find.text(_t.support_contact_button));
+      await tester.tap(contact);
       await app.settle(tester);
-      expect(app.stubs.last, '/settings/support');
+      final email = browser.launches.single;
+      expect(email.path, 'help@sideshift.ai');
+      // The transaction the wallet sent, before what SideShift saw.
+      expect(
+        email.queryParameters['body'],
+        contains('Deposit transaction: tx-deposit'),
+      );
       await app.close(tester);
     });
 
