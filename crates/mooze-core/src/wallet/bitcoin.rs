@@ -22,7 +22,7 @@ use bdk_wallet::{ChangeSet, KeychainKind, LoadError, SignOptions, Wallet};
 
 use super::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-use super::backend::{BitcoinElectrum, ElectrumConfig};
+use super::backend::{BitcoinElectrum, Downloads, ElectrumConfig};
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use super::broadcast::electrum_refusal;
 use super::broadcast::{classify_broadcast, BroadcastFailure};
@@ -749,6 +749,10 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     backend: ChainBackend,
     #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
     electrum: Option<BitcoinElectrum>,
+    /// What the scans downloaded and this wallet has not stored yet. It
+    /// outlives the connection, so a scan that stopped does not start over.
+    #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+    downloads: Downloads,
     needs_full_scan: bool,
     stop_gap: usize,
     tracker: TxTracker,
@@ -824,6 +828,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             backend: ChainBackend::Esplora,
             #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
             electrum: None,
+            #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+            downloads: Downloads::default(),
             needs_full_scan: true,
             stop_gap: DEFAULT_STOP_GAP,
             tracker: TxTracker::new(),
@@ -884,7 +890,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
                 return Ok(c.clone());
             }
         }
-        match BitcoinElectrum::connect(&url, config).await {
+        match BitcoinElectrum::connect(&url, config, self.downloads.clone()).await {
             Ok(c) => {
                 c.remember(self.wallet.tx_graph());
                 self.electrum = Some(c.clone());
@@ -1033,7 +1039,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// Only the scan waits on the network, so only the scan stops: what it
     /// found is applied and stored whole, or not at all. A stopped sync
     /// leaves the wallet as it was, drops the connection, which a blocking
-    /// Electrum call may still hold, and fails with [`Error::Timeout`].
+    /// Electrum call may still hold, and fails with [`Error::Timeout`]. The
+    /// transactions it downloaded stay for the next one.
     pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
         let start_s = t0 / 1000;
@@ -1044,6 +1051,10 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let update = fetched?;
         self.endpoints.report_success(CHAIN);
         let changed = self.apply_chain_update(update).await?;
+        #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+        if let Some(electrum) = &self.electrum {
+            electrum.settle();
+        }
         if full {
             self.needs_full_scan = false;
         }
@@ -1056,8 +1067,8 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
     /// new one, and counts the stop as a failure of the endpoint.
     fn sync_stopped(&mut self) -> Error {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-        {
-            self.electrum = None;
+        if let Some(electrum) = self.electrum.take() {
+            electrum.close();
         }
         self.endpoints.report_failure(CHAIN);
         Error::Timeout("bdk sync stopped: no answer from the server in time".into())
@@ -2489,7 +2500,7 @@ mod tests {
         use super::*;
         use crate::ports::Timer;
         use crate::store::operations::{At, OperationJournal, OperationState, SpendKind};
-        use crate::testing::net::{Broadcast, FakeElectrum};
+        use crate::testing::net::{Broadcast, FakeElectrum, HeldCall};
         use crate::testing::{ManualTimer, ThreadSpawner};
 
         const DEST: &str = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g";
@@ -2569,10 +2580,13 @@ mod tests {
             assert_eq!(s.electrum.connections(), 2);
         }
 
-        /// A server with one payment to the wallet, alone in the block at
-        /// height 50, from a transaction the wallet has no part in. Returns
-        /// the server and the wallet, not synced yet.
-        fn paid_in_a_block() -> (FakeElectrum, BitcoinWallet<MemoryKv, FixedClock>) {
+        /// A server with `count` payments to the wallet, each to an address
+        /// of its own and alone in its block, from height 50 on. Each spends
+        /// a transaction the wallet has no part in. Returns the server and
+        /// the wallet, not synced yet.
+        fn paid_in_blocks(count: u32) -> (FakeElectrum, BitcoinWallet<MemoryKv, FixedClock>) {
+            use std::collections::BTreeMap;
+
             use bdk_wallet::bitcoin::block::{Header, Version};
             use bdk_wallet::bitcoin::consensus::encode::{serialize, serialize_hex};
             use bdk_wallet::bitcoin::hashes::{sha256, Hash};
@@ -2591,47 +2605,127 @@ mod tests {
             let electrum = FakeElectrum::bitcoin();
             w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
 
-            let ours = w.wallet.peek_address(KeychainKind::External, 0).address.script_pubkey();
-            let foreign = pay(OutPoint::new(Txid::all_zeros(), 0), 100_141, ScriptBuf::new());
-            let payment = pay(OutPoint::new(foreign.compute_txid(), 0), 100_000, ours.clone());
-            electrum.add_known_tx(&serialize(&foreign));
-            let txid = electrum.add_known_tx(&serialize(&payment));
+            let mut roots = BTreeMap::new();
+            let mut histories = BTreeMap::new();
+            for index in 0..count {
+                let ours = w.wallet.peek_address(KeychainKind::External, index).address.script_pubkey();
+                let foreign = pay(OutPoint::new(Txid::all_zeros(), index), 100_141, ScriptBuf::new());
+                let payment = pay(OutPoint::new(foreign.compute_txid(), 0), 100_000, ours.clone());
+                electrum.add_known_tx(&serialize(&foreign));
+                let txid = electrum.add_known_tx(&serialize(&payment));
+                let height = 50 + u64::from(index);
+                // The only transaction of a block is its merkle root.
+                roots.insert(height, TxMerkleNode::from_raw_hash(payment.compute_txid().to_raw_hash()));
+                // Electrum names a script by its hash, in the byte order of a txid.
+                let paid = format!("{:x}", sha256::Hash::hash(ours.as_bytes()));
+                let paid: String = (0..32).rev().map(|i| &paid[2 * i..2 * i + 2]).collect();
+                histories.insert(paid, json!([{ "tx_hash": txid, "height": height }]));
+            }
 
-            // The only transaction of a block is its merkle root.
-            let root = TxMerkleNode::from_raw_hash(payment.compute_txid().to_raw_hash());
             let header = move |height: u64| match height {
                 0 => constants::genesis_block(Network::Bitcoin).header,
                 _ => Header {
                     version: Version::TWO,
                     prev_blockhash: Hash::all_zeros(),
-                    merkle_root: if height == 50 { root } else { Hash::all_zeros() },
+                    merkle_root: roots.get(&height).copied().unwrap_or_else(Hash::all_zeros),
                     time: 1_700_000_000,
                     bits: CompactTarget::from_consensus(0x1d00_ffff),
                     nonce: height as u32,
                 },
             };
-            electrum.on("blockchain.block.header", move |p| Ok(json!(serialize_hex(&header(p[0].as_u64().unwrap())))));
+            let one = header.clone();
+            electrum.on("blockchain.block.header", move |p| Ok(json!(serialize_hex(&one(p[0].as_u64().unwrap())))));
             electrum.on("blockchain.block.headers", move |p| {
                 let (start, count) = (p[0].as_u64().unwrap(), p[1].as_u64().unwrap());
                 let hex: String = (start..start + count).map(|h| serialize_hex(&header(h))).collect();
                 Ok(json!({ "count": count, "max": 2016, "hex": hex }))
             });
-            electrum
-                .on("blockchain.transaction.get_merkle", |_| Ok(json!({ "block_height": 50, "pos": 0, "merkle": [] })));
-            // Electrum names a script by its hash, in the byte order of a txid.
-            let paid = format!("{:x}", sha256::Hash::hash(ours.as_bytes()));
-            let paid: String = (0..32).rev().map(|i| &paid[2 * i..2 * i + 2]).collect();
-            electrum.on("blockchain.scripthash.get_history", move |p| match p[0] == json!(paid) {
-                true => Ok(json!([{ "tx_hash": txid, "height": 50 }])),
-                false => Ok(json!([])),
+            electrum.on("blockchain.transaction.get_merkle", |p| {
+                Ok(json!({ "block_height": p[1], "pos": 0, "merkle": [] }))
+            });
+            electrum.on("blockchain.scripthash.get_history", move |p| {
+                Ok(histories.get(p[0].as_str().unwrap()).cloned().unwrap_or_else(|| json!([])))
             });
             (electrum, w)
         }
 
+        /// How many times the wallet asked `electrum` for `method`.
+        fn asked(electrum: &FakeElectrum, method: &str) -> usize {
+            electrum.methods().iter().filter(|m| *m == method).count()
+        }
+
+        /// Runs a sync until the server holds a call, then stops it. Gives
+        /// the call, still held, and the connection of that sync.
+        fn stop_at(
+            electrum: &FakeElectrum,
+            w: &mut BitcoinWallet<MemoryKv, FixedClock>,
+            method: &str,
+        ) -> (HeldCall, BitcoinElectrum) {
+            // Each Electrum call on a thread of its own, as on a phone.
+            let config = ElectrumConfig { spawner: Arc::new(ThreadSpawner), timeout_s: 60, ..electrum.config() };
+            w.set_backend(ChainBackend::Electrum(config), electrum.resolver()).unwrap();
+            block_on(w.block_height()).unwrap();
+            let connection = w.electrum.clone().unwrap();
+            let held = electrum.hold_next(method);
+            let timer = ManualTimer::new();
+            let mut sync = Box::pin(w.sync_until(timer.sleep(1_000)));
+            let mut cx = Context::from_waker(futures::task::noop_waker_ref());
+            let give_up = Instant::now() + Duration::from_secs(10);
+            while !held.is_held() {
+                assert!(sync.poll_unpin(&mut cx).is_pending(), "it ended before the server held the scan");
+                assert!(Instant::now() < give_up, "the scan never asked for {method}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            timer.advance(1_000);
+            assert!(matches!(block_on(sync), Err(Error::Timeout(_))));
+            (held, connection)
+        }
+
+        #[test]
+        fn a_scan_downloads_the_transactions_in_batches() {
+            let (electrum, mut w) = paid_in_blocks(30);
+            block_on(w.sync()).unwrap();
+
+            let views = tx_views(w.bdk());
+            assert_eq!(views.len(), 30);
+            assert!(views.iter().all(|v| v.fee_sat == Some(141) && v.confirmation_height.is_some()), "{views:?}");
+            // Each payment and the transaction it spends, once each.
+            assert_eq!(asked(&electrum, "blockchain.transaction.get"), 60);
+            let calls = w.electrum.as_ref().unwrap().calls_made();
+            assert!(calls <= 10, "{calls} round trips for 30 payments");
+
+            // The same connection, a minute later.
+            block_on(w.sync()).unwrap();
+            assert_eq!(asked(&electrum, "blockchain.transaction.get"), 60);
+            assert!(w.downloads.is_empty(), "the wallet holds them now");
+        }
+
+        #[test]
+        fn a_stopped_scan_keeps_what_it_downloaded() {
+            let (electrum, mut w) = paid_in_blocks(30);
+            // The proofs come after the transactions.
+            let (held, stopped) = stop_at(&electrum, &mut w, "blockchain.transaction.get_merkle");
+            assert_eq!(asked(&electrum, "blockchain.transaction.get"), 30);
+            assert_eq!(tx_views(w.bdk()).len(), 0, "nothing of a stopped scan is applied");
+
+            block_on(w.sync()).unwrap();
+
+            assert!(held.is_held());
+            assert_eq!(electrum.connections(), 2);
+            assert_eq!(tx_views(w.bdk()).len(), 30);
+            // The other 30 are the ones the payments spend.
+            assert_eq!(asked(&electrum, "blockchain.transaction.get"), 60);
+
+            // The server answers at last, and the stopped scan asks no more.
+            drop(held);
+            let err = block_on(stopped.tip_height()).unwrap_err();
+            assert!(err.to_string().contains("given up"), "{err}");
+        }
+
         #[test]
         fn a_new_connection_asks_nothing_the_wallet_already_has() {
-            let (electrum, mut w) = paid_in_a_block();
-            let asked = |method: &str| electrum.methods().iter().filter(|m| *m == method).count();
+            let (electrum, mut w) = paid_in_blocks(1);
+            let asked = |method: &str| asked(&electrum, method);
             block_on(w.sync()).unwrap();
             let view = tx_views(w.bdk());
             assert_eq!((view[0].fee_sat, view[0].confirmation_height), (Some(141), Some(50)));

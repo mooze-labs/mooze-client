@@ -565,7 +565,7 @@ mod tests {
     mod clients {
         use super::*;
         use crate::testing::block_on;
-        use crate::wallet::backend::{probe_node, BitcoinElectrum, LiquidElectrum};
+        use crate::wallet::backend::{probe_node, BitcoinElectrum, Downloads, LiquidElectrum};
         use crate::Error;
 
         fn btc_tx(seed: u8) -> (bdk_wallet::bitcoin::Transaction, String) {
@@ -578,7 +578,8 @@ mod tests {
             let electrum = FakeElectrum::bitcoin();
             electrum.set_tip_height(77);
             electrum.set_estimate_fee(0.0002);
-            let client = block_on(BitcoinElectrum::connect(&electrum.url(), &electrum.config())).unwrap();
+            let client =
+                block_on(BitcoinElectrum::connect(&electrum.url(), &electrum.config(), Downloads::default())).unwrap();
             let (tx, txid) = btc_tx(1);
             assert_eq!(block_on(client.broadcast(tx)).unwrap(), txid);
             assert!(electrum.knows(&txid));
@@ -591,7 +592,8 @@ mod tests {
         #[test]
         fn bitcoin_client_surfaces_each_failure_mode() {
             let electrum = FakeElectrum::bitcoin();
-            let client = block_on(BitcoinElectrum::connect(&electrum.url(), &electrum.config())).unwrap();
+            let client =
+                block_on(BitcoinElectrum::connect(&electrum.url(), &electrum.config(), Downloads::default())).unwrap();
 
             electrum.set_broadcast(Broadcast::Reject("min relay fee not met".into()));
             let (tx, _) = btc_tx(2);
@@ -612,7 +614,7 @@ mod tests {
             electrum.set_broadcast(Broadcast::Hang);
             let mut config = electrum.config();
             config.timeout_s = 1;
-            let client = block_on(BitcoinElectrum::connect(&electrum.url(), &config)).unwrap();
+            let client = block_on(BitcoinElectrum::connect(&electrum.url(), &config, Downloads::default())).unwrap();
             let (tx, txid) = btc_tx(4);
             let started = std::time::Instant::now();
             let err = block_on(client.broadcast(tx)).unwrap_err();

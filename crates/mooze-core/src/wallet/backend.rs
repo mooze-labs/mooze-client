@@ -111,6 +111,10 @@ pub fn normalize_electrum_url(url: &str) -> String {
 }
 
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+mod batches;
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+pub use batches::Downloads;
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use electrum::{BitcoinElectrum, LiquidElectrum};
 
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
@@ -129,6 +133,7 @@ mod electrum {
     use lwk_wollet::elements::Transaction as LiquidTransaction;
     use lwk_wollet::{ElectrumClientBuilder, Update, Wollet};
 
+    use super::batches::{Batches, Downloads};
     use super::{normalize_electrum_url, ElectrumConfig, ELECTRUM_BATCH_SIZE};
     use crate::ports::run_blocking;
     use crate::{Error, Result};
@@ -147,13 +152,14 @@ mod electrum {
     pub struct BitcoinElectrum {
         url: String,
         config: ElectrumConfig,
-        client: Arc<BdkElectrumClient<electrum_client::Client>>,
+        client: Arc<BdkElectrumClient<Batches<electrum_client::Client>>>,
     }
 
     impl BitcoinElectrum {
         /// Opens a connection to `url`. The connect itself blocks, so it
-        /// runs through the spawner too.
-        pub async fn connect(url: &str, config: &ElectrumConfig) -> Result<Self> {
+        /// runs through the spawner too. The scans take from `downloads` what
+        /// an earlier connection left there, and add to it.
+        pub async fn connect(url: &str, config: &ElectrumConfig, downloads: Downloads) -> Result<Self> {
             let normalized = normalize_electrum_url(url);
             let electrum_config = ConfigBuilder::new()
                 .timeout(Some(Duration::from_secs(u64::from(config.timeout_s))))
@@ -166,7 +172,8 @@ mod electrum {
             })
             .await?
             .map_err(net)?;
-            Ok(Self { url: url.to_owned(), config: config.clone(), client: Arc::new(BdkElectrumClient::new(client)) })
+            let client = Arc::new(BdkElectrumClient::new(Batches::new(client, downloads)));
+            Ok(Self { url: url.to_owned(), config: config.clone(), client })
         }
 
         /// Server URL as configured, before normalization.
@@ -175,13 +182,30 @@ mod electrum {
         }
 
         /// Gives the connection the transactions of the wallet and the blocks
-        /// they are in, so a scan asks the server only for what is new. The
-        /// library asks for one transaction at a time, which on a long
-        /// history is most of the wait. A block that left the chain since is
-        /// asked again: the library compares its hash first.
+        /// they are in, so a scan asks the server only for what is new. A
+        /// block that left the chain since is asked again: the library
+        /// compares its hash first.
         pub fn remember(&self, graph: &TxGraph<ConfirmationBlockTime>) {
+            self.client.inner.hold(graph.full_txs().map(|t| t.txid));
             self.client.populate_tx_cache(graph.full_txs().map(|t| t.tx));
             self.client.populate_anchor_cache(graph.full_txs().map(|t| (t.txid, t.anchors.iter().copied())));
+        }
+
+        /// Lets go of what the scans downloaded, once the wallet stored it.
+        pub fn settle(&self) {
+            self.client.inner.settle();
+        }
+
+        /// Ends the scan that may still run on this connection, at its next
+        /// request. Nothing works on it any more.
+        pub fn close(&self) {
+            self.client.inner.close();
+        }
+
+        /// Round trips to the server so far.
+        #[cfg(test)]
+        pub(crate) fn calls_made(&self) -> usize {
+            self.client.inner.calls_made().unwrap()
         }
 
         /// The outputs `outpoints` name, for the fee of a transaction the
@@ -190,6 +214,7 @@ mod electrum {
         pub async fn outputs(&self, outpoints: Vec<OutPoint>) -> Result<BTreeMap<OutPoint, TxOut>> {
             let client = self.client.clone();
             run_blocking(self.config.spawner.as_ref(), move || {
+                client.inner.download(outpoints.iter().map(|o| o.txid)).map_err(net)?;
                 let mut found = BTreeMap::new();
                 for outpoint in outpoints {
                     let tx = client.fetch_tx(outpoint.txid).map_err(net)?;
