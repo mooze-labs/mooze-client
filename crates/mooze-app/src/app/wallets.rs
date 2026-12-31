@@ -448,7 +448,8 @@ impl<P: Platform> App<P> {
         Ok(w.unspent_outputs()?.iter().map(Into::into).collect())
     }
 
-    /// Derivation of `address` among the first `scan_limit` addresses of
+    /// Derivation of `address` if the wallet owns it, change included: at
+    /// any index once paid, else up to `scan_limit` past the last used of
     /// each chain. Fails with `InvalidInput` for an address it cannot parse.
     pub async fn liquid_is_mine(&self, address: String, scan_limit: u32) -> Result<Option<AddressOwnershipDto>> {
         let guard = self.inner.liquid.lock().await;

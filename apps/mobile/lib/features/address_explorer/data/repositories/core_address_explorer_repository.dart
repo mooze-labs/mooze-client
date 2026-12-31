@@ -14,8 +14,8 @@ import 'package:mooze_mobile/infra/core/core_dto_mapper.dart';
 /// derivation index or a UTXO address (`_kBitcoinNextUnusedScanCap`).
 const int kCoreBitcoinIndexScanCap = 100;
 
-/// Addresses per chain that the Liquid ownership probe scans
-/// (`_kLiquidOwnershipScanLimit`).
+/// Unused addresses per chain that the Liquid ownership probe derives, past
+/// the last used one. An address of the history needs none.
 const int kCoreLiquidOwnershipScanLimit = 200;
 
 /// [AddressExplorerRepository] over mooze-core.
@@ -171,14 +171,9 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
           address: address,
           scanLimit: kCoreLiquidOwnershipScanLimit,
         );
-        // NOTE(core): the core also finds change addresses. The old
-        // implementation scanned the external chain only, so a change
-        // address stays "not owned" here.
-        if (owned == null || owned.keychain != KeychainDto.external_) {
-          return Either.right(AddressMatch.notOwned(address));
-        }
+        if (owned == null) return Either.right(AddressMatch.notOwned(address));
         final derived = (await _core.liquidDerivedAddresses(
-          keychain: KeychainDto.external_,
+          keychain: owned.keychain,
           start: owned.index,
           count: 1,
         )).single;
@@ -193,7 +188,11 @@ class CoreAddressExplorerRepository implements AddressExplorerRepository {
             address: address,
             chain: AddressChain.liquid,
             status: used ? AddressStatus.used : AddressStatus.unused,
-            derivationIndex: owned.index,
+            // The index of a change address would read as one of the list
+            // of receive addresses.
+            derivationIndex: owned.keychain == KeychainDto.external_
+                ? owned.index
+                : null,
             utxos: utxos,
           ),
         );

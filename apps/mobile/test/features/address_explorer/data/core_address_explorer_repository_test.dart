@@ -326,20 +326,47 @@ void main() {
       expect(m.utxos.single.address, 'ex1one');
     });
 
-    test('change addresses, misses and errors are "not owned"', () async {
+    // The change of a send is the wallet's own money.
+    test('a change address is owned, without an index of its own', () async {
+      final change = _addr(4, 'lq1change', unconfidential: 'ex1change');
       when(
         () => core.liquidIsMine(address: 'lq1change', scanLimit: 200),
       ).thenAnswer(
         (_) async =>
-            const AddressOwnershipDto(keychain: KeychainDto.internal, index: 0),
+            const AddressOwnershipDto(keychain: KeychainDto.internal, index: 4),
       );
+      when(
+        () => core.liquidDerivedAddresses(
+          keychain: KeychainDto.internal,
+          start: 4,
+          count: 1,
+        ),
+      ).thenAnswer((_) async => [change]);
+      when(() => core.liquidUnspentOutputs()).thenAnswer(
+        (_) async => [
+          _utxo('lq1change', txid: 'u', unconfidential: 'ex1change', amount: 9),
+        ],
+      );
+
+      final m = (await repo.isOwnedLiquidAddress('lq1change').run()).getOrElse(
+        (_) => throw StateError('left'),
+      );
+
+      expect(m.isOwned, isTrue);
+      expect(m.status, AddressStatus.used);
+      expect(m.utxos.single.value, BigInt.from(9));
+      // An index of the change chain would read as one of the list.
+      expect(m.derivationIndex, isNull);
+    });
+
+    test('misses and errors are "not owned"', () async {
       when(
         () => core.liquidIsMine(address: 'lq1other', scanLimit: 200),
       ).thenAnswer((_) async => null);
       when(
         () => core.liquidIsMine(address: 'bad', scanLimit: 200),
       ).thenThrow(_coreError(CoreErrorKind.invalidInput, 'bad'));
-      for (final a in ['lq1change', 'lq1other', 'bad']) {
+      for (final a in ['lq1other', 'bad']) {
         final m = (await repo.isOwnedLiquidAddress(a).run()).getOrElse(
           (_) => throw StateError('left'),
         );

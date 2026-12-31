@@ -80,7 +80,8 @@ fn describe(e: &lwk_wollet::Error) -> String {
     format!("{e} ({e:?})")
 }
 
-/// Ownership scan limit per chain of the Liquid explorer.
+/// Unused addresses the ownership check derives per chain, past the last
+/// used one.
 pub const OWNERSHIP_SCAN_LIMIT: u32 = 200;
 
 fn to_keychain(c: Chain) -> Keychain {
@@ -664,8 +665,9 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             .collect())
     }
 
-    /// Derivation of `address` if it is one of the first `scan_limit`
-    /// addresses of the external chain, then of the internal chain.
+    /// Derivation of `address` if the wallet owns it, change included: an
+    /// address of its history, at any index, or one it has not used yet, up
+    /// to `scan_limit` past the last used of each chain.
     ///
     /// A confidential input must match the derived confidential address; an
     /// unconfidential input matches by script. Fails for an unparseable
@@ -677,16 +679,35 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             return Err(Error::invalid("liquid address of another network"));
         }
         let script = parsed.script_pubkey();
+        let is_at = |keychain, index| -> Result<bool> {
+            let a = self.address_at(keychain, index)?;
+            let blinding_ok = parsed.blinding_pubkey.is_none() || parsed.blinding_pubkey == a.blinding_pubkey;
+            Ok(a.script_pubkey() == script && blinding_ok)
+        };
+        // LWK knows the index of every output of the history, so a paid
+        // address needs no scan.
+        let txos = self.wollet.txos().map_err(|e| svc(format!("lwk txos failed: {e}")))?;
+        if let Some(paid) = txos.iter().find(|t| t.script_pubkey == script) {
+            let (keychain, index) = (to_keychain(paid.ext_int), paid.wildcard_index);
+            return Ok(is_at(keychain, index)?.then_some(AddressOwnership { keychain, index }));
+        }
         for keychain in [Keychain::External, Keychain::Internal] {
-            for index in index_range(0, scan_limit) {
-                let a = self.address_at(keychain, index)?;
-                let blinding_ok = parsed.blinding_pubkey.is_none() || parsed.blinding_pubkey == a.blinding_pubkey;
-                if a.script_pubkey() == script && blinding_ok {
+            for index in index_range(0, self.last_unused(keychain)?.saturating_add(scan_limit)) {
+                if is_at(keychain, index)? {
                     return Ok(Some(AddressOwnership { keychain, index }));
                 }
             }
         }
         Ok(None)
+    }
+
+    /// Index of the address of `keychain` after the last used one.
+    fn last_unused(&self, keychain: Keychain) -> Result<u32> {
+        let r = match keychain {
+            Keychain::External => self.wollet.address(None),
+            Keychain::Internal => self.wollet.change(None),
+        };
+        r.map(|a| a.index()).map_err(|e| svc(format!("lwk address failed: {e}")))
     }
 
     /// LWK's last unused external address, with a history check. Reveals
@@ -1310,15 +1331,25 @@ mod tests {
     /// Applies, offline, a confirmed transaction that pays `coins` outputs
     /// of 100 000 L-BTC sats to the first address. Returns the new coins.
     fn deposit(w: &mut LiquidWallet<MemoryKv, FixedClock>, coins: u32) -> Vec<OutPoint> {
+        let to = w.wollet.address(Some(0)).unwrap().address().clone();
+        deposit_to(w, (Chain::External, 0, &to), coins)
+    }
+
+    /// [`deposit`] to the wallet address `to`, given with its derivation.
+    fn deposit_to(
+        w: &mut LiquidWallet<MemoryKv, FixedClock>,
+        (chain, index, to): (Chain, u32, &Address),
+        coins: u32,
+    ) -> Vec<OutPoint> {
         use lwk_wollet::{
+            clients::LastUnused,
             elements::{
                 self,
                 confidential::{AssetBlindingFactor, ValueBlindingFactor},
                 hashes::Hash,
             },
-            Chain, DownloadTxResult, Update,
+            DownloadTxResult, Update,
         };
-        let address = w.wollet.address(Some(0)).unwrap().address().clone();
         let asset = AssetId::from_str(w.policy_asset()).unwrap();
         let input_secrets =
             elements::TxOutSecrets::new(asset, AssetBlindingFactor::zero(), 100_000, ValueBlindingFactor::zero());
@@ -1329,7 +1360,7 @@ mod tests {
                 &mut elements::secp256k1_zkp::rand::thread_rng(),
                 &elements::secp256k1_zkp::Secp256k1::new(),
                 100_000,
-                address.clone(),
+                to.clone(),
                 asset,
                 &[input_secrets],
             )
@@ -1344,6 +1375,8 @@ mod tests {
             output: outputs,
         };
         let txid = tx.txid();
+        let mut last_unused = LastUnused::default();
+        last_unused[chain] = index + 1;
         w.wollet
             .apply_update(Update {
                 version: 2,
@@ -1359,12 +1392,7 @@ mod tests {
                 txid_height_new: vec![(txid, Some(1))],
                 txid_height_delete: vec![],
                 timestamps: vec![(1, 1000)],
-                scripts_with_blinding_pubkey: vec![(
-                    Chain::External,
-                    0u32.into(),
-                    address.script_pubkey(),
-                    address.blinding_pubkey,
-                )],
+                scripts_with_blinding_pubkey: vec![(chain, index.into(), to.script_pubkey(), to.blinding_pubkey)],
                 tip: elements::BlockHeader {
                     version: 0,
                     prev_blockhash: elements::BlockHash::all_zeros(),
@@ -1374,7 +1402,7 @@ mod tests {
                     ext: Default::default(),
                 },
                 unspent: vec![],
-                last_unused: Default::default(),
+                last_unused,
             })
             .unwrap();
         (0..coins).map(|vout| OutPoint { txid, vout }).collect()
@@ -2235,6 +2263,31 @@ mod tests {
         assert_eq!(next, NextUnusedAddress { index: 0, address: ext[0].address.clone(), used: false });
         // Nothing is revealed: the same address comes back.
         assert_eq!(block_on(w.next_unused_address()).unwrap(), next);
+    }
+
+    #[test]
+    fn an_address_that_was_paid_is_owned_at_any_index() {
+        let mut w = funded_testnet(MemoryKv::new(), EndpointResolver::new(Default::default(), 1));
+        let own = |k, i| Some(AddressOwnership { keychain: k, index: i });
+        // Far beyond the scan, as in a wallet with a long history: a deposit
+        // and a change.
+        let paid = w.wollet.address(Some(5_000)).unwrap().address().clone();
+        let change = w.wollet.change(Some(4_000)).unwrap().address().clone();
+        assert_eq!(w.is_mine(&paid.to_string(), 5).unwrap(), None, "not paid yet, and out of the scan");
+        deposit_to(&mut w, (Chain::External, 5_000, &paid), 1);
+        deposit_to(&mut w, (Chain::Internal, 4_000, &change), 1);
+
+        assert_eq!(w.is_mine(&paid.to_string(), 5).unwrap(), own(Keychain::External, 5_000));
+        assert_eq!(w.is_mine(&paid.to_unconfidential().to_string(), 5).unwrap(), own(Keychain::External, 5_000));
+        assert_eq!(w.is_mine(&change.to_string(), 5).unwrap(), own(Keychain::Internal, 4_000));
+        // Given out after the last deposit, and not paid yet.
+        let next = w.wollet.address(Some(5_003)).unwrap().address().to_string();
+        assert_eq!(w.is_mine(&next, 5).unwrap(), own(Keychain::External, 5_003));
+        // The same script under the blinding key of another address: the
+        // wallet could not read what it receives.
+        let mut foreign = paid.clone();
+        foreign.blinding_pubkey = change.blinding_pubkey;
+        assert_eq!(w.is_mine(&foreign.to_string(), 5).unwrap(), None);
     }
 
     #[test]
