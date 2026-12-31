@@ -401,6 +401,14 @@ impl MoozeCore {
         delegate!(self.liquid_transactions())
     }
 
+    /// What opens the amounts of `txid` in an explorer: the text for after
+    /// `#blinded=` in its link. `None` when there is nothing to reveal, as
+    /// for a send of another device. Whoever has the link sees the amounts:
+    /// make one only when the user asks. It never opens the change.
+    pub async fn liquid_unblinding(&self, txid: String) -> Result<Option<String>, CoreError> {
+        delegate!(self.liquid_unblinding(txid))
+    }
+
     /// Transaction changes since the last call.
     pub async fn liquid_take_events(&self) -> Result<Vec<TransactionEventDto>, CoreError> {
         delegate!(self.liquid_take_events())

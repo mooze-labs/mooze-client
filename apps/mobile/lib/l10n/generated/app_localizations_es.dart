@@ -8886,4 +8886,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String explorer_view_refund(String network) {
     return 'Ver el reembolso en la red $network';
   }
+
+  @override
+  String get tx_reveal_action => 'Ver con los valores revelados';
+
+  @override
+  String get tx_reveal_subtitle =>
+      'Quien tenga el enlace ve el valor y el activo';
+
+  @override
+  String get tx_reveal_title => '¿Mostrar los valores en el explorador?';
+
+  @override
+  String get tx_reveal_message =>
+      'En Liquid, el valor y el activo de una transacción quedan ocultos. El enlace que se abrirá muestra los dos, y quien tenga ese enlace también los ve. Compártelo solo con quien pueda saberlo. Tu cambio y el resto de tu saldo siguen ocultos.';
+
+  @override
+  String get tx_reveal_confirm => 'Abrir con los valores';
 }

@@ -8,19 +8,25 @@ import 'explorer_page.dart';
 /// The page of the transaction [txid] on [chain], a chain of the wallet.
 /// Null without a [txid], or for a text that is not one: only a hash may
 /// take part in the link.
+///
+/// [unblinding] is what the core gives to open the amounts of a Liquid
+/// transaction. Whoever has a link with it sees them, so pass it only when
+/// the user asked. Every Liquid explorer here reads it the same way.
 ExplorerPage? walletExplorerPage(
   Blockchain chain,
   String? txid, {
+  String? unblinding,
   AppNetwork network = Env.buildNetwork,
 }) {
   if (txid == null || !_txid.hasMatch(txid)) return null;
   // A Lightning payment of the older versions settled on Liquid.
   final liquid = chain != Blockchain.bitcoin;
+  final fragment = liquid && unblinding != null ? '#blinded=$unblinding' : '';
   final [first, ...others] = [
     for (final (pages, api) in _explorers(network, liquid: liquid))
       ExplorerPage(
         name: chain.networkLabel,
-        url: Uri.parse('$pages/tx/$txid'),
+        url: Uri.parse('$pages/tx/$txid$fragment'),
         check: api == null ? null : Uri.parse('$api/blocks/tip/height'),
       ),
   ];

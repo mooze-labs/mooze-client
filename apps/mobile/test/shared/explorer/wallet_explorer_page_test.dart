@@ -11,8 +11,14 @@ void main() {
   List<ExplorerPage> pages(
     Blockchain chain, {
     AppNetwork network = AppNetwork.mainnet,
+    String? unblinding,
   }) {
-    final page = walletExplorerPage(chain, txid, network: network)!;
+    final page = walletExplorerPage(
+      chain,
+      txid,
+      network: network,
+      unblinding: unblinding,
+    )!;
     return [page, ...page.alternatives];
   }
 
@@ -43,11 +49,12 @@ void main() {
   test('the check goes to the explorer that opens, and names no '
       'transaction', () {
     for (final chain in [Blockchain.bitcoin, Blockchain.liquid]) {
-      for (final page in pages(chain)) {
+      for (final page in pages(chain, unblinding: '1,a,b,c')) {
         expect(page.check!.scheme, 'https');
         expect(page.check!.host, page.url.host);
         expect(page.check!.path, endsWith('/api/blocks/tip/height'));
         expect('${page.check}', isNot(contains(txid)));
+        expect(page.check!.hasFragment, isFalse);
         expect(page.check!.hasQuery, isFalse);
       }
     }
@@ -68,6 +75,20 @@ void main() {
       final page = pages(chain, network: network).single;
       expect('${page.url}', url);
       expect(page.check, isNull);
+    }
+  });
+
+  test('every Liquid explorer opens the amounts, and no Bitcoin one', () {
+    final opened = pages(Blockchain.liquid, unblinding: '1,a,b,c');
+    for (final page in opened) {
+      expect('${page.url}', endsWith('/tx/$txid#blinded=1,a,b,c'));
+    }
+    // Only when asked.
+    for (final page in [
+      ...pages(Blockchain.liquid),
+      ...pages(Blockchain.bitcoin, unblinding: '1,a,b,c'),
+    ]) {
+      expect(page.url.hasFragment, isFalse);
     }
   });
 

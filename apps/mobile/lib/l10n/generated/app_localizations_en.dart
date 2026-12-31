@@ -8820,4 +8820,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String explorer_view_refund(String network) {
     return 'View the refund on the $network network';
   }
+
+  @override
+  String get tx_reveal_action => 'View with the amounts revealed';
+
+  @override
+  String get tx_reveal_subtitle =>
+      'Anyone with the link sees the amount and the asset';
+
+  @override
+  String get tx_reveal_title => 'Show the amounts in the explorer?';
+
+  @override
+  String get tx_reveal_message =>
+      'On Liquid, the amount and the asset of a transaction stay hidden. The link about to open shows both, and anyone who has it sees them too. Share it only with people who may know. Your change and the rest of your balance stay hidden.';
+
+  @override
+  String get tx_reveal_confirm => 'Open with the amounts';
 }

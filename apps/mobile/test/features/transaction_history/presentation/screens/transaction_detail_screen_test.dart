@@ -139,9 +139,12 @@ void main() {
     Stream<List<Transaction>>? history,
     List<PegRecord> pegs = const [],
     List<OutgoingOperationDto> operations = const [],
+    String? unblinding,
   }) async {
     final wallet = await FakeWallet.connect();
-    wallet.core.returns(#opsList, operations);
+    wallet.core
+      ..returns(#opsList, operations)
+      ..returns<String?>(#liquidUnblinding, unblinding);
     final app = await pumpApp(
       tester,
       home: TransactionDetailScreen(transaction: tx),
@@ -638,6 +641,65 @@ void main() {
         _tx(status: TransactionStatus.replaced, confirmations: 0),
         null,
       );
+    });
+  });
+
+  // Whoever has the link sees the amounts: it is made when the user asks,
+  // and after the warning.
+  group('the amounts in the explorer', () {
+    const unblinding = '1000,asset,blinder,blinder';
+    final page = walletExplorerPage(Blockchain.liquid, _sendId)!.url;
+    final received = _tx(
+      type: TransactionType.receive,
+      blockchain: Blockchain.liquid,
+      asset: Asset.lbtc,
+    );
+
+    Future<void> tap(WidgetTester tester, TestApp app, String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pump();
+      await tester.tap(find.text(text));
+      await app.settle(tester);
+    }
+
+    testWidgets('open only after the warning is accepted', (tester) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, received, unblinding: unblinding);
+      final [asked] = app.wallet!.core.callsTo(#liquidUnblinding);
+      expect(asked.arg<String>('txid'), _sendId);
+
+      await tap(tester, app, _t.tx_reveal_action);
+      expect(find.text(_t.tx_reveal_message), findsOneWidget);
+      await tap(tester, app, _t.common_cancel);
+      expect(find.text(_t.tx_reveal_message), findsNothing);
+      expect(browser.launches, isEmpty);
+
+      await tap(tester, app, _t.tx_reveal_action);
+      await tap(tester, app, _t.tx_reveal_confirm);
+      expect(browser.launches, [Uri.parse('$page#blinded=$unblinding')]);
+      await app.close(tester);
+    });
+
+    testWidgets('stay out of the usual link', (tester) async {
+      final browser = FakeBrowser(tester);
+      final app = await open(tester, received, unblinding: unblinding);
+      await tap(tester, app, _t.pix_deposit_view_explorer);
+      expect(browser.launches, [page]);
+      await app.close(tester);
+    });
+
+    testWidgets('are not offered with nothing to reveal, nor on Bitcoin', (
+      tester,
+    ) async {
+      var app = await open(tester, received);
+      expect(find.text(_t.pix_deposit_view_explorer), findsOneWidget);
+      expect(find.text(_t.tx_reveal_action), findsNothing);
+      await app.close(tester);
+
+      app = await open(tester, _tx(), unblinding: unblinding);
+      expect(find.text(_t.tx_reveal_action), findsNothing);
+      expect(app.wallet!.core.callsTo(#liquidUnblinding), isEmpty);
+      await app.close(tester);
     });
   });
 

@@ -24,6 +24,7 @@ import 'package:mooze_mobile/features/wallet/presentation/utils/peg_evidence.dar
 import 'package:mooze_mobile/features/wallet/presentation/screens/fee_bump/speed_up_transaction_screen.dart';
 import 'package:mooze_mobile/shared/prices/providers/currency_controller_provider.dart';
 import 'package:mooze_mobile/shared/prices/store/price_quotes_notifier.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/providers/liquid_unblinding_provider.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/conversion_strip.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_detail_scaffold.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/detail/tx_meta_panel.dart';
@@ -32,6 +33,7 @@ import 'package:mooze_mobile/features/transaction_history/presentation/widgets/d
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/hero_amount.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/in_card_action_button.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/widgets/info_banner.dart';
+import 'package:mooze_mobile/features/transaction_history/presentation/widgets/reveal_amounts_sheet.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/current_transaction.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_display_x.dart';
 import 'package:mooze_mobile/features/transaction_history/presentation/utils/transaction_fee_x.dart';
@@ -620,6 +622,7 @@ class _TransactionDetailScreenState
         icon: Icons.travel_explore_rounded,
         onPressed: _explorerAction(),
       ),
+      ?_buildRevealAction(t),
       if (tx.blockchain == Blockchain.lightning &&
           tx.destination != null &&
           tx.preimage != null)
@@ -844,6 +847,29 @@ class _TransactionDetailScreenState
       txId ?? _tx.id,
     );
     return page == null ? null : () => openExplorerPage(context, page);
+  }
+
+  /// The explorer with the amounts of a Liquid transaction in sight, when
+  /// the core can open them. The link is made once the user confirms.
+  Widget? _buildRevealAction(AppLocalizations t) {
+    final tx = _tx;
+    if (tx.blockchain != Blockchain.liquid) return null;
+    final unblinding = ref.watch(liquidUnblindingProvider(tx.id)).valueOrNull;
+    if (unblinding == null) return null;
+    return InCardActionButton(
+      label: t.tx_reveal_action,
+      subtitle: t.tx_reveal_subtitle,
+      icon: Icons.visibility_outlined,
+      onPressed: () async {
+        if (!await confirmRevealAmounts(context) || !mounted) return;
+        final page = walletExplorerPage(
+          tx.blockchain,
+          tx.id,
+          unblinding: unblinding,
+        );
+        if (page != null) await openExplorerPage(context, page);
+      },
+    );
   }
 
   Future<void> _openValidationUrl() async {

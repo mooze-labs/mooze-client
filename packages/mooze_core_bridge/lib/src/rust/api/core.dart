@@ -318,6 +318,12 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Liquid transactions from local state, newest first.
   Future<List<TransactionDto>> liquidTransactions();
 
+  /// What opens the amounts of `txid` in an explorer: the text for after
+  /// `#blinded=` in its link. `None` when there is nothing to reveal, as
+  /// for a send of another device. Whoever has the link sees the amounts:
+  /// make one only when the user asks. It never opens the change.
+  Future<String?> liquidUnblinding({required String txid});
+
   /// Unspent outputs with address, derivation, asset and confirmation.
   Future<List<WalletUtxoDto>> liquidUnspentOutputs();
 

@@ -182,6 +182,17 @@ pub struct OperationSummary {
     pub fee_sat: u64,
 }
 
+/// A blinded output of a Liquid transaction and the factors that open it.
+/// Not secret, but private: whoever has them sees the amount.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlindedOutput {
+    pub vout: u32,
+    pub amount_sat: u64,
+    pub asset_id: String,
+    pub amount_blinder: String,
+    pub asset_blinder: String,
+}
+
 /// One journal record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutgoingOperation {
@@ -200,6 +211,11 @@ pub struct OutgoingOperation {
     /// The signed transaction, hex. Not secret, but private: it stays in
     /// the app's own storage.
     pub raw_signed_tx: Option<String>,
+    /// The output of the recipient of a Liquid send, for the explorer link
+    /// that shows its amount. `None` for a send journaled before the app
+    /// kept it: nothing can recover it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receiver: Option<BlindedOutput>,
     pub quote_id: Option<String>,
     pub peg_order_id: Option<String>,
     /// For a fee bump: the txid of the transaction it replaces.
@@ -316,6 +332,7 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
             txid: None,
             inputs: Vec::new(),
             raw_signed_tx: None,
+            receiver: None,
             quote_id: None,
             peg_order_id: None,
             replaces_txid: None,
@@ -450,6 +467,15 @@ impl<K: KvStore, C: Clock> OperationJournal<K, C> {
     pub async fn record_replaces(&self, local_id: &str, txid: &str) -> Result<OutgoingOperation> {
         let mut op = self.load(local_id).await?;
         op.replaces_txid = Some(txid.to_owned());
+        op.updated_at_ms = self.clock.now_ms();
+        put_json(&self.kv, &key(local_id), &op).await?;
+        Ok(op)
+    }
+
+    /// The output of the recipient, known only while the send is built.
+    pub async fn record_receiver(&self, local_id: &str, receiver: BlindedOutput) -> Result<OutgoingOperation> {
+        let mut op = self.load(local_id).await?;
+        op.receiver = Some(receiver);
         op.updated_at_ms = self.clock.now_ms();
         put_json(&self.kv, &key(local_id), &op).await?;
         Ok(op)

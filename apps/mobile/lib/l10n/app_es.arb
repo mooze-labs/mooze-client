@@ -2836,5 +2836,10 @@
   "explorer_follow_network": "Seguir en la red {network}",
   "explorer_follow_waiting": "El enlace aparece cuando {company} envíe",
   "explorer_view_deposit": "Ver el depósito en la red {network}",
-  "explorer_view_refund": "Ver el reembolso en la red {network}"
+  "explorer_view_refund": "Ver el reembolso en la red {network}",
+  "tx_reveal_action": "Ver con los valores revelados",
+  "tx_reveal_subtitle": "Quien tenga el enlace ve el valor y el activo",
+  "tx_reveal_title": "¿Mostrar los valores en el explorador?",
+  "tx_reveal_message": "En Liquid, el valor y el activo de una transacción quedan ocultos. El enlace que se abrirá muestra los dos, y quien tenga ese enlace también los ve. Compártelo solo con quien pueda saberlo. Tu cambio y el resto de tu saldo siguen ocultos.",
+  "tx_reveal_confirm": "Abrir con los valores"
 }

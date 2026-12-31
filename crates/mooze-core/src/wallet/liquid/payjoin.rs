@@ -357,7 +357,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                 request.amount_sat
             };
             let change = total.checked_sub(amount).and_then(|r| r.checked_sub(asset_fee)).ok_or_else(insufficient)?;
-            let built_pset = self
+            let tx = self
                 .wollet
                 .tx_builder()
                 .set_wallet_utxos(picked.clone())
@@ -366,20 +366,23 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
                 .and_then(|b| b.add_recipient(&order.fee_address, asset_fee, asset))
                 .and_then(|b| if change > 0 { b.add_recipient(&own_change, change, asset) } else { Ok(b) })
                 .and_then(|b| b.drain_lbtc_to(&order.change_address))
-                .and_then(|b| b.enable_ct_discount().fee_rate(Some(fee_rate)).finish())
+                .and_then(|b| b.enable_ct_discount().fee_rate(Some(fee_rate)).build())
                 .map_err(|e| svc(format!("lwk payjoin build failed: {}", describe(&e))))?;
-            let network_fee = self.pset_fee(&built_pset).map_err(|e| svc(describe(&e)))?;
+            let network_fee = self.pset_fee(tx.pset()).map_err(|e| svc(describe(&e)))?;
             let required = capped_asset_fee(network, &asset, &checked, network_fee).map_err(reject)?;
             if required == asset_fee {
-                built = Some((built_pset, picked, amount, change, network_fee));
+                built = Some((tx, picked, amount, change, network_fee));
                 break;
             }
             asset_fee = required;
         }
-        let (pset, picked, amount, change, network_fee) = built.ok_or_else(|| svc("the PayJoin fee did not settle"))?;
+        let (built, picked, amount, change, network_fee) =
+            built.ok_or_else(|| svc("the PayJoin fee did not settle"))?;
+        let pset = built.pset().clone();
         let expected =
             Expected { destination: &address, own_change: &own_change, asset, amount, asset_fee, change, network_fee };
         check_payjoin_pset(&pset, &picked, &checked, order, self.wollet.policy_asset(), &expected)?;
+        self.remember_receiver(&built, &address);
 
         let mut reviewed = request.clone();
         reviewed.amount_sat = amount;
@@ -888,5 +891,10 @@ mod tests {
         assert_eq!(ops.len(), 1);
         assert_eq!((ops[0].kind, ops[0].purpose), (OperationKind::LiquidSend, Some(SendPurpose::PixWithdrawal)));
         assert!(!block_on(s.w.reserved_outpoints()).unwrap().contains(&s.lbtc_coin.outpoint));
+        // The explorer link shows the payment only: neither the asset change
+        // nor what SideSwap got.
+        let revealed = block_on(s.w.unblinding(&result.tx_id)).unwrap().unwrap();
+        assert!(revealed.starts_with(&format!("{ONE},{TESTNET_USDT_ASSET_ID},")), "{revealed}");
+        assert_eq!(revealed.split(',').count(), 4);
     }
 }

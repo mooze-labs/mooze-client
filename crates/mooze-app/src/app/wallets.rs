@@ -411,6 +411,16 @@ impl<P: Platform> App<P> {
         Ok(w.list_transactions().iter().map(Into::into).collect())
     }
 
+    /// What opens the amounts of `txid` in an explorer: the text for after
+    /// `#blinded=` in its link. `None` when there is nothing to reveal, as
+    /// for a send of another device. Whoever has the link sees the amounts:
+    /// make one only when the user asks. It never opens the change.
+    pub async fn liquid_unblinding(&self, txid: String) -> Result<Option<String>> {
+        let guard = self.inner.liquid.lock().await;
+        let w = guard.as_ref().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        Ok(w.unblinding(&txid).await?)
+    }
+
     /// Transaction changes since the last call.
     pub async fn liquid_take_events(&self) -> Result<Vec<TransactionEventDto>> {
         let mut guard = self.inner.liquid.lock().await;
@@ -589,6 +599,18 @@ mod tests {
             let mut next = Box::pin(app.wallet_activity());
             assert!(next.as_mut().poll(&mut cx).is_ready(), "{chain:?}");
         }
+    }
+
+    // What it reveals is tested in the core, where a wallet has coins.
+    #[test]
+    fn a_transaction_the_wallet_does_not_know_reveals_nothing() {
+        let (app, _plat) = open_test_app();
+        let txid = "ab".repeat(32);
+        assert_eq!(block_on(app.liquid_unblinding(txid.clone())).unwrap_err().code, ErrorCode::InvalidState);
+
+        block_on(app.liquid_connect(ABANDON.into())).unwrap();
+        assert_eq!(block_on(app.liquid_unblinding(txid)).unwrap(), None);
+        assert_eq!(block_on(app.liquid_unblinding("garbage".into())).unwrap_err().code, ErrorCode::InvalidInput);
     }
 
     #[test]

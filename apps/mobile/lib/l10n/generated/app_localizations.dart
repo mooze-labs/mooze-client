@@ -15246,6 +15246,36 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Ver o reembolso na rede {network}'**
   String explorer_view_refund(String network);
+
+  /// No description provided for @tx_reveal_action.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver com os valores revelados'**
+  String get tx_reveal_action;
+
+  /// No description provided for @tx_reveal_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Quem tiver o link vê o valor e o ativo'**
+  String get tx_reveal_subtitle;
+
+  /// No description provided for @tx_reveal_title.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mostrar os valores no explorer?'**
+  String get tx_reveal_title;
+
+  /// No description provided for @tx_reveal_message.
+  ///
+  /// In pt, this message translates to:
+  /// **'Na Liquid, o valor e o ativo de uma transação ficam escondidos. O link que vai abrir mostra os dois, e quem tiver esse link também vê. Compartilhe só com quem pode saber. O seu troco e o resto do seu saldo continuam escondidos.'**
+  String get tx_reveal_message;
+
+  /// No description provided for @tx_reveal_confirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir com os valores'**
+  String get tx_reveal_confirm;
 }
 
 class _AppLocalizationsDelegate

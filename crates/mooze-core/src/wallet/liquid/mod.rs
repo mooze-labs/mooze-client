@@ -6,6 +6,7 @@
 
 pub mod classify;
 mod payjoin;
+mod reveal;
 pub mod store;
 mod swap_sign;
 pub mod uri;
@@ -19,9 +20,10 @@ use lwk_wollet::asyncr::EsploraClient;
 use lwk_wollet::clients::EsploraClientBuilder;
 use lwk_wollet::elements::pset::PartiallySignedTransaction;
 use lwk_wollet::elements::{Address, AssetId, OutPoint, Txid};
-use lwk_wollet::{Chain, Wollet, WolletBuilder, WolletDescriptor};
+use lwk_wollet::{BuiltTx, Chain, Wollet, WolletBuilder, WolletDescriptor};
 
 use self::classify::{apply_optimistic_delta, map_balance, LwkTxView};
+use self::reveal::ReceiverBook;
 use self::store::{flush_journal, load_journal, wipe_prefix, JournalStore, STORE_PREFIX};
 use super::descriptors::{liquid_descriptor, liquid_network, liquid_policy_asset, liquid_signer};
 use super::drafts::{stale, DraftBook};
@@ -154,6 +156,8 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     last_balance: Balance,
     state: ServiceState,
     drafts: DraftBook<LiquidDraft>,
+    /// The recipients of the last builds, see [`reveal`].
+    receivers: ReceiverBook,
     /// Bounds every [`Self::sync`]. `None` waits as long as the server.
     sync_limit: Option<SyncLimit>,
     /// When the last [`Self::sync`] began, whatever its outcome. `None`
@@ -228,6 +232,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             last_balance: Balance::default(),
             state: ServiceState { lifecycle: ServiceLifecycle::Connected, failure: None, last_sync_at_ms: None },
             drafts: DraftBook::default(),
+            receivers: ReceiverBook::default(),
             sync_limit: None,
             last_scan_started_ms: None,
         })
@@ -746,7 +751,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let fee_rate = liquid_fee_rate::from_sat_per_vb(fee_rate_sat_per_vb)?;
         self.presync().await;
         let spendable = self.spendable_outpoints().await?;
-        let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), String> {
+        let built = (|| -> std::result::Result<(BuiltTx, Address, u64), String> {
             let address = Address::from_str(destination).map_err(|e| e.to_string())?;
             let builder = match spendable {
                 Some(utxos) => self.wollet.tx_builder().set_wallet_utxos(utxos),
@@ -757,12 +762,14 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             } else {
                 builder.add_lbtc_recipient(&address, amount_sat).map_err(|e| describe(&e))?
             };
-            let pset =
-                builder.enable_ct_discount().fee_rate(Some(fee_rate as f32)).finish().map_err(|e| describe(&e))?;
-            let fee = self.pset_fee(&pset).map_err(|e| describe(&e))?;
-            Ok((pset, fee))
+            let built =
+                builder.enable_ct_discount().fee_rate(Some(fee_rate as f32)).build().map_err(|e| describe(&e))?;
+            let fee = self.pset_fee(built.pset()).map_err(|e| describe(&e))?;
+            Ok((built, address, fee))
         })();
-        let (pset, fee) = built.map_err(|e| svc(format!("lwk buildLbtcSend failed: {e}")))?;
+        let (built, address, fee) = built.map_err(|e| svc(format!("lwk buildLbtcSend failed: {e}")))?;
+        self.remember_receiver(&built, &address);
+        let pset = built.pset().to_string();
         let amount = if drain {
             let balance = self.asset_balance(self.policy_asset()).map_err(|_| svc(DRAIN_AMOUNT_ERROR))?;
             match balance.checked_sub(fee) {
@@ -774,7 +781,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         };
         self.flush().await?;
         Ok(LiquidSendDraft {
-            pset: pset.to_string(),
+            pset,
             destination: destination.to_owned(),
             amount_sat: amount,
             fee_sat: fee,
@@ -843,32 +850,28 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             return Err(svc("amount must be positive"));
         }
         let spendable = self.spendable_outpoints().await?;
-        let built = (|| -> std::result::Result<(PartiallySignedTransaction, u64), Error> {
+        let built = (|| -> std::result::Result<(BuiltTx, Address, u64), Error> {
             let address = Address::from_str(&destination).map_err(svc)?;
             let asset = AssetId::from_str(&asset_id).map_err(|_| svc("Invalid asset"))?;
             let builder = match spendable {
                 Some(utxos) => self.wollet.tx_builder().set_wallet_utxos(utxos),
                 None => self.wollet.tx_builder(),
             };
-            let pset = builder
+            let built = builder
                 .add_recipient(&address, amount, asset)
                 .map_err(|e| send_build_error(e, policy))?
                 .enable_ct_discount()
                 .fee_rate(Some(fee_rate as f32))
-                .finish()
+                .build()
                 .map_err(|e| send_build_error(e, policy))?;
-            let fee = self.pset_fee(&pset).map_err(svc)?;
-            Ok((pset, fee))
+            let fee = self.pset_fee(built.pset()).map_err(svc)?;
+            Ok((built, address, fee))
         })();
-        let (pset, fee) = built?;
+        let (built, address, fee) = built?;
+        self.remember_receiver(&built, &address);
+        let pset = built.pset().to_string();
         self.flush().await?;
-        Ok(BuiltLiquidSend {
-            pset: pset.to_string(),
-            amount_sat: amount,
-            fee_sat: fee,
-            fee_rate_sat_per_kvb: fee_rate,
-            asset_id,
-        })
+        Ok(BuiltLiquidSend { pset, amount_sat: amount, fee_sat: fee, fee_rate_sat_per_kvb: fee_rate, asset_id })
     }
 
     /// Fee quote for a request.
@@ -960,6 +963,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let txid = tx.txid().to_string();
         let inputs = tx.input.iter().map(|i| outpoint_text(&i.previous_output)).collect();
         let raw = lwk_wollet::elements::encode::serialize_hex(&tx);
+        if let Some(receiver) = self.receivers.of(&tx.txid()).cloned() {
+            // Without it only the explorer link that shows the amount is lost.
+            let _ = self.ops().record_receiver(&op.local_id, receiver).await;
+        }
         // Written before any network call: a kill from here on leaves a
         // record the next start reads as unknown.
         self.ops().record_signed(&op.local_id, &txid, inputs, raw).await?;

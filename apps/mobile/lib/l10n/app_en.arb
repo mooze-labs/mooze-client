@@ -2836,5 +2836,10 @@
   "explorer_follow_network": "Follow on the {network} network",
   "explorer_follow_waiting": "The link shows once {company} sends",
   "explorer_view_deposit": "View the deposit on the {network} network",
-  "explorer_view_refund": "View the refund on the {network} network"
+  "explorer_view_refund": "View the refund on the {network} network",
+  "tx_reveal_action": "View with the amounts revealed",
+  "tx_reveal_subtitle": "Anyone with the link sees the amount and the asset",
+  "tx_reveal_title": "Show the amounts in the explorer?",
+  "tx_reveal_message": "On Liquid, the amount and the asset of a transaction stay hidden. The link about to open shows both, and anyone who has it sees them too. Share it only with people who may know. Your change and the rest of your balance stay hidden.",
+  "tx_reveal_confirm": "Open with the amounts"
 }
