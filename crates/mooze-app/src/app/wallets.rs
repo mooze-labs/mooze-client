@@ -6,18 +6,21 @@
 //! error.
 
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::future::{select, Either};
 use futures::pin_mut;
 use mooze_core::domain::{ChainId, WalletCredentials};
+use mooze_core::ports::Timer;
 use mooze_core::secret::SecretString;
 use mooze_core::store::operations::SendPurpose;
 use mooze_core::store::CredentialStore;
-use mooze_core::wallet::{BitcoinWallet, LiquidWallet};
+use mooze_core::wallet::{BitcoinWallet, LiquidWallet, ScanProgress};
 
 use super::{not_connected, App, Inner};
 use crate::convert::send_request;
 use crate::dto::*;
+use crate::runtime::sync_loop::Cancel;
 use crate::{AppError, ErrorCode, Platform, Result};
 
 /// Longest a sync waits, for the wallet and for its server together, when
@@ -32,6 +35,51 @@ async fn unless_stopped<T>(work: impl Future<Output = T>, stop: impl Future<Outp
     match select(work, stop).await {
         Either::Left((value, _)) => Some(value),
         Either::Right(((), _)) => None,
+    }
+}
+
+/// The scans of one chain. Kept out of the wallet, whose lock a scan holds
+/// to its end.
+#[derive(Default)]
+pub(crate) struct Scans {
+    /// How far the first one is.
+    progress: ScanProgress,
+    /// Stops the scans of the wallet connected now.
+    stop: Mutex<Arc<Cancel>>,
+}
+
+impl Scans {
+    fn stop(&self) -> Arc<Cancel> {
+        self.stop.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Ends the scan that runs: its wallet goes away. A first one could hold
+    /// it for minutes.
+    fn give_up(&self) {
+        self.stop().cancel();
+    }
+
+    /// Lets the next wallet scan. Call it with the wallet locked, so no scan
+    /// of the previous one sees it.
+    fn renew(&self) {
+        *self.stop.lock().unwrap_or_else(PoisonError::into_inner) = Arc::default();
+    }
+
+    /// Resolves when a scan that runs must stop. `limit` bounds it, except
+    /// the first one, which reads the whole history: that one goes on while
+    /// the server answers at least once every `ms`.
+    async fn must_stop(&self, first: bool, timer: Arc<dyn Timer>, ms: u64, limit: impl Future<Output = ()>) {
+        let stop = self.stop();
+        let given_up = stop.cancelled();
+        let out_of_time = async {
+            if first {
+                self.progress.stalled(timer, ms).await
+            } else {
+                limit.await
+            }
+        };
+        pin_mut!(given_up, out_of_time);
+        select(given_up, out_of_time).await;
     }
 }
 
@@ -119,12 +167,17 @@ impl<P: Platform> App<P> {
         if inner.backend.is_electrum() {
             wallet.set_backend(inner.backend.clone(), inner.endpoints.clone())?;
         }
-        *inner.bitcoin.lock().await = Some(wallet);
+        wallet.set_progress(inner.bitcoin_scans.progress.clone());
+        inner.bitcoin_scans.give_up();
+        let mut guard = inner.bitcoin.lock().await;
+        inner.bitcoin_scans.renew();
+        *guard = Some(wallet);
         Ok(())
     }
 
-    /// Drops the Bitcoin wallet. Idempotent.
+    /// Drops the Bitcoin wallet, and stops its sync. Idempotent.
     pub async fn bitcoin_disconnect(&self) -> Result<()> {
+        self.inner.bitcoin_scans.give_up();
         *self.inner.bitcoin.lock().await = None;
         Ok(())
     }
@@ -133,14 +186,32 @@ impl<P: Platform> App<P> {
     /// [`DEFAULT_SYNC_TIMEOUT_MS`]), the wait for a busy wallet included.
     /// A sync out of time fails with `Timeout`, leaves the wallet as it was
     /// and frees it, so a send waiting for it goes on.
+    ///
+    /// The first sync of a wallet reads its whole history, which takes
+    /// minutes when it is long. It goes on while the server answers, and is
+    /// out of time once it leaves the wallet without an answer for
+    /// `timeout_ms`. See [`Self::sync_progress`].
     pub async fn bitcoin_sync(&self, timeout_ms: Option<u64>) -> Result<SyncOutcomeDto> {
         let ms = timeout_ms.unwrap_or(DEFAULT_SYNC_TIMEOUT_MS);
-        let mut stop = self.inner.platform.timer().sleep(ms);
-        let Some(mut guard) = unless_stopped(self.inner.bitcoin.lock(), &mut stop).await else {
+        let timer = self.inner.platform.timer();
+        let mut limit = timer.sleep(ms);
+        let Some(mut guard) = unless_stopped(self.inner.bitcoin.lock(), &mut limit).await else {
             return Err(sync_timeout(ChainId::Bitcoin, ms));
         };
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Bitcoin))?;
+        let stop = self.inner.bitcoin_scans.must_stop(w.never_synced(), timer, ms, limit);
         Ok((&w.sync_until(stop).await?).into())
+    }
+
+    /// How far the first sync of the `chain` wallet is, or `None` while none
+    /// runs. Never waits for the wallet, which that sync holds.
+    pub fn sync_progress(&self, chain: ChainDto) -> Option<SyncProgressDto> {
+        let scans = match chain {
+            ChainDto::Bitcoin => &self.inner.bitcoin_scans,
+            ChainDto::Liquid => &self.inner.liquid_scans,
+            _ => return None,
+        };
+        scans.progress.point().map(Into::into)
     }
 
     /// Bitcoin balance from local state.
@@ -357,12 +428,17 @@ impl<P: Platform> App<P> {
         // The wallet syncs by itself before a build when its last sync is
         // old, while a send holds it: a hung server must not hold the send.
         wallet.set_sync_limit(inner.platform.timer(), DEFAULT_SYNC_TIMEOUT_MS);
-        *inner.liquid.lock().await = Some(wallet);
+        wallet.set_progress(inner.liquid_scans.progress.clone());
+        inner.liquid_scans.give_up();
+        let mut guard = inner.liquid.lock().await;
+        inner.liquid_scans.renew();
+        *guard = Some(wallet);
         Ok(())
     }
 
-    /// Drops the Liquid wallet. Idempotent.
+    /// Drops the Liquid wallet, and stops its sync. Idempotent.
     pub async fn liquid_disconnect(&self) -> Result<()> {
+        self.inner.liquid_scans.give_up();
         *self.inner.liquid.lock().await = None;
         Ok(())
     }
@@ -371,11 +447,13 @@ impl<P: Platform> App<P> {
     /// [`Self::bitcoin_sync`] does.
     pub async fn liquid_sync(&self, timeout_ms: Option<u64>) -> Result<SyncOutcomeDto> {
         let ms = timeout_ms.unwrap_or(DEFAULT_SYNC_TIMEOUT_MS);
-        let mut stop = self.inner.platform.timer().sleep(ms);
-        let Some(mut guard) = unless_stopped(self.inner.liquid.lock(), &mut stop).await else {
+        let timer = self.inner.platform.timer();
+        let mut limit = timer.sleep(ms);
+        let Some(mut guard) = unless_stopped(self.inner.liquid.lock(), &mut limit).await else {
             return Err(sync_timeout(ChainId::Liquid, ms));
         };
         let w = guard.as_mut().ok_or_else(|| not_connected(ChainId::Liquid))?;
+        let stop = self.inner.liquid_scans.must_stop(w.never_synced(), timer, ms, limit);
         Ok((&w.sync_until(stop).await?).into())
     }
 
@@ -544,7 +622,8 @@ mod tests {
     use super::*;
     use crate::testing::{open_test_app, ABANDON};
     use crate::ErrorCode;
-    use mooze_core::testing::block_on;
+    use futures::FutureExt;
+    use mooze_core::testing::{block_on, ManualTimer};
 
     #[test]
     fn derives_the_same_first_addresses_as_the_flutter_app() {
@@ -598,6 +677,64 @@ mod tests {
             // The next caller takes the wallet at once.
             let mut next = Box::pin(app.wallet_activity());
             assert!(next.as_mut().poll(&mut cx).is_ready(), "{chain:?}");
+        }
+    }
+
+    /// Moves the time on by `ms`, and tells whether `stop` resolved.
+    fn stops_after(stop: &mut (impl Future<Output = ()> + Unpin), timer: &ManualTimer, ms: u64) -> bool {
+        timer.advance(ms);
+        stop.now_or_never().is_some()
+    }
+
+    #[test]
+    fn only_the_first_scan_outlives_the_limit() {
+        let (scans, timer) = (Scans::default(), Arc::new(ManualTimer::new()));
+        for first in [false, true] {
+            let mut stop = Box::pin(scans.must_stop(first, timer.clone(), 60_000, timer.sleep(60_000)));
+            assert!((&mut stop).now_or_never().is_none());
+            // A first scan that hears nothing stops too, as this one.
+            for _ in 0..3 {
+                assert!(!stops_after(&mut stop, &timer, 15_000), "first: {first}");
+            }
+            assert!(stops_after(&mut stop, &timer, 15_000), "first: {first}");
+        }
+    }
+
+    #[test]
+    fn a_wallet_that_goes_away_stops_its_scan_and_not_the_next_ones() {
+        let (scans, timer) = (Scans::default(), Arc::new(ManualTimer::new()));
+        for first in [false, true] {
+            let mut stop = Box::pin(scans.must_stop(first, timer.clone(), 60_000, timer.sleep(60_000)));
+            assert!((&mut stop).now_or_never().is_none());
+            scans.give_up();
+            assert!((&mut stop).now_or_never().is_some());
+            // One that was waiting for the wallet stops as soon as it has it.
+            let mut late = Box::pin(scans.must_stop(first, timer.clone(), 60_000, timer.sleep(60_000)));
+            assert!((&mut late).now_or_never().is_some());
+
+            scans.renew();
+            let mut next = Box::pin(scans.must_stop(first, timer.clone(), 60_000, timer.sleep(60_000)));
+            assert!((&mut next).now_or_never().is_none());
+        }
+    }
+
+    #[test]
+    fn a_wallet_connected_again_scans_again() {
+        let (app, _plat) = open_test_app();
+        for _ in 0..2 {
+            block_on(app.bitcoin_connect(ABANDON.into())).unwrap();
+            block_on(app.liquid_connect(ABANDON.into())).unwrap();
+            for scans in [&app.inner.bitcoin_scans, &app.inner.liquid_scans] {
+                assert!(!scans.stop().is_cancelled());
+            }
+            block_on(app.bitcoin_disconnect()).unwrap();
+            block_on(app.liquid_disconnect()).unwrap();
+            for scans in [&app.inner.bitcoin_scans, &app.inner.liquid_scans] {
+                assert!(scans.stop().is_cancelled());
+            }
+        }
+        for chain in [ChainDto::Bitcoin, ChainDto::Liquid, ChainDto::Lightning, ChainDto::Aggregate] {
+            assert_eq!(app.sync_progress(chain), None);
         }
     }
 

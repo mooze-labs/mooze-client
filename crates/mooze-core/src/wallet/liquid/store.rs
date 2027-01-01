@@ -9,7 +9,7 @@
 //! the store reports `is_persisted() == true`. Earlier app releases kept
 //! this state in an `lwk-db` directory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use crate::ports::KvStore;
@@ -17,6 +17,12 @@ use crate::{Error, Result};
 
 /// KV prefix of the LWK store entries.
 pub const STORE_PREFIX: &str = "wallet/liquid/store/";
+
+/// There while the entries of one change are being written. An app that
+/// closes half way leaves it, and the entries then do not fit together: the
+/// summary of the wallet may name transactions that were never written, and
+/// LWK would not ask for them again. See [`was_torn`].
+const WRITING_KEY: &str = "wallet/liquid/writing";
 
 /// Error of the journal store (only a poisoned lock).
 #[derive(Debug, thiserror::Error)]
@@ -122,22 +128,51 @@ pub async fn load_journal<K: KvStore>(kv: &K, prefix: &str) -> Result<JournalSto
     Ok(JournalStore::from_entries(entries))
 }
 
+/// True when the app closed half way through a [`flush_journal`]. The store
+/// is then only good to be wiped and read from the network again.
+pub async fn was_torn<K: KvStore>(kv: &K) -> Result<bool> {
+    Ok(kv.get(WRITING_KEY).await?.is_some())
+}
+
+/// The store is whole again.
+pub async fn mark_whole<K: KvStore>(kv: &K) -> Result<()> {
+    kv.delete(WRITING_KEY).await
+}
+
 /// Writes the journal's unsaved changes under `prefix`. Returns the count.
-pub async fn flush_journal<K: KvStore>(kv: &K, prefix: &str, journal: &JournalStore) -> Result<usize> {
+/// `wrote` hears how many are written, and how many there are.
+pub async fn flush_journal<K: KvStore>(
+    kv: &K,
+    prefix: &str,
+    journal: &JournalStore,
+    wrote: impl Fn(usize, usize),
+) -> Result<usize> {
     let dirty = journal.take_dirty();
     let total = dirty.len();
-    let mut pending: Vec<(String, Option<Vec<u8>>)> = dirty.into_iter().collect();
-    while let Some((k, v)) = pending.first().cloned() {
+    // One entry is written whole or not at all.
+    if total > 1 {
+        if let Err(e) = kv.put(WRITING_KEY, vec![1]).await {
+            journal.restore_dirty(dirty);
+            return Err(Error::storage(format!("liquid store flush: {e}")));
+        }
+    }
+    let mut pending: VecDeque<(String, Option<Vec<u8>>)> = dirty.into_iter().collect();
+    while let Some((k, v)) = pending.pop_front() {
         let key = format!("{prefix}{k}");
         let r = match &v {
             Some(bytes) => kv.put(&key, bytes.clone()).await,
             None => kv.delete(&key).await,
         };
         if let Err(e) = r {
+            pending.push_front((k, v));
             journal.restore_dirty(pending.into_iter().collect());
             return Err(Error::storage(format!("liquid store flush: {e}")));
         }
-        pending.remove(0);
+        wrote(total - pending.len(), total);
+    }
+    // The mark may be of an earlier flush that failed: this one wrote the rest.
+    if total > 1 || (total == 1 && was_torn(kv).await?) {
+        mark_whole(kv).await?;
     }
     Ok(total)
 }
@@ -167,8 +202,12 @@ mod tests {
         assert_eq!(j.get("a").unwrap(), Some(b"1".to_vec()));
         assert_eq!(j.get("b").unwrap(), None);
         assert!(j.is_persisted());
-        assert_eq!(block_on(flush_journal(&kv, STORE_PREFIX, &j)).unwrap(), 2);
-        assert_eq!(block_on(flush_journal(&kv, STORE_PREFIX, &j)).unwrap(), 0);
+        let wrote = std::cell::RefCell::new(vec![]);
+        let flush =
+            || block_on(flush_journal(&kv, STORE_PREFIX, &j, |n, of| wrote.borrow_mut().push((n, of)))).unwrap();
+        assert_eq!(flush(), 2);
+        assert_eq!(flush(), 0);
+        assert_eq!(wrote.take(), [(1, 2), (2, 2)]);
         assert_eq!(block_on(kv.list_keys(STORE_PREFIX)).unwrap(), vec![format!("{STORE_PREFIX}a")]);
 
         let loaded = block_on(load_journal(&kv, STORE_PREFIX)).unwrap();

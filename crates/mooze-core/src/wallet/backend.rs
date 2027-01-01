@@ -115,12 +115,15 @@ mod batches;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 mod liquid_batches;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+mod look_ahead;
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use batches::Downloads;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use electrum::{BitcoinElectrum, LiquidElectrum};
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 pub use liquid_batches::LiquidDownloads;
-
+#[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+pub use look_ahead::Scripts;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 mod electrum {
     use std::collections::{BTreeMap, HashMap};
@@ -140,8 +143,10 @@ mod electrum {
 
     use super::batches::{Batches, Downloads};
     use super::liquid_batches::{LiquidBatches, LiquidDownloads};
+    use super::look_ahead::{LookAhead, Scripts};
     use super::{normalize_electrum_url, ElectrumConfig, ELECTRUM_BATCH_SIZE};
     use crate::ports::run_blocking;
+    use crate::wallet::progress::ScanProgress;
     use crate::{Error, Result};
 
     /// Electrum fee targets queried, in blocks. Covers every target the
@@ -195,6 +200,11 @@ mod electrum {
             self.client.inner.hold(graph.full_txs().map(|t| t.txid));
             self.client.populate_tx_cache(graph.full_txs().map(|t| t.tx));
             self.client.populate_anchor_cache(graph.full_txs().map(|t| (t.txid, t.anchors.iter().copied())));
+        }
+
+        /// Tells `progress` how far the next scans are.
+        pub fn follow(&self, progress: &ScanProgress) {
+            self.client.inner.follow(progress.clone());
         }
 
         /// Lets go of what the scans downloaded, once the wallet stored it.
@@ -335,6 +345,8 @@ mod electrum {
         }
 
         /// Full scan of `wollet`. The caller applies the returned update.
+        /// `scripts` keeps the addresses of that wallet for the next scan, and
+        /// `progress` hears how far this one is.
         ///
         /// The scan works on a snapshot of the wollet state taken now, so the
         /// returned future does not borrow the wollet. LWK does not export the
@@ -342,14 +354,18 @@ mod electrum {
         pub fn full_scan(
             &self,
             wollet: &Wollet,
+            scripts: &Scripts,
+            progress: &ScanProgress,
         ) -> impl std::future::Future<Output = Result<Option<Update>>> + Send + 'static {
             let state = wollet.state();
+            let (ahead, progress) = (LookAhead::of(wollet, scripts.clone()), progress.clone());
             let client = self.client.clone();
             let spawner = self.config.spawner.clone();
             async move {
                 run_blocking(spawner.as_ref(), move || {
                     let mut guard =
                         client.lock().map_err(|_| Error::Unexpected("electrum client lock poisoned".into()))?;
+                    guard.prepare(ahead, progress);
                     guard.full_scan(&state).map_err(net)
                 })
                 .await?

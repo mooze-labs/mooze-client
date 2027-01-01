@@ -22,6 +22,7 @@ pub mod history;
 pub mod lifecycle;
 pub mod liquid;
 pub mod mnemonic;
+pub mod progress;
 pub mod tracker;
 
 pub use backend::{ChainBackend, ElectrumConfig};
@@ -29,6 +30,7 @@ pub use bitcoin::BitcoinWallet;
 pub use endpoints::EndpointResolver;
 pub use explorer::{AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo};
 pub use liquid::LiquidWallet;
+pub use progress::{ScanPoint, ScanProgress, ScanStep};
 
 use std::future::Future;
 

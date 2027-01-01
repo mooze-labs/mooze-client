@@ -360,6 +360,17 @@ impl MoozeCore {
         delegate!(self.bitcoin_register_external_broadcast(transaction))
     }
 
+    // ───────────────────────────── first sync
+
+    /// How far the first sync of the `chain` wallet is, or null while none
+    /// runs. That sync reads the whole history, so it takes minutes when it
+    /// is long, and it outlives the `timeout_ms` of its call while the
+    /// server answers. Answers at once: it does not wait for the wallet.
+    #[frb(sync)]
+    pub fn sync_progress(&self, chain: ChainDto) -> Option<SyncProgressDto> {
+        self.app.sync_progress(chain)
+    }
+
     // ───────────────────────────── liquid
 
     /// Loads or creates the Liquid wallet for `mnemonic`.

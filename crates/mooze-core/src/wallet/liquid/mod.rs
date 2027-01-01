@@ -26,7 +26,7 @@ use lwk_wollet::{BuiltTx, Chain, Wollet, WolletBuilder, WolletDescriptor};
 use self::classify::{apply_optimistic_delta, map_balance, LwkTxView};
 use self::ledger::Ledger;
 use self::reveal::ReceiverBook;
-use self::store::{flush_journal, load_journal, wipe_prefix, JournalStore, STORE_PREFIX};
+use self::store::{flush_journal, load_journal, mark_whole, was_torn, wipe_prefix, JournalStore, STORE_PREFIX};
 use super::descriptors::{liquid_descriptor, liquid_network, liquid_policy_asset, liquid_signer};
 use super::drafts::{stale, DraftBook};
 use super::endpoints::EndpointResolver;
@@ -34,6 +34,7 @@ use super::explorer::{
     hex, index_range, AddressOwnership, DerivedAddressInfo, Keychain, NextUnusedAddress, WalletUtxoInfo,
 };
 use super::fees::liquid_fee_rate;
+use super::progress::{ScanProgress, ScanStep};
 use super::tracker::{sort_newest_first, TxTracker};
 use super::unless_stopped;
 use crate::domain::{
@@ -45,7 +46,7 @@ use crate::ports::{Clock, KvStore, Timer};
 use crate::store::operations::{At, OperationJournal, OperationKind, OperationSummary, SendPurpose};
 use crate::wallet::backend::ChainBackend;
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
-use crate::wallet::backend::{ElectrumConfig, LiquidDownloads, LiquidElectrum};
+use crate::wallet::backend::{ElectrumConfig, LiquidDownloads, LiquidElectrum, Scripts};
 #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
 use crate::wallet::broadcast::electrum_refusal;
 use crate::wallet::broadcast::{classify_broadcast, lwk_esplora_refusal, BroadcastFailure};
@@ -157,6 +158,9 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     /// connection, so the next scan does not start over.
     #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
     downloads: LiquidDownloads,
+    /// The addresses, which every scan goes through.
+    #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+    scripts: Scripts,
     tracker: TxTracker,
     last_list: Vec<Transaction>,
     last_balance: Balance,
@@ -166,6 +170,8 @@ pub struct LiquidWallet<K: KvStore, C: Clock> {
     receivers: ReceiverBook,
     /// Bounds every [`Self::sync`]. `None` waits as long as the server.
     sync_limit: Option<SyncLimit>,
+    /// Hears how far the first scan is.
+    progress: ScanProgress,
     /// When the last [`Self::sync`] began, whatever its outcome. `None`
     /// until the first one.
     last_scan_started_ms: Option<u64>,
@@ -209,6 +215,10 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         let network = credentials.network;
         let descriptor =
             liquid_descriptor(&credentials.mnemonic, network).map_err(|e| svc(format!("lwk init failed: {e}")))?;
+        if was_torn(&kv).await? {
+            wipe_prefix(&kv, STORE_PREFIX).await?;
+            mark_whole(&kv).await?;
+        }
         let journal = load_journal(&kv, STORE_PREFIX).await?;
         let (wollet, journal) = match Self::build_wollet(network, &descriptor, &journal) {
             Ok(w) => (w, journal),
@@ -221,7 +231,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             }
             Err(desc) => return Err(svc(format!("lwk init failed: {desc}"))),
         };
-        flush_journal(&kv, STORE_PREFIX, &journal).await?;
+        flush_journal(&kv, STORE_PREFIX, &journal, |_, _| ()).await?;
         Ok(Self {
             wollet: Ledger::new(wollet),
             journal,
@@ -235,6 +245,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             electrum: None,
             #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
             downloads: LiquidDownloads::default(),
+            #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
+            scripts: Scripts::default(),
             tracker: TxTracker::new(),
             last_list: Vec::new(),
             last_balance: Balance::default(),
@@ -242,6 +254,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
             drafts: DraftBook::default(),
             receivers: ReceiverBook::default(),
             sync_limit: None,
+            progress: ScanProgress::default(),
             last_scan_started_ms: None,
         })
     }
@@ -302,7 +315,8 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     }
 
     async fn flush(&self) -> Result<()> {
-        flush_journal(&self.kv, STORE_PREFIX, &self.journal).await.map(|_| ())
+        let wrote = |written, total| self.progress.at(ScanStep::Saving, written, Some(total));
+        flush_journal(&self.kv, STORE_PREFIX, &self.journal, wrote).await.map(|_| ())
     }
 
     /// Switches the chain backend. Drops cached connections.
@@ -353,7 +367,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
             let client = self.electrum_client(&config).await.map_err(|e| svc(format!("lwk sync failed: {e}")))?;
-            return match client.full_scan(&self.wollet).await {
+            return match client.full_scan(&self.wollet, &self.scripts, &self.progress).await {
                 Ok(u) => Ok(u),
                 Err(e) => {
                     self.electrum = None;
@@ -474,6 +488,18 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         self.sync_limit = Some(SyncLimit { timer, ms: limit_ms });
     }
 
+    /// Tells `progress` how far the first scan is, while it runs.
+    pub fn set_progress(&mut self, progress: ScanProgress) {
+        self.progress = progress;
+    }
+
+    /// True until the first scan ends. That scan reads the whole history, so
+    /// bound it with [`ScanProgress::stalled`] and not with a fixed time: a
+    /// large wallet would never open.
+    pub fn never_synced(&self) -> bool {
+        self.wollet.never_scanned()
+    }
+
     /// Full scan through esplora, then reads transactions and balances,
     /// diffs and queues events. Stops after the sync limit, when one is set.
     pub async fn sync(&mut self) -> Result<SyncOutcome> {
@@ -494,6 +520,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
     pub async fn sync_until(&mut self, stop: impl std::future::Future<Output = ()>) -> Result<SyncOutcome> {
         let t0 = self.clock.now_ms();
         self.last_scan_started_ms = Some(t0);
+        let _first = self.never_synced().then(|| self.progress.begin());
         let Some(fetched) = unless_stopped(self.fetch_update(), stop).await else {
             return Err(self.sync_stopped());
         };
@@ -504,6 +531,7 @@ impl<K: KvStore + Clone, C: Clock> LiquidWallet<K, C> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         drop(self.downloads.clear());
         if let Some(update) = update {
+            self.progress.at(ScanStep::Saving, 0, None);
             self.wollet.apply_update(update).map_err(|e| svc(format!("lwk sync failed: {}", describe(&e))))?;
             self.flush().await?;
         }
@@ -1574,6 +1602,7 @@ mod tests {
         use crate::store::operations::{At, OperationJournal, OperationState, SpendKind};
         use crate::testing::net::{Broadcast, FakeElectrum, HeldCall};
         use crate::testing::{ManualTimer, ThreadSpawner};
+        use crate::wallet::progress::ScanPoint;
 
         struct Setup {
             w: LiquidWallet<MemoryKv, FixedClock>,
@@ -1882,6 +1911,104 @@ mod tests {
             assert!(s.w.downloads.is_empty(), "the wallet holds them now");
         }
 
+        #[test]
+        fn only_the_first_scan_tells_how_far_it_is() {
+            let mut s = paid_in_blocks(3);
+            let progress = ScanProgress::default();
+            s.w.set_progress(progress.clone());
+            assert!(s.w.never_synced());
+
+            let endpoints = s.electrum.resolver();
+            on_threads(&mut s, endpoints);
+            let held = s.electrum.hold_next("blockchain.transaction.get");
+            let timer = ManualTimer::new();
+            let mut sync = Box::pin(s.w.sync_until(timer.sleep(1_000)));
+            poll_until_held(&mut sync, &held);
+            let downloads = ScanPoint { step: ScanStep::Transactions, done: 0, total: Some(3) };
+            assert_eq!(progress.point(), Some(downloads));
+            timer.advance(1_000);
+            ready_soon(&mut sync).unwrap_err();
+            drop(sync);
+            assert_eq!(progress.point(), None, "a stopped scan is over");
+            assert!(s.w.never_synced());
+
+            block_on(s.w.sync()).unwrap();
+            assert!(!s.w.never_synced());
+            assert_eq!(progress.point(), None);
+            assert!(s.w.scripts.len() >= 40, "the next scan goes through them again");
+
+            let later = s.electrum.hold_next("blockchain.scripthash.get_history");
+            let mut sync = Box::pin(s.w.sync_until(timer.sleep(1_000)));
+            poll_until_held(&mut sync, &later);
+            assert_eq!(progress.point(), None, "a later scan is short");
+        }
+
+        /// A store that dies after `left` more writes, as the app does when
+        /// the system closes it.
+        #[derive(Clone)]
+        struct DyingKv {
+            kv: MemoryKv,
+            left: Arc<std::sync::atomic::AtomicUsize>,
+        }
+
+        impl DyingKv {
+            fn dies(&self) -> Result<()> {
+                use std::sync::atomic::Ordering::SeqCst;
+                let left = self.left.load(SeqCst).checked_sub(1).ok_or_else(|| Error::storage("the app closed"))?;
+                self.left.store(left, SeqCst);
+                Ok(())
+            }
+        }
+
+        impl KvStore for DyingKv {
+            async fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+                self.kv.get(key).await
+            }
+            async fn put(&self, key: &str, value: Vec<u8>) -> Result<()> {
+                self.dies()?;
+                self.kv.put(key, value).await
+            }
+            async fn delete(&self, key: &str) -> Result<()> {
+                self.dies()?;
+                self.kv.delete(key).await
+            }
+            async fn list_keys(&self, prefix: &str) -> Result<Vec<String>> {
+                self.kv.list_keys(prefix).await
+            }
+        }
+
+        // The summary of the wallet went to the disk before its
+        // transactions: an app closed in between lost them for good.
+        #[test]
+        fn an_app_closed_while_it_saves_a_scan_loses_nothing() {
+            let s = paid_in_blocks(3);
+            let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Testnet };
+            let backend = || ChainBackend::Electrum(s.electrum.config());
+            let mut died = 0;
+            for left in 0.. {
+                let kv = DyingKv { kv: MemoryKv::new(), left: Arc::new(left.into()) };
+                let connect = LiquidWallet::connect(&creds, kv.clone(), FixedClock::new(1000), s.electrum.resolver());
+                let Ok(mut w) = block_on(connect) else { continue };
+                w.set_backend(backend(), s.electrum.resolver()).unwrap();
+                let saved = block_on(w.sync()).is_ok();
+                drop(w);
+
+                let again = LiquidWallet::connect(&creds, kv.kv, FixedClock::new(2000), s.electrum.resolver());
+                let mut w = block_on(again).unwrap();
+                let stored = w.wollet.transactions().unwrap().len();
+                assert_eq!(stored, if w.never_synced() { 0 } else { 3 }, "after {left} writes");
+                w.set_backend(backend(), s.electrum.resolver()).unwrap();
+                block_on(w.sync()).unwrap();
+                assert_eq!(w.list_transactions().len(), 3, "after {left} writes");
+                assert_eq!(w.asset_balance(w.policy_asset()).unwrap(), 300_000, "after {left} writes");
+                if saved {
+                    break;
+                }
+                died += 1;
+            }
+            assert!(died >= 5, "a scan writes the summary, the list and each transaction: {died}");
+        }
+
         // The scan leaves out the proofs that only the network checks.
         #[test]
         fn coins_a_scan_found_can_be_spent() {
@@ -1906,7 +2033,7 @@ mod tests {
             // The server answers at last, the whole batch it held. The next
             // call on the connection waits for the scan to end.
             drop(held);
-            let err = block_on(connection.full_scan(&s.w.wollet)).unwrap_err();
+            let err = block_on(connection.full_scan(&s.w.wollet, &s.w.scripts, &ScanProgress::default())).unwrap_err();
             assert!(err.to_string().contains("given up"), "{err}");
             assert_eq!(scans(&s.electrum), 20, "one batch of scripts, and a scan asks for more");
         }
@@ -2403,7 +2530,7 @@ mod tests {
         lwk_common::EncryptedStore::new(journal.clone(), previous.encryption_key_bytes())
             .put("000000000000", b"update of the previous wallet")
             .unwrap();
-        block_on(flush_journal(&kv, STORE_PREFIX, &journal)).unwrap();
+        block_on(flush_journal(&kv, STORE_PREFIX, &journal, |_, _| ())).unwrap();
 
         let creds = WalletCredentials { mnemonic: ABANDON.into(), network: AppNetwork::Mainnet };
         let r = block_on(LiquidWallet::connect(

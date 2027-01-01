@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use mooze_core::domain as d;
 use mooze_core::migration::MigrationReport;
-use mooze_core::wallet as w;
+use mooze_core::wallet::{self as w, ScanPoint, ScanStep};
 
 /// Chain of a balance or transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,6 +274,43 @@ pub struct SyncOutcomeDto {
 impl From<&d::SyncOutcome> for SyncOutcomeDto {
     fn from(o: &d::SyncOutcome) -> Self {
         Self { chain: o.chain.into(), fetched: o.fetched as u32, changed: o.changed as u32, duration_ms: o.duration_ms }
+    }
+}
+
+/// What the first sync of a wallet is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub enum SyncStepDto {
+    /// Asks the server which addresses were used.
+    Addresses,
+    /// Downloads the transactions.
+    Transactions,
+    /// Opens the amounts, on the device.
+    Opening,
+    /// Stores what it found, on the device.
+    Saving,
+}
+
+/// How far the first sync of a wallet is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+pub struct SyncProgressDto {
+    pub step: SyncStepDto,
+    /// Addresses asked about, or transactions downloaded, opened or stored.
+    pub done: u32,
+    /// `None` when the sync cannot know it yet.
+    pub total: Option<u32>,
+}
+
+impl From<ScanPoint> for SyncProgressDto {
+    fn from(point: ScanPoint) -> Self {
+        let step = match point.step {
+            ScanStep::Addresses => SyncStepDto::Addresses,
+            ScanStep::Transactions => SyncStepDto::Transactions,
+            ScanStep::Opening => SyncStepDto::Opening,
+            ScanStep::Saving => SyncStepDto::Saving,
+        };
+        Self { step, done: point.done, total: point.total }
     }
 }
 

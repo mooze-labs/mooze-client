@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 93807169;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1216363865;
 
 // Section: executor
 
@@ -5792,6 +5792,47 @@ fn wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(
         },
     )
 }
+fn wire__crate__api__core__MoozeCore_sync_progress_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MoozeCore_sync_progress",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MoozeCore>>>::sse_decode(
+                    &mut deserializer,
+                );
+            let api_chain = <mooze_app::dto::wallet::ChainDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::core::MoozeCore::sync_progress(&*api_that_guard, api_chain))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__core__MoozeCore_wallet_forget_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -6820,6 +6861,12 @@ const _: fn() = || {
         let _: u32 = SyncOutcomeDto.fetched;
         let _: u32 = SyncOutcomeDto.changed;
         let _: u64 = SyncOutcomeDto.duration_ms;
+    }
+    {
+        let SyncProgressDto = None::<mooze_app::dto::wallet::SyncProgressDto>.unwrap();
+        let _: mooze_app::dto::wallet::SyncStepDto = SyncProgressDto.step;
+        let _: u32 = SyncProgressDto.done;
+        let _: Option<u32> = SyncProgressDto.total;
     }
     {
         let TableCountDto = None::<mooze_app::dto::wallet::TableCountDto>.unwrap();
@@ -8357,6 +8404,17 @@ impl SseDecode for Option<mooze_app::dto::sideshift::SwapPairDto> {
     }
 }
 
+impl SseDecode for Option<mooze_app::dto::wallet::SyncProgressDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<mooze_app::dto::wallet::SyncProgressDto>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -9123,6 +9181,30 @@ impl SseDecode for mooze_app::dto::wallet::SyncOutcomeDto {
     }
 }
 
+impl SseDecode for mooze_app::dto::wallet::SyncProgressDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_step = <mooze_app::dto::wallet::SyncStepDto>::sse_decode(deserializer);
+        let mut var_done = <u32>::sse_decode(deserializer);
+        let mut var_total = <Option<u32>>::sse_decode(deserializer);
+        return mooze_app::dto::wallet::SyncProgressDto { step: var_step, done: var_done, total: var_total };
+    }
+}
+
+impl SseDecode for mooze_app::dto::wallet::SyncStepDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => mooze_app::dto::wallet::SyncStepDto::Addresses,
+            1 => mooze_app::dto::wallet::SyncStepDto::Transactions,
+            2 => mooze_app::dto::wallet::SyncStepDto::Opening,
+            3 => mooze_app::dto::wallet::SyncStepDto::Saving,
+            _ => unreachable!("Invalid variant for SyncStepDto: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for mooze_app::dto::wallet::TableCountDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -9459,9 +9541,9 @@ fn pde_ffi_dispatcher_primary_impl(
         118 => wire__crate__api__core__MoozeCore_sideswap_markets_impl(port, ptr, rust_vec_len, data_len),
         119 => wire__crate__api__core__MoozeCore_sideswap_start_quote_impl(port, ptr, rust_vec_len, data_len),
         120 => wire__crate__api__core__MoozeCore_sideswap_stop_quote_impl(port, ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__core__MoozeCore_wallet_forget_impl(port, ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__pin__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__pin__pin_verify_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9474,23 +9556,24 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        122 => wire__crate__api__core__bitcoin_min_send_sat_impl(ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
-        129 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__sideshift__sideshift_candidate_networks_impl(ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__sideshift__sideshift_check_address_impl(ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__sideshift__sideshift_format_units_impl(ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__sideshift__sideshift_parse_units_impl(ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__core__MoozeCore_sync_progress_impl(ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__core__bitcoin_min_send_sat_impl(ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__swap__peg_validate_amount_impl(ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__pin__pin_hash_needs_upgrade_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__pix__pix_fee_impl(ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__pix__pix_looks_like_key_impl(ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__pix__pix_poll_interval_ms_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__pix__pix_validate_amount_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__sideshift__sideshift_candidate_networks_impl(ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__sideshift__sideshift_check_address_impl(ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__sideshift__sideshift_format_units_impl(ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__sideshift__sideshift_parse_units_impl(ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__swap__sideswap_default_url_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__pix__tax_id_format_impl(ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__pix__tax_id_is_valid_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__pix__tax_id_mask_input_impl(ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__pix__tax_id_strip_impl(ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__pix__tax_id_validate_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -11437,6 +11520,48 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::wallet::SyncOu
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::wallet::SyncProgressDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.step.into_into_dart().into_dart(),
+            self.0.done.into_into_dart().into_dart(),
+            self.0.total.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<mooze_app::dto::wallet::SyncProgressDto>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::wallet::SyncProgressDto>>
+    for mooze_app::dto::wallet::SyncProgressDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::wallet::SyncProgressDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::wallet::SyncStepDto> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self.0 {
+            mooze_app::dto::wallet::SyncStepDto::Addresses => 0.into_dart(),
+            mooze_app::dto::wallet::SyncStepDto::Transactions => 1.into_dart(),
+            mooze_app::dto::wallet::SyncStepDto::Opening => 2.into_dart(),
+            mooze_app::dto::wallet::SyncStepDto::Saving => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<mooze_app::dto::wallet::SyncStepDto> {}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<mooze_app::dto::wallet::SyncStepDto>>
+    for mooze_app::dto::wallet::SyncStepDto
+{
+    fn into_into_dart(self) -> FrbWrapper<mooze_app::dto::wallet::SyncStepDto> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<mooze_app::dto::wallet::TableCountDto> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.0.table.into_into_dart().into_dart(), self.0.count.into_into_dart().into_dart()].into_dart()
@@ -12786,6 +12911,16 @@ impl SseEncode for Option<mooze_app::dto::sideshift::SwapPairDto> {
     }
 }
 
+impl SseEncode for Option<mooze_app::dto::wallet::SyncProgressDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <mooze_app::dto::wallet::SyncProgressDto>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13370,6 +13505,33 @@ impl SseEncode for mooze_app::dto::wallet::SyncOutcomeDto {
         <u32>::sse_encode(self.fetched, serializer);
         <u32>::sse_encode(self.changed, serializer);
         <u64>::sse_encode(self.duration_ms, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::wallet::SyncProgressDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <mooze_app::dto::wallet::SyncStepDto>::sse_encode(self.step, serializer);
+        <u32>::sse_encode(self.done, serializer);
+        <Option<u32>>::sse_encode(self.total, serializer);
+    }
+}
+
+impl SseEncode for mooze_app::dto::wallet::SyncStepDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                mooze_app::dto::wallet::SyncStepDto::Addresses => 0,
+                mooze_app::dto::wallet::SyncStepDto::Transactions => 1,
+                mooze_app::dto::wallet::SyncStepDto::Opening => 2,
+                mooze_app::dto::wallet::SyncStepDto::Saving => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

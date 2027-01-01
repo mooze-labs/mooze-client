@@ -26,6 +26,8 @@ use bdk_electrum::electrum_client::{
 };
 use bdk_wallet::bitcoin::{Script, Transaction, Txid};
 
+use crate::wallet::progress::ScanProgress;
+
 type Answer<T> = std::result::Result<T, Error>;
 
 /// Transactions in one batch.
@@ -107,11 +109,27 @@ pub(super) struct Batches<E> {
     /// Transactions the BDK client of this connection holds.
     held: Mutex<HashSet<Txid>>,
     closed: AtomicBool,
+    /// Who follows the scan that runs.
+    progress: Mutex<ScanProgress>,
 }
 
 impl<E: ElectrumApi> Batches<E> {
     pub(super) fn new(server: E, downloads: Downloads) -> Self {
-        Self { server, downloads, held: Mutex::default(), closed: AtomicBool::new(false) }
+        Self { server, downloads, held: Mutex::default(), closed: AtomicBool::new(false), progress: Mutex::default() }
+    }
+
+    /// Tells `progress` how far the next scans are.
+    pub(super) fn follow(&self, progress: ScanProgress) {
+        *lock(&self.progress) = progress;
+    }
+
+    /// The server answered about `scripts` more addresses, or about the
+    /// transactions of those before. Nobody hears of a scan given up:
+    /// another one took its place.
+    fn answered(&self, scripts: usize) {
+        if !self.closed.load(Ordering::Relaxed) {
+            lock(&self.progress).add(scripts);
+        }
     }
 
     /// Refuses every later request. A scan that nobody waits for any more
@@ -136,7 +154,11 @@ impl<E: ElectrumApi> Batches<E> {
         let held = lock(&self.held);
         missing.retain(|txid| !held.contains(txid));
         drop(held);
-        let get = |batch: &[Txid]| self.server()?.batch_transaction_get(batch);
+        let get = |batch: &[Txid]| {
+            let txs = self.server()?.batch_transaction_get(batch)?;
+            self.answered(0);
+            Ok(txs)
+        };
         self.downloads.add(&missing, Transaction::compute_txid, Error::Message, get)
     }
 
@@ -162,6 +184,7 @@ impl<E: ElectrumApi> ElectrumApi for Batches<E> {
         I::Item: Borrow<&'s Script>,
     {
         let histories = self.server()?.batch_script_get_history(scripts)?;
+        self.answered(histories.len());
         self.download(histories.iter().flatten().map(|entry| entry.tx_hash))?;
         Ok(histories)
     }
@@ -175,6 +198,7 @@ impl<E: ElectrumApi> ElectrumApi for Batches<E> {
         let mut headers = Vec::with_capacity(heights.len());
         for batch in heights.chunks(PROOF_BATCH) {
             headers.extend(self.server()?.batch_block_header_raw(batch)?);
+            self.answered(0);
         }
         Ok(headers)
     }
@@ -188,6 +212,7 @@ impl<E: ElectrumApi> ElectrumApi for Batches<E> {
         let mut proofs = Vec::with_capacity(asked.len());
         for batch in asked.chunks(PROOF_BATCH) {
             proofs.extend(self.server()?.batch_transaction_get_merkle(batch)?);
+            self.answered(0);
         }
         Ok(proofs)
     }

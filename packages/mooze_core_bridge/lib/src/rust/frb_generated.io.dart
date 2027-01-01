@@ -205,6 +205,9 @@ abstract class MoozeCoreLibApiImplPlatform
   SwapPairDto dco_decode_box_autoadd_swap_pair_dto(dynamic raw);
 
   @protected
+  SyncProgressDto dco_decode_box_autoadd_sync_progress_dto(dynamic raw);
+
+  @protected
   TransactionDto dco_decode_box_autoadd_transaction_dto(dynamic raw);
 
   @protected
@@ -496,6 +499,9 @@ abstract class MoozeCoreLibApiImplPlatform
   SwapPairDto? dco_decode_opt_box_autoadd_swap_pair_dto(dynamic raw);
 
   @protected
+  SyncProgressDto? dco_decode_opt_box_autoadd_sync_progress_dto(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
 
   @protected
@@ -620,6 +626,12 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   SyncOutcomeDto dco_decode_sync_outcome_dto(dynamic raw);
+
+  @protected
+  SyncProgressDto dco_decode_sync_progress_dto(dynamic raw);
+
+  @protected
+  SyncStepDto dco_decode_sync_step_dto(dynamic raw);
 
   @protected
   TableCountDto dco_decode_table_count_dto(dynamic raw);
@@ -834,6 +846,11 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   SwapPairDto sse_decode_box_autoadd_swap_pair_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncProgressDto sse_decode_box_autoadd_sync_progress_dto(
     SseDeserializer deserializer,
   );
 
@@ -1219,6 +1236,11 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  SyncProgressDto? sse_decode_opt_box_autoadd_sync_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
@@ -1359,6 +1381,12 @@ abstract class MoozeCoreLibApiImplPlatform
 
   @protected
   SyncOutcomeDto sse_decode_sync_outcome_dto(SseDeserializer deserializer);
+
+  @protected
+  SyncProgressDto sse_decode_sync_progress_dto(SseDeserializer deserializer);
+
+  @protected
+  SyncStepDto sse_decode_sync_step_dto(SseDeserializer deserializer);
 
   @protected
   TableCountDto sse_decode_table_count_dto(SseDeserializer deserializer);
@@ -1655,6 +1683,12 @@ abstract class MoozeCoreLibApiImplPlatform
   @protected
   void sse_encode_box_autoadd_swap_pair_dto(
     SwapPairDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_progress_dto(
+    SyncProgressDto self,
     SseSerializer serializer,
   );
 
@@ -2133,6 +2167,12 @@ abstract class MoozeCoreLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_sync_progress_dto(
+    SyncProgressDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
 
   @protected
@@ -2311,6 +2351,15 @@ abstract class MoozeCoreLibApiImplPlatform
     SyncOutcomeDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_sync_progress_dto(
+    SyncProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_step_dto(SyncStepDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_table_count_dto(TableCountDto self, SseSerializer serializer);

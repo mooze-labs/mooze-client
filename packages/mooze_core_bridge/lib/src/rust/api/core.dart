@@ -633,6 +633,12 @@ abstract class MoozeCore implements RustOpaqueInterface {
   /// Stops the quote subscription. Best-effort.
   Future<void> sideswapStopQuote();
 
+  /// How far the first sync of the `chain` wallet is, or null while none
+  /// runs. That sync reads the whole history, so it takes minutes when it
+  /// is long, and it outlives the `timeout_ms` of its call while the
+  /// server answers. Answers at once: it does not wait for the wallet.
+  SyncProgressDto? syncProgress({required ChainDto chain});
+
   /// Forgets the deleted wallet: drops both wallets, stops the PIX polls
   /// and the peg tracking, and deletes the wallet's data from the
   /// key-value store (transactions, every outgoing operation, pegs, swaps,

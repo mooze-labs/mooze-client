@@ -34,6 +34,7 @@ use super::explorer::{
 };
 use super::fee_bump::{self, FeeBumpDraft, FeeBumpQuote, FeeBumpRefusal};
 use super::fees::{bitcoin_fee_rate, BitcoinFeeEstimate};
+use super::progress::{ScanProgress, ScanStep};
 use super::tracker::{confirmations, sort_newest_first, TxTracker};
 use super::unless_stopped;
 use crate::domain::{
@@ -754,6 +755,8 @@ pub struct BitcoinWallet<K: KvStore, C: Clock> {
     #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
     downloads: Downloads,
     needs_full_scan: bool,
+    /// Hears how far the first scan is.
+    progress: ScanProgress,
     stop_gap: usize,
     tracker: TxTracker,
     last_list: Vec<Transaction>,
@@ -831,6 +834,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
             #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
             downloads: Downloads::default(),
             needs_full_scan: true,
+            progress: ScanProgress::default(),
             stop_gap: DEFAULT_STOP_GAP,
             tracker: TxTracker::new(),
             last_list: Vec::new(),
@@ -922,6 +926,7 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let ChainBackend::Electrum(config) = self.backend.clone() {
             let client = self.electrum_client(&config, "bdk sync failed").await?;
+            client.follow(&self.progress);
             let scanned = if full {
                 client.full_scan(self.wallet.start_full_scan_at(start_s).build(), self.stop_gap).await
             } else {
@@ -946,6 +951,18 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
                 Err(e) => Err(self.net_err("bdk sync failed", e)),
             }
         }
+    }
+
+    /// Tells `progress` how far the first scan is, while it runs.
+    pub fn set_progress(&mut self, progress: ScanProgress) {
+        self.progress = progress;
+    }
+
+    /// True until the first scan ends. That scan reads the whole history, so
+    /// bound it with [`ScanProgress::stalled`] and not with a fixed time: a
+    /// large wallet would never open.
+    pub fn never_synced(&self) -> bool {
+        self.wallet.latest_checkpoint().height() == 0
     }
 
     /// Sets the full-scan stop gap (default 20).
@@ -1045,11 +1062,13 @@ impl<K: KvStore + Clone, C: Clock> BitcoinWallet<K, C> {
         let t0 = self.clock.now_ms();
         let start_s = t0 / 1000;
         let full = self.needs_full_scan;
+        let _first = self.never_synced().then(|| self.progress.begin());
         let Some(fetched) = unless_stopped(self.fetch_update(full, start_s), stop).await else {
             return Err(self.sync_stopped());
         };
         let update = fetched?;
         self.endpoints.report_success(CHAIN);
+        self.progress.at(ScanStep::Saving, 0, None);
         let changed = self.apply_chain_update(update).await?;
         #[cfg(all(feature = "electrum", not(target_arch = "wasm32")))]
         if let Some(electrum) = &self.electrum {
@@ -2713,6 +2732,43 @@ mod tests {
             drop(held);
             let err = block_on(stopped.tip_height()).unwrap_err();
             assert!(err.to_string().contains("given up"), "{err}");
+        }
+
+        #[test]
+        fn only_the_first_scan_tells_how_far_it_is() {
+            let (electrum, mut w) = paid_in_blocks(30);
+            let progress = ScanProgress::default();
+            w.set_progress(progress.clone());
+            let (at, seen) = (progress.clone(), Arc::new(std::sync::Mutex::new(vec![])));
+            let sees = seen.clone();
+            electrum.on("blockchain.transaction.get_merkle", move |p| {
+                sees.lock().unwrap().push(at.point());
+                Ok(json!({ "block_height": p[1], "pos": 0, "merkle": [] }))
+            });
+            assert!(w.never_synced());
+            let (_held, _) = stop_at(&electrum, &mut w, "blockchain.scripthash.get_history");
+            assert_eq!(progress.point(), None, "a stopped scan is over");
+            assert!(w.never_synced());
+
+            block_on(w.sync()).unwrap();
+            assert!(!w.never_synced());
+            assert_eq!(progress.point(), None);
+            // The proofs of a batch of addresses come after their histories.
+            let point = seen.lock().unwrap()[0].unwrap();
+            assert_eq!((point.step, point.total), (ScanStep::Addresses, None));
+            assert!(point.done >= 20, "{point:?}");
+
+            // The first scan after the app opens, of a wallet it knows.
+            seen.lock().unwrap().clear();
+            w.set_backend(ChainBackend::Electrum(electrum.config()), electrum.resolver()).unwrap();
+            w.needs_full_scan = true;
+            let (at, sees) = (progress.clone(), seen.clone());
+            electrum.on("blockchain.headers.subscribe", move |_| {
+                sees.lock().unwrap().push(at.point());
+                Err((1, "down".into()))
+            });
+            block_on(w.sync()).unwrap_err();
+            assert_eq!(*seen.lock().unwrap(), [None]);
         }
 
         #[test]

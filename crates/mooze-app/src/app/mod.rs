@@ -53,6 +53,8 @@ pub(crate) struct Inner<P: Platform> {
     pub(crate) endpoints: EndpointResolver,
     pub(crate) bitcoin: Mutex<Option<Bitcoin<P>>>,
     pub(crate) liquid: Mutex<Option<Liquid<P>>>,
+    pub(crate) bitcoin_scans: wallets::Scans,
+    pub(crate) liquid_scans: wallets::Scans,
     /// Session manager and API client. Built on first use, see [`auth`].
     auth: Mutex<Option<Arc<Auth<P>>>>,
     api_base_url: RwLock<String>,
@@ -231,6 +233,8 @@ impl<P: Platform> App<P> {
                 endpoints,
                 bitcoin: Mutex::new(None),
                 liquid: Mutex::new(None),
+                bitcoin_scans: wallets::Scans::default(),
+                liquid_scans: wallets::Scans::default(),
                 auth: Mutex::new(None),
                 api_base_url: RwLock::new(api_base_url),
                 server_time: ServerTime::default(),
