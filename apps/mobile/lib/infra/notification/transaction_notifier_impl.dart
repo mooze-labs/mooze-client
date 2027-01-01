@@ -278,6 +278,25 @@ class V2TransactionNotifier implements TransactionNotifier {
     if (!isPlainReceive && !isSwap) return;
     if (tx.status != TransactionStatus.confirmed) return;
 
+    // Import-timestamp filter. A transaction whose on-chain timestamp
+    // (block / confirmation time) predates the current wallet's import
+    // is wallet history restored from the chain, not a fresh receive.
+    // It goes first, and leaves no row in the dedup ledger: the stamp
+    // outlives the app as the ledger does, so the filter drops it again
+    // after a resync or a reopen. Each row is a write of its own on the
+    // UI isolate, and the import of a long history sends thousands of
+    // events at once.
+    final importedAt = _importedAtMs;
+    if (importedAt != null &&
+        tx.timestamp.millisecondsSinceEpoch < importedAt) {
+      _logger.debug('tx_notifier.pre_import_drop', {
+        'chain': tx.chain.name,
+        'tx_ts_ms': tx.timestamp.millisecondsSinceEpoch,
+        'imported_at_ms': importedAt,
+      });
+      return;
+    }
+
     // Persisted dedup: atomic INSERT OR IGNORE. If the row already
     // existed, this tx has already been processed (or absorbed during
     // baseline) — silently drop.
@@ -287,23 +306,6 @@ class V2TransactionNotifier implements TransactionNotifier {
     );
     final isFreshlyMarked = markResult.getOrElse((_) => false);
     if (!isFreshlyMarked) return;
-
-    // Import-timestamp filter. A transaction whose on-chain timestamp
-    // (block / confirmation time) predates the current wallet's import
-    // is wallet history restored from the chain, not a fresh receive.
-    // It has now been marked in the dedup ledger above, so it will
-    // never re-enter this path — that satisfies the "resync / reopen
-    // app after import" requirement without any extra bookkeeping.
-    final importedAt = _importedAtMs;
-    if (importedAt != null &&
-        tx.timestamp.millisecondsSinceEpoch < importedAt) {
-      _logger.info('tx_notifier.pre_import_drop', {
-        'chain': tx.chain.name,
-        'tx_ts_ms': tx.timestamp.millisecondsSinceEpoch,
-        'imported_at_ms': importedAt,
-      });
-      return;
-    }
 
     // Asset + amount the modal will show.
     //   - For plain receives: the row's `amountSat` / `assetId` are
