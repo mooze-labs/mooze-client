@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/sync_progress.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/first_sync_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/visibility_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/wallet_display_mode_provider.dart';
@@ -42,6 +44,7 @@ Widget _view({
   required SyncFreshness freshness,
   bool hidden = false,
   Locale locale = const Locale('pt'),
+  SyncProgress? importing,
 }) => MaterialApp(
   locale: locale,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -58,6 +61,7 @@ Widget _view({
         onToggleVisibility: () {},
         onCycleMode: () {},
         freshness: freshness,
+        importing: importing,
       ),
     ),
   ),
@@ -207,6 +211,75 @@ void main() {
     });
   });
 
+  testWidgets('while the Liquid history is imported, the note tells how far '
+      'that is, and not the age', (tester) async {
+    const importing = SyncProgress(
+      SyncStep.transactions,
+      done: 3200,
+      total: 15000,
+    );
+    for (final hidden in [false, true]) {
+      await tester.pumpWidget(
+        _view(freshness: _stale, hidden: hidden, importing: importing),
+      );
+      expect(
+        find.text('Importando a Liquid\nBaixando transações: 3.200 de 15.000'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Atualizado'), findsNothing);
+      _expectNoFailureNorRetry();
+    }
+
+    await tester.pumpWidget(_view(freshness: _stale));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Importando'), findsNothing);
+    expect(find.text('Atualizado há 3 min'), findsOneWidget);
+  });
+
+  testWidgets('the home looks at the import only while one may run', (
+    tester,
+  ) async {
+    Future<void> home(SyncState sync) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _homeHero(
+          clock: FakeClock(),
+          sync: sync,
+          firstSync: const SyncProgress(SyncStep.addresses, done: 400),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    final note = find.textContaining('400 verificados');
+    // The first sync of the wallet.
+    await home(SyncState(phase: SyncPhase.running, perChain: const {}));
+    expect(note, findsOneWidget);
+    // It went on past the time of a sync.
+    await home(
+      SyncState(
+        phase: SyncPhase.cooling,
+        perChain: const {},
+        importingChains: const {ChainId.liquid},
+      ),
+    );
+    expect(note, findsOneWidget);
+    // No Liquid import: nothing to look at.
+    await home(
+      SyncState(
+        phase: SyncPhase.cooling,
+        perChain: const {},
+        importingChains: const {ChainId.bitcoin},
+      ),
+    );
+    expect(note, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+  });
+
   testWidgets('the home hero reads the freshness of the sync: past 10 min it '
       'still tells only the age, with the balance hidden', (tester) async {
     final clock = FakeClock();
@@ -327,12 +400,14 @@ Widget _homeHero({
   required FakeClock clock,
   required SyncState sync,
   AppPhase phase = AppPhase.ready,
+  SyncProgress? firstSync,
 }) => ProviderScope(
   overrides: [
     appStateProvider.overrideWith(
       (ref) => Stream.value(AppState(phase: phase)),
     ),
     syncStateProvider.overrideWith((ref) => Stream.value(sync)),
+    liquidFirstSyncProvider.overrideWith((ref) => Stream.value(firstSync)),
     clockProvider.overrideWithValue(clock),
     allBalancesProvider.overrideWith(
       (ref) async => {Asset.btc: BigInt.from(100000000)},

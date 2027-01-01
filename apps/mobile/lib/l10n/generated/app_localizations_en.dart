@@ -3402,6 +3402,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallet_open_import_again => 'Import again';
 
   @override
+  String get wallet_open_step_partial => 'Your wallet is open';
+
+  @override
+  String get wallet_open_partial_hint =>
+      'Your Liquid balances haven\'t arrived yet. The app tries again on its own.';
+
+  @override
+  String wallet_import_progress_addresses(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Looking for your addresses: $countString checked';
+  }
+
+  @override
+  String wallet_import_progress_transactions(int done, int total) {
+    final intl.NumberFormat doneNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String doneString = doneNumberFormat.format(done);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return 'Downloading transactions: $doneString of $totalString';
+  }
+
+  @override
+  String wallet_import_progress_opening(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Opening the amounts of $countString transactions';
+  }
+
+  @override
+  String wallet_import_progress_saving(int done, int total) {
+    final intl.NumberFormat doneNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String doneString = doneNumberFormat.format(done);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return 'Saving on this device: $doneString of $totalString';
+  }
+
+  @override
+  String get wallet_import_progress_saving_start => 'Saving on this device';
+
+  @override
+  String get wallet_import_keep_open =>
+      'Your history is long. Keep the app open until it finishes.';
+
+  @override
+  String get wallet_import_open_now => 'Open the wallet now';
+
+  @override
+  String get wallet_balance_importing => 'Importing Liquid';
+
+  @override
   String get wallet_delete_step_deleting => 'Deleting your wallet';
 
   @override

@@ -3431,6 +3431,71 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wallet_open_import_again => 'Importar de nuevo';
 
   @override
+  String get wallet_open_step_partial => 'Tu billetera está abierta';
+
+  @override
+  String get wallet_open_partial_hint =>
+      'Los saldos de Liquid todavía no llegaron. La app lo intenta de nuevo sola.';
+
+  @override
+  String wallet_import_progress_addresses(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Buscando tus direcciones: $countString verificadas';
+  }
+
+  @override
+  String wallet_import_progress_transactions(int done, int total) {
+    final intl.NumberFormat doneNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String doneString = doneNumberFormat.format(done);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return 'Descargando transacciones: $doneString de $totalString';
+  }
+
+  @override
+  String wallet_import_progress_opening(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Abriendo los valores de $countString transacciones';
+  }
+
+  @override
+  String wallet_import_progress_saving(int done, int total) {
+    final intl.NumberFormat doneNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String doneString = doneNumberFormat.format(done);
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+
+    return 'Guardando en este dispositivo: $doneString de $totalString';
+  }
+
+  @override
+  String get wallet_import_progress_saving_start =>
+      'Guardando en este dispositivo';
+
+  @override
+  String get wallet_import_keep_open =>
+      'Tu historial es grande. Deja la app abierta hasta que termine.';
+
+  @override
+  String get wallet_import_open_now => 'Abrir la billetera ahora';
+
+  @override
+  String get wallet_balance_importing => 'Importando Liquid';
+
+  @override
   String get wallet_delete_step_deleting => 'Eliminando tu billetera';
 
   @override

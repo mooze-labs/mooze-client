@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "com.mooze.deviceinfo/boot_time"
     private val PRIVACY_COVER_CHANNEL = "com.mooze/privacy_cover"
+    private val KEEP_AWAKE_CHANNEL = "com.mooze/keep_awake"
 
     private lateinit var credentialBridge: CredentialAuthBridge
 
@@ -64,6 +66,21 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "setEnabled") {
                     coverInRecents(call.arguments as? Boolean ?: true)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // Answers KeepAwake: the screen stays on during a long import.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEEP_AWAKE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "set") {
+                    if (call.arguments as? Boolean == true) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                     result.success(null)
                 } else {
                     result.notImplemented()

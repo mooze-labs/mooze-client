@@ -36,6 +36,8 @@ import UIKit
 
     BackupExclusion.register(messenger: engineBridge.applicationRegistrar.messenger())
 
+    KeepAwake.register(messenger: engineBridge.applicationRegistrar.messenger())
+
     CrashReports.shared.register(messenger: engineBridge.applicationRegistrar.messenger())
 
     BroadcastBackgroundTasks.shared.register(
@@ -54,6 +56,23 @@ import UIKit
 
     // Returns in milliseconds
     return Int64(bootTime * 1000)
+  }
+}
+
+/// Keeps the screen on while Dart asks for it (`KeepAwake` on the Dart
+/// side): a phone that locks itself suspends the app, and cuts the import of
+/// a long history.
+enum KeepAwake {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.mooze/keep_awake", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "set", let on = call.arguments as? Bool else {
+        return result(FlutterMethodNotImplemented)
+      }
+      UIApplication.shared.isIdleTimerDisabled = on
+      result(nil)
+    }
   }
 }
 

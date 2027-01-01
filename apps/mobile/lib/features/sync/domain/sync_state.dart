@@ -14,6 +14,7 @@ class SyncState {
     this.firstSyncedChains = const <ChainId>{},
     this.lastSuccessAtByChain = const <ChainId, DateTime>{},
     this.failedChains = const <ChainId>{},
+    this.importingChains = const <ChainId>{},
   });
 
   final SyncPhase phase;
@@ -39,6 +40,10 @@ class SyncState {
   /// refresh. A later success of the chain takes it out.
   final Set<ChainId> failedChains;
 
+  /// Chains whose first sync goes on after the refresh that started it: it
+  /// still reads a long history. Not a failure, nor an answer yet.
+  final Set<ChainId> importingChains;
+
   SyncState copyWith({
     SyncPhase? phase,
     Map<ChainId, ServiceLifecycle>? perChain,
@@ -48,6 +53,7 @@ class SyncState {
     Set<ChainId>? firstSyncedChains,
     Map<ChainId, DateTime>? lastSuccessAtByChain,
     Set<ChainId>? failedChains,
+    Set<ChainId>? importingChains,
     bool clearError = false,
   }) {
     return SyncState(
@@ -59,6 +65,7 @@ class SyncState {
       firstSyncedChains: firstSyncedChains ?? this.firstSyncedChains,
       lastSuccessAtByChain: lastSuccessAtByChain ?? this.lastSuccessAtByChain,
       failedChains: failedChains ?? this.failedChains,
+      importingChains: importingChains ?? this.importingChains,
     );
   }
 

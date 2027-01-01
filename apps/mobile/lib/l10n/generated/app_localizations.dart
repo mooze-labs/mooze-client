@@ -6058,6 +6058,66 @@ abstract class AppLocalizations {
   /// **'Importar de novo'**
   String get wallet_open_import_again;
 
+  /// Title at the end of the opening when the Liquid balances did not arrive. The home screen opens after it.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sua carteira está aberta'**
+  String get wallet_open_step_partial;
+
+  /// Under wallet_open_step_partial.
+  ///
+  /// In pt, this message translates to:
+  /// **'Os saldos da Liquid ainda não chegaram. O app tenta de novo sozinho.'**
+  String get wallet_open_partial_hint;
+
+  /// How far the import of a long history is. count is the addresses asked about so far; the total is not known.
+  ///
+  /// In pt, this message translates to:
+  /// **'Procurando seus endereços: {count} verificados'**
+  String wallet_import_progress_addresses(int count);
+
+  /// How far the import of a long history is, in transactions.
+  ///
+  /// In pt, this message translates to:
+  /// **'Baixando transações: {done} de {total}'**
+  String wallet_import_progress_transactions(int done, int total);
+
+  /// Shown while the device decrypts the amounts of the transactions it downloaded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrindo os valores de {count} transações'**
+  String wallet_import_progress_opening(int count);
+
+  /// How far the saving of the imported history is, in records.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvando neste aparelho: {done} de {total}'**
+  String wallet_import_progress_saving(int done, int total);
+
+  /// Before wallet_import_progress_saving, while the count is not known.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvando neste aparelho'**
+  String get wallet_import_progress_saving_start;
+
+  /// On the opening screen, over the progress of the import of a long history.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seu histórico é grande. Deixe o app aberto até terminar.'**
+  String get wallet_import_keep_open;
+
+  /// Button that opens the home screen while the import goes on.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir a carteira agora'**
+  String get wallet_import_open_now;
+
+  /// Under the wallet total while the Liquid history is still imported. The progress follows on the next line.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importando a Liquid'**
+  String get wallet_balance_importing;
+
   /// No description provided for @wallet_delete_step_deleting.
   ///
   /// In pt, this message translates to:

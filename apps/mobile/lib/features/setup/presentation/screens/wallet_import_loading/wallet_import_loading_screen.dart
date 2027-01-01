@@ -10,9 +10,12 @@ import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/app/di/v2_providers.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/sync_progress.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/features/boot/domain/boot_state.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/first_sync_provider.dart';
+import 'package:mooze_mobile/features/sync/presentation/sync_progress_text.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/diagnostics/boot_tracer.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -86,8 +89,13 @@ enum OpeningFailure {
 /// A failed start retries by itself, up to [maxAttempts] in all, and the
 /// caption says so. Then a glass panel explains what happened and offers
 /// to try again; a missing recovery phrase sends the user back to import
-/// it. If the balances take longer than [syncPatience], the home screen
-/// opens anyway and they arrive there.
+/// it.
+///
+/// A long history takes minutes to import. The screen then tells how far it
+/// is, and offers to open the home screen meanwhile. When Liquid does not
+/// sync, or gives no sign for [syncPatience], the home screen opens anyway:
+/// the caption says that its balances did not arrive, and nothing
+/// celebrates.
 class WalletImportLoadingScreen extends ConsumerStatefulWidget {
   const WalletImportLoadingScreen({
     super.key,
@@ -106,7 +114,8 @@ class WalletImportLoadingScreen extends ConsumerStatefulWidget {
   /// Wait before an automatic retry, times the number of the attempt.
   static const Duration retryDelay = Duration(seconds: 2);
 
-  /// Longest wait for the first sync once the wallet is open.
+  /// Longest wait for the first sync once the wallet is open, when it gives
+  /// no sign of going on.
   static const Duration syncPatience = Duration(seconds: 45);
 
   /// Wait before the caption says that the first time takes longer.
@@ -117,6 +126,9 @@ class WalletImportLoadingScreen extends ConsumerStatefulWidget {
 
   /// How long "All set" stays after the burst.
   static const Duration doneHold = Duration(milliseconds: 600);
+
+  /// How long the caption stays when the balances did not arrive.
+  static const Duration partialHold = Duration(milliseconds: 2500);
 
   @override
   ConsumerState<WalletImportLoadingScreen> createState() =>
@@ -151,6 +163,9 @@ class _WalletImportLoadingScreenState
   OpeningFailure? _failure;
   bool _retrying = false;
   bool _slow = false;
+
+  /// The wallet opened, and its Liquid balances did not arrive.
+  bool _partial = false;
   bool _still = false;
   bool _started = false;
   int _attempts = 0;
@@ -281,9 +296,31 @@ class _WalletImportLoadingScreenState
     if (_step.index >= OpeningStep.syncing.index) return;
     _showRing();
     setState(() => _step = OpeningStep.syncing);
-    _patienceTimer ??= Timer(WalletImportLoadingScreen.syncPatience, _finish);
+    _patienceTimer ??= Timer(
+      WalletImportLoadingScreen.syncPatience,
+      _onPatience,
+    );
     _onSync(ref.read(syncStateProvider).valueOrNull);
   }
+
+  /// The sync took long. One that still goes on keeps the screen, which
+  /// tells how far it is.
+  void _onPatience() {
+    final goesOn =
+        ref.read(liquidFirstSyncProvider).valueOrNull != null ||
+        _importsLiquid(ref.read(syncStateProvider).valueOrNull);
+    if (goesOn) {
+      _patienceTimer = Timer(
+        WalletImportLoadingScreen.syncPatience,
+        _onPatience,
+      );
+    } else {
+      _finishPartial();
+    }
+  }
+
+  static bool _importsLiquid(SyncState? state) =>
+      state?.importingChains.contains(ChainId.liquid) ?? false;
 
   void _showRing() => _still ? _ring.value = 1 : _ring.forward();
 
@@ -297,11 +334,16 @@ class _WalletImportLoadingScreenState
       _arrive(chain);
     }
     if (_step != OpeningStep.syncing) return;
-    final liquidSettled = state.firstSyncedChains.contains(ChainId.liquid);
+    if (state.firstSyncedChains.contains(ChainId.liquid)) {
+      _finish();
+      return;
+    }
+    // A cycle ends without a long import, which goes on.
+    if (_importsLiquid(state)) return;
     final allSettled =
         state.phase == SyncPhase.cooling &&
         (state.lastSuccessAt != null || state.lastError != null);
-    if (liquidSettled || allSettled || state.lastError != null) _finish();
+    if (allSettled || state.lastError != null) _finishPartial();
   }
 
   void _arrive(ChainId chain) => _fly(switch (chain) {
@@ -368,6 +410,36 @@ class _WalletImportLoadingScreenState
     } else {
       HapticFeedback.lightImpact();
     }
+    _openHome();
+  }
+
+  /// The ending without the Liquid balances: the caption says so, and stays
+  /// long enough to be read. No burst, as nothing is ready yet.
+  Future<void> _finishPartial() async {
+    if (_step == OpeningStep.done || _failure != null) return;
+    _patienceTimer?.cancel();
+    _slowTimer?.cancel();
+    setState(() {
+      _step = OpeningStep.done;
+      _partial = true;
+    });
+    await Future.wait([
+      Future<void>.delayed(WalletImportLoadingScreen.partialHold),
+      _minimumShown.future,
+    ]);
+    _openHome();
+  }
+
+  /// The user does not wait for the import, which goes on.
+  void _openNow() {
+    if (_step != OpeningStep.syncing) return;
+    _patienceTimer?.cancel();
+    // Keeps the sync from ending the screen again as it leaves.
+    _step = OpeningStep.done;
+    _openHome();
+  }
+
+  void _openHome() {
     if (!mounted) return;
     // A new wallet, created, imported or kept from an earlier install: the
     // home shows its guided tour once.
@@ -395,6 +467,9 @@ class _WalletImportLoadingScreenState
     );
 
     final failure = _failure;
+    final importing = _step == OpeningStep.syncing
+        ? ref.watch(liquidFirstSyncProvider).valueOrNull
+        : null;
     return Scaffold(
       body: Stack(
         children: [
@@ -441,6 +516,9 @@ class _WalletImportLoadingScreenState
                             step: _step,
                             retrying: _retrying,
                             slow: _slow,
+                            partial: _partial,
+                            importing: _slow ? importing : null,
+                            onOpenNow: _openNow,
                             pulse: _spin,
                           )
                         : _FailurePanel(
@@ -468,12 +546,24 @@ class _Progress extends StatelessWidget {
     required this.step,
     required this.retrying,
     required this.slow,
+    required this.partial,
+    required this.importing,
+    required this.onOpenNow,
     required this.pulse,
   });
 
   final OpeningStep step;
   final bool retrying;
   final bool slow;
+
+  /// The wallet opened without its Liquid balances.
+  final bool partial;
+
+  /// How far the import of a long history is, once it took a while.
+  final SyncProgress? importing;
+
+  /// Opens the home screen while the import goes on.
+  final VoidCallback onOpenNow;
   final Animation<double> pulse;
 
   @override
@@ -483,10 +573,16 @@ class _Progress extends StatelessWidget {
       OpeningStep.opening => t.wallet_open_step_opening,
       OpeningStep.connecting => t.wallet_open_step_connecting,
       OpeningStep.syncing => t.wallet_open_step_syncing,
-      OpeningStep.done => t.wallet_open_step_done,
+      OpeningStep.done =>
+        partial ? t.wallet_open_step_partial : t.wallet_open_step_done,
     };
-    final hint = retrying
+    final importing = this.importing;
+    final hint = partial
+        ? t.wallet_open_partial_hint
+        : retrying
         ? t.wallet_open_retrying
+        : importing != null
+        ? t.wallet_import_keep_open
         : slow
         ? t.wallet_open_hint_slow
         : t.wallet_open_hint;
@@ -516,7 +612,7 @@ class _Progress extends StatelessWidget {
               // The hint keeps its height once everything is ready, so the
               // track does not move.
               Visibility.maintain(
-                visible: step != OpeningStep.done,
+                visible: step != OpeningStep.done || partial,
                 child: Text(
                   hint,
                   textAlign: TextAlign.center,
@@ -529,10 +625,65 @@ class _Progress extends StatelessWidget {
             ],
           ),
         ),
+        if (importing != null) _ImportProgress(progress: importing),
         const SizedBox(height: 28),
-        _StepTrack(step: step, pulse: pulse),
+        // Without the balances, the last step stays open.
+        _StepTrack(step: partial ? OpeningStep.syncing : step, pulse: pulse),
         const SizedBox(height: 24),
+        if (importing != null)
+          TextButton(
+            onPressed: onOpenNow,
+            child: Text(t.wallet_import_open_now),
+          ),
       ],
+    );
+  }
+}
+
+/// How far the import of a long history is: in words, and as a bar once the
+/// total is known. It changes twice a second, so nothing here fades.
+class _ImportProgress extends StatelessWidget {
+  const _ImportProgress({required this.progress});
+
+  final SyncProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final SyncProgress(:done, :total) = progress;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        children: [
+          Text(
+            syncProgressText(AppLocalizations.of(context), progress),
+            textAlign: TextAlign.center,
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: context.colors.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Keeps its height without a total, so the track does not move.
+          Visibility.maintain(
+            visible: total != null,
+            child: ExcludeSemantics(
+              child: SizedBox(
+                width: 200,
+                child: LinearProgressIndicator(
+                  value: total == null || total == 0 ? 0 : done / total,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(2),
+                  color: context.colors.primaryColor,
+                  backgroundColor: context.colors.textPrimary.withValues(
+                    alpha: 0.1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

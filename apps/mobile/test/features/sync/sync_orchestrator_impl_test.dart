@@ -573,6 +573,184 @@ void main() {
     });
   });
 
+  group('the import of a long history', () {
+    /// Runs [work] to its end on the fake time of [tester].
+    Future<T> ended<T>(WidgetTester tester, Future<T> work) async {
+      var done = false;
+      final result = work.whenComplete(() => done = true);
+      await settleFakeTime(tester);
+      expect(done, isTrue, reason: 'it waits for nothing');
+      return result;
+    }
+
+    /// A sync whose Liquid chain still reads its history when the first
+    /// refresh gives up waiting for it.
+    Future<(SyncHarness, HeldCalls<SyncOutcomeDto>)> importing(
+      WidgetTester tester,
+    ) async {
+      final core = FakeMoozeCore();
+      final held = core.hold<SyncOutcomeDto>(#liquidSync, once: true);
+      core.firstSyncs[ChainDto.liquid] = const SyncProgressDto(
+        step: SyncStepDto.transactions,
+        done: 300,
+        total: 15000,
+      );
+      final h = SyncHarness(core: core, config: _noStartupSync);
+      await _connectBoth(h);
+      await h.sync.start();
+      var done = false;
+      final refresh = h.sync.refresh().whenComplete(() => done = true);
+      await settleFakeTime(tester);
+      await held.arrived;
+      await tester.pump(const Duration(seconds: 65) - _ms);
+      expect(done, isFalse);
+      expect(h.sync.currentState.importingChains, isEmpty);
+      await tester.pump(_ms);
+      await settleFakeTime(tester);
+      expect(done, isTrue);
+      expect((await refresh).isRight(), isTrue);
+      return (h, held);
+    }
+
+    testWidgets('goes on by itself, while the other chain keeps syncing, and '
+        'lands as any sync', (tester) async {
+      final (h, held) = await importing(tester);
+      var state = h.sync.currentState;
+      expect(state.phase, SyncPhase.cooling);
+      expect(state.importingChains, {ChainId.liquid});
+      expect(state.failedChains, isEmpty);
+      expect(state.firstSyncedChains, {ChainId.bitcoin});
+      expect(
+        SyncFreshness.of(state, h.clock.now()).level,
+        SyncFreshnessLevel.pending,
+      );
+
+      h.clock.advance(const Duration(minutes: 1));
+      await ended(tester, h.sync.refresh());
+      expect(h.core.count(#bitcoinSync), 2);
+      expect(h.core.count(#liquidSync), 1, reason: 'the import still runs');
+      state = h.sync.currentState;
+      expect(state.importingChains, {ChainId.liquid});
+      expect(state.lastSuccessAtByChain, {ChainId.bitcoin: h.clock.now()});
+
+      h.core.returns(#liquidTakeEvents, [
+        createdEvent(txDto(id: 'old', chain: ChainDto.liquid)),
+      ], once: true);
+      h.core.firstSyncs.clear();
+      held.release(syncDto(ChainDto.liquid, fetched: 1, changed: 1));
+      await settleFakeTime(tester);
+      state = h.sync.currentState;
+      expect(state.importingChains, isEmpty);
+      expect(state.firstSyncedChains, {ChainId.bitcoin, ChainId.liquid});
+      expect(state.lastSuccessAtByChain[ChainId.liquid], h.clock.now());
+      expect(h.store.rows.keys, ['old']);
+
+      await ended(tester, h.sync.refresh());
+      expect(h.core.count(#liquidSync), 2);
+      await _dispose(tester, h);
+    });
+
+    testWidgets('that fails counts as a failed sync, and the next refresh '
+        'tries again', (tester) async {
+      final (h, held) = await importing(tester);
+      h.core.firstSyncs.clear();
+      held.fail(CoreErrorKind.timeout);
+      await settleFakeTime(tester);
+      expect(h.sync.currentState.importingChains, isEmpty);
+      expect(h.sync.currentState.failedChains, {ChainId.liquid});
+
+      await ended(tester, h.sync.refresh());
+      expect(h.sync.currentState.failedChains, isEmpty);
+      expect(h.sync.currentState.firstSyncedChains, {
+        ChainId.bitcoin,
+        ChainId.liquid,
+      });
+      await _dispose(tester, h);
+    });
+
+    testWidgets('does not hide that the other chain failed, nor counts as '
+        'synced by itself', (tester) async {
+      final (h, held) = await importing(tester);
+      final before = h.sync.currentState.lastSuccessAt;
+      h.clock.advance(const Duration(minutes: 1));
+      h.core.fails(#bitcoinSync, CoreErrorKind.network, once: true);
+
+      expect((await ended(tester, h.sync.refresh())).isLeft(), isTrue);
+      expect(h.sync.currentState.failedChains, {ChainId.bitcoin});
+      expect(h.sync.currentState.importingChains, {ChainId.liquid});
+      expect(h.sync.currentState.lastSuccessAt, before);
+
+      await ended(tester, h.bitcoin.disconnect());
+      await ended(tester, h.sync.refresh());
+      expect(h.sync.currentState.lastSuccessAt, before);
+
+      h.core.firstSyncs.clear();
+      held.release(syncDto(ChainDto.liquid));
+      await settleFakeTime(tester);
+      await _dispose(tester, h);
+    });
+
+    testWidgets('of a stopped wallet tells nothing to the next one, whose own '
+        'chains sync', (tester) async {
+      final (h, held) = await importing(tester);
+      await ended(tester, h.sync.stop());
+      expect(h.sync.currentState.importingChains, isEmpty);
+
+      h.core.firstSyncs.clear();
+      held.release(syncDto(ChainDto.liquid));
+      await settleFakeTime(tester);
+      expect(h.sync.currentState.firstSyncedChains, isEmpty);
+
+      await ended(tester, h.sync.start());
+      await ended(tester, h.sync.refresh());
+      expect(h.core.count(#liquidSync), 2);
+      expect(h.sync.currentState.firstSyncedChains, {
+        ChainId.bitcoin,
+        ChainId.liquid,
+      });
+      await _dispose(tester, h);
+    });
+
+    testWidgets('whose transactions cannot be stored leaves the chain to the '
+        'next refresh', (tester) async {
+      final core = FakeMoozeCore();
+      final held = core.hold<SyncOutcomeDto>(#liquidSync, once: true);
+      core.firstSyncs[ChainDto.liquid] = const SyncProgressDto(
+        step: SyncStepDto.saving,
+        done: 0,
+      );
+      final h = SyncHarness(core: core);
+      final store = _RecordingStore();
+      final sync = _syncOn(h, store, config: _noStartupSync);
+      await _connectBoth(h);
+      await sync.start();
+      final refresh = sync.refresh();
+      await settleFakeTime(tester);
+      await tester.pump(const Duration(seconds: 65));
+      await settleFakeTime(tester);
+      await refresh;
+
+      core.returns(#liquidTakeEvents, [
+        createdEvent(txDto(id: 'old', chain: ChainDto.liquid)),
+      ], once: true);
+      core.firstSyncs.clear();
+      store.refusal = StateError('closed');
+      held.release(syncDto(ChainDto.liquid));
+      await settleFakeTime(tester);
+      expect(sync.currentState.importingChains, isEmpty);
+      expect(sync.currentState.firstSyncedChains, {ChainId.bitcoin});
+
+      store.refusal = null;
+      await ended(tester, sync.refresh());
+      expect(sync.currentState.firstSyncedChains, {
+        ChainId.bitcoin,
+        ChainId.liquid,
+      });
+      await ended(tester, sync.dispose());
+      await _dispose(tester, h);
+    });
+  });
+
   group('a stop', () {
     testWidgets('waits at most 5 s for a refresh in flight', (tester) async {
       final core = FakeMoozeCore();

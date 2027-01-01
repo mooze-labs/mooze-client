@@ -118,6 +118,12 @@ class FakeMoozeCore implements MoozeCore {
 
   bool _disposed = false;
 
+  /// How far the first sync of each chain is, while the test has one run.
+  final Map<ChainDto, SyncProgressDto> firstSyncs = {};
+
+  @override
+  SyncProgressDto? syncProgress({required ChainDto chain}) => firstSyncs[chain];
+
   void _script(Symbol member, _Answer answer, {required bool once}) {
     if (once) {
       (_once[member] ??= []).add(answer);

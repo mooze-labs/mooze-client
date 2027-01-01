@@ -11,11 +11,13 @@ import 'package:mooze_mobile/app/lifecycle/app_lifecycle_controller.dart';
 import 'package:mooze_mobile/app/lifecycle/app_state.dart';
 import 'package:mooze_mobile/app/session/app_auth_state.dart';
 import 'package:mooze_mobile/domain/entities/chain.dart';
+import 'package:mooze_mobile/domain/entities/sync_progress.dart';
 import 'package:mooze_mobile/domain/failures/failure.dart';
 import 'package:mooze_mobile/features/boot/domain/boot_state.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/wallet_import_loading/wallet_import_loading_screen.dart';
 import 'package:mooze_mobile/features/setup/presentation/screens/wallet_import_loading/widgets/opening_scene.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_state.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/first_sync_provider.dart';
 import 'package:mooze_mobile/features/wallet/domain/usecases/delete_wallet.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
 import 'package:mooze_mobile/shared/entities/asset.dart';
@@ -89,6 +91,7 @@ void main() {
   late _FakeLifecycle lifecycle;
   late StreamController<BootState> boot;
   late StreamController<SyncState> sync;
+  late StreamController<SyncProgress?> firstSync;
   late OpenedRoutes opened;
   late List<String> haptics;
 
@@ -96,6 +99,7 @@ void main() {
     lifecycle = _FakeLifecycle();
     boot = StreamController<BootState>.broadcast();
     sync = StreamController<SyncState>.broadcast();
+    firstSync = StreamController<SyncProgress?>.broadcast();
     opened = OpenedRoutes();
     haptics = [];
   });
@@ -103,6 +107,7 @@ void main() {
   tearDown(() async {
     await boot.close();
     await sync.close();
+    await firstSync.close();
   });
 
   Future<void> open(WidgetTester tester, {AppAuthState? auth}) async {
@@ -139,6 +144,7 @@ void main() {
           appLifecycleControllerProvider.overrideWith((ref) async => lifecycle),
           bootStateProvider.overrideWith((ref) => boot.stream),
           syncStateProvider.overrideWith((ref) => sync.stream),
+          liquidFirstSyncProvider.overrideWith((ref) => firstSync.stream),
         ],
       ),
     );
@@ -373,25 +379,169 @@ void main() {
     expect(opened.last, '/setup/first-access');
   });
 
-  testWidgets('when the balances take too long, the home opens anyway', (
-    tester,
-  ) async {
+  testWidgets('long past the least time of the screen, "All set" still stays '
+      'for a beat after the burst', (tester) async {
     await open(tester);
     lifecycle.open();
     await tester.pump();
+    await tester.pump(const Duration(seconds: 30));
+    await synced(tester, {ChainId.bitcoin, ChainId.liquid});
 
-    await tester.pump(WalletImportLoadingScreen.syncPatience);
     final ending = await untilHome(tester);
     expect(ending.last.finale, 1);
     expect(ending.burstBeforeLanding, isFalse);
-    // Long past the least time of the screen, "All set" still stays for
-    // a beat after the burst.
     expect(
       ending.elapsed - ending.burstEnd!,
       greaterThanOrEqualTo(
         WalletImportLoadingScreen.doneHold - const Duration(milliseconds: 50),
       ),
     );
+  });
+
+  /// The end of an opening without the Liquid balances: it says so, long
+  /// enough to be read, with no burst.
+  Future<void> expectPartialEnding(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(t.wallet_open_step_partial), findsOneWidget);
+    expect(find.text(t.wallet_open_partial_hint), findsOneWidget);
+    expect(find.text(t.wallet_open_step_done), findsNothing);
+    final ending = await untilHome(tester);
+    expect(ending.last.finale, 0);
+    expect(
+      ending.elapsed,
+      greaterThanOrEqualTo(
+        WalletImportLoadingScreen.partialHold -
+            const Duration(milliseconds: 400),
+      ),
+    );
+    expect(haptics, isEmpty);
+  }
+
+  testWidgets('when the balances give no sign for too long, the home opens, '
+      'and nothing says that all is set', (tester) async {
+    await open(tester);
+    lifecycle.open();
+    await tester.pump();
+
+    await tester.pump(WalletImportLoadingScreen.syncPatience);
+    await expectPartialEnding(tester);
+  });
+
+  testWidgets('when Liquid does not sync, the home opens, and nothing says '
+      'that all is set', (tester) async {
+    await open(tester);
+    lifecycle.open();
+    await tester.pump();
+    sync.add(
+      SyncState(
+        phase: SyncPhase.cooling,
+        perChain: const {},
+        lastSuccessAt: DateTime(2027),
+        firstSyncedChains: const {ChainId.bitcoin},
+        failedChains: const {ChainId.liquid},
+      ),
+    );
+    await tester.pump();
+    await expectPartialEnding(tester);
+  });
+
+  Future<void> importing(WidgetTester tester, SyncProgress? progress) async {
+    firstSync.add(progress);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// A refresh ended, and the import of Liquid goes on.
+  final goesOn = SyncState(
+    phase: SyncPhase.cooling,
+    perChain: const {},
+    lastSuccessAt: DateTime(2027),
+    firstSyncedChains: const {ChainId.bitcoin},
+    importingChains: const {ChainId.liquid},
+  );
+
+  testWidgets('a long import keeps the screen, which tells how far it is, '
+      'until it ends', (tester) async {
+    await open(tester);
+    lifecycle.open();
+    await tester.pump();
+    const downloads = SyncProgress(
+      SyncStep.transactions,
+      done: 3200,
+      total: 15000,
+    );
+    await importing(tester, downloads);
+    // Most imports end before anyone could read it.
+    expect(find.text('Baixando transações: 3.200 de 15.000'), findsNothing);
+    await tester.pump(WalletImportLoadingScreen.slowAfter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Baixando transações: 3.200 de 15.000'), findsOneWidget);
+    expect(find.text(t.wallet_import_keep_open), findsOneWidget);
+
+    sync.add(goesOn);
+    for (final (progress, text) in [
+      (
+        const SyncProgress(SyncStep.addresses, done: 1400),
+        'Procurando seus endereços: 1.400 verificados',
+      ),
+      (
+        const SyncProgress(SyncStep.opening, done: 15000),
+        'Abrindo os valores de 15.000 transações',
+      ),
+      (const SyncProgress(SyncStep.saving), 'Salvando neste aparelho'),
+      (
+        const SyncProgress(SyncStep.saving, done: 9000, total: 15003),
+        'Salvando neste aparelho: 9.000 de 15.003',
+      ),
+    ]) {
+      await importing(tester, progress);
+      // Twice the patience of the screen, in a step that takes long.
+      await tester.pump(WalletImportLoadingScreen.syncPatience);
+      await tester.pump(WalletImportLoadingScreen.syncPatience);
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(opened.last, isNull);
+
+    await synced(tester, {ChainId.bitcoin, ChainId.liquid});
+    final ending = await untilHome(tester);
+    expect(ending.last.finale, 1);
+  });
+
+  testWidgets('the user may open the home while the import goes on', (
+    tester,
+  ) async {
+    await open(tester);
+    lifecycle.open();
+    await tester.pump();
+    expect(find.text(t.wallet_import_open_now), findsNothing);
+    await tester.pump(WalletImportLoadingScreen.slowAfter);
+    await importing(tester, const SyncProgress(SyncStep.addresses, done: 1400));
+
+    await tester.tap(find.text(t.wallet_import_open_now));
+    await tester.pump();
+    await tester.pump();
+    expect(opened.last, '/home');
+  });
+
+  testWidgets('an import that fails opens the home, and nothing says that all '
+      'is set', (tester) async {
+    await open(tester);
+    lifecycle.open();
+    await tester.pump();
+    await importing(tester, const SyncProgress(SyncStep.addresses, done: 20));
+    sync.add(goesOn);
+    await tester.pump(WalletImportLoadingScreen.syncPatience);
+    expect(opened.last, isNull);
+
+    await importing(tester, null);
+    sync.add(
+      goesOn.copyWith(
+        importingChains: const {},
+        failedChains: const {ChainId.liquid},
+      ),
+    );
+    await tester.pump();
+    await expectPartialEnding(tester);
   });
 
   testWidgets('a long first opening says that it takes longer the first '

@@ -1552,6 +1552,78 @@
   "wallet_open_error_generic": "Algo deu errado ao abrir sua carteira. Tente novamente em instantes.",
   "wallet_open_error_missing": "Não encontramos sua frase de recuperação neste aparelho. Importe sua carteira de novo para continuar.",
   "wallet_open_import_again": "Importar de novo",
+  "wallet_open_step_partial": "Sua carteira está aberta",
+  "@wallet_open_step_partial": {
+    "description": "Title at the end of the opening when the Liquid balances did not arrive. The home screen opens after it."
+  },
+  "wallet_open_partial_hint": "Os saldos da Liquid ainda não chegaram. O app tenta de novo sozinho.",
+  "@wallet_open_partial_hint": {
+    "description": "Under wallet_open_step_partial."
+  },
+  "wallet_import_progress_addresses": "Procurando seus endereços: {count} verificados",
+  "@wallet_import_progress_addresses": {
+    "description": "How far the import of a long history is. count is the addresses asked about so far; the total is not known.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "wallet_import_progress_transactions": "Baixando transações: {done} de {total}",
+  "@wallet_import_progress_transactions": {
+    "description": "How far the import of a long history is, in transactions.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "wallet_import_progress_opening": "Abrindo os valores de {count} transações",
+  "@wallet_import_progress_opening": {
+    "description": "Shown while the device decrypts the amounts of the transactions it downloaded.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "wallet_import_progress_saving": "Salvando neste aparelho: {done} de {total}",
+  "@wallet_import_progress_saving": {
+    "description": "How far the saving of the imported history is, in records.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "wallet_import_progress_saving_start": "Salvando neste aparelho",
+  "@wallet_import_progress_saving_start": {
+    "description": "Before wallet_import_progress_saving, while the count is not known."
+  },
+  "wallet_import_keep_open": "Seu histórico é grande. Deixe o app aberto até terminar.",
+  "@wallet_import_keep_open": {
+    "description": "On the opening screen, over the progress of the import of a long history."
+  },
+  "wallet_import_open_now": "Abrir a carteira agora",
+  "@wallet_import_open_now": {
+    "description": "Button that opens the home screen while the import goes on."
+  },
+  "wallet_balance_importing": "Importando a Liquid",
+  "@wallet_balance_importing": {
+    "description": "Under the wallet total while the Liquid history is still imported. The progress follows on the next line."
+  },
   "wallet_delete_step_deleting": "Deletando sua carteira",
   "wallet_delete_hint": "Não feche o app. Isso leva só alguns instantes.",
   "wallet_delete_step_done": "Carteira deletada",

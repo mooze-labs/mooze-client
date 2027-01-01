@@ -58,6 +58,10 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
   /// one that outlives the stop knows its results are stale.
   int _generation = 0;
 
+  /// First syncs that outlived the refresh that started them. They go on by
+  /// themselves, and the refreshes leave their chains alone meanwhile.
+  final Set<ChainId> _importing = {};
+
   // Event coalescer. A single sync cycle on a busy wallet emits dozens of
   // TransactionEvents over a short window (LWK fires one per tx changed,
   // Breez fires one per payment touched). Persisting them one-by-one means
@@ -287,8 +291,9 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
     // session); none of them shares mutable state and each carries
     // its own `_syncMutex`, so running them concurrently is safe and
     // strictly faster.
-    final inFlight = <ChainId, Future<Either<ServiceFailure, SyncOutcome>>>{};
+    final inFlight = <ChainId, Future<Either<ServiceFailure, SyncOutcome>?>>{};
     for (final s in _services) {
+      if (_importing.contains(s.chain)) continue;
       if (!s.currentState.isOperational) {
         outcomes[s.chain] = Left(ServiceFailure('not operational',
             chain: s.chain));
@@ -299,16 +304,21 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
           {'chain': s.chain.name, 'timeout_ms': timeout.inMilliseconds});
 
       inFlight[s.chain] = () async {
+        final sync = _syncChain(s, timeout);
         try {
-          return await s.sync(timeout: timeout).timeout(
-                timeout + const Duration(seconds: 5),
-                onTimeout: () => Left(ServiceFailure('sync hard timeout',
-                    chain: s.chain)),
-              );
-        } catch (e, st) {
-          return Left<ServiceFailure, SyncOutcome>(ServiceFailure(
-              'sync threw: $e',
-              chain: s.chain, cause: e, stackTrace: st));
+          return await sync.timeout(timeout + const Duration(seconds: 5));
+        } on TimeoutException {
+          if (s.firstSync == null) {
+            return Left<ServiceFailure, SyncOutcome>(
+                ServiceFailure('sync hard timeout', chain: s.chain));
+          }
+          // A long history: it goes on by itself, and this refresh ends
+          // without it, so the other chain keeps its updates.
+          if (generation == _generation) {
+            _importing.add(s.chain);
+            unawaited(_finishImport(s.chain, sync, generation));
+          }
+          return null;
         }
       }();
     }
@@ -328,84 +338,13 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
     // aggregate state.
     await Future.wait(inFlight.entries.map((entry) async {
       final r = await entry.value;
+      if (r == null) return;
       outcomes[entry.key] = r;
-      // Settle ordering (2026-05-24): we must guarantee that by the
-      // time a chain lands in `firstSyncedChains`, its data is already
-      // in the transaction store — otherwise the import-loading gate
-      // fires, the home mounts, subscribes to the store, and renders
-      // an empty list for this chain because the writes are still in
-      // flight. The user-visible symptom is "home opened with only
-      // BDK" until Lightning/Liquid pop in a few seconds later.
-      //
-      // Two-step settle:
-      //   (a) Yield the event loop once. The chain's `_diffAndEmit`
-      //       added TransactionEvents to its own `_txController`
-      //       synchronously during sync, but the orchestrator's
-      //       listener (`_onTransactionEvent`) is invoked as a
-      //       microtask. Yielding lets those microtasks drain so the
-      //       events land in `_persistBuffer`.
-      //   (b) Force-flush the buffer and await the `upsertAll`. After
-      //       this, the chain's events are in the sqlite store and
-      //       any new `watch()` subscriber will see them in its
-      //       initial yield.
-      await Future<void>.delayed(Duration.zero);
-      await _flushPersistBufferNow();
-      // Settled semantics (2026-05-24 redesign): ONLY successful chain
-      // syncs land in `firstSyncedChains`. The previous version added
-      // failed chains too, which meant a Breez/LWK timeout flipped
-      // `lightningSettled` to true in the import-loading gate — the
-      // home opened with empty Breez data after a long wait.
-      //
-      // With this change, the gate's `lightningSettled` only fires
-      // when Breez actually returned payments. If Breez fails, the
-      // gate falls back to `allSettled` (phase == cooling, which only
-      // emits once `Future.wait` completes — i.e., after every
-      // operational chain's per-chain timeout fires). That bounds the
-      // worst-case wait at the LONGEST per-chain timeout, while
-      // letting the gate release immediately on the happy path where
-      // Breez succeeds early.
-      r.match(
-        (f) {
-          logger.warn('sync.chain.failed',
-              {'chain': entry.key.name, 'reason': f.message});
-          // No state emit on failure — keep `firstSyncedChains`
-          // unchanged. The chain's final outcome is still captured
-          // in `outcomes[entry.key]` for the aggregate emit below.
-        },
-        (o) {
-          totalFetched += o.fetched;
-          totalChanged += o.changed;
-          logger.info('sync.chain.ok', {
-            'chain': entry.key.name,
-            'duration_ms': o.duration.inMilliseconds,
-            'fetched': o.fetched,
-            'changed': o.changed,
-          });
-          // Success path: stamp the chain as first-synced + bump
-          // lifecycle + lastSuccessAt so progressive UX (per-chain
-          // "synced X" message) can react immediately.
-          final firstSynced = <ChainId>{
-            ...currentState.firstSyncedChains,
-            entry.key,
-          };
-          final updatedPerChain = <ChainId, ServiceLifecycle>{
-            ...currentState.perChain,
-            entry.key: ServiceLifecycle.connected,
-          };
-          final now = clock.now();
-          emit(currentState.copyWith(
-            perChain: updatedPerChain,
-            lastSuccessAt: now,
-            firstSyncedChains: firstSynced,
-            lastSuccessAtByChain: {
-              ...currentState.lastSuccessAtByChain,
-              entry.key: now,
-            },
-            failedChains: currentState.failedChains.difference({entry.key}),
-            clearError: true,
-          ));
-        },
-      );
+      await _settle(entry.key, r, emit);
+      r.match((_) {}, (o) {
+        totalFetched += o.fetched;
+        totalChanged += o.changed;
+      });
     }));
 
     final duration = clock.now().difference(t0);
@@ -416,8 +355,11 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
       duration: duration,
     );
 
-    final operationalServices =
-        _services.where((s) => s.currentState.isOperational).toList();
+    // A chain that still imports its history has no outcome yet.
+    final operationalServices = _services
+        .where((s) =>
+            s.currentState.isOperational && !_importing.contains(s.chain))
+        .toList();
     final operationalFailed = operationalServices.where((s) =>
         outcomes[s.chain]?.isLeft() ?? false);
 
@@ -452,6 +394,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
         lastError: sf,
         lastDuration: duration,
         failedChains: failedChains,
+        importingChains: {..._importing},
       ));
       return Left(sf);
     }
@@ -459,12 +402,140 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
     emit(currentState.copyWith(
       phase: SyncPhase.cooling,
       perChain: newPerChain,
-      lastSuccessAt: clock.now(),
+      // Null keeps the last one: nothing synced while every chain imports.
+      lastSuccessAt: operationalServices.isEmpty && _importing.isNotEmpty
+          ? null
+          : clock.now(),
       lastDuration: duration,
       failedChains: failedChains,
+      importingChains: {..._importing},
       clearError: true,
     ));
     return Right(aggregate);
+  }
+
+  /// Runs the sync of one chain. Never throws.
+  Future<Either<ServiceFailure, SyncOutcome>> _syncChain(
+      WalletService s, Duration timeout) async {
+    try {
+      return await s.sync(timeout: timeout);
+    } catch (e, st) {
+      return Left(ServiceFailure('sync threw: $e',
+          chain: s.chain, cause: e, stackTrace: st));
+    }
+  }
+
+  /// Waits for a first [sync] that outlived its refresh, of the wallet of
+  /// [generation], and tells how it ended.
+  Future<void> _finishImport(
+    ChainId chain,
+    Future<Either<ServiceFailure, SyncOutcome>> sync,
+    int generation,
+  ) async {
+    logger.info('sync.chain.importing', {'chain': chain.name});
+    final r = await sync;
+    // That wallet is gone, and the next one may import its own history.
+    if (generation != _generation) return;
+    void emit(SyncState s) {
+      if (generation == _generation) _emit(s);
+    }
+
+    try {
+      await _settle(chain, r, emit);
+    } catch (e, st) {
+      // The next refresh syncs the chain again.
+      logger.error('sync.chain.import_not_stored', {'chain': chain.name},
+          error: e, stackTrace: st);
+    }
+    if (generation != _generation) return;
+    _importing.remove(chain);
+    emit(currentState.copyWith(
+      importingChains: {..._importing},
+      failedChains: r.isLeft() ? {...currentState.failedChains, chain} : null,
+    ));
+  }
+
+  /// Writes what the sync of [chain] found, and tells that it synced.
+  Future<void> _settle(
+    ChainId chain,
+    Either<ServiceFailure, SyncOutcome> r,
+    void Function(SyncState) emit,
+  ) async {
+    // Settle ordering (2026-05-24): we must guarantee that by the
+    // time a chain lands in `firstSyncedChains`, its data is already
+    // in the transaction store — otherwise the import-loading gate
+    // fires, the home mounts, subscribes to the store, and renders
+    // an empty list for this chain because the writes are still in
+    // flight. The user-visible symptom is "home opened with only
+    // BDK" until Lightning/Liquid pop in a few seconds later.
+    //
+    // Two-step settle:
+    //   (a) Yield the event loop once. The chain's `_diffAndEmit`
+    //       added TransactionEvents to its own `_txController`
+    //       synchronously during sync, but the orchestrator's
+    //       listener (`_onTransactionEvent`) is invoked as a
+    //       microtask. Yielding lets those microtasks drain so the
+    //       events land in `_persistBuffer`.
+    //   (b) Force-flush the buffer and await the `upsertAll`. After
+    //       this, the chain's events are in the sqlite store and
+    //       any new `watch()` subscriber will see them in its
+    //       initial yield.
+    await Future<void>.delayed(Duration.zero);
+    await _flushPersistBufferNow();
+    // Settled semantics (2026-05-24 redesign): ONLY successful chain
+    // syncs land in `firstSyncedChains`. The previous version added
+    // failed chains too, which meant a Breez/LWK timeout flipped
+    // `lightningSettled` to true in the import-loading gate — the
+    // home opened with empty Breez data after a long wait.
+    //
+    // With this change, the gate's `lightningSettled` only fires
+    // when Breez actually returned payments. If Breez fails, the
+    // gate falls back to `allSettled` (phase == cooling, which only
+    // emits once `Future.wait` completes — i.e., after every
+    // operational chain's per-chain timeout fires). That bounds the
+    // worst-case wait at the LONGEST per-chain timeout, while
+    // letting the gate release immediately on the happy path where
+    // Breez succeeds early.
+    r.match(
+      (f) {
+        logger.warn('sync.chain.failed',
+            {'chain': chain.name, 'reason': f.message});
+        // No state emit on failure — keep `firstSyncedChains`
+        // unchanged. The chain's final outcome is still captured
+        // in the outcomes of the refresh, for its aggregate emit.
+      },
+      (o) {
+        logger.info('sync.chain.ok', {
+          'chain': chain.name,
+          'duration_ms': o.duration.inMilliseconds,
+          'fetched': o.fetched,
+          'changed': o.changed,
+        });
+        // Success path: stamp the chain as first-synced + bump
+        // lifecycle + lastSuccessAt so progressive UX (per-chain
+        // "synced X" message) can react immediately.
+        final firstSynced = <ChainId>{
+          ...currentState.firstSyncedChains,
+          chain,
+        };
+        final updatedPerChain = <ChainId, ServiceLifecycle>{
+          ...currentState.perChain,
+          chain: ServiceLifecycle.connected,
+        };
+        final now = clock.now();
+        emit(currentState.copyWith(
+          perChain: updatedPerChain,
+          lastSuccessAt: now,
+          firstSyncedChains: firstSynced,
+          lastSuccessAtByChain: {
+            ...currentState.lastSuccessAtByChain,
+            chain: now,
+          },
+          failedChains: currentState.failedChains.difference({chain}),
+          clearError: true,
+        ));
+      },
+    );
   }
 
   void _onTransactionEvent(TransactionEvent event) {
@@ -527,6 +598,7 @@ class SyncOrchestratorImpl implements SyncOrchestrator {
     if (!_started) return;
     _started = false;
     _generation++;
+    _importing.clear();
     _ticker?.cancel();
     _ticker = null;
     for (final s in _subs) {

@@ -7,7 +7,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fpdart/fpdart.dart' hide State;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mooze_mobile/domain/entities/sync_progress.dart';
 import 'package:mooze_mobile/features/sync/domain/sync_freshness.dart';
+import 'package:mooze_mobile/features/sync/presentation/providers/first_sync_provider.dart';
+import 'package:mooze_mobile/features/sync/presentation/sync_progress_text.dart';
 import 'package:mooze_mobile/features/wallet/domain/entities/portfolio_total.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/balance_freshness_provider.dart';
 import 'package:mooze_mobile/features/wallet/presentation/providers/data_refresh_trigger.dart';
@@ -167,6 +170,7 @@ class BalanceHero extends ConsumerWidget {
 
     final variation = ref.watch(totalWalletVariationProvider);
     final freshness = ref.watch(balanceFreshnessProvider);
+    final importing = ref.watch(liquidImportProvider);
 
     // The change chip opens the history of the portfolio. A listener keeps
     // its 1D chart computed, as the market sheets keep theirs in a cache.
@@ -189,6 +193,7 @@ class BalanceHero extends ConsumerWidget {
       onVariationTap: onVariationTap,
       variationKey: variationKey,
       freshness: freshness,
+      importing: importing,
     );
   }
 
@@ -262,6 +267,7 @@ class BalanceHeroView extends StatefulWidget {
     this.onVariationTap,
     this.variationKey,
     this.freshness = SyncFreshness.pending,
+    this.importing,
   });
 
   /// The balance. Null data means that the balance is not available.
@@ -290,6 +296,10 @@ class BalanceHeroView extends StatefulWidget {
   /// How current the balance is. Old data tells its age, whether it is
   /// stale or failed. The last known balance stays, masked when hidden.
   final SyncFreshness freshness;
+
+  /// How far the import of a long Liquid history is. Its balances are not
+  /// in the total until it ends, so the note of it goes before the age.
+  final SyncProgress? importing;
 
   @override
   State<BalanceHeroView> createState() => _BalanceHeroViewState();
@@ -544,15 +554,40 @@ class _BalanceHeroViewState extends State<BalanceHeroView> {
   /// failed alike: the supervisor tries again by itself, so the note never
   /// tells of a failure nor offers a retry. Data with no sync time shows no
   /// note. It names no amount, so a hidden balance shows it too: the user
-  /// still learns that what is masked is old.
+  /// still learns that what is masked is old. While the Liquid history is
+  /// imported, the note tells how far that is instead.
   Widget _buildFreshnessNote(BuildContext context, AppLocalizations t) {
     final freshness = widget.freshness;
     final style = context.textTheme.bodySmall?.copyWith(
       color: context.colors.textSecondary,
     );
     final age = freshness.age;
+    final importing = widget.importing;
     final Widget note;
-    if (freshness.isBehind && age != null) {
+    if (importing != null) {
+      note = Padding(
+        key: const ValueKey('importing'),
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.downloading_rounded,
+              size: 14,
+              color: context.colors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '${t.wallet_balance_importing}\n'
+                '${syncProgressText(t, importing)}',
+                style: style,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (freshness.isBehind && age != null) {
       note = Padding(
         key: const ValueKey('age'),
         padding: const EdgeInsets.only(top: 4),

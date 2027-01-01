@@ -13,6 +13,7 @@ import '../../domain/entities/liquid_utxo.dart' as domain;
 import '../../domain/entities/receive_address.dart' as domain;
 import '../../domain/entities/send_draft.dart' as domain;
 import '../../domain/entities/send_request.dart' as domain;
+import '../../domain/entities/sync_progress.dart';
 import '../../domain/entities/transaction.dart' as domain;
 import '../../domain/entities/wallet_credentials.dart';
 import '../../domain/events/sync_outcome.dart';
@@ -27,6 +28,7 @@ import '../../shared/logging/structured_logger.dart';
 import '../../shared/platform/broadcast_background_task.dart';
 import '../../shared/streams/replay_value_stream.dart';
 import 'core_dto_mapper.dart';
+import 'first_sync_gate.dart';
 
 /// Liquid service backed by mooze-core through flutter_rust_bridge.
 ///
@@ -94,6 +96,7 @@ class CoreLiquidWalletService implements LiquidWalletService {
 
   final Mutex _connectMutex = Mutex();
   final Mutex _syncMutex = Mutex();
+  final FirstSyncGate _firstSync = FirstSyncGate(ChainDto.liquid);
 
   /// Set by `disconnect()` before it queues on `_connectMutex`. An
   /// in-flight `connect()` checks it after each await and gives up.
@@ -112,6 +115,8 @@ class CoreLiquidWalletService implements LiquidWalletService {
   ServiceState get currentState => _state.value;
   @override
   Stream<TransactionEvent> get transactions => _txController.stream;
+  @override
+  SyncProgress? get firstSync => _firstSync.progress;
 
   @override
   Future<Either<ServiceFailure, Unit>> connect(
@@ -203,9 +208,11 @@ class CoreLiquidWalletService implements LiquidWalletService {
         // The core stops a sync out of time and frees the wallet, so a send
         // waiting for it goes on. Dart waits a little longer, for the
         // answer.
-        final dto = await core
-            .liquidSync(timeoutMs: budget.inMilliseconds)
-            .timeout(budget + syncAnswerGrace);
+        _firstSync.core = core;
+        final dto = await _firstSync.waitFor(
+          core.liquidSync(timeoutMs: budget.inMilliseconds),
+          budget + syncAnswerGrace,
+        );
         await _drainEvents(core);
         await _recordSync(core);
         _emit(
@@ -482,7 +489,8 @@ class CoreLiquidWalletService implements LiquidWalletService {
     Future<T> Function(MoozeCore core) body,
   ) async {
     try {
-      return Right(await body(await _core));
+      final core = await _core;
+      return Right(await _firstSync.run(() => body(core)));
     } catch (e, st) {
       return Left(
           serviceFailureFrom(e, chain, operation: operation, stackTrace: st));

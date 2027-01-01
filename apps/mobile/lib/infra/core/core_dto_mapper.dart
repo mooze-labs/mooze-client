@@ -22,6 +22,7 @@ import '../../domain/entities/payjoin_refusal.dart';
 import '../../domain/entities/receive_address.dart';
 import '../../domain/entities/send_draft.dart';
 import '../../domain/entities/send_request.dart';
+import '../../domain/entities/sync_progress.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/events/sync_outcome.dart';
 import '../../domain/events/transaction_event.dart';
@@ -43,6 +44,17 @@ ChainId chainFromDto(ChainDto c) => switch (c) {
       ChainDto.lightning => ChainId.lightning,
       ChainDto.aggregate => ChainId.aggregate,
     };
+
+SyncProgress syncProgressFromDto(SyncProgressDto p) => SyncProgress(
+      switch (p.step) {
+        SyncStepDto.addresses => SyncStep.addresses,
+        SyncStepDto.transactions => SyncStep.transactions,
+        SyncStepDto.opening => SyncStep.opening,
+        SyncStepDto.saving => SyncStep.saving,
+      },
+      done: p.done,
+      total: p.total,
+    );
 
 ChainDto chainToDto(ChainId c) => switch (c) {
       ChainId.liquid => ChainDto.liquid,
