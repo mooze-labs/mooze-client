@@ -3,6 +3,7 @@ import 'app_colors.dart';
 import 'app_extra_colors.dart';
 import 'app_text_styles.dart';
 import 'component_themes.dart';
+import 'visual_effects.dart';
 
 /// Entry point for the app's [ThemeData] definitions.
 ///
@@ -45,6 +46,9 @@ class AppTheme {
 
       // Scaffold
       scaffoldBackgroundColor: colorScheme.surfaceDim,
+
+      // Page transitions
+      pageTransitionsTheme: VisualEffects.pageTransitions(context),
 
       // Card
       cardTheme: ComponentThemes.cardTheme(colorScheme),
@@ -123,6 +127,9 @@ class AppTheme {
 
       // Scaffold
       scaffoldBackgroundColor: colorScheme.surfaceDim,
+
+      // Page transitions
+      pageTransitionsTheme: VisualEffects.pageTransitions(context),
 
       // Card
       cardTheme: ComponentThemes.cardTheme(colorScheme),

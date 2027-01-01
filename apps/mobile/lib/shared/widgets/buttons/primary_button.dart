@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/themes/visual_effects.dart';
 
 class PrimaryButton extends StatelessWidget {
   final String text;
@@ -30,7 +31,7 @@ class PrimaryButton extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         boxShadow:
-            isEnabled
+            isEnabled && !VisualEffects.isLight(context)
                 ? [
                   BoxShadow(
                     color: backgroundColor.withValues(alpha: 0.24),

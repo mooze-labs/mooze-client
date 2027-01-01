@@ -14,6 +14,7 @@ import 'package:mooze_mobile/features/settings/presentation/screens/language_sel
 import 'package:mooze_mobile/features/support/presentations/srcreens/support_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/terms_and_conditions.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/view_mnemonic.dart';
+import 'package:mooze_mobile/features/settings/presentation/screens/visual_effects_screen.dart';
 import 'package:mooze_mobile/features/settings/presentation/screens/wallet_deleting/wallet_deleting_screen.dart';
 import 'package:mooze_mobile/shared/security/secure_screen.dart';
 import 'package:mooze_mobile/shared/widgets/motion/fade_through_page.dart';
@@ -75,6 +76,10 @@ final settingsRoutes = [
   GoRoute(
     path: '/settings/theme-selector',
     builder: (context, state) => const ThemeSelectorScreen(),
+  ),
+  GoRoute(
+    path: '/settings/visual-effects',
+    builder: (context, state) => const VisualEffectsScreen(),
   ),
   GoRoute(
     path: '/settings/language-selector',

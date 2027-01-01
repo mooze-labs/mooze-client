@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/themes/motion.dart';
+import 'package:mooze_mobile/themes/visual_effects.dart';
 
 /// Fades [child] in and lifts it by [distance] as [animation] runs.
 ///
 /// Drive several sections from one controller with [staggeredAnimation].
+///
+/// With the light effects (see [VisualEffects]) the section is there at once:
+/// one that fades is drawn apart and then blended, on every frame.
 class FadeSlideIn extends StatelessWidget {
   const FadeSlideIn({
     super.key,
@@ -18,6 +22,11 @@ class FadeSlideIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The same widgets in both cases: others would start the section again
+    // and lose what the user typed.
+    final animation = VisualEffects.isLight(context)
+        ? kAlwaysCompleteAnimation
+        : this.animation;
     return FadeTransition(
       opacity: animation,
       child: AnimatedBuilder(

@@ -21,6 +21,9 @@ import 'package:mooze_mobile/themes/app_surfaces.dart';
 /// content sits on the fixed screen backdrop, so it sets [blurBackdrop] to
 /// false: it keeps every other layer and costs no blur.
 ///
+/// With the light effects (see [GlassStyle.hasDepth]) nothing is blurred and
+/// there are no shadows, and glass that would blur turns solid.
+///
 /// An overlay, for example a sheet or a dialog, covers busy content. It sets
 /// [opaque], so the content behind it does not show through.
 class LiquidGlass extends StatelessWidget {
@@ -81,12 +84,16 @@ class LiquidGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = GlassStyle.of(context);
+    final blurs = blurBackdrop && glass.hasDepth;
+    // Glass that does not blur what passes behind it hides it instead: the
+    // text over it would not read.
+    final solid = opaque || (blurBackdrop && !blurs);
     final body = CustomPaint(
       painter: _GlassBodyPainter(
         glass,
         borderRadius,
-        base: opaque ? BackdropStyle.of(context).base : null,
-        tintOpacity: tintOpacity,
+        base: solid ? BackdropStyle.of(context).base : null,
+        tintOpacity: blurs || !blurBackdrop ? tintOpacity : 1,
       ),
       foregroundPainter: _GlassRimPainter(glass.rim, borderRadius),
       // Content updates (for example a new price) repaint only the content,
@@ -96,12 +103,15 @@ class LiquidGlass extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        boxShadow: shadows ?? glass.shadows,
+        boxShadow: glass.hasDepth ? shadows ?? glass.shadows : null,
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
         child: blurBackdrop
             ? BackdropFilter(
+                // Off, it stays in place: without it, the widgets below
+                // would start again and lose what the user typed.
+                enabled: blurs,
                 // Blur first, then lift the saturation of the blurred
                 // colors, as light does through thick glass.
                 filter: ui.ImageFilter.compose(
@@ -497,6 +507,7 @@ class _GlassBodyPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final shape = borderRadius.toRRect(rect);
 
+    if (!glass.hasDepth) return _paintFlat(canvas, shape);
     if (base case final base?) {
       canvas.drawRRect(shape, Paint()..color = base);
     }
@@ -531,6 +542,30 @@ class _GlassBodyPainter extends CustomPainter {
           end: Alignment.bottomCenter,
           colors: [glass.edgeGlow, glass.edgeGlow.withValues(alpha: 0)],
         ).createShader(rect),
+    );
+  }
+
+  /// Paints the base, the tints and the sheen as one layer of the same
+  /// colors, instead of one over the other.
+  void _paintFlat(Canvas canvas, RRect shape) {
+    var tone = base ?? const Color(0x00000000);
+    for (final tint in glass.tints) {
+      tone = Color.alphaBlend(
+        tint.withValues(alpha: tint.a * tintOpacity),
+        tone,
+      );
+    }
+    canvas.drawRRect(
+      shape,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            for (final light in glass.sheen) Color.alphaBlend(light, tone),
+          ],
+          stops: const [0, 0.55, 1],
+        ).createShader(shape.outerRect),
     );
   }
 

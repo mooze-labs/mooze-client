@@ -17,6 +17,7 @@ import 'package:mooze_mobile/app/session/previous_install.dart';
 import 'package:mooze_mobile/app/session/widgets/native_privacy_cover_bridge.dart';
 import 'package:mooze_mobile/app/session/widgets/session_lock_gate.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/theme_mode_provider.dart';
+import 'package:mooze_mobile/features/settings/presentation/providers/visual_effects_provider.dart';
 import 'package:mooze_mobile/features/settings/presentation/providers/locale_provider.dart';
 import 'package:mooze_mobile/features/splash/presentation/splash_look.dart';
 import 'package:mooze_mobile/l10n/generated/app_localizations.dart';
@@ -132,16 +133,18 @@ void main() async {
         // Debug and profile only; see `crossChainPreviewEnabled`.
         if (crossChainPreviewEnabled) ...crossChainPreviewOverrides(),
       ],
-      child: crossChainPreviewEnabled
-          ? const CrossChainPreviewRibbon(
-              child: AnalyticsNavigation(child: MyApp()),
-            )
-          // Debug and profile only; see `crossChainDemoProvider`.
-          : crossChainDevSamplesEnabled
-          ? const CrossChainDemoRibbon(
-              child: AnalyticsNavigation(child: MyApp()),
-            )
-          : const AnalyticsNavigation(child: MyApp()),
+      child: VisualEffectsHost(
+        child: crossChainPreviewEnabled
+            ? const CrossChainPreviewRibbon(
+                child: AnalyticsNavigation(child: MyApp()),
+              )
+            // Debug and profile only; see `crossChainDemoProvider`.
+            : crossChainDevSamplesEnabled
+            ? const CrossChainDemoRibbon(
+                child: AnalyticsNavigation(child: MyApp()),
+              )
+            : const AnalyticsNavigation(child: MyApp()),
+      ),
     ),
   );
   BootTracer.mark('main.runApp_returned');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/themes/visual_effects.dart';
 
 /// Surface recipes shared by the main screens.
 ///
@@ -28,7 +29,7 @@ abstract final class AppSurfaces {
     return BoxDecoration(
       color: colorScheme.surfaceContainerLowest,
       borderRadius: radius,
-      boxShadow: _softShadow(colorScheme),
+      boxShadow: _softShadow(context),
     );
   }
 
@@ -51,7 +52,7 @@ abstract final class AppSurfaces {
       color: colorScheme.surfaceContainerLowest,
       shape: shape,
       border: Border.all(color: colorScheme.outlineVariant),
-      boxShadow: _softShadow(colorScheme),
+      boxShadow: _softShadow(context),
     );
   }
 
@@ -63,18 +64,23 @@ abstract final class AppSurfaces {
   static bool _isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
-  static List<BoxShadow> _softShadow(ColorScheme colorScheme) => [
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.06),
-      blurRadius: 16,
-      offset: const Offset(0, 4),
-    ),
-    BoxShadow(
-      color: colorScheme.shadow.withValues(alpha: 0.03),
-      blurRadius: 3,
-      offset: const Offset(0, 1),
-    ),
-  ];
+  /// The shadow of a white surface. The light effects have none.
+  static List<BoxShadow>? _softShadow(BuildContext context) {
+    if (VisualEffects.isLight(context)) return null;
+    final shadow = context.colorScheme.shadow;
+    return [
+      BoxShadow(
+        color: shadow.withValues(alpha: 0.06),
+        blurRadius: 16,
+        offset: const Offset(0, 4),
+      ),
+      BoxShadow(
+        color: shadow.withValues(alpha: 0.03),
+        blurRadius: 3,
+        offset: const Offset(0, 1),
+      ),
+    ];
+  }
 }
 
 /// The light at the top of the main screens.
@@ -210,8 +216,36 @@ class GlassStyle {
   /// slider.
   final Color knobFill;
 
-  /// Returns the glass of the active theme.
+  /// Whether the glass has its blurs and shadows. Without them it is a
+  /// solid surface, for a device that cannot draw them in time.
+  bool get hasDepth => blurSigma > 0;
+
+  /// This glass with the light effects (see [VisualEffects]): the same
+  /// tints, sheen and rim, with nothing blurred.
+  GlassStyle _light() => GlassStyle(
+    blurSigma: 0,
+    saturation: 1,
+    tints: tints,
+    sheen: sheen,
+    rim: rim,
+    edgeGlow: edgeGlow.withValues(alpha: 0),
+    shadows: const [],
+    controlShadows: const [],
+    lensFill: lensFill,
+    lensRim: lensRim,
+    lensShadows: const [],
+    groove: groove,
+    knobFill: knobFill,
+  );
+
+  /// Returns the glass of the active theme, with the light effects where
+  /// [VisualEffects] asks for them.
   static GlassStyle of(BuildContext context) {
+    final glass = _full(context);
+    return VisualEffects.isLight(context) ? glass._light() : glass;
+  }
+
+  static GlassStyle _full(BuildContext context) {
     final colorScheme = context.colorScheme;
     if (Theme.of(context).brightness == Brightness.dark) {
       const white = Colors.white;

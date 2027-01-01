@@ -754,18 +754,20 @@ class _IslandPainter extends CustomPainter {
     // the edge, clipped to the shape, keeps only its inner half.
     canvas.save();
     canvas.clipPath(outline);
-    canvas.drawPath(
-      outline,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 11
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [glass.edgeGlow, glass.edgeGlow.withValues(alpha: 0)],
-        ).createShader(bounds),
-    );
+    if (glass.hasDepth) {
+      canvas.drawPath(
+        outline,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 11
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [glass.edgeGlow, glass.edgeGlow.withValues(alpha: 0)],
+          ).createShader(bounds),
+      );
+    }
     canvas.drawPath(
       outline,
       Paint()

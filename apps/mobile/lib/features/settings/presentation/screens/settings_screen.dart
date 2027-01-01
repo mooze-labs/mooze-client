@@ -262,6 +262,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 ConfigStructure(
+                  title: t.settings_visual_effects,
+                  iconSvgPath: 'assets/icons/menu/settings/gauge.svg',
+                  action: Navigation(
+                    context: context,
+                    rota: '/settings/visual-effects',
+                  ),
+                ),
+                ConfigStructure(
                   title: t.settings_language,
                   iconSvgPath: 'assets/icons/menu/settings/language.svg',
                   action: Navigation(

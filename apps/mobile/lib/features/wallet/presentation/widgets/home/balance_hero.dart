@@ -31,6 +31,7 @@ import 'package:mooze_mobile/shared/widgets/motion/press_scale.dart';
 import 'package:mooze_mobile/shared/widgets/motion/skeleton.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/themes/visual_effects.dart';
 
 /// Mask that replaces the digits of a hidden amount.
 ///
@@ -795,7 +796,7 @@ class _BalanceDigitsState extends State<_BalanceDigits>
               child: Text(amount.digits, style: style, maxLines: 1),
             ),
             ImageFiltered(
-              enabled: blur > 0.05,
+              enabled: blur > 0.05 && !VisualEffects.isLight(context),
               imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
               child: Text(
                 format(amount.value * _progress.value),

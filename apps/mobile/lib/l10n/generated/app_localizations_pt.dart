@@ -265,6 +265,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settings_theme => 'Tema';
 
   @override
+  String get settings_visual_effects => 'Efeitos visuais';
+
+  @override
   String get settings_language => 'Idioma';
 
   @override
@@ -723,6 +726,31 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get theme_dark => 'Escuro';
+
+  @override
+  String get visual_effects_automatic => 'Automático';
+
+  @override
+  String get visual_effects_automatic_subtitle =>
+      'O app usa os efeitos leves se o aparelho não acompanhar os completos';
+
+  @override
+  String get visual_effects_automatic_light_subtitle =>
+      'Efeitos leves ligados, porque este aparelho não acompanhou os completos';
+
+  @override
+  String get visual_effects_full => 'Completos';
+
+  @override
+  String get visual_effects_full_subtitle =>
+      'Vidro com desfoque, brilho e sombras';
+
+  @override
+  String get visual_effects_light => 'Leves';
+
+  @override
+  String get visual_effects_light_subtitle =>
+      'Sem desfoque nem sombras, para deixar o app mais rápido';
 
   @override
   String get language_portuguese => 'Português';

@@ -12,6 +12,7 @@ import 'package:mooze_mobile/shared/widgets/motion/press_scale.dart';
 import 'package:mooze_mobile/shared/widgets/motion/size_fade_switcher.dart';
 import 'package:mooze_mobile/themes/motion.dart';
 import 'package:mooze_mobile/themes/theme_context_x.dart';
+import 'package:mooze_mobile/themes/visual_effects.dart';
 
 /// The floating Liquid Glass navigation capsule of the main screens.
 ///
@@ -566,11 +567,12 @@ class _PixOrb extends StatelessWidget {
                         ],
                       ),
                       boxShadow: [
-                        BoxShadow(
-                          color: colors.primaryColor.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
+                        if (!VisualEffects.isLight(context))
+                          BoxShadow(
+                            color: colors.primaryColor.withValues(alpha: 0.35),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
                       ],
                     ),
                     child: const SizedBox.square(dimension: orbSize),

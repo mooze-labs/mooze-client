@@ -592,6 +592,12 @@ abstract class AppLocalizations {
   /// **'Tema'**
   String get settings_theme;
 
+  /// No description provided for @settings_visual_effects.
+  ///
+  /// In pt, this message translates to:
+  /// **'Efeitos visuais'**
+  String get settings_visual_effects;
+
   /// No description provided for @settings_language.
   ///
   /// In pt, this message translates to:
@@ -1389,6 +1395,48 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Escuro'**
   String get theme_dark;
+
+  /// No description provided for @visual_effects_automatic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Automático'**
+  String get visual_effects_automatic;
+
+  /// No description provided for @visual_effects_automatic_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'O app usa os efeitos leves se o aparelho não acompanhar os completos'**
+  String get visual_effects_automatic_subtitle;
+
+  /// No description provided for @visual_effects_automatic_light_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Efeitos leves ligados, porque este aparelho não acompanhou os completos'**
+  String get visual_effects_automatic_light_subtitle;
+
+  /// No description provided for @visual_effects_full.
+  ///
+  /// In pt, this message translates to:
+  /// **'Completos'**
+  String get visual_effects_full;
+
+  /// No description provided for @visual_effects_full_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vidro com desfoque, brilho e sombras'**
+  String get visual_effects_full_subtitle;
+
+  /// No description provided for @visual_effects_light.
+  ///
+  /// In pt, this message translates to:
+  /// **'Leves'**
+  String get visual_effects_light;
+
+  /// No description provided for @visual_effects_light_subtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem desfoque nem sombras, para deixar o app mais rápido'**
+  String get visual_effects_light_subtitle;
 
   /// No description provided for @language_portuguese.
   ///
